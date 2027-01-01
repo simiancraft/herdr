@@ -52316,41 +52316,6 @@ function sanitizeFactoryPictureToken(factoryId) {
 function swatchForHex(hex) {
   return SWATCH_BY_HEX.get(hex.trim().toLowerCase()) ?? null;
 }
-function looksReadable(raw) {
-  if (raw === null) return true;
-  return parseFactoryLooks(raw) !== null;
-}
-function readFactoryLooks(raw) {
-  if (raw === null) return EMPTY_FACTORY_LOOKS;
-  return parseFactoryLooks(raw) ?? EMPTY_FACTORY_LOOKS;
-}
-function serializeFactoryLooks(doc) {
-  const pairs = [];
-  for (const [id, entry] of doc.entries) {
-    const wire = [
-      ["assignedColor", entry.assignedColor],
-      ["assignedSky", entry.assignedSky]
-    ];
-    if (entry.chosenColor !== void 0) {
-      wire.push(["chosenColor", entry.chosenColor]);
-      if (entry.chosenColorSky !== void 0) {
-        wire.push(["chosenColorSky", entry.chosenColorSky]);
-      }
-    }
-    if (entry.chosenPicture !== void 0) {
-      wire.push([
-        "chosenPicture",
-        entry.chosenPicture.kind === "sky" ? { kind: "sky", slot: entry.chosenPicture.slot } : { kind: "file", file: entry.chosenPicture.file }
-      ]);
-    }
-    pairs.push([id, Object.fromEntries(wire)]);
-  }
-  return JSON.stringify(
-    { version: FACTORY_LOOKS_VERSION, factories: Object.fromEntries(pairs) },
-    null,
-    2
-  );
-}
 function assignFactoryLooks(doc, orderedIds) {
   let nextEntries = null;
   for (const rawId of orderedIds) {
@@ -52572,6 +52537,12 @@ function fitFactoryNameFontSize(name, availableWidthPx, sizesDesc) {
   }
   return fallback;
 }
+function isValidSkySlot(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value < FACTORY_SKY_COUNT;
+}
+function isValidColorId(value) {
+  return typeof value === "string" && SWATCH_BY_ID.has(value);
+}
 function swatchForColorId(id) {
   return SWATCH_BY_ID.get(id) ?? DEFAULT_SWATCH;
 }
@@ -52684,70 +52655,6 @@ function estimateProportionalWidthEm(text3) {
     }
   }
   return total;
-}
-function isValidSkySlot(value) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value < FACTORY_SKY_COUNT;
-}
-function isValidColorId(value) {
-  return typeof value === "string" && SWATCH_BY_ID.has(value);
-}
-function parsePictureChoice(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const obj = raw;
-  if (obj.kind === "sky") {
-    return isValidSkySlot(obj.slot) ? { kind: "sky", slot: obj.slot } : null;
-  }
-  if (obj.kind === "file") {
-    return typeof obj.file === "string" && isOwnedFactoryPictureFile(obj.file) ? { kind: "file", file: obj.file } : null;
-  }
-  return null;
-}
-function parseFactoryLooks(raw) {
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    const root = parsed;
-    if (root.version !== FACTORY_LOOKS_VERSION) return null;
-    if (!root.factories || typeof root.factories !== "object" || Array.isArray(root.factories)) {
-      return null;
-    }
-    const entries = /* @__PURE__ */ new Map();
-    for (const [id, item] of Object.entries(root.factories)) {
-      if (id.trim().length === 0 || !item || typeof item !== "object" || Array.isArray(item)) {
-        return null;
-      }
-      const rec = item;
-      if (!(isValidColorId(rec.assignedColor) && isValidSkySlot(rec.assignedSky))) {
-        return null;
-      }
-      let chosenColor;
-      let chosenColorSky;
-      if (rec.chosenColor !== void 0) {
-        if (!isValidColorId(rec.chosenColor)) return null;
-        chosenColor = rec.chosenColor;
-        if (rec.chosenColorSky !== void 0) {
-          if (!isValidSkySlot(rec.chosenColorSky)) return null;
-          chosenColorSky = rec.chosenColorSky;
-        }
-      }
-      let chosenPicture;
-      if (rec.chosenPicture !== void 0) {
-        const choice = parsePictureChoice(rec.chosenPicture);
-        if (choice === null) return null;
-        chosenPicture = choice;
-      }
-      entries.set(id, {
-        assignedColor: rec.assignedColor,
-        assignedSky: rec.assignedSky,
-        ...chosenColor !== void 0 ? { chosenColor } : {},
-        ...chosenColorSky !== void 0 ? { chosenColorSky } : {},
-        ...chosenPicture !== void 0 ? { chosenPicture } : {}
-      });
-    }
-    return { version: FACTORY_LOOKS_VERSION, entries };
-  } catch {
-    return null;
-  }
 }
 function samePictureChoice(a, b) {
   if (a === b) return true;
@@ -77488,7 +77395,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "0a1effe2f8f13133" : "source";
+var BUILD_MARK = true ? "7bbb08f207ba2088" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -84366,6 +84273,101 @@ function agentsKey(agents3) {
 import { exists, mkdir as mkdir4, readdir as readdir3, readFile, unlink as unlink3, writeFile as writeFile2 } from "fs/promises";
 import { appHome as appHome7, checking as checking8, pickFiles } from "herdr";
 import { join as join5 } from "path";
+
+// src/mods/simian-space/model/factory/looks-file.ts
+function looksReadable(raw) {
+  if (raw === null) return true;
+  return parseFactoryLooks(raw) !== null;
+}
+function readFactoryLooks(raw) {
+  if (raw === null) return EMPTY_FACTORY_LOOKS;
+  return parseFactoryLooks(raw) ?? EMPTY_FACTORY_LOOKS;
+}
+function serializeFactoryLooks(doc) {
+  const pairs = [];
+  for (const [id, entry] of doc.entries) {
+    const wire = [
+      ["assignedColor", entry.assignedColor],
+      ["assignedSky", entry.assignedSky]
+    ];
+    if (entry.chosenColor !== void 0) {
+      wire.push(["chosenColor", entry.chosenColor]);
+      if (entry.chosenColorSky !== void 0) {
+        wire.push(["chosenColorSky", entry.chosenColorSky]);
+      }
+    }
+    if (entry.chosenPicture !== void 0) {
+      wire.push([
+        "chosenPicture",
+        entry.chosenPicture.kind === "sky" ? { kind: "sky", slot: entry.chosenPicture.slot } : { kind: "file", file: entry.chosenPicture.file }
+      ]);
+    }
+    pairs.push([id, Object.fromEntries(wire)]);
+  }
+  return JSON.stringify(
+    { version: FACTORY_LOOKS_VERSION, factories: Object.fromEntries(pairs) },
+    null,
+    2
+  );
+}
+function parsePictureChoice(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw;
+  if (obj.kind === "sky") {
+    return isValidSkySlot(obj.slot) ? { kind: "sky", slot: obj.slot } : null;
+  }
+  if (obj.kind === "file") {
+    return typeof obj.file === "string" && isOwnedFactoryPictureFile(obj.file) ? { kind: "file", file: obj.file } : null;
+  }
+  return null;
+}
+function parseFactoryLooks(raw) {
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const root = parsed;
+    if (root.version !== FACTORY_LOOKS_VERSION) return null;
+    if (!root.factories || typeof root.factories !== "object" || Array.isArray(root.factories)) {
+      return null;
+    }
+    const entries = /* @__PURE__ */ new Map();
+    for (const [id, item] of Object.entries(root.factories)) {
+      if (id.trim().length === 0 || !item || typeof item !== "object" || Array.isArray(item)) {
+        return null;
+      }
+      const rec = item;
+      if (!(isValidColorId(rec.assignedColor) && isValidSkySlot(rec.assignedSky))) {
+        return null;
+      }
+      let chosenColor;
+      let chosenColorSky;
+      if (rec.chosenColor !== void 0) {
+        if (!isValidColorId(rec.chosenColor)) return null;
+        chosenColor = rec.chosenColor;
+        if (rec.chosenColorSky !== void 0) {
+          if (!isValidSkySlot(rec.chosenColorSky)) return null;
+          chosenColorSky = rec.chosenColorSky;
+        }
+      }
+      let chosenPicture;
+      if (rec.chosenPicture !== void 0) {
+        const choice = parsePictureChoice(rec.chosenPicture);
+        if (choice === null) return null;
+        chosenPicture = choice;
+      }
+      entries.set(id, {
+        assignedColor: rec.assignedColor,
+        assignedSky: rec.assignedSky,
+        ...chosenColor !== void 0 ? { chosenColor } : {},
+        ...chosenColorSky !== void 0 ? { chosenColorSky } : {},
+        ...chosenPicture !== void 0 ? { chosenPicture } : {}
+      });
+    }
+    return { version: FACTORY_LOOKS_VERSION, entries };
+  } catch {
+    return null;
+  }
+}
 
 // src/mods/simian-space/model/utf8-decode.ts
 function decodeUtf8Strict(bytes) {

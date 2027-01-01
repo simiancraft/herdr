@@ -38,7 +38,7 @@ export type FactoryPictureChoice =
   | { readonly kind: 'sky'; readonly slot: number }
   | { readonly kind: 'file'; readonly file: string };
 
-interface FactoryLookRecord {
+export interface FactoryLookRecord {
   readonly assignedColor: FactoryColorId;
   readonly assignedSky: number;
   readonly chosenColor?: FactoryColorId | undefined;
@@ -75,7 +75,7 @@ export function pictureSignature(look: ResolvedFactoryLook | undefined): string 
   return look.picture.kind === 'file' ? `file:${look.picture.file}` : `sky:${look.picture.slot}`;
 }
 
-const FACTORY_LOOKS_VERSION = 1 as const;
+export const FACTORY_LOOKS_VERSION = 1 as const;
 export const FACTORY_SKY_COUNT = 16 as const;
 export const FACTORY_LOOKS_DIR = 'data/simian-space/looks';
 export const FACTORY_BROKEN_PICTURE_NOTICE =
@@ -233,49 +233,6 @@ export function sanitizeFactoryPictureToken(factoryId: string): string {
 /** Look up a swatch by its hex value (`#rrggbb`), returning `null` when not one of the 10 swatches. */
 export function swatchForHex(hex: string): FactoryColorSwatch | null {
   return SWATCH_BY_HEX.get(hex.trim().toLowerCase()) ?? null;
-}
-
-/** True when `raw` is absent or parses cleanly as a `version: 1` `looks.json` document. */
-export function looksReadable(raw: string | null): boolean {
-  if (raw === null) return true;
-  return parseFactoryLooks(raw) !== null;
-}
-
-/** Parses `looks.json`, returning `EMPTY_FACTORY_LOOKS` when absent or damaged. */
-export function readFactoryLooks(raw: string | null): FactoryLooksDoc {
-  if (raw === null) return EMPTY_FACTORY_LOOKS;
-  return parseFactoryLooks(raw) ?? EMPTY_FACTORY_LOOKS;
-}
-
-/** Serializes a `FactoryLooksDoc` deterministically for `data/simian-space/looks.json`. */
-export function serializeFactoryLooks(doc: FactoryLooksDoc): string {
-  const pairs: [string, unknown][] = [];
-  for (const [id, entry] of doc.entries) {
-    const wire: [string, unknown][] = [
-      ['assignedColor', entry.assignedColor],
-      ['assignedSky', entry.assignedSky],
-    ];
-    if (entry.chosenColor !== undefined) {
-      wire.push(['chosenColor', entry.chosenColor]);
-      if (entry.chosenColorSky !== undefined) {
-        wire.push(['chosenColorSky', entry.chosenColorSky]);
-      }
-    }
-    if (entry.chosenPicture !== undefined) {
-      wire.push([
-        'chosenPicture',
-        entry.chosenPicture.kind === 'sky'
-          ? { kind: 'sky', slot: entry.chosenPicture.slot }
-          : { kind: 'file', file: entry.chosenPicture.file },
-      ]);
-    }
-    pairs.push([id, Object.fromEntries(wire)]);
-  }
-  return JSON.stringify(
-    { version: FACTORY_LOOKS_VERSION, factories: Object.fromEntries(pairs) },
-    null,
-    2,
-  );
 }
 
 /**
@@ -586,6 +543,19 @@ export function fitFactoryNameFontSize(
   return fallback;
 }
 
+export function isValidSkySlot(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value < FACTORY_SKY_COUNT
+  );
+}
+
+export function isValidColorId(value: unknown): value is FactoryColorId {
+  return typeof value === 'string' && SWATCH_BY_ID.has(value as FactoryColorId);
+}
+
 function swatchForColorId(id: FactoryColorId): FactoryColorSwatch {
   return SWATCH_BY_ID.get(id) ?? DEFAULT_SWATCH;
 }
@@ -732,81 +702,6 @@ function estimateProportionalWidthEm(text: string): number {
     }
   }
   return total;
-}
-
-function isValidSkySlot(value: unknown): value is number {
-  return (
-    typeof value === 'number' &&
-    Number.isSafeInteger(value) &&
-    value >= 0 &&
-    value < FACTORY_SKY_COUNT
-  );
-}
-
-function isValidColorId(value: unknown): value is FactoryColorId {
-  return typeof value === 'string' && SWATCH_BY_ID.has(value as FactoryColorId);
-}
-
-function parsePictureChoice(raw: unknown): FactoryPictureChoice | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const obj = raw as Record<string, unknown>;
-  if (obj.kind === 'sky') {
-    return isValidSkySlot(obj.slot) ? { kind: 'sky', slot: obj.slot } : null;
-  }
-  if (obj.kind === 'file') {
-    return typeof obj.file === 'string' && isOwnedFactoryPictureFile(obj.file)
-      ? { kind: 'file', file: obj.file }
-      : null;
-  }
-  return null;
-}
-
-function parseFactoryLooks(raw: string): FactoryLooksDoc | null {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    const root = parsed as Record<string, unknown>;
-    if (root.version !== FACTORY_LOOKS_VERSION) return null;
-    if (!root.factories || typeof root.factories !== 'object' || Array.isArray(root.factories)) {
-      return null;
-    }
-    const entries = new Map<string, FactoryLookRecord>();
-    for (const [id, item] of Object.entries(root.factories as Record<string, unknown>)) {
-      if (id.trim().length === 0 || !item || typeof item !== 'object' || Array.isArray(item)) {
-        return null;
-      }
-      const rec = item as Record<string, unknown>;
-      if (!(isValidColorId(rec.assignedColor) && isValidSkySlot(rec.assignedSky))) {
-        return null;
-      }
-      let chosenColor: FactoryColorId | undefined;
-      let chosenColorSky: number | undefined;
-      if (rec.chosenColor !== undefined) {
-        if (!isValidColorId(rec.chosenColor)) return null;
-        chosenColor = rec.chosenColor;
-        if (rec.chosenColorSky !== undefined) {
-          if (!isValidSkySlot(rec.chosenColorSky)) return null;
-          chosenColorSky = rec.chosenColorSky;
-        }
-      }
-      let chosenPicture: FactoryPictureChoice | undefined;
-      if (rec.chosenPicture !== undefined) {
-        const choice = parsePictureChoice(rec.chosenPicture);
-        if (choice === null) return null;
-        chosenPicture = choice;
-      }
-      entries.set(id, {
-        assignedColor: rec.assignedColor,
-        assignedSky: rec.assignedSky,
-        ...(chosenColor !== undefined ? { chosenColor } : {}),
-        ...(chosenColorSky !== undefined ? { chosenColorSky } : {}),
-        ...(chosenPicture !== undefined ? { chosenPicture } : {}),
-      });
-    }
-    return { version: FACTORY_LOOKS_VERSION, entries };
-  } catch {
-    return null;
-  }
 }
 
 function samePictureChoice(

@@ -42,15 +42,15 @@ const {
   FACTORY_SKY_PRESETS,
   factorySkyPreviewFocus,
   isOwnedFactoryPictureFile,
-  looksReadable,
   oklabDistance,
   pruneFactoryLooks,
-  readFactoryLooks,
   resetFactoryLookToDefaults,
   resolveFactoryLook,
   resolveFactoryLooksMap,
-  serializeFactoryLooks,
 } = await import('../../../../../src/mods/simian-space/model/factory/looks.ts');
+const { looksReadable, readFactoryLooks, serializeFactoryLooks } = await import(
+  '../../../../../src/mods/simian-space/model/factory/looks-file.ts'
+);
 
 const { SVG_EFFECT_NOTICE } = await import(
   '../../../../../src/mods/simian-space/model/factory/svg-risk.ts'

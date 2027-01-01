@@ -21,9 +21,9 @@ import {
   referencedFactoryPictureFiles,
   resetFactoryLookToDefaults,
   resolveFactoryLooksMap,
-  serializeFactoryLooks,
   swatchForHex,
 } from '../model/factory/looks.ts';
+import { serializeFactoryLooks } from '../model/factory/looks-file.ts';
 import { loaderHost } from './snapshot-store.ts';
 
 interface ObservedFactoriesState {
