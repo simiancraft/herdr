@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import {
   areMoonsClearOfEachOther,
   computeHelperPillRect,
-  computeSystemRowLayout,
   isMoonClearOfPill,
   MOON_DIAMETER_CARD,
-} from '../../../../../src/mods/simian-space/model/geometry.ts';
+} from '../../../../../src/mods/simian-space/model/body/moon-layout.ts';
+import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
+import { computeSystemRowLayout } from '../../../../../src/mods/simian-space/model/geometry.ts';
 import { buildLiveSnapshot } from '../../../../../src/mods/simian-space/model/live/snapshot.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type {

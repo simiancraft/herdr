@@ -547,107 +547,6 @@ function layoutFactoryDiagram(blocks, width, edges, requestedBranch) {
   }
   return { boxes, routes, width, height };
 }
-var MOON_BASE_THETA = -0.66;
-var MOON_DIAMETER_CARD = 26;
-var MOON_MARK_OVERHANG_PX = 4;
-var MOON_CLEARANCE_PX = 4;
-var HELPER_PILL_HEIGHT_PX = 21;
-var HELPER_PILL_RESERVED_WIDTH_PX = 184;
-var MOON_LAYOUT_CACHE_MAX = 128;
-var MAX_ORBITAL_MOONS = 10;
-var MOON_BADGE_RADIUS_PX = 7;
-var MOON_BADGE_INSET_PX = 3;
-var FULL_CIRCLE = Math.PI * 2;
-var ARC_SAMPLES = 720;
-var ROTATION_STEP_RAD = Math.PI / 360;
-var moonLayoutCache = /* @__PURE__ */ new Map();
-function computeHelperPillRect(frameSize) {
-  const safeFrame = Math.max(0, Math.round(frameSize));
-  const width = Math.min(safeFrame, HELPER_PILL_RESERVED_WIDTH_PX);
-  const height = Math.min(safeFrame, HELPER_PILL_HEIGHT_PX);
-  return {
-    left: safeFrame - width,
-    top: safeFrame - height,
-    right: safeFrame,
-    bottom: safeFrame
-  };
-}
-function isMoonClearOfPill(pos, diameter, pill) {
-  const horizClear = pos.left + diameter + MOON_MARK_OVERHANG_PX + MOON_CLEARANCE_PX <= pill.left || pos.left >= pill.right + MOON_CLEARANCE_PX;
-  const vertClear = pos.top + diameter + MOON_CLEARANCE_PX <= pill.top || pos.top - MOON_MARK_OVERHANG_PX >= pill.bottom + MOON_CLEARANCE_PX;
-  return horizClear || vertClear;
-}
-function areMoonsClearOfEachOther(a, b, diameter) {
-  const half = diameter / 2;
-  const ax = a.left + half;
-  const ay = a.top + half;
-  const bx = b.left + half;
-  const by = b.top + half;
-  if (Math.hypot(ax - bx, ay - by) < diameter + MOON_CLEARANCE_PX) {
-    return false;
-  }
-  const aBadgeX = a.left + diameter - MOON_BADGE_INSET_PX;
-  const aBadgeY = a.top + MOON_BADGE_INSET_PX;
-  const bBadgeX = b.left + diameter - MOON_BADGE_INSET_PX;
-  const bBadgeY = b.top + MOON_BADGE_INSET_PX;
-  const badgeToMoonMin = MOON_BADGE_RADIUS_PX + half + MOON_CLEARANCE_PX;
-  if (Math.hypot(aBadgeX - bx, aBadgeY - by) < badgeToMoonMin) {
-    return false;
-  }
-  if (Math.hypot(bBadgeX - ax, bBadgeY - ay) < badgeToMoonMin) {
-    return false;
-  }
-  if (Math.hypot(aBadgeX - bBadgeX, aBadgeY - bBadgeY) < MOON_BADGE_RADIUS_PX * 2 + MOON_CLEARANCE_PX) {
-    return false;
-  }
-  return true;
-}
-function layoutPlanetMoons(opts) {
-  const diameter = MOON_DIAMETER_CARD;
-  const count = Math.min(MAX_ORBITAL_MOONS, Math.max(0, Math.floor(opts.moonCount)));
-  const frameSize = count === 0 ? 0 : Math.max(diameter, Math.round(opts.frameSize));
-  const hasPill = opts.hasHelperPill !== false;
-  const cacheKey = `${frameSize}:${count}:${hasPill ? 1 : 0}`;
-  const cached = moonLayoutCache.get(cacheKey);
-  if (cached !== void 0) {
-    return cached;
-  }
-  const computed = computePlanetMoons(frameSize, diameter, count, hasPill);
-  const frozen = freezeMoonLayout(computed);
-  if (moonLayoutCache.size >= MOON_LAYOUT_CACHE_MAX) {
-    const oldestKey = moonLayoutCache.keys().next().value;
-    if (oldestKey !== void 0) {
-      moonLayoutCache.delete(oldestKey);
-    }
-  }
-  moonLayoutCache.set(cacheKey, frozen);
-  return frozen;
-}
-function selectOrbitalMoons(moons, maxCount, isPriority, isSelected) {
-  const limit = Math.max(0, Math.floor(maxCount));
-  if (limit === 0 || moons.length === 0) return [];
-  if (moons.length <= limit) return [...moons];
-  const picked = /* @__PURE__ */ new Set();
-  const addMatching = (pred) => {
-    for (let i = 0; i < moons.length && picked.size < limit; i += 1) {
-      if (picked.has(i)) continue;
-      const item = moons[i];
-      if (item !== void 0 && pred(item)) {
-        picked.add(i);
-      }
-    }
-  };
-  if (isSelected) addMatching(isSelected);
-  addMatching(isPriority);
-  addMatching(() => true);
-  const orderedIndices = [...picked].sort((a, b) => a - b);
-  const result = [];
-  for (const idx of orderedIndices) {
-    const item = moons[idx];
-    if (item !== void 0) result.push(item);
-  }
-  return result;
-}
 function isValidViewportSize(size2) {
   return size2 !== null && size2 !== void 0 && Number.isFinite(size2.width) && Number.isFinite(size2.height) && size2.width > 0 && size2.height > 0;
 }
@@ -731,114 +630,6 @@ function waypoints(a, b, boxes, gutter) {
     [lane, by],
     [end - 3 * dir, by]
   ];
-}
-function freezeMoonLayout(layout) {
-  const frozenPill = layout.pillRect !== null ? Object.freeze({ ...layout.pillRect }) : null;
-  const frozenPositions = Object.freeze(layout.positions.map((p) => Object.freeze({ ...p })));
-  return Object.freeze({
-    diameter: layout.diameter,
-    pillRect: frozenPill,
-    positions: frozenPositions,
-    mode: layout.mode
-  });
-}
-function moonPositionAt(frameSize, diameter, theta) {
-  const radius2 = Math.max(0, (frameSize - diameter) / 2);
-  return {
-    left: Math.round(radius2 * (1 + Math.cos(theta))),
-    top: Math.round(radius2 * (1 + Math.sin(theta))),
-    theta
-  };
-}
-function allPairsClear(positions, diameter) {
-  for (let i = 0; i < positions.length; i += 1) {
-    const a = positions[i];
-    if (!a) continue;
-    for (let j = i + 1; j < positions.length; j += 1) {
-      const b = positions[j];
-      if (b && !areMoonsClearOfEachOther(a, b, diameter)) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-function positionsFit(positions, diameter, pill) {
-  if (pill !== null) {
-    for (const pos of positions) {
-      if (!isMoonClearOfPill(pos, diameter, pill)) {
-        return false;
-      }
-    }
-  }
-  return allPairsClear(positions, diameter);
-}
-function computePlanetMoons(frameSize, diameter, count, hasPill) {
-  if (count === 0) {
-    return { diameter, pillRect: null, positions: [], mode: "default" };
-  }
-  const pillRect = hasPill ? computeHelperPillRect(frameSize) : null;
-  const maxDelta = Math.PI / count;
-  const maxSteps = Math.ceil(maxDelta / ROTATION_STEP_RAD);
-  for (let step = 0; step <= maxSteps; step += 1) {
-    const absDelta = Math.min(maxDelta, step * ROTATION_STEP_RAD);
-    const deltas = step === 0 ? [0] : [-absDelta, absDelta];
-    for (const delta of deltas) {
-      const positions = [];
-      for (let i = 0; i < count; i += 1) {
-        positions.push(
-          moonPositionAt(frameSize, diameter, MOON_BASE_THETA + delta + i * FULL_CIRCLE / count)
-        );
-      }
-      if (positionsFit(positions, diameter, pillRect)) {
-        return {
-          diameter,
-          pillRect,
-          positions,
-          mode: step === 0 ? "default" : "rotated"
-        };
-      }
-    }
-  }
-  const clearFlags = [];
-  for (let i = 0; i < ARC_SAMPLES; i += 1) {
-    const theta = i * FULL_CIRCLE / ARC_SAMPLES;
-    const pos = moonPositionAt(frameSize, diameter, theta);
-    clearFlags.push(pillRect === null || isMoonClearOfPill(pos, diameter, pillRect));
-  }
-  let bestStart = -1;
-  let bestLen = 0;
-  for (let i = 0; i < ARC_SAMPLES; i += 1) {
-    if (clearFlags[i] && !clearFlags[(i - 1 + ARC_SAMPLES) % ARC_SAMPLES]) {
-      let len = 0;
-      while (len < ARC_SAMPLES && clearFlags[(i + len) % ARC_SAMPLES]) {
-        len += 1;
-      }
-      if (len > bestLen) {
-        bestLen = len;
-        bestStart = i;
-      }
-    }
-  }
-  if (bestLen === 0 && clearFlags[0]) {
-    bestStart = 0;
-    bestLen = ARC_SAMPLES;
-  }
-  if (bestLen > 0) {
-    const startRad = bestStart * FULL_CIRCLE / ARC_SAMPLES;
-    const spanRad = (bestLen - 1) * FULL_CIRCLE / ARC_SAMPLES;
-    for (let k = count; k >= 1; k -= 1) {
-      const positions = [];
-      for (let i = 0; i < k; i += 1) {
-        const theta = k === 1 ? startRad + spanRad / 2 : startRad + i * spanRad / (k - 1);
-        positions.push(moonPositionAt(frameSize, diameter, theta));
-      }
-      if (positionsFit(positions, diameter, pillRect)) {
-        return { diameter, pillRect, positions, mode: "arc" };
-      }
-    }
-  }
-  return { diameter, pillRect, positions: [], mode: "arc" };
 }
 function positive(value) {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
@@ -64524,6 +64315,217 @@ function renderDirectoryTile(t, peer, handlers) {
 import { h_flex as h_flex92, v_flex as v_flex82 } from "gpui-base";
 import { div as div130, svg as svg37 } from "gpui-kit";
 
+// src/mods/simian-space/model/body/moon-layout.ts
+var MOON_BASE_THETA = -0.66;
+var MOON_DIAMETER_CARD = 26;
+var MOON_MARK_OVERHANG_PX = 4;
+var MOON_CLEARANCE_PX = 4;
+var HELPER_PILL_HEIGHT_PX = 21;
+var HELPER_PILL_RESERVED_WIDTH_PX = 184;
+var MOON_LAYOUT_CACHE_MAX = 128;
+var MAX_ORBITAL_MOONS = 10;
+var MOON_BADGE_RADIUS_PX = 7;
+var MOON_BADGE_INSET_PX = 3;
+var FULL_CIRCLE = Math.PI * 2;
+var ARC_SAMPLES = 720;
+var ROTATION_STEP_RAD = Math.PI / 360;
+var moonLayoutCache = /* @__PURE__ */ new Map();
+function computeHelperPillRect(frameSize) {
+  const safeFrame = Math.max(0, Math.round(frameSize));
+  const width = Math.min(safeFrame, HELPER_PILL_RESERVED_WIDTH_PX);
+  const height = Math.min(safeFrame, HELPER_PILL_HEIGHT_PX);
+  return {
+    left: safeFrame - width,
+    top: safeFrame - height,
+    right: safeFrame,
+    bottom: safeFrame
+  };
+}
+function isMoonClearOfPill(pos, diameter, pill) {
+  const horizClear = pos.left + diameter + MOON_MARK_OVERHANG_PX + MOON_CLEARANCE_PX <= pill.left || pos.left >= pill.right + MOON_CLEARANCE_PX;
+  const vertClear = pos.top + diameter + MOON_CLEARANCE_PX <= pill.top || pos.top - MOON_MARK_OVERHANG_PX >= pill.bottom + MOON_CLEARANCE_PX;
+  return horizClear || vertClear;
+}
+function areMoonsClearOfEachOther(a, b, diameter) {
+  const half = diameter / 2;
+  const ax = a.left + half;
+  const ay = a.top + half;
+  const bx = b.left + half;
+  const by = b.top + half;
+  if (Math.hypot(ax - bx, ay - by) < diameter + MOON_CLEARANCE_PX) {
+    return false;
+  }
+  const aBadgeX = a.left + diameter - MOON_BADGE_INSET_PX;
+  const aBadgeY = a.top + MOON_BADGE_INSET_PX;
+  const bBadgeX = b.left + diameter - MOON_BADGE_INSET_PX;
+  const bBadgeY = b.top + MOON_BADGE_INSET_PX;
+  const badgeToMoonMin = MOON_BADGE_RADIUS_PX + half + MOON_CLEARANCE_PX;
+  if (Math.hypot(aBadgeX - bx, aBadgeY - by) < badgeToMoonMin) {
+    return false;
+  }
+  if (Math.hypot(bBadgeX - ax, bBadgeY - ay) < badgeToMoonMin) {
+    return false;
+  }
+  if (Math.hypot(aBadgeX - bBadgeX, aBadgeY - bBadgeY) < MOON_BADGE_RADIUS_PX * 2 + MOON_CLEARANCE_PX) {
+    return false;
+  }
+  return true;
+}
+function layoutPlanetMoons(opts) {
+  const diameter = MOON_DIAMETER_CARD;
+  const count = Math.min(MAX_ORBITAL_MOONS, Math.max(0, Math.floor(opts.moonCount)));
+  const frameSize = count === 0 ? 0 : Math.max(diameter, Math.round(opts.frameSize));
+  const hasPill = opts.hasHelperPill !== false;
+  const cacheKey = `${frameSize}:${count}:${hasPill ? 1 : 0}`;
+  const cached = moonLayoutCache.get(cacheKey);
+  if (cached !== void 0) {
+    return cached;
+  }
+  const computed = computePlanetMoons(frameSize, diameter, count, hasPill);
+  const frozen = freezeMoonLayout(computed);
+  if (moonLayoutCache.size >= MOON_LAYOUT_CACHE_MAX) {
+    const oldestKey = moonLayoutCache.keys().next().value;
+    if (oldestKey !== void 0) {
+      moonLayoutCache.delete(oldestKey);
+    }
+  }
+  moonLayoutCache.set(cacheKey, frozen);
+  return frozen;
+}
+function selectOrbitalMoons(moons, maxCount, isPriority, isSelected) {
+  const limit = Math.max(0, Math.floor(maxCount));
+  if (limit === 0 || moons.length === 0) return [];
+  if (moons.length <= limit) return [...moons];
+  const picked = /* @__PURE__ */ new Set();
+  const addMatching = (pred) => {
+    for (let i = 0; i < moons.length && picked.size < limit; i += 1) {
+      if (picked.has(i)) continue;
+      const item = moons[i];
+      if (item !== void 0 && pred(item)) {
+        picked.add(i);
+      }
+    }
+  };
+  if (isSelected) addMatching(isSelected);
+  addMatching(isPriority);
+  addMatching(() => true);
+  const orderedIndices = [...picked].sort((a, b) => a - b);
+  const result = [];
+  for (const idx of orderedIndices) {
+    const item = moons[idx];
+    if (item !== void 0) result.push(item);
+  }
+  return result;
+}
+function freezeMoonLayout(layout) {
+  const frozenPill = layout.pillRect !== null ? Object.freeze({ ...layout.pillRect }) : null;
+  const frozenPositions = Object.freeze(layout.positions.map((p) => Object.freeze({ ...p })));
+  return Object.freeze({
+    diameter: layout.diameter,
+    pillRect: frozenPill,
+    positions: frozenPositions,
+    mode: layout.mode
+  });
+}
+function moonPositionAt(frameSize, diameter, theta) {
+  const radius2 = Math.max(0, (frameSize - diameter) / 2);
+  return {
+    left: Math.round(radius2 * (1 + Math.cos(theta))),
+    top: Math.round(radius2 * (1 + Math.sin(theta))),
+    theta
+  };
+}
+function allPairsClear(positions, diameter) {
+  for (let i = 0; i < positions.length; i += 1) {
+    const a = positions[i];
+    if (!a) continue;
+    for (let j = i + 1; j < positions.length; j += 1) {
+      const b = positions[j];
+      if (b && !areMoonsClearOfEachOther(a, b, diameter)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+function positionsFit(positions, diameter, pill) {
+  if (pill !== null) {
+    for (const pos of positions) {
+      if (!isMoonClearOfPill(pos, diameter, pill)) {
+        return false;
+      }
+    }
+  }
+  return allPairsClear(positions, diameter);
+}
+function computePlanetMoons(frameSize, diameter, count, hasPill) {
+  if (count === 0) {
+    return { diameter, pillRect: null, positions: [], mode: "default" };
+  }
+  const pillRect = hasPill ? computeHelperPillRect(frameSize) : null;
+  const maxDelta = Math.PI / count;
+  const maxSteps = Math.ceil(maxDelta / ROTATION_STEP_RAD);
+  for (let step = 0; step <= maxSteps; step += 1) {
+    const absDelta = Math.min(maxDelta, step * ROTATION_STEP_RAD);
+    const deltas = step === 0 ? [0] : [-absDelta, absDelta];
+    for (const delta of deltas) {
+      const positions = [];
+      for (let i = 0; i < count; i += 1) {
+        positions.push(
+          moonPositionAt(frameSize, diameter, MOON_BASE_THETA + delta + i * FULL_CIRCLE / count)
+        );
+      }
+      if (positionsFit(positions, diameter, pillRect)) {
+        return {
+          diameter,
+          pillRect,
+          positions,
+          mode: step === 0 ? "default" : "rotated"
+        };
+      }
+    }
+  }
+  const clearFlags = [];
+  for (let i = 0; i < ARC_SAMPLES; i += 1) {
+    const theta = i * FULL_CIRCLE / ARC_SAMPLES;
+    const pos = moonPositionAt(frameSize, diameter, theta);
+    clearFlags.push(pillRect === null || isMoonClearOfPill(pos, diameter, pillRect));
+  }
+  let bestStart = -1;
+  let bestLen = 0;
+  for (let i = 0; i < ARC_SAMPLES; i += 1) {
+    if (clearFlags[i] && !clearFlags[(i - 1 + ARC_SAMPLES) % ARC_SAMPLES]) {
+      let len = 0;
+      while (len < ARC_SAMPLES && clearFlags[(i + len) % ARC_SAMPLES]) {
+        len += 1;
+      }
+      if (len > bestLen) {
+        bestLen = len;
+        bestStart = i;
+      }
+    }
+  }
+  if (bestLen === 0 && clearFlags[0]) {
+    bestStart = 0;
+    bestLen = ARC_SAMPLES;
+  }
+  if (bestLen > 0) {
+    const startRad = bestStart * FULL_CIRCLE / ARC_SAMPLES;
+    const spanRad = (bestLen - 1) * FULL_CIRCLE / ARC_SAMPLES;
+    for (let k = count; k >= 1; k -= 1) {
+      const positions = [];
+      for (let i = 0; i < k; i += 1) {
+        const theta = k === 1 ? startRad + spanRad / 2 : startRad + i * spanRad / (k - 1);
+        positions.push(moonPositionAt(frameSize, diameter, theta));
+      }
+      if (positionsFit(positions, diameter, pillRect)) {
+        return { diameter, pillRect, positions, mode: "arc" };
+      }
+    }
+  }
+  return { diameter, pillRect, positions: [], mode: "arc" };
+}
+
 // src/mods/simian-space/bodies/planet.ts
 import { div as div129, image as image13 } from "gpui-kit";
 var PLANET_TONE_COLOR = {
@@ -77486,7 +77488,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "4f2c9fdaa09e39d8" : "source";
+var BUILD_MARK = true ? "0a1effe2f8f13133" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

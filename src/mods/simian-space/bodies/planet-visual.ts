@@ -1,9 +1,9 @@
 import type { Context, NativeElement } from 'gpui-kit';
 import { ART, ICONS, planetArtPath, planetThumbPath, stableHash } from '../model/assets.ts';
+import { layoutPlanetMoons, selectOrbitalMoons } from '../model/body/moon-layout.ts';
 import { formatHelperSubtreeTooltip, formatMoonSatelliteTooltip } from '../model/format/agent.ts';
 import { attentionWords } from '../model/format/fleet.ts';
 import { formatCountNoun } from '../model/format/grammar.ts';
-import { layoutPlanetMoons, selectOrbitalMoons } from '../model/geometry.ts';
 import { callSign, planetDiameter, STATUS_PRESENTATION } from '../model/presentation.ts';
 import type { AgentStatus, Body } from '../model/types.ts';
 import type { UiTokens } from '../ui/tokens.ts';
