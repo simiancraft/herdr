@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "89cf7b991fe4524a" : "source";
+var BUILD_MARK = true ? "a42db016a6b42323" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -9354,12 +9354,10 @@ function buildNeutralPasswordInputSkin(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-pie-chart.ts
+// src/lib/simian-herdr-ui/skins/neutral-series-chart.ts
 var EMPTY_MIN_HEIGHT_COMPACT = 112;
 var EMPTY_MIN_HEIGHT_REGULAR = 152;
-var LEGEND_MIN_WIDTH_COMPACT = 168;
-var LEGEND_MIN_WIDTH_REGULAR = 200;
-function buildNeutralPieChartSkin(t) {
+function buildNeutralSeriesChartSkin(t) {
   return {
     root: {
       base: {
@@ -9384,7 +9382,6 @@ function buildNeutralPieChartSkin(t) {
     plotFrame: {
       base: {
         position: "relative",
-        flexShrink: t.space.s0,
         bg: t.colors.well,
         borderWidth: t.stroke.hairline,
         borderColor: t.colors.rule,
@@ -9408,6 +9405,96 @@ function buildNeutralPieChartSkin(t) {
           }
         }
       }
+    },
+    legend: {
+      base: {
+        width: "full",
+        gap: t.space.s10,
+        alignItems: "center",
+        padding: { y: t.space.s2 }
+      },
+      densities: {
+        compact: {
+          gap: t.space.s8,
+          padding: { y: t.space.s1 }
+        },
+        regular: {
+          gap: t.space.s10,
+          padding: { y: t.space.s2 }
+        }
+      }
+    },
+    legendItem: {
+      base: {
+        gap: t.space.s4,
+        alignItems: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: {
+        compact: {
+          gap: t.space.s3
+        },
+        regular: {
+          gap: t.space.s4
+        }
+      }
+    },
+    tooltipSlot: {
+      base: {
+        width: "full",
+        padding: { top: t.space.s2 }
+      },
+      densities: {
+        compact: {
+          padding: { top: t.space.s1 }
+        },
+        regular: {
+          padding: { top: t.space.s2 }
+        }
+      }
+    },
+    empty: {
+      base: {
+        width: "full",
+        minHeight: EMPTY_MIN_HEIGHT_REGULAR,
+        padding: t.space.s16,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.rule,
+        radius: t.radius.xs,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: {
+        compact: {
+          minHeight: EMPTY_MIN_HEIGHT_COMPACT,
+          padding: t.space.s10
+        },
+        regular: {
+          minHeight: EMPTY_MIN_HEIGHT_REGULAR,
+          padding: t.space.s16
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-pie-chart.ts
+var LEGEND_MIN_WIDTH_COMPACT = 168;
+var LEGEND_MIN_WIDTH_REGULAR = 200;
+function buildNeutralPieChartSkin(t) {
+  const chart = buildNeutralSeriesChartSkin(t);
+  return {
+    ...chart,
+    plotFrame: {
+      ...chart.plotFrame,
+      base: { ...chart.plotFrame.base, flexShrink: t.space.s0 }
     },
     legend: {
       base: {
@@ -9463,47 +9550,6 @@ function buildNeutralPieChartSkin(t) {
           edgeRules: {
             left: { width: t.stroke.strong, color: t.colors.accent }
           }
-        }
-      }
-    },
-    tooltipSlot: {
-      base: {
-        width: "full",
-        padding: { top: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          padding: { top: t.space.s1 }
-        },
-        regular: {
-          padding: { top: t.space.s2 }
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR,
-        padding: t.space.s16,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT,
-          padding: t.space.s10
-        },
-        regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR,
-          padding: t.space.s16
         }
       }
     }
@@ -10009,59 +10055,15 @@ function buildNeutralProgressSkin(t) {
 }
 
 // src/lib/simian-herdr-ui/skins/neutral-radial-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT2 = 112;
-var EMPTY_MIN_HEIGHT_REGULAR2 = 152;
 var LEGEND_MIN_WIDTH_COMPACT2 = 156;
 var LEGEND_MIN_WIDTH_REGULAR2 = 180;
 function buildNeutralRadialChartSkin(t) {
+  const chart = buildNeutralSeriesChartSkin(t);
   return {
-    root: {
-      base: {
-        padding: t.space.s12,
-        gap: t.space.s8,
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm
-      },
-      densities: {
-        compact: {
-          padding: t.space.s8,
-          gap: t.space.s6
-        },
-        regular: {
-          padding: t.space.s12,
-          gap: t.space.s8
-        }
-      }
-    },
+    ...chart,
     plotFrame: {
-      base: {
-        position: "relative",
-        flexShrink: t.space.s0,
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.sm,
-        overflowHidden: true,
-        cursor: "pointer",
-        hover: {
-          borderColor: t.colors.edge
-        }
-      },
-      states: {
-        active: {
-          borderColor: t.colors.edge
-        },
-        focused: {
-          focusRing: {
-            frameColor: t.colors.focusRing,
-            frameWidth: t.stroke.focusFrame,
-            separatorColor: t.colors.focusSeparator,
-            separatorWidth: t.stroke.focusSeparator
-          }
-        }
-      }
+      ...chart.plotFrame,
+      base: { ...chart.plotFrame.base, flexShrink: t.space.s0, radius: t.radius.sm }
     },
     legend: {
       base: {
@@ -10115,47 +10117,6 @@ function buildNeutralRadialChartSkin(t) {
           edgeRules: {
             left: { width: t.stroke.strong, color: t.colors.accent }
           }
-        }
-      }
-    },
-    tooltipSlot: {
-      base: {
-        width: "full",
-        padding: { top: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          padding: { top: t.space.s1 }
-        },
-        regular: {
-          padding: { top: t.space.s2 }
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR2,
-        padding: t.space.s16,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT2,
-          padding: t.space.s10
-        },
-        regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR2,
-          padding: t.space.s16
         }
       }
     }
@@ -11486,137 +11447,6 @@ function buildNeutralSeparatorSkin(t) {
       }
     },
     trailingRule: rulePart
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-series-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT3 = 112;
-var EMPTY_MIN_HEIGHT_REGULAR3 = 152;
-function buildNeutralSeriesChartSkin(t) {
-  return {
-    root: {
-      base: {
-        padding: t.space.s12,
-        gap: t.space.s8,
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm
-      },
-      densities: {
-        compact: {
-          padding: t.space.s8,
-          gap: t.space.s6
-        },
-        regular: {
-          padding: t.space.s12,
-          gap: t.space.s8
-        }
-      }
-    },
-    plotFrame: {
-      base: {
-        position: "relative",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        overflowHidden: true,
-        cursor: "pointer",
-        hover: {
-          borderColor: t.colors.edge
-        }
-      },
-      states: {
-        active: {
-          borderColor: t.colors.edge
-        },
-        focused: {
-          focusRing: {
-            frameColor: t.colors.focusRing,
-            frameWidth: t.stroke.focusFrame,
-            separatorColor: t.colors.focusSeparator,
-            separatorWidth: t.stroke.focusSeparator
-          }
-        }
-      }
-    },
-    legend: {
-      base: {
-        width: "full",
-        gap: t.space.s10,
-        alignItems: "center",
-        padding: { y: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          gap: t.space.s8,
-          padding: { y: t.space.s1 }
-        },
-        regular: {
-          gap: t.space.s10,
-          padding: { y: t.space.s2 }
-        }
-      }
-    },
-    legendItem: {
-      base: {
-        gap: t.space.s4,
-        alignItems: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          gap: t.space.s3
-        },
-        regular: {
-          gap: t.space.s4
-        }
-      }
-    },
-    tooltipSlot: {
-      base: {
-        width: "full",
-        padding: { top: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          padding: { top: t.space.s1 }
-        },
-        regular: {
-          padding: { top: t.space.s2 }
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
-        padding: t.space.s16,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT3,
-          padding: t.space.s10
-        },
-        regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
-          padding: t.space.s16
-        }
-      }
-    }
   };
 }
 

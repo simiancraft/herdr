@@ -12,8 +12,11 @@ import { type KitTokens, READOUT_FONT } from './tokens.ts';
 const EMPTY_MIN_HEIGHT_COMPACT = 112;
 const EMPTY_MIN_HEIGHT_REGULAR = 152;
 
-/** Builds the neutral skin part map for `area-chart`, `bar-chart`, `line-chart`, and `radar-chart`. */
-export function buildNeutralSeriesChartSkin(t: KitTokens): ComponentSkinParts {
+/**
+ * Builds the neutral skin part map for `area-chart`, `bar-chart`, `line-chart`, and `radar-chart`.
+ * `pie-chart` and `radial-chart` take it too, with a legend of their own.
+ */
+export function buildNeutralSeriesChartSkin(t: KitTokens) {
   return {
     root: {
       base: {
@@ -138,5 +141,5 @@ export function buildNeutralSeriesChartSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
+  } satisfies ComponentSkinParts;
 }

@@ -7,63 +7,20 @@
  */
 
 import type { ComponentSkinParts } from './contract.ts';
-import { type KitTokens, READOUT_FONT } from './tokens.ts';
+import { buildNeutralSeriesChartSkin } from './neutral-series-chart.ts';
+import type { KitTokens } from './tokens.ts';
 
-const EMPTY_MIN_HEIGHT_COMPACT = 112;
-const EMPTY_MIN_HEIGHT_REGULAR = 152;
 const LEGEND_MIN_WIDTH_COMPACT = 156;
 const LEGEND_MIN_WIDTH_REGULAR = 180;
 
 /** Builds the neutral skin part map for `radial-chart`. */
 export function buildNeutralRadialChartSkin(t: KitTokens): ComponentSkinParts {
+  const chart = buildNeutralSeriesChartSkin(t);
   return {
-    root: {
-      base: {
-        padding: t.space.s12,
-        gap: t.space.s8,
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm,
-      },
-      densities: {
-        compact: {
-          padding: t.space.s8,
-          gap: t.space.s6,
-        },
-        regular: {
-          padding: t.space.s12,
-          gap: t.space.s8,
-        },
-      },
-    },
+    ...chart,
     plotFrame: {
-      base: {
-        position: 'relative',
-        flexShrink: t.space.s0,
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.sm,
-        overflowHidden: true,
-        cursor: 'pointer',
-        hover: {
-          borderColor: t.colors.edge,
-        },
-      },
-      states: {
-        active: {
-          borderColor: t.colors.edge,
-        },
-        focused: {
-          focusRing: {
-            frameColor: t.colors.focusRing,
-            frameWidth: t.stroke.focusFrame,
-            separatorColor: t.colors.focusSeparator,
-            separatorWidth: t.stroke.focusSeparator,
-          },
-        },
-      },
+      ...chart.plotFrame,
+      base: { ...chart.plotFrame.base, flexShrink: t.space.s0, radius: t.radius.sm },
     },
     legend: {
       base: {
@@ -117,47 +74,6 @@ export function buildNeutralRadialChartSkin(t: KitTokens): ComponentSkinParts {
           edgeRules: {
             left: { width: t.stroke.strong, color: t.colors.accent },
           },
-        },
-      },
-    },
-    tooltipSlot: {
-      base: {
-        width: 'full',
-        padding: { top: t.space.s2 },
-      },
-      densities: {
-        compact: {
-          padding: { top: t.space.s1 },
-        },
-        regular: {
-          padding: { top: t.space.s2 },
-        },
-      },
-    },
-    empty: {
-      base: {
-        width: 'full',
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR,
-        padding: t.space.s16,
-        alignItems: 'center',
-        justifyContent: 'center',
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-      },
-      densities: {
-        compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT,
-          padding: t.space.s10,
-        },
-        regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR,
-          padding: t.space.s16,
         },
       },
     },
