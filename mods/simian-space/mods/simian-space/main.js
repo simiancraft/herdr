@@ -4653,6 +4653,15 @@ function resolveEscapeLadder(input) {
   return { kind: "none" };
 }
 
+// src/mods/simian-space/model/remembered.ts
+function remembered(make) {
+  const known = /* @__PURE__ */ new WeakMap();
+  return (of) => {
+    if (!known.has(of)) known.set(of, make(of));
+    return known.get(of);
+  };
+}
+
 // src/mods/simian-space/model/format/grammar.ts
 function formatCountNoun(count, singular, plural) {
   return `${count} ${count === 1 ? singular : plural}`;
@@ -5315,7 +5324,7 @@ function rateWords({ read: reads, written: writes }, chars = Number.POSITIVE_INF
 function rateLine(body, chars) {
   return rateWords(ratesOf([body]), chars);
 }
-function usageSummary(bodies) {
+var usageSummary = remembered((bodies) => {
   const rates = ratesOf(bodies);
   let peak = 0, highest = null, full = 0;
   let covered = true;
@@ -5346,7 +5355,7 @@ function usageSummary(bodies) {
       ...helperRead + helperWritten > 0 ? { helpers: { readPerMin: helperRead, writtenPerMin: helperWritten } } : {}
     })
   };
-}
+});
 function helperShareText(rates) {
   const { helpers } = rates;
   if (helpers === void 0) return null;
@@ -7463,9 +7472,9 @@ function attentionSummary(snapshot) {
 }
 
 // src/mods/simian-space/model/agent-places.ts
-function placesOf(index) {
-  return index.places ?? index.orderedBodies.map((body) => ({ id: body.id, body }));
-}
+var placesOf = remembered(
+  (index) => index.places ?? index.orderedBodies.map((body) => ({ id: body.id, body }))
+);
 function rootOfPlace(places2, id) {
   const place3 = places2.find((other) => other.id === id);
   if (place3 === void 0) return null;
@@ -40703,8 +40712,8 @@ function resolveRovingStopKey(candidates, rememberedKey) {
   const focusables = candidates.filter((c) => c.focusable);
   if (focusables.length === 0) return null;
   if (rememberedKey !== null) {
-    const remembered = focusables.find((c) => c.key === rememberedKey && !c.disabled);
-    if (remembered !== void 0) return remembered.key;
+    const remembered2 = focusables.find((c) => c.key === rememberedKey && !c.disabled);
+    if (remembered2 !== void 0) return remembered2.key;
   }
   const preferredEnabled = focusables.find((c) => c.preferred && !c.disabled);
   if (preferredEnabled !== void 0) return preferredEnabled.key;
@@ -77532,7 +77541,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "477c96aef5574417" : "source";
+var BUILD_MARK = true ? "2f7b417ee6bacff6" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -81687,8 +81696,8 @@ function renderCarousel(context, options) {
   const inView2 = (i) => i === s.index || i * stride >= offset && (i + 1) * stride - gap2 <= offset + viewportWidth;
   const cutByEdge = (i) => (i + 1) * stride - gap2 > offset && i * stride < offset + viewportWidth;
   const available = (i) => inView2(i) && items[i]?.disabled !== true;
-  const remembered = items.findIndex((item) => item.id === s.focusedKey);
-  const stop = remembered >= 0 && available(remembered) ? remembered : available(s.index) ? s.index : items.findIndex((_, i) => available(i));
+  const remembered2 = items.findIndex((item) => item.id === s.focusedKey);
+  const stop = remembered2 >= 0 && available(remembered2) ? remembered2 : available(s.index) ? s.index : items.findIndex((_, i) => available(i));
   const slides = items.map((item, i) => {
     const props2 = toSlideProps(item, i);
     const unavailable = props2.unavailable === true;
@@ -82117,12 +82126,12 @@ function createInitialFocusState(options) {
     };
   }
   const initialId = `nav-${options.initialTab}`;
-  const remembered = /* @__PURE__ */ new Map([["shell:tabs", initialId]]);
+  const remembered2 = /* @__PURE__ */ new Map([["shell:tabs", initialId]]);
   return {
     visible: true,
     activeStopId: "shell:tabs",
     activeMemberId: initialId,
-    rememberedByStop: remembered,
+    rememberedByStop: remembered2,
     lastOrderByStop: /* @__PURE__ */ new Map(),
     invokerStack: [],
     // The mark stands ready for the keys; nobody has asked yet what the destination is.

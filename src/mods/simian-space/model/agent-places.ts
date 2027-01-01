@@ -1,3 +1,4 @@
+import { remembered } from './remembered.ts';
 import type { SnapshotIndex } from './select/snapshot-index.ts';
 import type { Body } from './types.ts';
 
@@ -13,9 +14,10 @@ export type AgentPlace =
   | { readonly id: string; readonly body: null; readonly ended: EndedAgent };
 
 /** Every place in order. `orderedBodies` names the running agents alone, for all totals. */
-export function placesOf(index: SnapshotIndex): readonly AgentPlace[] {
-  return index.places ?? index.orderedBodies.map((body) => ({ id: body.id, body }));
-}
+export const placesOf = remembered(
+  (index: SnapshotIndex): readonly AgentPlace[] =>
+    index.places ?? index.orderedBodies.map((body) => ({ id: body.id, body })),
+);
 
 /** The planet a place belongs to, also after the agent ended; null without a place. */
 export function rootOfPlace(places: readonly AgentPlace[], id: string): string | null {
