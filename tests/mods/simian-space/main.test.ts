@@ -110,6 +110,36 @@ function mountAndSelectLead() {
   return { view, cx, root };
 }
 
+/** The solar system that the demo tests open, and the name of its row of planets. */
+const ROW = 'system-row-demo/sys-nav';
+
+/** The track that holds the cards of the shown solar system, in their order. */
+function planetRow(root: RecordedNode): RecordedNode | null {
+  if (root.idName?.startsWith('system-row-') === true && root.idName.endsWith('-track')) {
+    return root;
+  }
+  return root.childNodes.map(planetRow).find((found) => found !== null) ?? null;
+}
+
+/** The planets that have a mark above the row, in the order of their cards. */
+function markIds(root: RecordedNode): string[] {
+  const marks = findById(root, `${ROW}-marks`)?.childNodes ?? [];
+  return marks.flatMap(({ idName }) =>
+    idName?.startsWith(`${ROW}-mark-`) === true ? [idName.slice(`${ROW}-mark-`.length)] : [],
+  );
+}
+
+/** Whether the text beside the marks, such as `4 to 7 of 12`, includes the planet. */
+function isInView(root: RecordedNode, planetId: string): boolean {
+  const at = markIds(root).indexOf(planetId) + 1;
+  if (at === 0) throw new Error(`${planetId} has no mark`);
+  const place = findById(root, `${ROW}-position`);
+  const [first = 0, last = first] = (place === null ? '' : collectText(place).join(''))
+    .split(' of ', 1)
+    .flatMap((shown) => shown.split(' to ').map(Number));
+  return first <= at && at <= last;
+}
+
 describe('SimianSpace main.ts integration behavior', () => {
   afterEach(() => {
     resetHerdrMock();
@@ -246,14 +276,14 @@ describe('SimianSpace main.ts integration behavior', () => {
         const second = view.render();
         expect(findById(second, 'insp-open-system')).not.toBeNull();
         second.mouseDown.get('left')?.(point, cx);
-        expect(findById(view.render(), 'system-planet-row')).toBeNull();
+        expect(planetRow(view.render())).toBeNull();
         const move = lastCallArg(second, 'on_window_mouse_move');
         const release = second.calls.find((c) => c.method === 'on_window_mouse_up')?.args[1];
         if (typeof move !== 'function' || typeof release !== 'function')
           throw new Error('Missing gesture');
         if (drag) move({ position: { x: 630, y: 400 } }, cx);
         release(point, cx);
-        expect(!!findById(view.render(), 'system-planet-row')).toBe(!drag);
+        expect(!!planetRow(view.render())).toBe(!drag);
       }
     } finally {
       view.close(cx);
@@ -328,7 +358,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       hover(true, cx);
       expect(findById(view.render(), `${system}-view`)).not.toBeNull();
       click(system);
-      expect(findById(view.render(), 'system-planet-row')).not.toBeNull();
+      expect(planetRow(view.render())).not.toBeNull();
       expect(findById(view.render(), 'tree-trail')).toBeNull();
       click('top-back');
       expect(pose()).toEqual(before);
@@ -355,7 +385,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       expect(pose()).toEqual(inspected);
       expect(findById(view.render(), 'insp-open-system')).not.toBeNull();
       click(agent, 2);
-      expect(findById(view.render(), 'system-planet-row')).not.toBeNull();
+      expect(planetRow(view.render())).not.toBeNull();
       expect(findById(view.render(), 'insp-zoom-planet')).not.toBeNull();
       click('nav-universe');
       expect(findById(view.render(), 'spatial-atlas')).not.toBeNull();
@@ -375,23 +405,24 @@ describe('SimianSpace main.ts integration behavior', () => {
         if (!action) throw new Error(`Expected a clickable ${id}`);
         action({ click_count: 1 }, cx);
       };
-      view.render().onSizeChange?.({ width: 1440, height: 1180 }, cx);
+      // Narrow enough that the three planets do not fit side by side.
+      view.render().onSizeChange?.({ width: 700, height: 1180 }, cx);
       click('nav-tree');
       click('tree-system-sys-nav');
-      const row = findById(view.render(), 'system-planet-row');
-      const places = row?.childNodes.map((card) => collectText(card).join(' ')) ?? [];
-      const before = scrollMock.inspectorScrollToCalls.length;
+      // At the other end of the row first, so that the name has something to do.
+      const marks = markIds(view.render());
+      const far = marks.indexOf('planet-arch') < marks.length / 2 ? marks.at(-1) : marks[0];
+      click(`${ROW}-mark-${far}`);
+      expect(isInView(view.render(), 'planet-arch')).toBe(false);
       click('system-rank-planet-arch');
-      const at = places.findIndex((text) => text.includes('Architect'));
-      expect(at).toBeGreaterThanOrEqual(0);
-      expect(scrollMock.inspectorScrollToCalls.slice(before)).toContain(at);
+      expect(isInView(view.render(), 'planet-arch')).toBe(true);
       expect(findById(view.render(), 'inspector-body-scroll')).not.toBeNull();
     } finally {
       view.close(cx);
     }
   });
 
-  test('Back from a planet brings its card into view', () => {
+  test('a mark brings its planet into view, and Back from that planet finds it there', () => {
     herdrMock.props = () => ({ demo: true });
     const ticks: ((cx: unknown) => void)[] = [];
     const cx = {
@@ -411,21 +442,23 @@ describe('SimianSpace main.ts integration behavior', () => {
         if (!action) throw new Error(`Expected a clickable ${id}`);
         action({ click_count: 1 }, cx);
       };
+      view.render().onSizeChange?.({ width: 700, height: 1180 }, cx);
       click('nav-tree');
       click('tree-system-sys-nav');
-      const cards = findById(view.render(), 'system-planet-row')?.childNodes ?? [];
-      const at = cards.length - 1;
+      const last = markIds(view.render()).at(-1) ?? 'no mark';
+      expect(isInView(view.render(), last)).toBe(false);
+      click(`${ROW}-mark-${last}`);
+      const card = findById(view.render(), `peer-col-${last}`);
+      if (card === null) throw new Error('The mark brought no card');
       const zoom = (root: RecordedNode): string | null =>
         root.idName?.startsWith('zoom-planet-') === true
           ? root.idName
           : (root.childNodes.map(zoom).find((id) => id !== null) ?? null);
-      click(zoom(cards[at] as RecordedNode) ?? 'a Zoom button on the last card');
-      expect(findById(view.render(), 'system-planet-row')).toBeNull();
+      click(zoom(card) ?? 'a Zoom button on the last card');
+      expect(planetRow(view.render())).toBeNull();
       for (const tick of ticks) tick(cx);
-      const before = scrollMock.inspectorScrollToCalls.length;
       click('top-back');
-      view.render();
-      expect(scrollMock.inspectorScrollToCalls.slice(before)).toEqual([at]);
+      expect(isInView(view.render(), last)).toBe(true);
     } finally {
       view.close(cx);
     }
@@ -455,7 +488,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       findById(view.render(), 'spatial-cards')?.onClick?.({ click_count: 1 }, cx);
       findById(view.render(), 'm-sys-sys:sp-1')?.onClick?.({ click_count: 2 }, cx);
       const order = () => {
-        const row = findById(view.render(), 'system-planet-row');
+        const row = planetRow(view.render());
         return row?.childNodes.map((card) => (findById(card, 'peer-col-planet:t1') ? 't1' : 't2'));
       };
       expect(order()).toEqual(['t1', 't2']);
@@ -504,7 +537,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       click('system-places');
       expect(find('mini-tree')).not.toBeNull();
       click('choose-galaxy/mach-orbital');
-      expect(find('system-planet-row')).toBeNull();
+      expect(planetRow(view.render())).toBeNull();
       expect(find('system-places')).toBeNull();
     } finally {
       view.close(cx);
@@ -543,7 +576,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       };
       const press = (x: number) =>
         view.render().mouseDown.get('left')?.({ position: { x, y: 300 } }, cx);
-      const opened = () => findById(view.render(), 'system-planet-row') !== null;
+      const opened = () => findById(view.render(), 'system-page-sys-nav') !== null;
       view.render().onSizeChange?.({ width: 1440, height: 1180 }, cx);
       click('toggle-reduced-motion');
       view.render();

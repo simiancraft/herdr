@@ -1,9 +1,15 @@
 import { h_flex, v_flex } from 'gpui-base';
-import { div, type NativeElement } from 'gpui-kit';
+import type { Context, NativeElement } from 'gpui-kit';
+import { cardRowZones } from '../../../../lib/simian-herdr-ui/components/carousel/card-row.ts';
+import { ICONS } from '../../model/assets.ts';
 import { shouldReservePlanetModelSlot } from '../../model/format/agent.ts';
 import { computeSystemRowLayout, SYSTEM_SHUTTLE_SLOT_W } from '../../model/geometry.ts';
 import { areAllHostsUnavailable, isHostUnavailable } from '../../model/select/availability.ts';
-import { hasWaitingInSubtree, summarizeHelpersBelow } from '../../model/select/subtree.ts';
+import {
+  hasWaitingInSubtree,
+  needsPerson,
+  summarizeHelpersBelow,
+} from '../../model/select/subtree.ts';
 import type { Body, ExchangeItem, WorkstationItem } from '../../model/types.ts';
 import { emptyState } from '../../ui/empty.ts';
 import { scrollArea } from '../../ui/scroll-area.ts';
@@ -12,8 +18,8 @@ import { SPACE } from '../../ui/tokens.ts';
 import { renderSystemDemoDock } from './dock/index.ts';
 import { renderShuttleLink } from './dock/shuttle.ts';
 import { renderDirectories } from './parts/directories-panel.ts';
-import { renderPeerColumn } from './parts/peer-card.ts';
-import { type RowPlanet, renderSystemButtons } from './parts/system-cue.ts';
+import { planetCenterInCard, renderPeerColumn } from './parts/peer-card.ts';
+import { renderSystemButtons } from './parts/system-cue.ts';
 import type { UniverseCanvasProps } from './types.ts';
 
 /** Renders the System scale showing peer planet columns, shuttle connectors, and directories or dock. */
@@ -51,63 +57,32 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
     shuttleCount: shuttleByPeerIdx.size,
   });
 
-  const widths = peers.map((body, at) => ({
+  const planets = peers.map((body, at) => ({
     body,
     width: layout.cardWidth + (shuttleByPeerIdx.has(at) ? SYSTEM_SHUTTLE_SLOT_W : 0),
   }));
-  const viewWidth = props.canvasWidth - layout.padX * 2;
-  const scroll = props.systemScene?.rowScroll ?? null;
-  const offset = offsetShowing(
-    widths,
-    layout.gap,
-    scroll?.offset().x ?? 0,
-    viewWidth,
-    props.systemScene?.rowTarget ?? null,
+  // On a narrow window the inspector lies over the row, which then ends where the inspector begins.
+  const viewWidth = Math.max(
+    layout.cardWidth,
+    props.canvasWidth - layout.padX - Math.max(layout.padX, props.overlayWidth ?? 0),
   );
-  const { selection, handlers } = props;
+  const { rowZone, marksZone } = planetRow(props, planets, shuttleByPeerIdx, layout, viewWidth);
   const cards = scrollArea({
+    // An area without a name loses its place, so that the wheel moves nothing.
+    id: `system-page-${sys.id}`,
     fill: true,
     padding: { x: layout.padX, top: SPACE.s6, bottom: SPACE.s14 },
     gap: SPACE.s14,
     itemZones: [
-      renderPlanetRow(props, widths, shuttleByPeerIdx, layout, offset),
+      rowZone,
       separator(t),
       renderSystemFooterSection(props, peers, sysExchanges, assignedPeers, sysWorkstations),
     ],
   });
   return v_flex()
     .size_full()
-    .child(
-      renderSystemButtons({
-        t,
-        padX: layout.padX,
-        places: props.places,
-        planets: widths,
-        gap: layout.gap,
-        offset,
-        viewWidth,
-        selection,
-        index,
-        handlers,
-        onReveal: (at) => scroll?.scroll_to_item(at),
-      }),
-    )
+    .child(renderSystemButtons({ t, padX: layout.padX, places: props.places, marksZone }))
     .child(cards);
-}
-
-// Where the row stands once the host has moved it as little as it takes to show that card.
-function offsetShowing(
-  planets: readonly { readonly width: number }[],
-  gap: number,
-  offset: number,
-  viewWidth: number,
-  target: number | null,
-): number {
-  const card = target === null ? undefined : planets[target];
-  if (target === null || card === undefined) return offset;
-  const start = planets.slice(0, target).reduce((sum, { width }) => sum + width + gap, 0);
-  if (start < offset) return start;
-  return Math.max(offset, start + card.width - viewWidth);
 }
 
 function indexAdjacentShuttles(
@@ -131,73 +106,83 @@ function indexAdjacentShuttles(
   return shuttleByPeerIdx;
 }
 
-// One row that scrolls sideways; what lies outside is named above it.
-function renderPlanetRow(
+// One row that moves sideways; its marks stand above it and lead to what lies outside.
+function planetRow(
   props: UniverseCanvasProps,
-  planets: readonly RowPlanet[],
+  planets: readonly { readonly body: Body; readonly width: number }[],
   shuttleByPeerIdx: ReadonlyMap<number, ExchangeItem>,
   layout: ReturnType<typeof computeSystemRowLayout>,
-  offset: number,
-): NativeElement {
-  if (planets.length === 0) {
-    return emptyState(props.t, {
-      variant: 'card',
-      tone: 'muted',
-      size: 'md',
-      description: 'No active agents in this system.',
-    });
-  }
-  const total =
-    planets.reduce((sum, planet) => sum + planet.width, 0) + (planets.length - 1) * layout.gap;
-  const viewWidth = props.canvasWidth - layout.padX * 2;
-  const row = h_flex()
-    .id('system-planet-row')
-    .w_full()
-    .flex_none()
-    .items_start()
-    .gap(layout.gap)
-    .overflow_x_scroll()
-    .when(total <= viewWidth, (el) => el.justify_center())
-    .children(
-      renderPlanetCards(
-        props,
-        planets.map(({ body }) => body),
-        shuttleByPeerIdx,
-        layout,
-        nearRow(planets, layout.gap, offset, viewWidth),
-      ),
-    );
-  const scroll = props.systemScene?.rowScroll ?? null;
-  if (scroll !== null) row.track_scroll(scroll);
-  return row;
-}
-
-/** How far beside the row's view a card is still drawn, so a scroll meets no empty place. */
-const DRAWN_AHEAD_PX = 240;
-
-// Which cards are in or near view; the others only keep their place in the row.
-function nearRow(
-  planets: readonly { readonly width: number }[],
-  gap: number,
-  offset: number,
   viewWidth: number,
-): readonly boolean[] {
-  let start = 0;
-  return planets.map(({ width }) => {
-    const near =
-      start + width > offset - DRAWN_AHEAD_PX && start < offset + viewWidth + DRAWN_AHEAD_PX;
-    start += width + gap;
-    return near;
+): ReturnType<typeof cardRowZones> {
+  const { t, index, scan, systemScene } = props;
+  if (planets.length === 0) {
+    return {
+      rowZone: emptyState(t, {
+        variant: 'card',
+        tone: 'muted',
+        size: 'md',
+        description: 'No active agents in this system.',
+      }),
+      marksZone: null,
+    };
+  }
+  const row = systemScene?.row;
+  const cardOf = planetCards(
+    props,
+    planets.map(({ body }) => body),
+    shuttleByPeerIdx,
+    layout,
+  );
+  return cardRowZones(row?.context, {
+    id: row?.id ?? 'system-row',
+    label: 'Planets of this system',
+    previousLabel: 'Show the planets before these',
+    nextLabel: 'Show more planets',
+    previousIcon: ICONS.chevronLeft,
+    nextIcon: ICONS.chevronRight,
+    arrowCenter: planetCenterInCard(
+      layout,
+      shouldReservePlanetModelSlot(
+        planets.map(({ body }) => body),
+        scan,
+      ),
+    ),
+    gap: layout.gap,
+    viewWidth,
+    marksVariant: 'line',
+    reveal: row?.reveal ?? undefined,
+    onMove: row?.onMove,
+    onMarkPress: (planetId, cx) => props.handlers.onSelectPlanet(planetId, cx as Context),
+    items: planets.map(({ body, width }, at) => {
+      const style = systemScene?.styles.get(body.id);
+      const ink = style === undefined ? undefined : row?.ink(style);
+      return {
+        id: body.id,
+        width,
+        label: body.label,
+        mark: style?.mark ?? 'circle',
+        color: ink?.color ?? t.text,
+        quietColor: ink?.faintColor ?? t.textMuted,
+        flag: needsPerson(body, index)
+          ? {
+              icon: ICONS.attention,
+              color: t.blocked,
+              label: hasWaitingInSubtree(body, index) ? 'needs you' : 'failed',
+            }
+          : undefined,
+        cardZone: () => cardOf(body, at),
+      };
+    }),
   });
 }
 
-function renderPlanetCards(
+// What all cards share is found once; a card itself is drawn only where the row asks for it.
+function planetCards(
   props: UniverseCanvasProps,
   peers: readonly Body[],
   shuttleByPeerIdx: ReadonlyMap<number, ExchangeItem>,
   layout: ReturnType<typeof computeSystemRowLayout>,
-  near: readonly boolean[],
-): NativeElement[] {
+): (peer: Body, idx: number) => NativeElement {
   const { t, index, selection, scan, reducedMotion, nowMs, handlers } = props;
   const reserveModelSlot = shouldReservePlanetModelSlot(peers, scan);
   const reserveAlert = peers.some(
@@ -205,14 +190,7 @@ function renderPlanetCards(
       summarizeHelpersBelow(peer.id, index).blocked.length ||
       index.attention.failed.some((m) => m.id !== peer.id && m.rootPlanetId === peer.id),
   );
-  return peers.map((peer, idx) => {
-    if (near[idx] === false) {
-      const inline = shuttleByPeerIdx.has(idx) ? SYSTEM_SHUTTLE_SLOT_W : 0;
-      return div()
-        .id(`planet-place-${peer.id}`)
-        .flex_none()
-        .w(layout.cardWidth + inline);
-    }
+  return (peer, idx) => {
     const moons = index.moonsByParent.get(peer.id) ?? [];
     const helperSubtree = summarizeHelpersBelow(peer.id, index);
     const hasWaiting = hasWaitingInSubtree(peer, index);
@@ -271,7 +249,7 @@ function renderPlanetCards(
           handlers,
         }),
       );
-  });
+  };
 }
 
 function renderSystemFooterSection(

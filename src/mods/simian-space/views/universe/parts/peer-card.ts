@@ -28,6 +28,10 @@ import { seriesMark } from './series-mark.ts';
 const PLATE_HEADER_COMPACT_H = 42;
 const PLATE_HEADER_WIDE_H = 44;
 const TASK_PREVIEW_H_PX = 44;
+/** The name, the line below it, and the plate besides its header. */
+const HEADING_COMPACT_H = 44;
+const HEADING_H = 52;
+const PLATE_REST_H = 43;
 const SCAN_EMPHASIS_OPACITY: Record<ScanEmphasisLevel, number> = {
   normal: OPACITY.full,
   unknown: OPACITY.emphasisUnknown,
@@ -67,6 +71,22 @@ export interface PeerColumnOptions
   moonWaitingCount: (moon: Body) => number;
   nowMs: number;
   handlers: UniverseViewHandlers;
+}
+
+/** Pixels from the top of a card to the middle of its planet, for what stands at its height. */
+export function planetCenterInCard(
+  { frameSize, compactCard }: Pick<PeerColumnOptions, 'frameSize' | 'compactCard'>,
+  reserveModelSlot: boolean,
+): number {
+  const header = reserveModelSlot
+    ? compactCard
+      ? PLATE_HEADER_COMPACT_H
+      : PLATE_HEADER_WIDE_H
+    : SPACE.s20;
+  const top = compactCard
+    ? SPACE.s10 + 2 * SPACE.s7 + HEADING_COMPACT_H
+    : SPACE.s12 + 2 * SPACE.s10 + HEADING_H;
+  return top + header + PLATE_REST_H + frameSize / 2;
 }
 
 /** Renders one System-scale planet column with header, metrics plate, planet body, task, and footer. */

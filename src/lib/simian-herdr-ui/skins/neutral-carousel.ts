@@ -8,6 +8,13 @@
  * reserved square inset focus framing, and an end-aligned position caption.
  */
 
+import {
+  besidePositionStyle,
+  markParts,
+  overlayArrowAlert,
+  overlayArrowFocus,
+  overlayArrowStyle,
+} from './card-row.ts';
 import type { ComponentSkinParts, SkinFocusRingSpec, SkinGlyphOrientation } from './contract.ts';
 import type { KitTokens } from './tokens.ts';
 
@@ -220,12 +227,14 @@ export function buildNeutralCarouselSkin(t: KitTokens): ComponentSkinParts {
         lineHeight: t.lineHeight.sm,
         fontWeight: t.fontWeight.medium,
       },
+      variants: { beside: besidePositionStyle(t) },
       states: {
         disabled: {
           textColor: t.colors.disabled,
         },
       },
     },
+    ...markParts(t, focusRing),
   };
 }
 
@@ -280,6 +289,9 @@ function buildDiscArrowRule(
         },
       },
     },
+    variants: { overlay: overlayArrowStyle(t) },
+    compound: { 'overlay:danger': overlayArrowAlert(t) },
+    whenStates: overlayArrowFocus(t, focusRing),
     states: {
       focused: {
         focusRing,

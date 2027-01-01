@@ -397,4 +397,18 @@ describe('click-gesture tracker', () => {
       clickCount: 1,
     });
   });
+
+  test('a cancelled press activates neither by its release nor by its late click', () => {
+    const tracker = createClickGestureTracker();
+    const at = { id: 'card', button: 'left', position: { x: 10, y: 10 }, clickCount: 1 };
+    tracker.onMouseDown({ ...at, nowMs: 1000 });
+    tracker.cancel(1100);
+    // A drag may last long; it is cancelled again when it ends, and the click follows.
+    tracker.cancel(9000);
+    expect(tracker.onClick({ id: 'card', clickCount: 1, nowMs: 9010 }).shouldActivate).toBe(false);
+    expect(tracker.onMouseUp({ ...at, nowMs: 9020 }).shouldActivate).toBe(false);
+
+    tracker.onMouseDown({ ...at, nowMs: 9200 });
+    expect(tracker.onMouseUp({ ...at, nowMs: 9240 }).shouldActivate).toBe(true);
+  });
 });

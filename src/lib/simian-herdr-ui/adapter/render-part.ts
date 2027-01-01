@@ -84,10 +84,16 @@ export interface RenderPartOptions {
   readonly reducedMotion?: boolean | undefined;
   readonly tabIndex?: number | undefined;
   readonly focused?: boolean | undefined;
+  /** Draws no focus mark although the part has the focus, as after a press with the pointer. */
+  readonly quietFocus?: boolean | undefined;
   readonly extraStates?: readonly SkinStateKey[] | undefined;
   readonly styleOverride?: SkinPartStyle | undefined;
-  /** Observe movement and release outside the part during an active drag. */
-  readonly windowDrag?: boolean | undefined;
+  /**
+   * Observe movement and release outside the part during an active drag. With `over-presses` the
+   * part holds things one presses: a release leaves their press alone, so the part itself has to
+   * cancel it after a drag.
+   */
+  readonly windowDrag?: boolean | 'over-presses' | undefined;
   readonly notifyOnActivation?: boolean | undefined;
   readonly tooltip?: string | undefined;
   readonly glyphOrientation?: SkinGlyphOrientation | undefined;
@@ -447,7 +453,12 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
 
   const effectiveDensity = options.density ?? env.density;
   const effectiveReducedMotion = env.reducedMotion || options.reducedMotion === true;
-  const skinStates = deriveSkinStates(part, stateRecord, isFocused, options.extraStates);
+  const skinStates = deriveSkinStates(
+    part,
+    stateRecord,
+    isFocused && options.quietFocus !== true,
+    options.extraStates,
+  );
   const resolvedStyle = resolvePartStyle(
     env.skin,
     env.tokens,
@@ -750,7 +761,7 @@ function wirePartEvents(
   partAddress: string,
   host: KitHost | undefined,
   notifyOnActivation = false,
-  windowDrag = false,
+  windowDrag: boolean | 'over-presses' = false,
 ): void {
   const stateRecord = part.state as Readonly<Record<string, unknown>>;
   const isNativeDisabled = stateRecord.disabled === true && part.attrs['aria-disabled'] !== 'true';
@@ -892,7 +903,7 @@ function wirePartEvents(
   if (part.onPointerUp !== undefined && (!part.hasPress || windowDrag)) {
     const ptrUpFn = part.onPointerUp;
     const up = (ev: MouseButtonEvent, cx: Context) => {
-      if (windowDrag) clearClickGesture();
+      if (windowDrag === true) clearClickGesture();
       const revBefore = instance.store.version();
       ptrUpFn(toKitPointerButtonEvent(ev, cx));
       notifyIfChangedOrPending(instance, revBefore, cx, false, host);

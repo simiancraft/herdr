@@ -1,3 +1,10 @@
+import {
+  besidePositionStyle,
+  markParts,
+  overlayArrowAlert,
+  overlayArrowFocus,
+  overlayArrowStyle,
+} from '../card-row.ts';
 import type { ComponentSkinParts } from '../contract.ts';
 import { HEADING_FONT, type KitTokens } from '../tokens.ts';
 import { frame } from './shared.ts';
@@ -34,6 +41,9 @@ export function carousel(t: KitTokens): ComponentSkinParts {
         glyph: { size: d.compact.indicator },
       },
     },
+    variants: { overlay: overlayArrowStyle(t) },
+    compound: { 'overlay:danger': overlayArrowAlert(t) },
+    whenStates: overlayArrowFocus(t, frame(t)),
     states: {
       focused: { focusRing: { ...frame(t), inset: 0 } },
       disabled: {
@@ -115,7 +125,9 @@ export function carousel(t: KitTokens): ComponentSkinParts {
         justifyContent: 'end',
         textColor: c.soft,
       },
+      variants: { beside: besidePositionStyle(t) },
       states: { disabled },
     },
+    ...markParts(t, frame(t)),
   };
 }

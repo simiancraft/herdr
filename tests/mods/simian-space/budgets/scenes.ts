@@ -113,9 +113,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow System workspace (870x535)',
     scene: '4 machines, 12 systems, 48 agents, full shell + System canvas on Space 0',
-    measuredElements: 210,
-    ceilingElements: 215,
-    measuredHostCalls: 1535,
+    measuredElements: 218,
+    ceilingElements: 224,
+    measuredHostCalls: 1576,
     ceilingHostCalls: 1612,
     virtualViewport: null,
     render: () => renderLiveWorkspace('system', liveFleet.snapshot.systems[0]?.id ?? null),
@@ -123,9 +123,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'System workspace under Context scan (870x535)',
     scene: 'Space 0 planets reporting contextUsed/contextCapacity under Context scan',
-    measuredElements: 237,
+    measuredElements: 245,
     ceilingElements: 249,
-    measuredHostCalls: 1642,
+    measuredHostCalls: 1683,
     ceilingHostCalls: 1730,
     virtualViewport: null,
     render: () =>
@@ -164,9 +164,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Demo dock open (System dock + Exchange & Workstation inspectors)',
     scene: 'Demo System canvas with dock & shuttles plus Exchange and Workstation inspectors',
-    measuredElements: 287,
+    measuredElements: 295,
     ceilingElements: 300,
-    measuredHostCalls: 1829,
+    measuredHostCalls: 1870,
     ceilingHostCalls: 1886,
     virtualViewport: null,
     render: () =>

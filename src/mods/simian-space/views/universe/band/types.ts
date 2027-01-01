@@ -1,4 +1,3 @@
-import type { ScrollHandle } from 'gpui-base';
 import type { Context } from 'gpui-kit';
 import type { KitRenderContext } from '../../../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import type { TrendLineInput } from '../../../../../lib/simian-herdr-ui/components/trend-chart/trend-plot.ts';
@@ -66,7 +65,17 @@ export interface SystemScene {
   readonly band: BandModel;
   readonly styles: ReadonlyMap<string, LineStyle>;
   readonly facts: (body: Body) => readonly [string, string];
-  readonly rowScroll: ScrollHandle | null;
-  /** The card asked into view in this render; the handle tells its place only after layout. */
-  readonly rowTarget: number | null;
+  readonly row: SystemRow;
+}
+
+/** What the row of planets needs to keep its place from one render, and one visit, to the next. */
+export interface SystemRow {
+  /** One per system: the row's place is held under it. */
+  readonly id: string;
+  readonly context: KitRenderContext;
+  /** The planet asked into view; a new `turn` asks again. */
+  readonly reveal: { readonly id: string; readonly turn: number; readonly glide: boolean } | null;
+  readonly onMove: () => void;
+  /** The color of a planet's line as the chart draws it, and its quiet form. */
+  readonly ink: (style: LineStyle) => Pick<BandLine, 'color' | 'faintColor'>;
 }

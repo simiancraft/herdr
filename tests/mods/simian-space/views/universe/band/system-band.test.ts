@@ -37,7 +37,6 @@ function scene(usage: 'on' | 'off' = 'on', canvasHeight = 1040) {
     unsaved: () => [],
     trails: { agentTrail: () => ({ kind: 'waiting' }), wantTrails: () => {} },
   });
-  view.init();
   return view.scene({
     snapshot: { ...system.snapshot, usage },
     index: system.index,
@@ -89,7 +88,6 @@ describe('views/universe/band', () => {
       unsaved: () => [],
       trails: { agentTrail: () => ({ kind: 'waiting' }), wantTrails: () => {} },
     });
-    view.init();
     const model = (): ReturnType<typeof scene>['band'] =>
       view.scene({
         snapshot: few.snapshot,

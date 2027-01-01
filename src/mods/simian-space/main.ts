@@ -220,7 +220,6 @@ export default class SimianSpace extends View {
     this.components.init(cx);
     if (isSection(cameraFields(this.nav.camera), 'components')) this.components.enter();
     this.activity.init(cx, () => this.focus.focusRoot());
-    this.systemDay.init();
     this.handles.init({
       onInputFocus: (kind) => this.focus.onInputFocus(kind),
       onInputBlur: (kind) => this.focus.onInputBlur(kind),
