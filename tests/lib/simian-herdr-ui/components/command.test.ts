@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import type { CommandItem } from '../../../../src/lib/simian-herdr-ui/components/command/command-items.ts';
-import type { InspectableNode } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
 import {
   inputMock,
   makeFakeContext,
@@ -29,20 +28,13 @@ const {
   findNodesByRole,
   findNodesBySlot,
   gpuiRoleOfNode,
+  requireNode,
   roleOfNode,
 } = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 type MouseDownNode = {
   readonly mouseDown: Map<string, (ev: unknown, cx: unknown) => void>;
 };
-
-function requireNode(root: InspectableNode, id: string): InspectableNode {
-  const node = findNodeById(root, id);
-  if (node === null) {
-    throw new Error(`Expected node #${id} to exist in rendered tree`);
-  }
-  return node;
-}
 
 function makeSampleCommands(executed: string[]): readonly CommandItem[] {
   return [

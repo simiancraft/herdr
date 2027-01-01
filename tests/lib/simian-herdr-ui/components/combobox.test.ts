@@ -4,7 +4,6 @@ import type {
   ComboboxOption,
   ComboboxRenderOptions,
 } from '../../../../src/lib/simian-herdr-ui/components/combobox/combobox.ts';
-import type { InspectableNode } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
 import { textAndSigns } from '../signs.ts';
 import {
   inputMock,
@@ -37,6 +36,7 @@ const {
   gpuiRoleOfNode,
   pressOutside,
   readLastCallArg,
+  requireNode,
   roleOfNode,
   tabStopInfoOf,
 } = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
@@ -44,14 +44,6 @@ const {
 type MouseDownNode = {
   readonly mouseDown: Map<string, (ev: unknown, cx: unknown) => void>;
 };
-
-function requireNode(root: InspectableNode, id: string): InspectableNode {
-  const node = findNodeById(root, id);
-  if (node === null) {
-    throw new Error(`Expected node #${id} to exist in rendered tree`);
-  }
-  return node;
-}
 
 const SAMPLE_OPTIONS: readonly ComboboxOption[] = [
   {

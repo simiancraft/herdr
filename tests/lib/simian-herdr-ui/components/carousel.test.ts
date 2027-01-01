@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { CarouselChangeReason } from '../../../../src/lib/simian-herdr-ui/components/carousel/carousel.ts';
 import type { ChangeDetails } from '../../../../src/lib/simian-herdr-ui/store.ts';
-import type { InspectableNode } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -23,6 +22,7 @@ const {
   findNodeById,
   findNodesBySlot,
   isNodeDisabled,
+  requireNode,
   roleOfNode,
   tabStopInfoOf,
 } = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
@@ -33,14 +33,6 @@ const SAMPLE_ITEMS = [
   { id: 'planet-1', caption: 'Verdant Orbit', src: 'mods/simian-space/planet-1.webp' },
   { id: 'missing', caption: 'Signal Lost', src: null },
 ] as const;
-
-function requireNode(root: InspectableNode, id: string): InspectableNode {
-  const found = findNodeById(root, id);
-  if (found === null) {
-    throw new Error(`Expected node "#${id}" to be present`);
-  }
-  return found;
-}
 
 describe('components/carousel', () => {
   test('clipped slides retain artwork but no press handlers or caption controls', () => {

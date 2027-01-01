@@ -225,6 +225,15 @@ export function findNodeById(root: InspectableNode, targetId: string): Inspectab
   return null;
 }
 
+/** The node with this id; an error says which one is missing. */
+export function requireNode(root: InspectableNode, id: string): InspectableNode {
+  const node = findNodeById(root, id);
+  if (node === null) {
+    throw new Error(`Expected node #${id} to exist in rendered tree`);
+  }
+  return node;
+}
+
 /**
  * Finds all nodes whose WAI-ARIA role is in `roles`.
  */

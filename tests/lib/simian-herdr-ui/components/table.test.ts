@@ -16,7 +16,6 @@ import {
   type TableRowData,
   type TableSortDirection,
 } from '../../../../src/lib/simian-herdr-ui/components/table/table-cells.ts';
-import type { InspectableNode } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
 import { textAndSigns } from '../signs.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 
@@ -41,6 +40,7 @@ const {
   findNodesByRole,
   findNodesBySlot,
   readLastCallArg,
+  requireNode,
   roleOfNode,
   tabStopInfoOf,
 } = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
@@ -51,14 +51,6 @@ const METRIC_COLUMNS: readonly TableColumn[] = [
   { key: 'helpers', label: 'Helpers', width: 110, numeric: true, unit: 'u', sortable: true },
   { key: 'action', label: 'Action', width: 96, align: 'right' },
 ];
-
-function requireNode(root: InspectableNode, id: string): InspectableNode {
-  const found = findNodeById(root, id);
-  if (found === null) {
-    throw new Error(`Expected node with id "${id}"`);
-  }
-  return found;
-}
 
 function buildSampleRows(onInspect?: (id: string) => void): readonly TableRowData[] {
   const makeAction = (id: string): TableCellAction => ({
