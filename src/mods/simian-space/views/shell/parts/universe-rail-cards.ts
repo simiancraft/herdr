@@ -79,11 +79,15 @@ export function renderBoardSetupCard(
     focused: focusedId === 'rail-board-setup',
     headerZone: sectionEyebrow(t, 'Factories'),
     contentZone: div().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home.line),
-    footerZone: div()
+    footerZone: h_flex()
+      .items_center()
+      .gap(SPACE.s4)
       .text_size(TEXT_SIZE.caption)
       .text_color(home.settings ? t.link : t.textDim)
-      .truncate()
-      .child(home.detail),
+      .child(div().min_w(SPACE.s0).truncate().child(home.detail))
+      .when(home.settings, (row) =>
+        row.child(svg(ICONS.chevronRight).size(ICON_SIZE.sm).flex_none().text_color(t.link)),
+      ),
     onClick: (cx) =>
       home.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab('factories', cx),
   });

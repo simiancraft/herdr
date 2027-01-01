@@ -128,7 +128,7 @@ export function factoryHome(snapshot: SimianSpaceSnapshot, now: number) {
   if (status === 'failed')
     return {
       line: 'The list cannot be read',
-      detail: 'Settings  →',
+      detail: 'Settings',
       mark: { icon: ICONS.failed },
       hint: 'The list cannot be read · Settings, Factories',
       settings: true,
@@ -136,7 +136,7 @@ export function factoryHome(snapshot: SimianSpaceSnapshot, now: number) {
   if (!status)
     return {
       line: 'No factories yet,',
-      detail: 'add one  →',
+      detail: 'add one',
       mark: { icon: ICONS.plus },
       hint: 'No factories yet, add one',
       settings: true,

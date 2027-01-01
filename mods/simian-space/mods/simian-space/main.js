@@ -6371,7 +6371,7 @@ function factoryHome(snapshot, now) {
   if (status === "failed")
     return {
       line: "The list cannot be read",
-      detail: "Settings  →",
+      detail: "Settings",
       mark: { icon: ICONS.failed },
       hint: "The list cannot be read · Settings, Factories",
       settings: true
@@ -6379,7 +6379,7 @@ function factoryHome(snapshot, now) {
   if (!status)
     return {
       line: "No factories yet,",
-      detail: "add one  →",
+      detail: "add one",
       mark: { icon: ICONS.plus },
       hint: "No factories yet, add one",
       settings: true
@@ -77480,7 +77480,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "bdcf7fa5c45f9e81" : "source";
+var BUILD_MARK = true ? "a1c359b97d50ece6" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -97064,7 +97064,10 @@ function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home) {
     focused: focusedId === "rail-board-setup",
     headerZone: sectionEyebrow(t, "Factories"),
     contentZone: div169().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home.line),
-    footerZone: div169().text_size(TEXT_SIZE.caption).text_color(home.settings ? t.link : t.textDim).truncate().child(home.detail),
+    footerZone: h_flex115().items_center().gap(SPACE.s4).text_size(TEXT_SIZE.caption).text_color(home.settings ? t.link : t.textDim).child(div169().min_w(SPACE.s0).truncate().child(home.detail)).when(
+      home.settings,
+      (row) => row.child(svg44(ICONS.chevronRight).size(ICON_SIZE.sm).flex_none().text_color(t.link))
+    ),
     onClick: (cx) => home.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
   });
 }

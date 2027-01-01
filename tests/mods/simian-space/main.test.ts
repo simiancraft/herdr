@@ -2540,7 +2540,7 @@ describe('Factory startup', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       const card = findById(view.render(), 'rail-board-setup');
       expect(card).not.toBeNull();
-      expect(card ? collectText(card).join(' ') : '').toContain('No factories yet');
+      expect(card ? collectText(card) : []).toEqual(['FACTORIES', 'No factories yet,', 'add one']);
       card?.onClick?.({ click_count: 1 }, cx);
       const root = view.render();
       expect(findById(root, 'settings-screen-root')).not.toBeNull();

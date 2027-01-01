@@ -95,9 +95,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     name: 'Live narrow Universe workspace (870x535)',
     scene:
       '4 machines, 12 systems, 48 agents (36 planets + 12 moons), full shell + Universe canvas',
-    measuredElements: 288,
+    measuredElements: 290,
     ceilingElements: 303,
-    measuredHostCalls: 1865,
+    measuredHostCalls: 1874,
     ceilingHostCalls: 1879,
     virtualViewport: null,
     render: () => renderLiveWorkspace('all', null),
@@ -105,9 +105,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow Galaxy workspace (870x535)',
     scene: 'Local machine zoomed to system cards (system-card-*), full shell + Galaxy canvas',
-    measuredElements: 216,
+    measuredElements: 218,
     ceilingElements: 226,
-    measuredHostCalls: 1320,
+    measuredHostCalls: 1329,
     ceilingHostCalls: 1379,
     virtualViewport: null,
     render: () => renderLiveWorkspace('galaxy', null),
@@ -115,9 +115,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow System workspace (870x535)',
     scene: '4 machines, 12 systems, 48 agents, full shell + System canvas on Space 0',
-    measuredElements: 216,
+    measuredElements: 218,
     ceilingElements: 224,
-    measuredHostCalls: 1566,
+    measuredHostCalls: 1575,
     ceilingHostCalls: 1612,
     virtualViewport: null,
     render: () => renderLiveWorkspace('system', liveFleet.snapshot.systems[0]?.id ?? null),
@@ -125,9 +125,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'System workspace under Context scan (870x535)',
     scene: 'Space 0 planets reporting contextUsed/contextCapacity under Context scan',
-    measuredElements: 244,
+    measuredElements: 246,
     ceilingElements: 249,
-    measuredHostCalls: 1677,
+    measuredHostCalls: 1686,
     ceilingHostCalls: 1730,
     virtualViewport: null,
     render: () =>
@@ -141,9 +141,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     name: 'Zoomed Planet workspace (870x535)',
     scene:
       'Space 0 first planet on its own screen: picture with moons, facts, moon list, and the sections of its record',
-    measuredElements: 245,
+    measuredElements: 247,
     ceilingElements: 258,
-    measuredHostCalls: 1833,
+    measuredHostCalls: 1842,
     ceilingHostCalls: 1919,
     virtualViewport: null,
     render: () =>
@@ -154,9 +154,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Moon workspace (870x535, jump to parent)',
     scene: 'Space 0 helper moon on its own screen with the way back to its planet',
-    measuredElements: 220,
+    measuredElements: 222,
     ceilingElements: 231,
-    measuredHostCalls: 1610,
+    measuredHostCalls: 1619,
     ceilingHostCalls: 1685,
     virtualViewport: null,
     render: () =>
