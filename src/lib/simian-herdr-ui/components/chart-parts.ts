@@ -1,8 +1,8 @@
 /**
  * The frame of a chart, which is everything besides its own marks: sizes and
  * the plot box, the header, the datum a reader is at, the ways to another one
- * and the keys for them, the spoken label, axis labels and their thinning,
- * vertex markers, the legend, tooltip rows, kept geometry, and plain numbers.
+ * and the keys for them, the spoken label, rules, axis labels and
+ * their thinning, vertex markers, the legend, tooltip rows, kept geometry, and plain numbers.
  *
  * What only `line-chart` and `area-chart` share is in `point-chart-parts.ts`.
  */
@@ -114,14 +114,37 @@ export interface ChartAxisLabel {
   readonly color?: Color | undefined;
 }
 
-export interface ChartSideLabel {
+/** A word at a place on an axis, such as a tick or a category. */
+export interface ChartPlaceLabel {
   readonly id: string;
   readonly text: string;
-  /** The height of the tick or the category that the label names. */
-  readonly center: number;
-  readonly width: number;
+  readonly at: number;
   /** Muted without one. */
   readonly color?: Color | undefined;
+}
+
+export interface LabelsBelowOptions {
+  readonly plotBox: ChartPlotBox;
+  readonly surfaceWidth: number;
+  readonly width: number;
+  /**
+   * The first word starts and the last one ends at its own place, or at the edge of the plot, where
+   * the places are the middles of bands.
+   */
+  readonly ends: 'place' | 'plot';
+  readonly tokens: KitTokens;
+}
+
+export interface ChartGuideOptions {
+  readonly id: string;
+  readonly plotBox: ChartPlotBox;
+  /** The axis the values stand on. */
+  readonly valueAxis: 'x' | 'y';
+  readonly ticks: readonly number[];
+  /** The place on the other axis that is being read. */
+  readonly readingAt: number | undefined;
+  readonly readingId: string;
+  readonly tokens: KitTokens;
 }
 
 export interface SeriesLegendOptions
@@ -162,6 +185,8 @@ export const ALL_ARROW_STEPS: ReadonlyMap<string, 1 | -1> = new Map([
 ]);
 
 const VERTEX_MARKER_SIZE = 12;
+const LABELS_BELOW_GAP = 6;
+const READING_DASH: readonly number[] = [3, 3];
 const HATCH_SPACING = 6;
 const GAP_EDGE_DASH: readonly number[] = [3, 3];
 
@@ -387,6 +412,40 @@ export function polylineShapes(
   return points === undefined ? [] : [{ id, points, moreLines, ...look }];
 }
 
+/** Makes a rule at every tick, and a dashed line across them at the place being read. */
+export function chartGuides(options: ChartGuideOptions): VectorShapeSpec[] {
+  const { id, plotBox, valueAxis, ticks, readingAt, readingId, tokens } = options;
+  const { x, y } = plotBox;
+  const right = x + plotBox.width;
+  const bottom = y + plotBox.height;
+  const level = (at: number): readonly TrendPixel[] => [
+    [x, at],
+    [right, at],
+  ];
+  const upright = (at: number): readonly TrendPixel[] => [
+    [at, y],
+    [at, bottom],
+  ];
+  const [rule, reading] = valueAxis === 'y' ? [level, upright] : [upright, level];
+  const strokeWidth = tokens.stroke.hairline;
+  const shapes: VectorShapeSpec[] = ticks.map((at, index) => ({
+    id: `${id}-grid-${index}`,
+    points: rule(at),
+    strokeColor: tokens.colors.rule,
+    strokeWidth,
+  }));
+  if (readingAt !== undefined) {
+    shapes.push({
+      id: `${id}-${readingId}`,
+      points: reading(readingAt),
+      strokeColor: tokens.colors.accent,
+      strokeWidth,
+      dashArray: READING_DASH,
+    });
+  }
+  return shapes;
+}
+
 /** Hatches the stretches of an axis about which nothing is known. */
 export function gapShapes(
   id: string,
@@ -472,23 +531,54 @@ export function renderChartAxisLabel(label: ChartAxisLabel, tokens: KitTokens): 
   return el.child(label.text);
 }
 
-/** Draws one word at the left of the plot, set against its edge. */
-export function renderChartSideLabel(label: ChartSideLabel, tokens: KitTokens): NativeElement {
-  const top = Math.round(label.center - CHART_AXIS_LABEL_HEIGHT / 2);
-  return h_flex()
-    .id(label.id)
-    .absolute()
-    .left(tokens.space.s0)
-    .top(Math.max(tokens.space.s0, top))
-    .w(label.width)
-    .h(CHART_AXIS_LABEL_HEIGHT)
-    .items_center()
-    .justify_end()
-    .font_family(READOUT_FONT)
-    .text_size(tokens.fontSize.xs)
-    .line_height(`${tokens.lineHeight.tight}px`)
-    .text_color(label.color ?? tokens.colors.muted)
-    .child(label.text);
+/** Writes words in a row below the plot; the first and the last stay inside the surface. */
+export function renderLabelsBelow(
+  labels: readonly ChartPlaceLabel[],
+  { plotBox, surfaceWidth, width, ends, tokens }: LabelsBelowOptions,
+): NativeElement[] {
+  const top = plotBox.y + plotBox.height + LABELS_BELOW_GAP;
+  const maxLeft = Math.max(plotBox.x, surfaceWidth - width);
+  const byPlot = ends === 'plot';
+  const last = labels.length - 1;
+  return labels.map(({ id, text, at, color }, index) => {
+    let align: ChartAxisLabel['align'] = 'center';
+    let left = at - width / 2;
+    if (!(byPlot && last === 0)) {
+      if (index === 0) {
+        align = 'start';
+        left = byPlot ? plotBox.x : at;
+      } else if (index === last) {
+        align = 'end';
+        left = (byPlot ? plotBox.x + plotBox.width : at) - width;
+      }
+    }
+    const inside = Math.max(plotBox.x, Math.min(maxLeft, Math.round(left)));
+    return renderChartAxisLabel({ id, text, left: inside, top, width, align, color }, tokens);
+  });
+}
+
+/** Writes words at the left of the plot, set against its edge. */
+export function renderSideLabels(
+  labels: readonly ChartPlaceLabel[],
+  width: number,
+  tokens: KitTokens,
+): NativeElement[] {
+  return labels.map(({ id, text, at, color }) =>
+    h_flex()
+      .id(id)
+      .absolute()
+      .left(tokens.space.s0)
+      .top(Math.max(tokens.space.s0, Math.round(at - CHART_AXIS_LABEL_HEIGHT / 2)))
+      .w(width)
+      .h(CHART_AXIS_LABEL_HEIGHT)
+      .items_center()
+      .justify_end()
+      .font_family(READOUT_FONT)
+      .text_size(tokens.fontSize.xs)
+      .line_height(`${tokens.lineHeight.tight}px`)
+      .text_color(color ?? tokens.colors.muted)
+      .child(text),
+  );
 }
 
 /** Draws the glyph of a series on one of its vertices, larger where the reader is. */

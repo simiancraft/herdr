@@ -8,6 +8,7 @@ const {
   ALL_ARROW_STEPS,
   buildSeriesRows,
   chartDimension,
+  chartGuides,
   chartIndex,
   chartPlotBox,
   createChartDatum,
@@ -43,6 +44,61 @@ describe('components/chart-parts', () => {
     const margins = { left: 40, right: 30, top: 10, bottom: 20 };
     expect(chartPlotBox(200, 100, margins)).toEqual({ x: 40, y: 10, width: 130, height: 70 });
     expect(chartPlotBox(20, 10, margins)).toEqual({ x: 40, y: 10, width: 1, height: 1 });
+  });
+
+  test('rules cross the axis of values, and the dashed line crosses them where the reader is', () => {
+    const tokens = resolveKitTokens();
+    const plotBox = { x: 40, y: 10, width: 100, height: 50 };
+    const base = { id: 'c', plotBox, ticks: [20, 60], readingId: 'here', tokens };
+    const drawn = (valueAxis: 'x' | 'y', readingAt: number | undefined) =>
+      chartGuides({ ...base, valueAxis, readingAt }).map(({ id, points }) => [id, points]);
+    expect(drawn('y', 70)).toEqual([
+      [
+        'c-grid-0',
+        [
+          [40, 20],
+          [140, 20],
+        ],
+      ],
+      [
+        'c-grid-1',
+        [
+          [40, 60],
+          [140, 60],
+        ],
+      ],
+      [
+        'c-here',
+        [
+          [70, 10],
+          [70, 60],
+        ],
+      ],
+    ]);
+    expect(drawn('x', 30)).toEqual([
+      [
+        'c-grid-0',
+        [
+          [20, 10],
+          [20, 60],
+        ],
+      ],
+      [
+        'c-grid-1',
+        [
+          [60, 10],
+          [60, 60],
+        ],
+      ],
+      [
+        'c-here',
+        [
+          [40, 30],
+          [140, 30],
+        ],
+      ],
+    ]);
+    expect(drawn('x', undefined)).toHaveLength(2);
   });
 
   test('moves the active datum, unless it is canceled or belongs to the caller', () => {

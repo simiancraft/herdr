@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "d124133afc7955a7" : "source";
+var BUILD_MARK = true ? "1a6ca37674469fe6" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -23947,7 +23947,7 @@ function renderAlertDialog(context, options) {
   const hasTrigger = options.triggerLabel !== void 0 || Boolean(options.triggerZone);
   const hasTitle = Boolean(options.titleZone) || (options.title?.trim().length ?? 0) > 0;
   const hasDescription = Boolean(options.descriptionZone) || (options.description?.trim().length ?? 0) > 0;
-  const hasBody = options.bodyZone !== void 0 && options.bodyZone !== null && (!Array.isArray(options.bodyZone) || options.bodyZone.some(Boolean));
+  const hasBody2 = options.bodyZone !== void 0 && options.bodyZone !== null && (!Array.isArray(options.bodyZone) || options.bodyZone.some(Boolean));
   const instance = mountPrimitive(
     alertDialogPrimitive,
     {
@@ -23955,7 +23955,7 @@ function renderAlertDialog(context, options) {
       hasTrigger,
       hasTitle,
       hasDescription,
-      hasBody,
+      hasBody: hasBody2,
       onReturnFocus: (targetId) => {
         restoreTriggerFocus(env.host, targetId);
         onReturnFocus?.(targetId);
@@ -25324,6 +25324,8 @@ var ALL_ARROW_STEPS = new Map([
   ["ArrowUp", -1]
 ]);
 var VERTEX_MARKER_SIZE = 12;
+var LABELS_BELOW_GAP = 6;
+var READING_DASH = [3, 3];
 var HATCH_SPACING = 6;
 var GAP_EDGE_DASH = [3, 3];
 function chartDimension(raw, fallback, min, max = Number.POSITIVE_INFINITY) {
@@ -25456,6 +25458,38 @@ function polylineShapes(id, polylines, look) {
   const [points, ...moreLines] = polylines;
   return points === void 0 ? [] : [{ id, points, moreLines, ...look }];
 }
+function chartGuides(options) {
+  const { id, plotBox, valueAxis, ticks, readingAt, readingId, tokens } = options;
+  const { x, y } = plotBox;
+  const right = x + plotBox.width;
+  const bottom = y + plotBox.height;
+  const level = (at) => [
+    [x, at],
+    [right, at]
+  ];
+  const upright = (at) => [
+    [at, y],
+    [at, bottom]
+  ];
+  const [rule, reading] = valueAxis === "y" ? [level, upright] : [upright, level];
+  const strokeWidth = tokens.stroke.hairline;
+  const shapes = ticks.map((at, index) => ({
+    id: `${id}-grid-${index}`,
+    points: rule(at),
+    strokeColor: tokens.colors.rule,
+    strokeWidth
+  }));
+  if (readingAt !== void 0) {
+    shapes.push({
+      id: `${id}-${readingId}`,
+      points: reading(readingAt),
+      strokeColor: tokens.colors.accent,
+      strokeWidth,
+      dashArray: READING_DASH
+    });
+  }
+  return shapes;
+}
 function gapShapes(id, bands, top, bottom, tokens) {
   const strokeWidth = tokens.stroke.hairline;
   return [
@@ -25500,9 +25534,31 @@ function renderChartAxisLabel(label2, tokens) {
   else el.justify_center();
   return el.child(label2.text);
 }
-function renderChartSideLabel(label2, tokens) {
-  const top = Math.round(label2.center - CHART_AXIS_LABEL_HEIGHT / 2);
-  return h_flex5().id(label2.id).absolute().left(tokens.space.s0).top(Math.max(tokens.space.s0, top)).w(label2.width).h(CHART_AXIS_LABEL_HEIGHT).items_center().justify_end().font_family(READOUT_FONT).text_size(tokens.fontSize.xs).line_height(`${tokens.lineHeight.tight}px`).text_color(label2.color ?? tokens.colors.muted).child(label2.text);
+function renderLabelsBelow(labels, { plotBox, surfaceWidth, width, ends, tokens }) {
+  const top = plotBox.y + plotBox.height + LABELS_BELOW_GAP;
+  const maxLeft = Math.max(plotBox.x, surfaceWidth - width);
+  const byPlot = ends === "plot";
+  const last = labels.length - 1;
+  return labels.map(({ id, text, at, color: color2 }, index) => {
+    let align = "center";
+    let left = at - width / 2;
+    if (!(byPlot && last === 0)) {
+      if (index === 0) {
+        align = "start";
+        left = byPlot ? plotBox.x : at;
+      } else if (index === last) {
+        align = "end";
+        left = (byPlot ? plotBox.x + plotBox.width : at) - width;
+      }
+    }
+    const inside = Math.max(plotBox.x, Math.min(maxLeft, Math.round(left)));
+    return renderChartAxisLabel({ id, text, left: inside, top, width, align, color: color2 }, tokens);
+  });
+}
+function renderSideLabels(labels, width, tokens) {
+  return labels.map(
+    ({ id, text, at, color: color2 }) => h_flex5().id(id).absolute().left(tokens.space.s0).top(Math.max(tokens.space.s0, Math.round(at - CHART_AXIS_LABEL_HEIGHT / 2))).w(width).h(CHART_AXIS_LABEL_HEIGHT).items_center().justify_end().font_family(READOUT_FONT).text_size(tokens.fontSize.xs).line_height(`${tokens.lineHeight.tight}px`).text_color(color2 ?? tokens.colors.muted).child(text)
+  );
 }
 function renderVertexMarker(id, vertex, series, active, tokens) {
   return h_flex5().id(id).absolute().left(Math.round(vertex.x - VERTEX_MARKER_SIZE / 2)).top(Math.round(vertex.y - VERTEX_MARKER_SIZE / 2)).w(VERTEX_MARKER_SIZE).h(VERTEX_MARKER_SIZE).items_center().justify_center().font_family(READOUT_FONT).text_size(active ? tokens.fontSize.sm : tokens.fontSize.nano).line_height(`${tokens.lineHeight.tight}px`).text_color(tokens.colors[series.colorKey]).child(series.marker);
@@ -25794,49 +25850,45 @@ function resolveSeriesColor(tokens, key) {
 var PLOT_MARGINS = { left: 44, right: 12, top: 12, bottom: 24 };
 var Y_LABEL_WIDTH = 38;
 var X_LABEL_WIDTH = 56;
-var X_LABEL_GAP = 6;
 var MAX_X_LABELS = 7;
 var FULL_MARKER_CATEGORY_LIMIT = 16;
-var CROSSHAIR_DASH = [3, 3];
 function pointChartPlotBox(width, height) {
   return chartPlotBox(width, height, PLOT_MARGINS);
 }
 function pointChartGuides(id, { yTicks, xAnchors }, plotBox, activeCategoryIndex, tokens) {
-  const right = plotBox.x + plotBox.width;
-  const strokeWidth = tokens.stroke.hairline;
-  const shapes = yTicks.map(({ y }, index) => ({
-    id: `${id}-grid-${index}`,
-    points: [
-      [plotBox.x, y],
-      [right, y]
-    ],
-    strokeColor: tokens.colors.rule,
-    strokeWidth
-  }));
-  const active = activeCategoryIndex === null ? void 0 : xAnchors[activeCategoryIndex];
-  if (active !== void 0) {
-    shapes.push({
-      id: `${id}-crosshair`,
-      points: [
-        [active.x, plotBox.y],
-        [active.x, plotBox.y + plotBox.height]
-      ],
-      strokeColor: tokens.colors.accent,
-      strokeWidth,
-      dashArray: CROSSHAIR_DASH
-    });
-  }
-  return shapes;
+  return chartGuides({
+    id,
+    plotBox,
+    valueAxis: "y",
+    ticks: yTicks.map(({ y }) => y),
+    readingAt: activeCategoryIndex === null ? void 0 : xAnchors[activeCategoryIndex]?.x,
+    readingId: "crosshair",
+    tokens
+  });
 }
 function renderPointChartOverlay(options) {
-  const { id, geometry, activeCategoryIndex, showMarkers, format, tokens } = options;
-  const overlay = geometry.yTicks.map(
-    ({ value, y }, index) => renderChartSideLabel(
-      { id: `${id}-ytick-${index}`, text: format(value), center: y, width: Y_LABEL_WIDTH },
+  const { id, geometry, plotBox, surfaceWidth, activeCategoryIndex, showMarkers, format, tokens } = options;
+  const ticks = geometry.yTicks.map(({ value, y }, index) => ({
+    id: `${id}-ytick-${index}`,
+    text: format(value),
+    at: y
+  }));
+  const categories = pickSpread(geometry.xAnchors, MAX_X_LABELS).map(({ index, label: label2, x }) => ({
+    id: `${id}-xlabel-${index}`,
+    text: label2,
+    at: x,
+    color: index === activeCategoryIndex ? tokens.colors.accent : void 0
+  }));
+  const overlay = [
+    ...renderSideLabels(ticks, Y_LABEL_WIDTH, tokens),
+    ...renderLabelsBelow(categories, {
+      plotBox,
+      surfaceWidth,
+      width: X_LABEL_WIDTH,
+      ends: "place",
       tokens
-    )
-  );
-  overlay.push(...renderCategoryLabels(options));
+    })
+  ];
   if (!showMarkers) return overlay;
   const showAll = geometry.xAnchors.length <= FULL_MARKER_CATEGORY_LIMIT;
   for (const series of geometry.series) {
@@ -25848,28 +25900,6 @@ function renderPointChartOverlay(options) {
     }
   }
   return overlay;
-}
-function renderCategoryLabels(options) {
-  const { id, geometry, plotBox, surfaceWidth, activeCategoryIndex, tokens } = options;
-  const anchors = pickSpread(geometry.xAnchors, MAX_X_LABELS);
-  const top = plotBox.y + plotBox.height + X_LABEL_GAP;
-  const maxLeft = Math.max(plotBox.x, surfaceWidth - X_LABEL_WIDTH);
-  return anchors.map(({ index, label: label2, x }, place) => {
-    const align = place === 0 ? "start" : place === anchors.length - 1 ? "end" : "center";
-    const left = align === "start" ? x : align === "end" ? x - X_LABEL_WIDTH : x - X_LABEL_WIDTH / 2;
-    return renderChartAxisLabel(
-      {
-        id: `${id}-xlabel-${index}`,
-        text: label2,
-        left: Math.max(plotBox.x, Math.min(maxLeft, Math.round(left))),
-        top,
-        width: X_LABEL_WIDTH,
-        align,
-        color: index === activeCategoryIndex ? tokens.colors.accent : void 0
-      },
-      tokens
-    );
-  });
 }
 function selectMarkedVertices(points, showAll, activeCategoryIndex) {
   if (showAll || points.length <= 2) return points;
@@ -28461,11 +28491,7 @@ import { h_flex as h_flex12 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/bar-chart/bar-chart.ts
 import { h_flex as h_flex11 } from "gpui-base";
-import {
-  Background as Background3,
-  div as div20,
-  PathBuilder as PathBuilder3
-} from "gpui-kit";
+import { div as div20 } from "gpui-kit";
 var PRESSED_BAR_BY_SURFACE = /* @__PURE__ */ new Map();
 var DEFAULT_CHART_WIDTH2 = 500;
 var DEFAULT_CHART_HEIGHT2 = 220;
@@ -28481,15 +28507,12 @@ var Y_TICK_LABEL_WIDTH = 38;
 var H_TICK_LABEL_WIDTH = 44;
 var X_CAT_LABEL_WIDTH = 56;
 var H_CAT_LABEL_WIDTH = 70;
-var AXIS_LABEL_GAP = 6;
 var VALUE_LABEL_WIDTH = 42;
 var VALUE_LABEL_HEIGHT = 12;
-var VALUE_LABEL_HALF_HEIGHT = 6;
 var VALUE_LABEL_GAP = 3;
 var DIRECT_VALUE_CATEGORY_LIMIT = 10;
 var MAX_CATEGORY_LABELS = 8;
 var INACTIVE_BAR_FILL_OPACITY = 0.84;
-var HIGHLIGHT_DASH_PATTERN = [3, 3];
 var barChartPrimitive = definePrimitive({
   name: "bar-chart",
   controlled: ["activeCategoryIndex"],
@@ -28732,40 +28755,35 @@ function renderBarChart(context, options) {
   const seriesMeta = buildSeriesMeta(options.series);
   const activeIndex = state.activeCategoryIndex;
   const { formatValue: format = formatChartNumber } = options;
-  const guideShapes = buildGuideVectorShapes(
-    options.id,
+  const guideShapes = chartGuides({
+    id: options.id,
+    plotBox,
+    ticks: geom.ticks.map(({ pos }) => pos),
+    valueAxis: state.orientation === "vertical" ? "y" : "x",
+    readingId: "highlight",
+    readingAt: activeIndex === null ? void 0 : geom.categoryAnchors[activeIndex]?.center,
+    tokens
+  });
+  const barShapes = buildBarShapes(options.id, seriesMeta, geom.bars, activeIndex, tokens);
+  const labels = {
+    id: options.id,
     geom,
     plotBox,
-    state.orientation,
-    activeIndex,
-    tokens
-  );
-  const barVectorLayers = buildBatchedBarLayers(
-    options.id,
-    seriesMeta,
-    geom.bars,
-    activeIndex,
-    tokens
-  );
-  const textOverlays = buildChartOverlayNodes(
-    options.id,
-    geom,
-    plotBox,
-    state.width,
-    state.mode,
-    state.orientation,
-    activeIndex,
-    state.showValues && options.categories.length <= DIRECT_VALUE_CATEGORY_LIMIT,
+    surfaceWidth: state.width,
+    mode: state.mode,
+    orientation: state.orientation,
+    activeCategoryIndex: activeIndex,
     format,
     tokens
-  );
+  };
+  const showValues = state.showValues && options.categories.length <= DIRECT_VALUE_CATEGORY_LIMIT;
   const surfaceId = `${options.id}-surface`;
   const surfaceNode = renderVectorSurface({
     id: surfaceId,
     width: state.width,
     height: state.height,
-    shapes: guideShapes,
-    overlayNodes: [...barVectorLayers, ...textOverlays]
+    shapes: [...guideShapes, ...barShapes],
+    overlayNodes: [...renderAxisLabels(labels), ...showValues ? renderValueLabels(labels) : []]
   });
   if (categoryTooltip || onCategoryClick) {
     const vertical = state.orientation === "vertical";
@@ -28894,295 +28912,118 @@ function buildSeriesMeta(series) {
     marker: resolveSeriesMarker(seriesIndex)
   }));
 }
-function buildGuideVectorShapes(id, geom, plotBox, orientation, activeCategoryIndex, tokens) {
-  const shapes = [];
-  const plotRight = plotBox.x + plotBox.width;
-  const plotBottom = plotBox.y + plotBox.height;
-  const isVertical = orientation === "vertical";
-  for (let i = 0; i < geom.ticks.length; i += 1) {
-    const tick = geom.ticks[i];
-    if (tick === void 0) continue;
-    shapes.push({
-      id: `${id}-grid-${i}`,
-      points: isVertical ? [
-        [plotBox.x, tick.pos],
-        [plotRight, tick.pos]
-      ] : [
-        [tick.pos, plotBox.y],
-        [tick.pos, plotBottom]
-      ],
-      strokeColor: tokens.colors.rule,
-      strokeWidth: tokens.stroke.hairline
-    });
-  }
-  if (activeCategoryIndex !== null) {
-    const activeAnchor = geom.categoryAnchors[activeCategoryIndex];
-    if (activeAnchor !== void 0) {
-      shapes.push({
-        id: `${id}-highlight`,
-        points: isVertical ? [
-          [activeAnchor.center, plotBox.y],
-          [activeAnchor.center, plotBottom]
-        ] : [
-          [plotBox.x, activeAnchor.center],
-          [plotRight, activeAnchor.center]
-        ],
-        strokeColor: tokens.colors.accent,
-        strokeWidth: tokens.stroke.hairline,
-        dashArray: HIGHLIGHT_DASH_PATTERN
-      });
-    }
-  }
-  return shapes;
+function buildBarShapes(id, series, bars, activeCategoryIndex, tokens) {
+  const drawn = bars.filter(hasBody);
+  return [false, true].flatMap(
+    (active) => series.flatMap((item) => {
+      const [points, ...moreLines] = drawn.filter(
+        (bar) => bar.seriesId === item.id && bar.categoryIndex === activeCategoryIndex === active
+      ).map(outlineOfBar);
+      if (points === void 0) return [];
+      return [
+        {
+          id: `${id}-bars-${active ? "active-" : ""}${item.id}`,
+          points,
+          moreLines,
+          closed: true,
+          fill: tokens.colors[item.colorKey],
+          fillOpacity: active ? tokens.opacity.full : INACTIVE_BAR_FILL_OPACITY,
+          strokeColor: active ? tokens.colors.foreground : tokens.colors.rule,
+          strokeWidth: tokens.stroke.hairline
+        }
+      ];
+    })
+  );
 }
-function buildBatchedBarLayers(id, seriesMeta, bars, activeCategoryIndex, tokens) {
-  if (!hasVectorCanvasSupport() || bars.length === 0) {
-    return [];
-  }
-  const inactiveBySeries = /* @__PURE__ */ new Map();
-  const activeBySeries = /* @__PURE__ */ new Map();
-  for (const bar of bars) {
-    if (bar.width <= 0 || bar.height <= 0) continue;
-    const bucket = bar.categoryIndex === activeCategoryIndex ? activeBySeries : inactiveBySeries;
-    const existing = bucket.get(bar.seriesId);
-    if (existing !== void 0) {
-      existing.push(bar);
-    } else {
-      bucket.set(bar.seriesId, [bar]);
-    }
-  }
-  const layers = [];
-  for (const series of seriesMeta) {
-    const group2 = inactiveBySeries.get(series.id);
-    if (group2 === void 0 || group2.length === 0) continue;
-    const layer2 = paintBarBatchLayer(
-      `${id}-bars-${series.id}`,
-      group2,
-      tokens.colors[series.colorKey],
-      INACTIVE_BAR_FILL_OPACITY,
-      tokens.colors.rule,
-      tokens.stroke.hairline
-    );
-    if (layer2 !== null) {
-      layers.push(layer2);
-    }
-  }
-  for (const series of seriesMeta) {
-    const group2 = activeBySeries.get(series.id);
-    if (group2 === void 0 || group2.length === 0) continue;
-    const layer2 = paintBarBatchLayer(
-      `${id}-bars-active-${series.id}`,
-      group2,
-      tokens.colors[series.colorKey],
-      tokens.opacity.full,
-      tokens.colors.foreground,
-      tokens.stroke.hairline
-    );
-    if (layer2 !== null) {
-      layers.push(layer2);
-    }
-  }
-  return layers;
-}
-function paintBarBatchLayer(layerId, bars, fillColor, fillOpacity, strokeColor, strokeWidth) {
-  const fillBuilder = PathBuilder3.fill();
-  const strokeBuilder = PathBuilder3.stroke(strokeWidth);
-  for (const bar of bars) {
-    traceBarRect(fillBuilder, bar);
-    traceBarRect(strokeBuilder, bar);
-  }
-  const fillBg = resolveFillBackground2(fillColor, fillOpacity);
-  const fillNode = invokeHostPaintPath2(fillBuilder.build(), fillBg);
-  const strokeNode = invokeHostPaintPath2(strokeBuilder.build(), strokeColor);
-  if (fillNode === null && strokeNode === null) {
-    return null;
-  }
-  const layer2 = div20().id(layerId).absolute().inset_0();
-  if (fillNode !== null) layer2.child(fillNode);
-  if (strokeNode !== null) layer2.child(strokeNode);
-  return layer2;
-}
-function traceBarRect(builder, bar) {
+function outlineOfBar(bar) {
   const right = bar.x + bar.width;
   const bottom = bar.y + bar.height;
   if (bar.diamond) {
     const x = bar.x + bar.width / 2;
     const y = bar.y + bar.height / 2;
     const r = Math.min(2, bar.width / 2);
-    builder.move_to(x, bar.y).line_to(x + r, y).line_to(x, bottom).line_to(x - r, y).close();
-    return;
+    return [
+      [x, bar.y],
+      [x + r, y],
+      [x, bottom],
+      [x - r, y]
+    ];
   }
-  builder.move_to(bar.x, bar.y).line_to(right, bar.y).line_to(right, bottom).line_to(bar.x, bottom).close();
+  return [
+    [bar.x, bar.y],
+    [right, bar.y],
+    [right, bottom],
+    [bar.x, bottom]
+  ];
 }
-function resolveFillBackground2(color2, opacity) {
-  if (opacity < 1 && typeof Background3?.solid === "function") {
-    const safeOpacity = Math.max(0, opacity);
-    return Background3.solid(color2).opacity(safeOpacity);
-  }
-  return color2;
+function renderAxisLabels(options) {
+  const { id, geom, plotBox, surfaceWidth, activeCategoryIndex, format, tokens } = options;
+  const ticks = geom.ticks.map(({ value, pos }, index) => ({
+    id: `${id}-tick-${index}`,
+    text: format(value),
+    at: pos
+  }));
+  const vertical = options.orientation === "vertical";
+  const capacity = vertical ? Math.floor((surfaceWidth - plotBox.x) / X_CAT_LABEL_WIDTH) : MAX_CATEGORY_LABELS;
+  const categories = pickSpread(geom.categoryAnchors, Math.min(MAX_CATEGORY_LABELS, capacity)).map(
+    ({ index, label: label2, center: center2 }) => ({
+      id: `${id}-catlabel-${index}`,
+      text: label2,
+      at: center2,
+      color: index === activeCategoryIndex ? tokens.colors.accent : void 0
+    })
+  );
+  const below = { plotBox, surfaceWidth, tokens };
+  return vertical ? [
+    ...renderSideLabels(ticks, Y_TICK_LABEL_WIDTH, tokens),
+    ...renderLabelsBelow(categories, { ...below, width: X_CAT_LABEL_WIDTH, ends: "plot" })
+  ] : [
+    ...renderLabelsBelow(ticks, { ...below, width: H_TICK_LABEL_WIDTH, ends: "place" }),
+    ...renderSideLabels(categories, H_CAT_LABEL_WIDTH, tokens)
+  ];
 }
-function invokeHostPaintPath2(path, paint) {
-  const win = globalThis.window;
-  if (typeof win?.paint_path !== "function") return null;
-  return win.paint_path(path, paint);
-}
-function buildChartOverlayNodes(id, geom, plotBox, surfaceWidth, mode, orientation, activeCategoryIndex, showDirectValues, format, tokens) {
-  const overlays = [];
-  const tickLineHeight = `${tokens.lineHeight.tight}px`;
-  const isVertical = orientation === "vertical";
-  if (isVertical) {
-    appendVerticalTickOverlays(overlays, id, geom, format, tokens);
-    appendVerticalCategoryOverlays(
-      overlays,
-      id,
-      geom.categoryAnchors,
-      plotBox,
-      surfaceWidth,
-      activeCategoryIndex,
-      tokens
-    );
-  } else {
-    appendHorizontalTickOverlays(overlays, id, geom, plotBox, surfaceWidth, format, tokens);
-    appendHorizontalCategoryOverlays(
-      overlays,
-      id,
-      geom.categoryAnchors,
-      activeCategoryIndex,
-      tokens
-    );
-  }
-  if (showDirectValues) {
-    appendDirectValueOverlays(
-      overlays,
-      id,
-      geom,
-      surfaceWidth,
-      mode,
-      orientation,
-      activeCategoryIndex,
-      format,
-      tickLineHeight,
-      tokens
-    );
-  }
-  return overlays;
-}
-function appendVerticalTickOverlays(overlays, id, geom, format, tokens) {
-  geom.ticks.forEach(({ value, pos }, index) => {
-    const label2 = { id: `${id}-tick-${index}`, text: format(value), center: pos };
-    overlays.push(renderChartSideLabel({ ...label2, width: Y_TICK_LABEL_WIDTH }, tokens));
-  });
-}
-function appendHorizontalTickOverlays(overlays, id, geom, plotBox, surfaceWidth, format, tokens) {
-  const top = plotBox.y + plotBox.height + AXIS_LABEL_GAP;
-  const width = H_TICK_LABEL_WIDTH;
-  const maxLeft = Math.max(plotBox.x, surfaceWidth - width);
-  geom.ticks.forEach(({ value, pos }, index) => {
-    const align = index === 0 ? "start" : index === geom.ticks.length - 1 ? "end" : "center";
-    const rawLeft = align === "start" ? pos : align === "end" ? pos - width : pos - width / 2;
-    const left = Math.max(plotBox.x, Math.min(maxLeft, Math.round(rawLeft)));
-    overlays.push(
-      renderChartAxisLabel(
-        { id: `${id}-tick-${index}`, text: format(value), left, top, width, align },
-        tokens
-      )
-    );
-  });
-}
-function appendVerticalCategoryOverlays(overlays, id, anchors, plotBox, surfaceWidth, activeCategoryIndex, tokens) {
-  const width = X_CAT_LABEL_WIDTH;
-  const capacity = Math.floor((surfaceWidth - plotBox.x) / width);
-  const top = plotBox.y + plotBox.height + AXIS_LABEL_GAP;
-  const right = plotBox.x + plotBox.width;
-  const edges = anchors.length > 1;
-  for (const { index, label: label2, center: center2 } of pickSpread(
-    anchors,
-    Math.min(MAX_CATEGORY_LABELS, capacity)
-  )) {
-    const first = edges && index === 0;
-    const last = edges && index === anchors.length - 1;
-    overlays.push(
-      renderChartAxisLabel(
-        {
-          id: `${id}-catlabel-${index}`,
-          text: label2,
-          left: first ? plotBox.x : last ? right - width : center2 - width / 2,
-          top,
-          width,
-          align: first ? "start" : last ? "end" : "center",
-          color: index === activeCategoryIndex ? tokens.colors.accent : void 0
-        },
-        tokens
-      )
-    );
-  }
-}
-function appendHorizontalCategoryOverlays(overlays, id, anchors, activeCategoryIndex, tokens) {
-  for (const { index, label: label2, center: center2 } of pickSpread(anchors, MAX_CATEGORY_LABELS)) {
-    const color2 = index === activeCategoryIndex ? tokens.colors.accent : void 0;
-    overlays.push(
-      renderChartSideLabel(
-        { id: `${id}-catlabel-${index}`, text: label2, center: center2, width: H_CAT_LABEL_WIDTH, color: color2 },
-        tokens
-      )
-    );
-  }
-}
-function appendDirectValueOverlays(overlays, id, geom, surfaceWidth, mode, orientation, activeCategoryIndex, format, tickLineHeight, tokens) {
-  const isVertical = orientation === "vertical";
+function renderValueLabels(options) {
+  const { id, orientation, surfaceWidth, activeCategoryIndex, format, tokens } = options;
+  const vertical = orientation === "vertical";
   const maxLeft = Math.max(tokens.space.s0, surfaceWidth - VALUE_LABEL_WIDTH);
-  if (mode === "stacked") {
-    for (const anchor of geom.categoryAnchors) {
-      let total = 0;
-      let minY = Number.POSITIVE_INFINITY;
-      let maxRight = 0;
-      let hasBar = false;
-      for (const bar of geom.bars) {
-        if (bar.categoryIndex !== anchor.index) continue;
-        total += bar.value;
-        if (bar.y < minY) minY = bar.y;
-        const barRight = bar.x + bar.width;
-        if (barRight > maxRight) maxRight = barRight;
-        hasBar = true;
-      }
-      if (!hasBar) continue;
-      const labelText = format(total);
-      const isActive = anchor.index === activeCategoryIndex;
-      const leftPos = isVertical ? Math.max(
-        tokens.space.s0,
-        Math.min(maxLeft, Math.round(anchor.center - VALUE_LABEL_WIDTH / 2))
-      ) : Math.max(tokens.space.s0, Math.min(maxLeft, Math.round(maxRight + VALUE_LABEL_GAP)));
-      const topPos = isVertical ? Math.max(tokens.space.s0, Math.round(minY - VALUE_LABEL_HEIGHT - VALUE_LABEL_GAP)) : Math.max(tokens.space.s0, Math.round(anchor.center - VALUE_LABEL_HALF_HEIGHT));
-      const labelEl = h_flex11().id(`${id}-val-total-${anchor.index}`).absolute().left(leftPos).top(topPos).w(VALUE_LABEL_WIDTH).h(VALUE_LABEL_HEIGHT).items_center().font_family(READOUT_FONT).text_size(tokens.fontSize.nano).line_height(tickLineHeight).text_color(isActive ? tokens.colors.foreground : tokens.colors.soft);
-      if (isVertical) {
-        labelEl.justify_center();
-      } else {
-        labelEl.justify_start();
-      }
-      overlays.push(labelEl.child(labelText));
-    }
-    return;
-  }
-  for (const bar of geom.bars) {
-    if (bar.width <= 0 || bar.height <= 0) continue;
-    const labelText = format(bar.value);
-    const isActive = bar.categoryIndex === activeCategoryIndex;
-    const leftPos = isVertical ? Math.max(
-      tokens.space.s0,
-      Math.min(maxLeft, Math.round(bar.x + bar.width / 2 - VALUE_LABEL_WIDTH / 2))
-    ) : Math.max(
-      tokens.space.s0,
-      Math.min(maxLeft, Math.round(bar.x + bar.width + VALUE_LABEL_GAP))
+  return valuesAtBars(options).map(({ id: valueId, value, categoryIndex, middle, end }) => {
+    const left = vertical ? middle - VALUE_LABEL_WIDTH / 2 : end + VALUE_LABEL_GAP;
+    const top = vertical ? end - VALUE_LABEL_HEIGHT - VALUE_LABEL_GAP : middle - VALUE_LABEL_HEIGHT / 2;
+    const label2 = h_flex11().id(`${id}-val-${valueId}`).absolute().left(Math.max(tokens.space.s0, Math.min(maxLeft, Math.round(left)))).top(Math.max(tokens.space.s0, Math.round(top))).w(VALUE_LABEL_WIDTH).h(VALUE_LABEL_HEIGHT).items_center().font_family(READOUT_FONT).text_size(tokens.fontSize.nano).line_height(`${tokens.lineHeight.tight}px`).text_color(
+      categoryIndex === activeCategoryIndex ? tokens.colors.foreground : tokens.colors.soft
     );
-    const topPos = isVertical ? Math.max(tokens.space.s0, Math.round(bar.y - VALUE_LABEL_HEIGHT - VALUE_LABEL_GAP)) : Math.max(tokens.space.s0, Math.round(bar.y + bar.height / 2 - VALUE_LABEL_HALF_HEIGHT));
-    const labelEl = h_flex11().id(`${id}-val-${bar.seriesId}-${bar.categoryIndex}`).absolute().left(leftPos).top(topPos).w(VALUE_LABEL_WIDTH).h(VALUE_LABEL_HEIGHT).items_center().font_family(READOUT_FONT).text_size(tokens.fontSize.nano).line_height(tickLineHeight).text_color(isActive ? tokens.colors.foreground : tokens.colors.soft);
-    if (isVertical) {
-      labelEl.justify_center();
-    } else {
-      labelEl.justify_start();
-    }
-    overlays.push(labelEl.child(labelText));
-  }
+    if (vertical) label2.justify_center();
+    else label2.justify_start();
+    return label2.child(format(value));
+  });
+}
+function valuesAtBars({ geom, mode, orientation }) {
+  const vertical = orientation === "vertical";
+  const valueAt = (bar) => ({
+    id: `${bar.seriesId}-${bar.categoryIndex}`,
+    value: bar.value,
+    categoryIndex: bar.categoryIndex,
+    middle: vertical ? bar.x + bar.width / 2 : bar.y + bar.height / 2,
+    end: vertical ? bar.y : bar.x + bar.width
+  });
+  if (mode === "grouped") return geom.bars.filter(hasBody).map(valueAt);
+  return geom.categoryAnchors.flatMap(({ index, center: center2 }) => {
+    const stack2 = geom.bars.filter((bar) => bar.categoryIndex === index).map(valueAt);
+    if (stack2.length === 0) return [];
+    const ends = stack2.map(({ end }) => end);
+    return [
+      {
+        id: `total-${index}`,
+        value: stack2.reduce((total, { value }) => total + value, 0),
+        categoryIndex: index,
+        middle: center2,
+        end: vertical ? Math.min(...ends) : Math.max(...ends)
+      }
+    ];
+  });
+}
+function hasBody({ width, height }) {
+  return width > 0 && height > 0;
 }
 function buildStackedTooltipSubtitle(rawSeries, activeIndex, unit, format) {
   const total = format(computeCategoryTotal(rawSeries, activeIndex));
@@ -47199,7 +47040,7 @@ function lastMarkBefore(marks, limit) {
 }
 
 // src/lib/simian-herdr-ui/components/lane-chart/drawing.ts
-import { Background as Background4, div as div62 } from "gpui-kit";
+import { Background as Background3, div as div62 } from "gpui-kit";
 var MARK_ROW_Y = 13;
 var STRETCH_ROW_FROM_BOTTOM = 18;
 var MARK_RADIUS = 4;
@@ -47391,7 +47232,7 @@ function hatchShapes(bands, y, tokens) {
     [x1, y + half],
     [x0, y + half]
   ]);
-  const slashes = Background4.pattern_slash(tokens.colors.muted, HATCH_WIDTH, HATCH_INTERVAL);
+  const slashes = Background3.pattern_slash(tokens.colors.muted, HATCH_WIDTH, HATCH_INTERVAL);
   const shape = fillShape("hatching", outlines, slashes);
   return shape === null ? [] : [shape];
 }
@@ -69227,7 +69068,7 @@ function renderTrendChart(context, options) {
     shapes: raised === void 0 ? shapes.shapes : [...shapes.shapes, ...raised],
     reusePaths: true,
     overlayNodes: [
-      ...renderAxisLabels(options, plot, tokens),
+      ...renderAxisLabels2(options, plot, tokens),
       ...renderGapLabels(shared, plot, tokens),
       ...renderFlagTargets(shared, plot),
       ...renderNames(shared, options, plot, raisedLine),
@@ -69264,7 +69105,7 @@ function findNameAt(names, px, py) {
   );
   return name?.id ?? null;
 }
-function renderAxisLabels(options, plot, tokens) {
+function renderAxisLabels2(options, plot, tokens) {
   const { plot: box, yDomain, yLabels, domain } = plot;
   const bottom = box.y + box.height;
   const perUnit = box.height / (yDomain.max - yDomain.min);
