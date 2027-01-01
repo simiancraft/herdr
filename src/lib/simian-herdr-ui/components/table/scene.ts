@@ -8,7 +8,8 @@
 import type { NativeElement } from 'gpui-kit';
 import { type KitRenderContext, resolveRenderEnvironment } from '../../adapter/render-part.ts';
 import type { KitCatalogueEntry } from '../scene-types.ts';
-import { renderTable, type TableColumn, type TableRowData } from './table.ts';
+import { renderTable } from './table.ts';
+import type { TableColumn, TableRowData } from './table-cells.ts';
 
 const AGENT_COLUMNS: readonly TableColumn[] = [
   { key: 'name', label: 'Agent', minWidth: 220, sortable: true },

@@ -1,25 +1,28 @@
 import { describe, expect, test } from 'bun:test';
 import type {
-  TableCellAction,
   TableCellAddress,
-  TableCellValue,
-  TableColumn,
   TableController,
   TableRenderOptions,
-  TableRichCell,
-  TableRowData,
   TableSelectionMode,
   TableSortChangeReason,
-  TableSortDirection,
   TableSortState,
 } from '../../../../src/lib/simian-herdr-ui/components/table/table.ts';
+import {
+  sortTableRows,
+  type TableCellAction,
+  type TableCellValue,
+  type TableColumn,
+  type TableRichCell,
+  type TableRowData,
+  type TableSortDirection,
+} from '../../../../src/lib/simian-herdr-ui/components/table/table-cells.ts';
 import type { InspectableNode } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
 import { textAndSigns } from '../signs.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
-const { createTableController, renderTable, sortTableRows, tablePrimitive } = await import(
+const { createTableController, renderTable, tablePrimitive } = await import(
   '../../../../src/lib/simian-herdr-ui/components/table/table.ts'
 );
 const { TABLE_CATALOGUE_ENTRY } = await import(

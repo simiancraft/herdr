@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "5e3e0cbb5e953cd8" : "source";
+var BUILD_MARK = true ? "3bbe3b3c6625be2f" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -60781,23 +60781,8 @@ var SWITCH_CATALOGUE_ENTRY = {
 // src/lib/simian-herdr-ui/components/table/table.ts
 import { h_flex as h_flex60, v_flex as v_flex69 } from "gpui-base";
 import { div as div102, image as image7 } from "gpui-kit";
-var GRID_KEYS2 = [
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "Home",
-  "End",
-  "Space",
-  "Enter"
-];
-var COL_SCHEMA = {
-  value: "string",
-  colIndex: "number",
-  sortable: "boolean",
-  label: "string"
-};
-var LEAF_SCHEMA = { value: "string", missing: "boolean", disabled: "boolean" };
+
+// src/lib/simian-herdr-ui/components/table/table-cells.ts
 function sortTableRows(rows, columns, sortKey, sortDirection) {
   if (sortKey === null || sortDirection === null) return [...rows];
   const col = columns.find((entry) => entry.key === sortKey);
@@ -60816,6 +60801,96 @@ function sortTableRows(rows, columns, sortKey, sortDirection) {
     return cmp !== 0 ? cmp * dir : a.index - b.index;
   }).map((entry) => entry.row);
 }
+function normalizeCell(raw, col) {
+  if (isRichCell(raw)) {
+    if (raw.customZone || raw.action)
+      return {
+        missing: false,
+        primary: raw.text ?? "",
+        secondary: raw.secondaryText,
+        imageSrc: raw.imageSrc,
+        imageAlt: raw.imageAlt,
+        glyph: raw.glyph,
+        tone: raw.tone,
+        tooltip: raw.tooltip,
+        action: raw.action,
+        customZone: raw.customZone
+      };
+    const missing = raw.missing === true || !raw.text && (raw.value == null || typeof raw.value === "number" && !Number.isFinite(raw.value));
+    if (missing)
+      return {
+        missing: true,
+        primary: "-",
+        unit: raw.unit ?? col.unit,
+        imageSrc: raw.imageSrc,
+        imageAlt: raw.imageAlt,
+        glyph: raw.glyph,
+        tooltip: raw.tooltip ?? "Not reported"
+      };
+    const primary2 = raw.text ?? String(raw.value);
+    const unit = raw.unit ?? col.unit;
+    return {
+      missing: false,
+      primary: primary2,
+      secondary: raw.secondaryText,
+      unit,
+      imageSrc: raw.imageSrc,
+      imageAlt: raw.imageAlt,
+      glyph: raw.glyph,
+      tone: raw.tone,
+      tooltip: raw.tooltip ?? (raw.secondaryText ? `${primary2} (${raw.secondaryText})` : unit ? `${primary2} ${unit}` : primary2)
+    };
+  }
+  if (raw == null || typeof raw === "number" && !Number.isFinite(raw))
+    return { missing: true, primary: "-", tooltip: "Not reported" };
+  const primary = String(raw);
+  return {
+    missing: false,
+    primary,
+    unit: col.unit,
+    tooltip: col.unit ? `${primary} ${col.unit}` : primary
+  };
+}
+function isRichCell(v) {
+  return typeof v === "object" && v !== null;
+}
+function hasRichRows(rows, cols) {
+  return rows.some(
+    (r) => cols.some((c) => {
+      const v = r.cells[c.key];
+      return isRichCell(v) && (Boolean(v.secondaryText) || v.imageSrc !== void 0);
+    })
+  );
+}
+function extractSortDatum(raw, col) {
+  const unknown = { unknown: true, num: null, text: "" };
+  if (raw == null || isRichCell(raw) && raw.missing) return unknown;
+  const val = isRichCell(raw) ? raw.value ?? raw.text : raw;
+  if (typeof val === "number")
+    return Number.isFinite(val) ? { unknown: false, num: val, text: String(val) } : unknown;
+  if (val == null || !val.trim()) return unknown;
+  const n = col?.numeric ? Number(val) : Number.NaN;
+  return Number.isFinite(n) ? { unknown: false, num: n, text: val } : { unknown: false, num: null, text: val };
+}
+
+// src/lib/simian-herdr-ui/components/table/table.ts
+var GRID_KEYS2 = [
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "Space",
+  "Enter"
+];
+var COL_SCHEMA = {
+  value: "string",
+  colIndex: "number",
+  sortable: "boolean",
+  label: "string"
+};
+var LEAF_SCHEMA = { value: "string", missing: "boolean", disabled: "boolean" };
 var tablePrimitive = definePrimitive({
   name: "table",
   options: {
@@ -61461,69 +61536,6 @@ function extractTableFields(o, prev) {
     emptyMessage: o.emptyMessage ?? "No matching records."
   };
 }
-function normalizeCell(raw, col) {
-  if (isRichCell(raw)) {
-    if (raw.customZone || raw.action)
-      return {
-        missing: false,
-        primary: raw.text ?? "",
-        secondary: raw.secondaryText,
-        imageSrc: raw.imageSrc,
-        imageAlt: raw.imageAlt,
-        glyph: raw.glyph,
-        tone: raw.tone,
-        tooltip: raw.tooltip,
-        action: raw.action,
-        customZone: raw.customZone
-      };
-    const missing = raw.missing === true || !raw.text && (raw.value == null || typeof raw.value === "number" && !Number.isFinite(raw.value));
-    if (missing)
-      return {
-        missing: true,
-        primary: "-",
-        unit: raw.unit ?? col.unit,
-        imageSrc: raw.imageSrc,
-        imageAlt: raw.imageAlt,
-        glyph: raw.glyph,
-        tooltip: raw.tooltip ?? "Not reported"
-      };
-    const primary2 = raw.text ?? String(raw.value);
-    const unit = raw.unit ?? col.unit;
-    return {
-      missing: false,
-      primary: primary2,
-      secondary: raw.secondaryText,
-      unit,
-      imageSrc: raw.imageSrc,
-      imageAlt: raw.imageAlt,
-      glyph: raw.glyph,
-      tone: raw.tone,
-      tooltip: raw.tooltip ?? (raw.secondaryText ? `${primary2} (${raw.secondaryText})` : unit ? `${primary2} ${unit}` : primary2)
-    };
-  }
-  if (raw == null || typeof raw === "number" && !Number.isFinite(raw))
-    return { missing: true, primary: "-", tooltip: "Not reported" };
-  const primary = String(raw);
-  return {
-    missing: false,
-    primary,
-    unit: col.unit,
-    tooltip: col.unit ? `${primary} ${col.unit}` : primary
-  };
-}
-function extractSortDatum(raw, col) {
-  const unknown = { unknown: true, num: null, text: "" };
-  if (raw == null || isRichCell(raw) && raw.missing) return unknown;
-  const val = isRichCell(raw) ? raw.value ?? raw.text : raw;
-  if (typeof val === "number")
-    return Number.isFinite(val) ? { unknown: false, num: val, text: String(val) } : unknown;
-  if (val == null || !val.trim()) return unknown;
-  const n = col?.numeric ? Number(val) : Number.NaN;
-  return Number.isFinite(n) ? { unknown: false, num: n, text: val } : { unknown: false, num: null, text: val };
-}
-function isRichCell(v) {
-  return typeof v === "object" && v !== null;
-}
 function headerCheck(s, selected) {
   const ids = s.rows.filter((r) => !r.disabled).map((r) => r.id);
   const count = ids.filter((id) => selected.includes(id)).length;
@@ -61563,14 +61575,6 @@ function applyColSizing(el, col, align, zero, one) {
     el.flex_grow(one);
   }
   return applyAlignJustify(el, align);
-}
-function hasRichRows(rows, cols) {
-  return rows.some(
-    (r) => cols.some((c) => {
-      const v = r.cells[c.key];
-      return isRichCell(v) && (Boolean(v.secondaryText) || v.imageSrc !== void 0);
-    })
-  );
 }
 var ENABLED_PART_STATE = {
   disabled: false,
