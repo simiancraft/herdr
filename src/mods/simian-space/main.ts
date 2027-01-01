@@ -24,8 +24,8 @@ import type { SelectionTarget } from './model/types.ts';
 import { ActivityController } from './runtime/activity-controller.ts';
 import { AgentWorlds } from './runtime/agent-worlds.ts';
 import { BackgroundSettings } from './runtime/backgrounds.ts';
+import { buildFrameContext } from './runtime/canvas-frame.ts';
 import {
-  buildFrameContext,
   buildShellProps,
   renderActiveCanvasZone,
   renderActiveInspectorZone,

@@ -1,144 +1,51 @@
-import { v_flex } from 'gpui-base';
-import { div, type NativeElement } from 'gpui-kit';
+import type { NativeElement } from 'gpui-kit';
 import type { AboutOpenError } from '../model/about.ts';
 import { attentionTerminalAction, bodyActions, externalUrlAction } from '../model/actions.ts';
 import type { ActivityRange } from '../model/activity/types.ts';
 import { placesOf } from '../model/agent-places.ts';
 import { orderedMoons } from '../model/body/moon-rings.ts';
-import type { FactoryLoadState } from '../model/factory/load.ts';
 import type { ResolvedFactoryLook } from '../model/factory/looks.ts';
 import type { AgentUsageStatusInput } from '../model/format/usage.ts';
 import { INSPECTOR_W } from '../model/geometry.ts';
-import { eventsModePresentation, shellModePresentation } from '../model/mode.ts';
 import { DEFAULT_SETTINGS_SECTION } from '../model/nav/settings.ts';
-import type { NavState } from '../model/nav/state.ts';
-import {
-  cameraFields,
-  canNavigateBack,
-  collapsedPhasesFor,
-  systemFromTree,
-} from '../model/nav/state.ts';
+import { cameraFields, canNavigateBack, systemFromTree } from '../model/nav/state.ts';
 import { isHostUnavailable } from '../model/select/availability.ts';
 import { peersOf } from '../model/select/planet-steps.ts';
-import { activeFactory, showsFactoryOverview } from '../model/select/selection.ts';
-import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
-import type { Body, Factory, SimianSpaceSnapshot } from '../model/types.ts';
-import { SPACE, type UiTokens, uiTokens } from '../ui/tokens.ts';
+import { showsFactoryOverview } from '../model/select/selection.ts';
+import type { Body, Factory } from '../model/types.ts';
 import { renderAgentsTab } from '../views/agents/index.ts';
 import { renderAgentStrip } from '../views/agents/parts/agent-strip.ts';
 import { renderAgentTiles } from '../views/agents/parts/agent-tiles.ts';
 import type { AgentRosterView } from '../views/agents/roster-view.ts';
-import type { PlaceHandlers } from '../views/atlas/door.ts';
 import { renderActivity } from '../views/events/activity/screen.ts';
 import { renderEventsScreen, renderEventsTab } from '../views/events/index.ts';
-import { renderFactoryCanvas } from '../views/factory/index.ts';
 import { renderFactoryOverview } from '../views/factory/parts/overview.ts';
 import { readout } from '../views/flow/readouts.ts';
 import { renderInspector } from '../views/inspector/index.ts';
 import { renderSettingsScreen } from '../views/settings/index.ts';
 import { renderBackgrounds } from '../views/settings/sections/backgrounds.ts';
 import { renderSettingsDataSection } from '../views/settings/sections/data.ts';
-import type { renderWorkspaceShell } from '../views/shell/index.ts';
-import { computeCanvasBudget, MAP_RAIL_W } from '../views/shell/layout.ts';
+import { MAP_RAIL_W } from '../views/shell/layout.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
 import type { PlanetScreen } from '../views/universe/planet/types.ts';
 import type { ActivityController } from './activity-controller.ts';
 import type { ActivityReading } from './activity-record.ts';
 import type { AgentWorlds } from './agent-worlds.ts';
 import type { BackgroundSettings } from './backgrounds.ts';
+import type { ActiveZoneHandlers, FrameContext, ShellProps } from './canvas-frame.ts';
 import type { ComponentsLoader } from './components-loader.ts';
 import type { Explorer } from './explorer.ts';
 import type { FactoryLife } from './factory-life.ts';
 import type { FactoryLooksController } from './factory-looks.ts';
 import { createFactoryLooksRegistrationAdapter } from './factory-looks-view.ts';
 import type { FactorySettings } from './factory-settings.ts';
+import { renderFactoryZone, renderOpenedFactory } from './factory-zone.ts';
 import type { PlanetRecords } from './planet-records.ts';
 import { renderRegistration } from './registration-view.ts';
 import type { ScriptLoads } from './script-loads.ts';
 import type { SnapshotStore } from './snapshot-store.ts';
 import type { SystemDayView } from './system-day.ts';
 import type { ViewHandles } from './view-handles.ts';
-
-type ShellProps = Parameters<typeof renderWorkspaceShell>[0]['shellProps'];
-
-interface FactoryViewState {
-  readonly loadState: FactoryLoadState;
-  readonly configNotice: string | null;
-  readonly cacheNotice: string | null;
-}
-
-interface FrameContext {
-  t: UiTokens;
-  nav: NavState;
-  snapshot: SimianSpaceSnapshot;
-  index: SnapshotIndex;
-  currentFactory: Factory | null;
-  factoryState: FactoryViewState;
-  expandedSet: ReadonlySet<string>;
-  modePresentation: ReturnType<typeof shellModePresentation>;
-  eventsPresentation: ReturnType<typeof eventsModePresentation>;
-  budget: ReturnType<typeof computeCanvasBudget>;
-  /** The space beside the rail; the shell's 320 px planning minimum can exceed it. */
-  physicalWidth: number;
-  nowMs: number;
-}
-
-interface ActiveZoneHandlers {
-  universe: Parameters<typeof renderUniverseCanvas>[0]['handlers'] & PlaceHandlers;
-  factory: Parameters<typeof renderFactoryCanvas>[0]['handlers'];
-  secondary: Parameters<typeof renderAgentsTab>[0]['handlers'] &
-    Parameters<typeof renderEventsTab>[0]['handlers'];
-  inspector: Parameters<typeof renderInspector>[0]['handlers'];
-  shell: ShellProps['handlers'];
-  settings: {
-    readonly onGuide?: (
-      link: import('../model/guide.ts').GuideLink,
-      enabled: boolean,
-      cx: import('gpui-kit').Context,
-    ) => void;
-    readonly onSelectSection: Parameters<typeof renderSettingsScreen>[0]['onSelectSection'];
-    readonly onOpenAboutLink: Parameters<typeof renderSettingsScreen>[0]['onOpenAboutLink'];
-  };
-}
-
-/** Derives the shared per-render frame context consumed by shell, canvas, and inspector zones. */
-export function buildFrameContext(params: {
-  nav: NavState;
-  snapshot: SimianSpaceSnapshot;
-  index: SnapshotIndex;
-  factoryState: FactoryViewState;
-  viewportWidth: number;
-  viewportHeight: number;
-  nowMs: number;
-}): FrameContext {
-  const { nav, snapshot, index, factoryState, viewportWidth, viewportHeight, nowMs } = params;
-  const cam = cameraFields(nav.camera);
-  const budget = computeCanvasBudget(
-    viewportWidth,
-    viewportHeight,
-    nav.selection.kind !== 'none',
-    INSPECTOR_W,
-    cam.tab === 'universe' || (cam.tab === 'tree' && nav.selection.kind !== 'none'),
-  );
-  const physicalWidth = Math.max(0, viewportWidth - budget.railWidth - budget.inspectorWidth);
-  if (cam.tab === 'agents') budget.canvasWidth = physicalWidth;
-  return {
-    t: uiTokens(),
-    nav,
-    snapshot,
-    index,
-    currentFactory: activeFactory(snapshot, index, cam.factoryId),
-    factoryState,
-    expandedSet: new Set(nav.expandedLists),
-    modePresentation: shellModePresentation(snapshot.mode),
-    eventsPresentation: eventsModePresentation(snapshot.mode, {
-      hasUnknownStatus: index.hasUnknownStatus,
-    }),
-    budget,
-    physicalWidth,
-    nowMs,
-  };
-}
 
 /** Builds the shell chrome props for the active frame. */
 export function buildShellProps(
@@ -681,108 +588,6 @@ function planetScreenOf(
       });
     },
   };
-}
-
-/** The row of factories, and below it the opened one with its score above the stations. */
-function renderOpenedFactory(
-  frame: FrameContext,
-  deps: Parameters<typeof renderActiveCanvasZone>[1],
-  openedId: string,
-): NativeElement {
-  const { t, nav, snapshot, budget, nowMs } = frame;
-  const life = deps.life;
-  const zones = life.render({
-    t,
-    kit: deps.components.renderContext(nav.reducedMotion, budget.canvasWidth),
-    snapshot,
-    openedId,
-    looks: deps.factoryLooks ?? new Map(),
-    pictures: deps.factorySkies,
-    rowWidth: budget.canvasWidth,
-    // The station canvas keeps this much on either side.
-    blockWidth: Math.max(0, budget.canvasWidth - 2 * SPACE.s20),
-    nowMs,
-    openFactory: deps.handlers.shell.onSelectFactory,
-    openUrl: deps.handlers.inspector.onOpenExternalUrl,
-  });
-  const canvasHeight = Math.max(1, budget.canvasHeight - zones.rowHeight);
-  return v_flex()
-    .size_full()
-    .min_w(SPACE.s0)
-    .child(zones.rowZone)
-    .child(
-      div()
-        .flex_1()
-        .min_h(SPACE.s0)
-        .child(
-          renderFactoryZone(
-            { ...frame, budget: { ...budget, canvasHeight } },
-            { ...deps, lifeZone: zones.blockZone },
-          ),
-        ),
-    );
-}
-
-function renderFactoryZone(
-  frame: FrameContext,
-  deps: {
-    lifeZone?: NativeElement | null;
-    factoryLooks?: ReadonlyMap<string, ResolvedFactoryLook> | undefined;
-    handles: ViewHandles;
-    snapshots: SnapshotStore;
-    handlers: ActiveZoneHandlers;
-  },
-): NativeElement {
-  const { t, nav, snapshot, index, currentFactory, factoryState, budget, nowMs } = frame;
-  const collapsedPhases = collapsedPhasesFor(nav, currentFactory);
-  const factoryLoadState: FactoryLoadState = nav.demoMode
-    ? currentFactory !== null
-      ? currentFactory.staleError === null
-        ? {
-            kind: 'ready',
-            current: { factory: currentFactory, fetchedAtMs: currentFactory.refreshedAtMs },
-          }
-        : {
-            kind: 'stale',
-            failure: currentFactory.staleError,
-            current: { factory: currentFactory, fetchedAtMs: currentFactory.refreshedAtMs },
-          }
-      : { kind: 'never-loaded' }
-    : factoryState.loadState;
-  const boardFactory: Factory | null =
-    factoryLoadState.kind === 'ready' || factoryLoadState.kind === 'stale'
-      ? factoryLoadState.current.factory
-      : factoryLoadState.kind === 'loading'
-        ? (factoryLoadState.previous?.factory ?? null)
-        : null;
-  const boardFamily = deps.snapshots.resolveFamily(boardFactory, nav.familyKey);
-
-  return renderFactoryCanvas({
-    lifeZone: deps.lifeZone ?? null,
-    unavailableFor: deps.handles.unavailableFor,
-    toggleUnavailable: (id, cx) => {
-      deps.handles.unavailableFor = deps.handles.unavailableFor === id ? null : id;
-      cx.notify();
-    },
-    t,
-    loadState: factoryLoadState,
-    registered: snapshot.registered === true,
-    summaryFactory: snapshot.registered ? currentFactory : null,
-    factoryLook: currentFactory ? deps.factoryLooks?.get(currentFactory.id) : undefined,
-    configNotice: nav.demoMode ? null : factoryState.configNotice,
-    cacheNotice: nav.demoMode ? null : factoryState.cacheNotice,
-    index,
-    selection: nav.selection,
-    collapsedPhases,
-    focusedPhaseId: nav.focusedPhaseId,
-    narrowBranch: nav.narrowFactoryBranch,
-    family: boardFamily,
-    canvasWidth: budget.canvasWidth,
-    canvasHeight: budget.canvasHeight,
-    scrollHandle: deps.handles.factoryScroll,
-    nowMs,
-    handlers: deps.handlers.factory,
-  });
 }
 
 function renderActivityZone(
