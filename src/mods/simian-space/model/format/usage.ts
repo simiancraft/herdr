@@ -228,7 +228,8 @@ export function totalRate(body: Body) {
   return (r.readPerMin ?? 0) + (r.writtenPerMin ?? 0);
 }
 
-export function usageText(body: Body) {
+/** `line` holds the rates in at most `chars` characters where a short form fits. */
+export function usageText(body: Body, chars = Number.POSITIVE_INFINITY) {
   const r = body.rates;
   const share = contextShare(body);
   const context =
@@ -237,8 +238,10 @@ export function usageText(body: Body) {
         ? `Context ${formatTokens(body.contextUsed)}`
         : 'Context not reported'
       : `Context ${Math.floor(share * 100 + 1e-9)}%${share >= 0.9 ? ' nearly full' : ''}`;
-  const summary = rateWords(ratesOf([body]));
-  if (!(r && hasTokenRate(body))) return { context, summary, tip: `${context}\n${summary}` };
+  const rates = ratesOf([body]);
+  const summary = rateWords(rates);
+  const line = summary.length <= chars ? summary : rateWords(rates, chars);
+  if (!(r && hasTokenRate(body))) return { context, summary, line, tip: `${context}\n${summary}` };
   const fresh =
     r.readPerMin !== null && r.readCachedPerMin !== null
       ? Math.max(0, r.readPerMin - r.readCachedPerMin)
@@ -249,6 +252,7 @@ export function usageText(body: Body) {
   return {
     context,
     summary,
+    line,
     tip: `${context}\n${summary}\n${split}\n${helpers === null ? '' : `${helpers}\n`}Tokens per minute over the last five minutes`,
   };
 }
@@ -278,12 +282,11 @@ export function rateWords(
   if (reads.perMin === null && writes.perMin === null) return 'Tokens not reported';
   const say = (read: string, written: string, write: (rate: number) => string): string =>
     `${read} ${boundText(reads, write)} · ${written} ${boundText(writes, write)}`;
-  const forms = [
-    `${say('Read', 'Written', rateText)} / min`,
-    `${say('Read', 'Written', wholeRateText)} / min`,
-    say('Read', 'Written', wholeRateText),
-  ];
-  return forms.find((form) => form.length <= chars) ?? say('In', 'Out', wholeRateText);
+  const exact = `${say('Read', 'Written', rateText)} / min`;
+  if (exact.length <= chars) return exact;
+  const whole = say('Read', 'Written', wholeRateText);
+  if (whole.length + ' / min'.length <= chars) return `${whole} / min`;
+  return whole.length <= chars ? whole : say('In', 'Out', wholeRateText);
 }
 
 /** `rateWords` of one agent. */

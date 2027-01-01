@@ -3,7 +3,6 @@ import { type Color, div } from 'gpui-kit';
 import { charsPerLine } from '../../../model/format/lines.ts';
 import {
   contextShare,
-  rateLine,
   totalRate,
   type usageSummary,
   usageText,
@@ -23,7 +22,7 @@ export function agentUsage(
 ) {
   const share = contextShare(body);
   const total = totalRate(body);
-  const copy = usageText(body);
+  const copy = usageText(body, charsPerLine(room, TEXT_SIZE.caption));
   const ink = share !== null && share >= 0.8 ? t.contextFull : t.text;
   const line = (text: string, color: Color) =>
     div().text_size(TEXT_SIZE.caption).text_color(color).truncate().child(text);
@@ -44,7 +43,7 @@ export function agentUsage(
   const block = v_flex().min_w(SPACE.s0).gap(SPACE.s2).tooltip(`${copy.tip}\n${comparison}`);
   block.child(line(copy.context, ink));
   block.child(bar(share, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
-  block.child(line(rateLine(body, charsPerLine(room, TEXT_SIZE.caption)), t.text));
+  block.child(line(copy.line, t.text));
   block.child(bar(total === null ? null : scale?.peak ? total / scale.peak : 0, t.discrepancy));
   return block;
 }

@@ -5277,12 +5277,14 @@ function totalRate(body) {
   if (!(r && hasTokenRate(body))) return null;
   return (r.readPerMin ?? 0) + (r.writtenPerMin ?? 0);
 }
-function usageText(body) {
+function usageText(body, chars = Number.POSITIVE_INFINITY) {
   const r = body.rates;
   const share = contextShare(body);
   const context = share === null ? body.contextUsed !== null && body.contextUsed >= 0 ? `Context ${formatTokens(body.contextUsed)}` : "Context not reported" : `Context ${Math.floor(share * 100 + 1e-9)}%${share >= 0.9 ? " nearly full" : ""}`;
-  const summary = rateWords(ratesOf([body]));
-  if (!(r && hasTokenRate(body))) return { context, summary, tip: `${context}
+  const rates = ratesOf([body]);
+  const summary = rateWords(rates);
+  const line = summary.length <= chars ? summary : rateWords(rates, chars);
+  if (!(r && hasTokenRate(body))) return { context, summary, line, tip: `${context}
 ${summary}` };
   const fresh = r.readPerMin !== null && r.readCachedPerMin !== null ? Math.max(0, r.readPerMin - r.readCachedPerMin) : null;
   const part2 = (perMin) => boundText(seenRate(perMin, r.rateCovered), rateText);
@@ -5291,6 +5293,7 @@ ${summary}` };
   return {
     context,
     summary,
+    line,
     tip: `${context}
 ${summary}
 ${split}
@@ -5301,12 +5304,11 @@ ${helpers === null ? "" : `${helpers}
 function rateWords({ read: reads, written: writes }, chars = Number.POSITIVE_INFINITY) {
   if (reads.perMin === null && writes.perMin === null) return "Tokens not reported";
   const say = (read, written, write2) => `${read} ${boundText(reads, write2)} · ${written} ${boundText(writes, write2)}`;
-  const forms = [
-    `${say("Read", "Written", rateText)} / min`,
-    `${say("Read", "Written", wholeRateText)} / min`,
-    say("Read", "Written", wholeRateText)
-  ];
-  return forms.find((form) => form.length <= chars) ?? say("In", "Out", wholeRateText);
+  const exact = `${say("Read", "Written", rateText)} / min`;
+  if (exact.length <= chars) return exact;
+  const whole2 = say("Read", "Written", wholeRateText);
+  if (whole2.length + " / min".length <= chars) return `${whole2} / min`;
+  return whole2.length <= chars ? whole2 : say("In", "Out", wholeRateText);
 }
 function rateLine(body, chars) {
   return rateWords(ratesOf([body]), chars);
@@ -42605,7 +42607,7 @@ var CARD_ROOM_W = 230;
 function agentUsage(t, body, scale, room = CARD_ROOM_W) {
   const share = contextShare(body);
   const total = totalRate(body);
-  const copy = usageText(body);
+  const copy = usageText(body, charsPerLine(room, TEXT_SIZE.caption));
   const ink = share !== null && share >= 0.8 ? t.contextFull : t.text;
   const line = (text3, color2) => div23().text_size(TEXT_SIZE.caption).text_color(color2).truncate().child(text3);
   const bar = (fraction, color2) => {
@@ -42620,7 +42622,7 @@ function agentUsage(t, body, scale, room = CARD_ROOM_W) {
 ${comparison}`);
   block.child(line(copy.context, ink));
   block.child(bar(share, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
-  block.child(line(rateLine(body, charsPerLine(room, TEXT_SIZE.caption)), t.text));
+  block.child(line(copy.line, t.text));
   block.child(bar(total === null ? null : scale?.peak ? total / scale.peak : 0, t.discrepancy));
   return block;
 }
@@ -77398,7 +77400,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "2851667ddd2856c2" : "source";
+var BUILD_MARK = true ? "890c42d8b0901220" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -78035,10 +78037,10 @@ function detail(p, source, chars) {
     { text: formatPlanetCardTask(source).text }
   ];
 }
-function agentUsage2(body, chars = Number.POSITIVE_INFINITY) {
-  const { context, tip } = usageText(body);
+function agentUsage2(body, chars) {
+  const { context, line, tip } = usageText(body, chars);
   return { text: `${context}
-${rateLine(body, chars)}`, tip };
+${line}`, tip };
 }
 function machineRates(p, machineId, chars) {
   const { rates, boundReason: boundReason2 } = usageSummary(

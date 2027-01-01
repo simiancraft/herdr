@@ -94,4 +94,13 @@ describe('model/format/usage rateWords', () => {
     );
     expect(usageText(agent(null)).tip).toBe('Context not reported\nTokens not reported');
   });
+
+  test('the line of a card is the longest form that fits, and the tooltip stays whole', () => {
+    for (const rates of [{}, busy, { ...busy, rateCovered: false }, null])
+      for (const chars of [WIDE, 30, 24, NARROW, undefined]) {
+        const { line: words, tip } = usageText(agent(rates), chars);
+        expect(words).toBe(line(rates, chars ?? Number.POSITIVE_INFINITY));
+        expect(tip).toBe(usageText(agent(rates)).tip);
+      }
+  });
 });
