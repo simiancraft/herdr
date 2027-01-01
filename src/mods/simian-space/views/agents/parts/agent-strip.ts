@@ -29,6 +29,7 @@ import {
 } from '../../../model/format/agent.ts';
 import { formatAge, formatShortAge } from '../../../model/format/time.ts';
 import { AGENT_USAGE_OFF_TOOLTIP, usageSummary, usageText } from '../../../model/format/usage.ts';
+import type { InSight } from '../../../model/in-sight.ts';
 import { callSign, STATUS_PRESENTATION } from '../../../model/presentation.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
@@ -42,6 +43,21 @@ import { agentUsage } from './agent-usage.ts';
 import { endedTile } from './ended-place.ts';
 import { moonPeriod, providerMark } from './portrait.ts';
 
+interface TileWorlds {
+  lookup: (
+    body: Body,
+    visible?: boolean,
+    drawn?: number,
+    selected?: boolean,
+  ) => {
+    identity: ReturnType<typeof agentIdentity>;
+    path: string | undefined;
+    motion?:
+      | undefined
+      | { path?: string | undefined; pending: string[]; loaded: (path: string) => void };
+  };
+}
+
 export interface StripProps {
   flow?: ((body: Body, style: 'cell' | 'card') => NativeElement | Entity) | undefined;
   /** Draws a part again only when something in `key` changed; without it, always. */
@@ -53,22 +69,7 @@ export interface StripProps {
   motionOwner?: object;
   /** Where a moon stack stands, for tiles that lie in a scrolling page themselves. */
   stackHandle?: ((id: string) => ScrollHandle | undefined) | undefined;
-  worlds:
-    | {
-        lookup: (
-          body: Body,
-          visible?: boolean,
-          drawn?: number,
-          selected?: boolean,
-        ) => {
-          identity: ReturnType<typeof agentIdentity>;
-          path: string | undefined;
-          motion?:
-            | undefined
-            | { path?: string | undefined; pending: string[]; loaded: (path: string) => void };
-        };
-      }
-    | undefined;
+  worlds: (TileWorlds & { within?: (inSight: InSight | undefined) => TileWorlds }) | undefined;
   t: UiTokens;
   index: SnapshotIndex;
   selection: SelectionTarget;

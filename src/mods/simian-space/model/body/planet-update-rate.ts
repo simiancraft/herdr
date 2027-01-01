@@ -1,12 +1,14 @@
-const MIN_SIZE = 32;
-const MAX_SIZE = 256;
-const MIN_RATE = 8;
-const MAX_RATE = 24;
+/** One turn of every planet, whatever its size. */
+export const TURN_SEC = 60;
+/** How far the surface moves from one picture to the next, at the middle of the disk. */
+const STEP_PX = 0.5;
+/** A disk of a few pixels still turns. */
+const MIN_RATE = 1;
+/** As many pictures a second as the turning may redraw the page. */
+export const MAX_RATE = 12;
 
-/** Requested picture frequency, independent of angular velocity. */
-export function planetUpdateRate(drawnSize: number): number {
-  const size = Number.isFinite(drawnSize)
-    ? Math.max(MIN_SIZE, Math.min(MAX_SIZE, drawnSize))
-    : MIN_SIZE;
-  return MIN_RATE + ((size - MIN_SIZE) * (MAX_RATE - MIN_RATE)) / (MAX_SIZE - MIN_SIZE);
+/** Pictures a second for a disk of this diameter. The speed of the turn is the clock's alone. */
+export function planetUpdateRate(diameter: number): number {
+  const rate = (Math.PI * diameter) / TURN_SEC / STEP_PX;
+  return Number.isFinite(rate) ? Math.max(MIN_RATE, Math.min(MAX_RATE, rate)) : MIN_RATE;
 }

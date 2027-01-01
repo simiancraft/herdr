@@ -3,6 +3,7 @@ import { type Context, div, type Entity, type NativeElement } from 'gpui-kit';
 import { placesOf } from '../../../model/agent-places.ts';
 import { TILE_GAP, tileGrid, tileHeight } from '../../../model/agent-tiles.ts';
 import { usageSummary } from '../../../model/format/usage.ts';
+import { stretchInSight } from '../../../model/in-sight.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
 import { FLOW_SLOT, RADIUS, SPACE } from '../../../ui/tokens.ts';
 import { renderTile, type StripProps } from './agent-strip.ts';
@@ -78,7 +79,10 @@ export function renderAgentTiles(p: TilesProps): NativeElement | null {
   const ahead: NativeElement[] = [];
   for (let row = 0; row * columns < places.length; row += 1) {
     const line = h_flex().flex_none().w_full().h(height).gap(TILE_GAP);
-    if (row >= start && row < end)
+    if (row >= start && row < end) {
+      const top = row * (height + TILE_GAP);
+      const worlds =
+        p.worlds?.within?.(stretchInSight(p.scroll.handle, top, top + height)) ?? p.worlds;
       line.children(
         places.slice(row * columns, (row + 1) * columns).map((place) => {
           const { id: placeId, body } = place;
@@ -86,6 +90,7 @@ export function renderAgentTiles(p: TilesProps): NativeElement | null {
             ? renderTile(
                 {
                   ...p,
+                  worlds,
                   still: (id, key, draw) => p.parts.part(id, key, draw),
                   stackHandle: (id) => p.scroll.stack(id),
                   navigate: (id, inspect, cx) => {
@@ -101,6 +106,7 @@ export function renderAgentTiles(p: TilesProps): NativeElement | null {
           return tile.flex_none().w(width);
         }),
       );
+    }
     if (coming === null) {
       rows.push(line);
       continue;

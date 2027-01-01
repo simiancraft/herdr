@@ -1,3 +1,4 @@
+import type { ScrollHandle } from 'gpui-base';
 import type { Context } from 'gpui-kit';
 import type { KitRenderContext } from '../../../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import type { TrendLineInput } from '../../../../../lib/simian-herdr-ui/components/trend-chart/trend-plot.ts';
@@ -76,6 +77,8 @@ export interface SystemScene {
   readonly styles: ReadonlyMap<string, LineStyle>;
   readonly facts: (body: Body) => PlanetFacts;
   readonly row: SystemRow;
+  /** Where the page stands; none until the first visit is prepared. */
+  readonly scroll: ScrollHandle | null;
 }
 
 /** What the row of planets needs to keep its place from one render, and one visit, to the next. */

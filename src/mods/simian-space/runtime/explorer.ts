@@ -3,6 +3,7 @@ import { type Context, div, type NativeElement, type Task } from 'gpui-kit';
 import { isWindowVisible } from '../io/herdr.ts';
 import { MoonRings } from '../model/body/moon-rings.ts';
 import { OrbitPhases } from '../model/body/orbit-rate.ts';
+import type { InSight } from '../model/in-sight.ts';
 import { miniSize, showsSmallMap } from '../model/nav/minimap.ts';
 import type { NavAction, NavState } from '../model/nav/state.ts';
 import { type WayIn, wayInto } from '../model/nav/way-in.ts';
@@ -129,10 +130,15 @@ export class Explorer {
       this.time += this.now - this.previous;
     this.previous = this.now;
   }
-  pictures(t: UiTokens, zone: string, selection: SelectionTarget) {
+  pictures(
+    t: UiTokens,
+    zone: string,
+    selection: SelectionTarget,
+    inSight?: InSight,
+  ): NonNullable<UniverseCanvasProps['pictures']> & { readonly glideMs: number } {
     return {
       planet: makePlanet(
-        this.worlds,
+        this.worlds.within(inSight),
         t,
         zone,
         this.animated,
@@ -143,6 +149,7 @@ export class Explorer {
       phase: (body: Body, radius: number) =>
         this.orbits.phase(body, this.time, this.animated, radius),
       glideMs: this.tick && this.animated && this.scene === this.lastScene ? this.interval : 0,
+      within: (seen) => this.pictures(t, zone, selection, seen),
     };
   }
   flush(cx: Context) {

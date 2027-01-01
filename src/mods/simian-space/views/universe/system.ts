@@ -4,6 +4,7 @@ import { cardRowZones } from '../../../../lib/simian-herdr-ui/components/carouse
 import { ICONS } from '../../model/assets.ts';
 import { shouldReservePlanetModelSlot } from '../../model/format/agent.ts';
 import { computeSystemRowLayout, SYSTEM_SHUTTLE_SLOT_W } from '../../model/geometry.ts';
+import { type InSight, stretchInSight } from '../../model/in-sight.ts';
 import { areAllHostsUnavailable, isHostUnavailable } from '../../model/select/availability.ts';
 import {
   hasWaitingInSubtree,
@@ -71,6 +72,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
     // An area without a name loses its place, so that the wheel moves nothing.
     id: `system-page-${sys.id}`,
     fill: true,
+    handle: props.systemScene?.scroll,
     padding: { x: layout.padX, top: SPACE.s6, bottom: SPACE.s14 },
     gap: SPACE.s14,
     itemZones: [
@@ -134,11 +136,25 @@ function planetRow(
     };
   }
   const row = systemScene?.row;
+  const center = planetCenterInCard(
+    layout,
+    shouldReservePlanetModelSlot(
+      planets.map(({ body }) => body),
+      scan,
+    ),
+  );
+  const middle = SPACE.s6 + center;
+  const inSight = stretchInSight(
+    systemScene?.scroll,
+    middle - layout.frameSize / 2,
+    middle + layout.frameSize / 2,
+  );
   const cardOf = planetCards(
     props,
     planets.map(({ body }) => body),
     shuttleByPeerIdx,
     layout,
+    inSight,
   );
   return cardRowZones(row?.context, {
     id: row?.id ?? 'system-row',
@@ -147,13 +163,9 @@ function planetRow(
     nextLabel: 'Show more planets',
     previousIcon: ICONS.chevronLeft,
     nextIcon: ICONS.chevronRight,
-    arrowCenter: planetCenterInCard(
-      layout,
-      shouldReservePlanetModelSlot(
-        planets.map(({ body }) => body),
-        scan,
-      ),
-    ),
+    arrowCenter: center,
+    // No moon comes nearer than this to the side of its frame.
+    cardEdge: (layout.cardWidth - layout.frameSize) / 2 + SPACE.s1,
     gap: layout.gap,
     viewWidth,
     marksVariant: 'line',
@@ -175,7 +187,7 @@ function planetRow(
           : needsPerson(body, index)
             ? { icon: ICONS.failed, color: t.error, label: 'failed' }
             : undefined,
-        cardZone: () => cardOf(body, at),
+        cardZone: (isSeen) => cardOf(body, at, isSeen),
       };
     }),
   });
@@ -187,7 +199,8 @@ function planetCards(
   peers: readonly Body[],
   shuttleByPeerIdx: ReadonlyMap<number, ExchangeItem>,
   layout: ReturnType<typeof computeSystemRowLayout>,
-): (peer: Body, idx: number) => NativeElement {
+  inSight: InSight | undefined,
+): (peer: Body, idx: number, isSeen: boolean) => NativeElement {
   const { t, index, selection, scan, reducedMotion, nowMs, handlers } = props;
   const reserveModelSlot = shouldReservePlanetModelSlot(peers, scan);
   const reserveAlert = peers.some(
@@ -195,7 +208,11 @@ function planetCards(
       summarizeHelpersBelow(peer.id, index).blocked.length ||
       index.attention.failed.some((m) => m.id !== peer.id && m.rootPlanetId === peer.id),
   );
-  return (peer, idx) => {
+  const { pictures } = props;
+  const seen = pictures?.within?.(inSight) ?? pictures;
+  // The planet of a card that only stands ready beside the view rests.
+  const unseen = pictures?.within?.(() => false) ?? pictures;
+  return (peer, idx, isSeen) => {
     const moons = index.moonsByParent.get(peer.id) ?? [];
     const helperSubtree = summarizeHelpersBelow(peer.id, index);
     const hasWaiting = hasWaitingInSubtree(peer, index);
@@ -203,7 +220,7 @@ function planetCards(
     const selectedMoonId = selection.kind === 'body' ? selection.bodyId : null;
     const shuttleBetween = shuttleByPeerIdx.get(idx);
     const card = renderPeerColumn(t, peer, {
-      pictures: props.pictures,
+      pictures: isSeen ? seen : unseen,
       openTerminal: props.openTerminal,
       terminalAction: props.terminalAction,
       focusAgent: props.focusAgent,

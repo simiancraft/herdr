@@ -127,6 +127,30 @@ function turnWheel(view: View, x: number, y: number, shift = false): boolean {
 }
 
 describe('components/carousel card row', () => {
+  test('tells each card whether more of it than its edge is in view', () => {
+    const seen = new Map<string, boolean>();
+    const cards = yard(6).items();
+    const items = cards.map((item) => ({
+      ...item,
+      cardZone: (isSeen: boolean) => {
+        seen.set(item.id, isSeen);
+        return div();
+      },
+    }));
+    const row = yard(6, { items });
+    // The fourth card shows 50 of its 100 pixels; the fifth begins 60 beside the view.
+    expect([...seen]).toEqual([
+      ['c0', true],
+      ['c1', true],
+      ['c2', true],
+      ['c3', true],
+    ]);
+    row.change({ cardEdge: 49 });
+    expect(seen.get('c3')).toBe(true);
+    row.change({ cardEdge: 50 });
+    expect([...seen.values()]).toEqual([true, true, true, false]);
+  });
+
   test('shows an arrow only where more cards follow', () => {
     const { view, offset } = yard(6);
     expect([isDrawn(view, 'yard-previous'), isDrawn(view, 'yard-next')]).toEqual([false, true]);

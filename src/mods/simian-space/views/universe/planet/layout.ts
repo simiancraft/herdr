@@ -76,6 +76,11 @@ export function factRooms(
   return { message: TASK_H, moons: moonsHeight + messageHeight - TASK_H };
 }
 
+/** Where the picture ends, from the top of the page. */
+export function pictureEnd({ side, pad, picture, firstHeight }: PlanetLayout): number {
+  return side === 'beside' ? (firstHeight + picture) / 2 : pad + picture;
+}
+
 /** Puts the facts where the planet comes out larger. */
 export function planetLayout(input: {
   readonly width: number;

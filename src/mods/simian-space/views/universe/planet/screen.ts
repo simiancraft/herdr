@@ -5,6 +5,7 @@
 
 import { h_flex, v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
+import { stretchInSight } from '../../../model/in-sight.ts';
 import { openBody } from '../../../model/select/planet-steps.ts';
 import type { Body } from '../../../model/types.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
@@ -13,7 +14,7 @@ import type { UniverseCanvasProps } from '../types.ts';
 import { renderPlanetFacts } from './facts.ts';
 import { focusBand, SECTION_GAP } from './focus-band.ts';
 import { renderGonePlanet } from './gone-planet.ts';
-import { type PlanetLayout, planetLayout } from './layout.ts';
+import { type PlanetLayout, pictureEnd, planetLayout } from './layout.ts';
 import { renderPictureSlot, renderPlanetPicture } from './picture.ts';
 import type { PlanetScreen } from './types.ts';
 
@@ -95,7 +96,8 @@ function fillFirstScreen(
           moons,
           index,
           frame: layout.picture,
-          pictures,
+          pictures:
+            pictures.within?.(stretchInSight(scroll?.page, 0, pictureEnd(layout))) ?? pictures,
           onZoom: handlers.onZoomPlanet,
         });
   const facts = renderPlanetFacts({

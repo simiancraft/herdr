@@ -7,6 +7,7 @@ import type { MoonRings } from '../model/body/moon-rings.ts';
 import { mapTokensPerMinute, modelScale } from '../model/body/orbit-rate.ts';
 import { bodyWords } from '../model/format/agent.ts';
 import { usageText } from '../model/format/usage.ts';
+import type { InSight } from '../model/in-sight.ts';
 import type { Body } from '../model/types.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 import { moonLine } from './moon-line.ts';
@@ -16,6 +17,8 @@ export interface SystemPictures {
   still: (body: Body, size: number) => NativeElement;
   planet: (body: Body, size: number) => NativeElement;
   glideMs?: number;
+  /** The same pictures for a place that can be scrolled out of view: they turn only while seen. */
+  within?: (inSight: InSight | undefined) => SystemPictures;
   phase: (body: Body, radius: number) => number;
 }
 export function closeOrbit(

@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "b9883bce76df2578" : "source";
+var BUILD_MARK = true ? "9c9b4b702bc27d52" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -31025,7 +31025,7 @@ function renderCardRow(context, options) {
 }
 function cardRowZones(context, options) {
   const env = resolveRenderEnvironment(context);
-  const { items, previousIcon, nextIcon, drawAhead, arrowCenter } = options;
+  const { items, previousIcon, nextIcon, drawAhead, cardEdge, arrowCenter } = options;
   const instance = mountPrimitive(
     cardRowPrimitive,
     {
@@ -31052,8 +31052,9 @@ function cardRowZones(context, options) {
   const row3 = rowOf(s);
   const base = { instance, context };
   const near = drawnCards(s, drawAhead ?? DRAW_AHEAD_PX);
+  const seen = drawnCards(s, 0 - (cardEdge ?? 0));
   const cards = items.map(
-    (item, at) => near[at] === true ? div26().flex_none().w(item.width).child(item.cardZone()) : div26().id(`${options.id}-place-${item.id}`).flex_none().w(item.width)
+    (item, at) => near[at] === true ? div26().flex_none().w(item.width).child(item.cardZone(seen[at] === true)) : div26().id(`${options.id}-place-${item.id}`).flex_none().w(item.width)
   );
   const track = renderPart({
     ...base,

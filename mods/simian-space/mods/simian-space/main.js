@@ -7127,7 +7127,7 @@ function peersOf(index, bodyId) {
   if (index.bodyById.has(bodyId)) return peers;
   const order = index.former?.order ?? [];
   const before = new Set(order.slice(0, order.indexOf(bodyId)));
-  const at = peers.reduce((place2, { id }, peerAt) => before.has(id) ? peerAt + 1 : place2, 0);
+  const at = peers.reduce((place3, { id }, peerAt) => before.has(id) ? peerAt + 1 : place3, 0);
   return [...peers.slice(0, at), body, ...peers.slice(at)];
 }
 function stepPeer(index, bodyId, delta) {
@@ -7453,9 +7453,9 @@ function placesOf(index) {
   return index.places ?? index.orderedBodies.map((body) => ({ id: body.id, body }));
 }
 function rootOfPlace(places2, id) {
-  const place2 = places2.find((other) => other.id === id);
-  if (place2 === void 0) return null;
-  return place2.body === null ? place2.ended.rootPlanetId : place2.body.rootPlanetId;
+  const place3 = places2.find((other) => other.id === id);
+  if (place3 === void 0) return null;
+  return place3.body === null ? place3.ended.rootPlanetId : place3.body.rootPlanetId;
 }
 
 // src/mods/simian-space/model/agent-row-space.ts
@@ -7540,12 +7540,12 @@ function buildAgentsRosterStop(index, canvasWidth, canvasHeight, layout = "combi
     canvasHeight - (layout === "combined" ? agentStripSpace(canvasWidth, canvasHeight) : 0) - (compact ? 164 : 184) - (canvasWidth < 710 ? 60 : 30)
   );
   const pageSize = Math.max(1, Math.floor(listHeight / rowHeight));
-  const members = places2.map((place2, idx) => {
+  const members = places2.map((place3, idx) => {
     const spot = grid ? { grid: { col: idx % grid.columns, row: Math.floor(idx / grid.columns) } } : { scrollIndex: idx };
-    const { id, body } = place2;
+    const { id, body } = place3;
     const target = { kind: "body", bodyId: id };
     if (body === null)
-      return { id, target, disabled: true, hint: `${place2.ended.name} · Ended`, ...spot };
+      return { id, target, disabled: true, hint: `${place3.ended.name} · Ended`, ...spot };
     const placedSystem = index.systemById.get(body.systemId) ?? null;
     const loc = describeBodyLocation(body, placedSystem);
     const nowCell = formatAgentNowCell(body);
@@ -39664,13 +39664,13 @@ var PlanetClock = class {
 };
 
 // src/mods/simian-space/model/body/planet-update-rate.ts
-var MIN_SIZE = 32;
-var MAX_SIZE = 256;
-var MIN_RATE = 8;
-var MAX_RATE = 24;
-function planetUpdateRate(drawnSize) {
-  const size2 = Number.isFinite(drawnSize) ? Math.max(MIN_SIZE, Math.min(MAX_SIZE, drawnSize)) : MIN_SIZE;
-  return MIN_RATE + (size2 - MIN_SIZE) * (MAX_RATE - MIN_RATE) / (MAX_SIZE - MIN_SIZE);
+var TURN_SEC = 60;
+var STEP_PX = 0.5;
+var MIN_RATE = 1;
+var MAX_RATE = 12;
+function planetUpdateRate(diameter) {
+  const rate = Math.PI * diameter / TURN_SEC / STEP_PX;
+  return Number.isFinite(rate) ? Math.max(MIN_RATE, Math.min(MAX_RATE, rate)) : MIN_RATE;
 }
 
 // src/mods/simian-space/runtime/planet-picture-pipeline.ts
@@ -39759,6 +39759,8 @@ var MAX_STREAMS = 32;
 var MAX_FRAMES = 64;
 var HANDOFF_STEP = 1 / 200;
 var HANDOFF_TRIES = 12;
+var TICK_MS = 16;
+var REPAINT_MS = 1e3 / MAX_RATE;
 var AgentTurning = class {
   pipeline;
   streams = /* @__PURE__ */ new Map();
@@ -39772,6 +39774,7 @@ var AgentTurning = class {
   /** The pictures being prepared; those that wait for another one rest meanwhile. */
   preparing = [];
   dirty = false;
+  /** The turning asks for no redraw before this. */
   repaintMs = 0;
   constructor(store, clock2) {
     this.pipeline = new PlanetPicturePipeline(store, clock2 ? { clock: clock2 } : {});
@@ -39785,6 +39788,8 @@ var AgentTurning = class {
       stream.wanted = false;
       stream.seen = false;
       stream.drawn = 0;
+      stream.diameter = 0;
+      stream.places = [];
       stream.selected = false;
     }
   }
@@ -39796,11 +39801,11 @@ var AgentTurning = class {
   prune(keep2) {
     for (const id of this.bodies.keys()) if (!keep2(id)) this.bodies.delete(id);
   }
-  demand(input, drawn, working, id = input.key, selected = false, diameter = drawn) {
+  demand(input, drawn, working, id = input.key, selected = false, diameter = drawn, inSight) {
     const size2 = pictureSize(drawn);
     const def = { ...input, bakeWidth: textureWidth(size2) };
     const bodyId = id;
-    const below = size2 === 512 && working && this.bodies.get(bodyId)?.size !== 512 && !this.streams.get(`${def.key}:${size2}`)?.displayed ? this.demand(input, smallerPicture(size2), working, id, selected, diameter) : void 0;
+    const below = size2 === 512 && working && this.bodies.get(bodyId)?.size !== 512 && !this.streams.get(`${def.key}:${size2}`)?.displayed ? this.demand(input, smallerPicture(size2), working, id, selected, diameter, inSight) : void 0;
     const held = this.bodies.get(bodyId);
     if (held && held.key !== def.key) this.bodies.delete(bodyId);
     const previous = below ? this.streams.get(`${def.key}:${smallerPicture(size2)}`) : held && held.key === def.key ? this.streams.get(`${held.key}:${held.size}`) : void 0;
@@ -39816,6 +39821,9 @@ var AgentTurning = class {
         previous,
         tries: 0,
         drawn,
+        diameter,
+        places: [],
+        isInSight: true,
         wanted: false,
         running: false,
         clock: new PlanetClock(),
@@ -39829,6 +39837,7 @@ var AgentTurning = class {
     }
     if (below && !stream.running) stream.previous = previous;
     stream.drawn = Math.max(stream.drawn, drawn);
+    place(stream, diameter, inSight);
     stream.selected ||= selected;
     stream.wanted ||= working;
     stream.seen = true;
@@ -39837,6 +39846,7 @@ var AgentTurning = class {
     if (!stream.displayed && previous && previous !== stream && working) {
       previous.wanted = true;
       previous.seen = true;
+      place(previous, diameter, inSight);
     }
     const shown = stream.displayed ? stream : previous ?? stream;
     if (working && this.enabled && stream.displayed && held?.path !== stream.displayed) {
@@ -39873,14 +39883,14 @@ var AgentTurning = class {
   start(cx) {
     if (!("timer" in cx)) return;
     const timer = cx.timer;
-    const interval = [...this.streams.values()].some((s) => this.allowed(s) && !s.failed) ? 16 : 250;
+    const interval = [...this.streams.values()].some((s) => this.allowed(s) && !s.failed) ? TICK_MS : 250;
     if (this.task && this.interval === interval) return;
     this.task?.cancel();
     this.interval = interval;
     this.task = timer.every(interval, (tick) => this.tick(tick));
   }
   allowed(s) {
-    return !this.closed && this.enabled && s.wanted && s.admitted && isWindowVisible();
+    return !this.closed && this.enabled && s.wanted && s.admitted && s.isInSight && isWindowVisible();
   }
   // The largest picture takes a minute, so it goes on only while no smaller one is missing, and a
   // smaller one never waits for it. Of the smaller ones the selected planet's comes first. So each
@@ -39906,7 +39916,8 @@ var AgentTurning = class {
         if (stream.displayed) this.retired.add(stream.displayed);
         this.streams.delete(key);
       }
-    const ranked = [...this.streams.values()].filter((s) => s.wanted).sort(
+    this.look();
+    const ranked = [...this.streams.values()].filter((s) => s.wanted && s.isInSight).sort(
       (a, b) => Number(b.selected) - Number(a.selected) || b.drawn - a.drawn || Number(b.running) - Number(a.running)
     );
     const admitted = new Set(ranked.slice(0, MAX_STREAMS));
@@ -39934,7 +39945,7 @@ var AgentTurning = class {
           s.previous = void 0;
         }
         s.running = true;
-        s.clock.reset(now, 60, s.phase);
+        s.clock.reset(now, TURN_SEC, s.phase);
         s.last = -1;
       }
       this.pipeline.expire(s.pending, 5e3);
@@ -39945,7 +39956,7 @@ var AgentTurning = class {
         s.phase = promoted.phase;
         this.dirty = true;
       }
-      const sample2 = s.clock.sample(now, planetUpdateRate(s.drawn), s.last);
+      const sample2 = s.clock.sample(now, planetUpdateRate(s.diameter), s.last);
       if (sample2 === null || s.writing || s.pending.length >= 3) continue;
       s.last = sample2;
       s.writing = true;
@@ -39975,11 +39986,23 @@ var AgentTurning = class {
         this.pipeline.store.unlinkTurningFrame(path);
         this.retired.delete(path);
       }
-    if (this.dirty && now - this.repaintMs >= 1e3 / 24) {
+    if (this.dirty && now >= this.repaintMs) {
       this.dirty = false;
-      this.repaintMs = now;
+      const isLate = now - this.repaintMs < 2 * TICK_MS;
+      this.repaintMs = (isLate ? this.repaintMs : now) + REPAINT_MS;
       cx.notify();
     }
+  }
+  /** Scrolling draws nothing anew, so every tick asks again; all planets of a page share one answer. */
+  look() {
+    const seen = /* @__PURE__ */ new Map();
+    for (const s of this.streams.values())
+      s.isInSight = s.places.some((inSight) => {
+        if (inSight === void 0) return true;
+        const known = seen.get(inSight) ?? inSight();
+        seen.set(inSight, known);
+        return known;
+      });
   }
   /**
    * Larger pictures take longer to load, so the first one would turn the planet back. It is shown
@@ -39994,7 +40017,7 @@ var AgentTurning = class {
     }
     const lead = signedTurn(picture.phase - before.clock.phase(picture.requestedMs));
     const needed = lead - ahead + HANDOFF_STEP / 2;
-    s.clock.reset(now, 60, (before.clock.phase(now) + needed + 1) % 1);
+    s.clock.reset(now, TURN_SEC, (before.clock.phase(now) + needed + 1) % 1);
     s.last = -1;
     s.tries += 1;
     this.pipeline.store.unlinkTurningFrame(picture.path);
@@ -40039,6 +40062,10 @@ var AgentTurning = class {
     this.streams.clear();
   }
 };
+function place(s, diameter, inSight) {
+  s.diameter = Math.max(s.diameter, diameter);
+  s.places.push(inSight);
+}
 function isLargest(s) {
   return s.size === 512;
 }
@@ -40088,7 +40115,14 @@ var AgentWorlds = class {
   stamp(body) {
     return worldKey(this.identity(body), contextShare2(body));
   }
-  lookup(body, visible2 = false, drawn = 96, selected = false, diameter = drawn) {
+  /** The same pictures for a place that can be scrolled out of view; they turn only while seen. */
+  within(inSight) {
+    if (inSight === void 0) return this;
+    return {
+      lookup: (body, visible2, drawn, selected, diameter) => this.lookup(body, visible2, drawn, selected, diameter, inSight)
+    };
+  }
+  lookup(body, visible2 = false, drawn = 96, selected = false, diameter = drawn, inSight) {
     const identity2 = this.identity(body);
     const share = contextShare2(body);
     const size2 = body.role === "moon" && !selected ? 32 : pictureSize(drawn);
@@ -40113,7 +40147,8 @@ var AgentWorlds = class {
       body.status === "working",
       body.id,
       selected,
-      diameter
+      diameter,
+      inSight
     ) : void 0;
     return { identity: identity2, path: this.turning.still(body.id, diameter) ?? path, motion };
   }
@@ -42700,9 +42735,9 @@ function rosterControls(t, view, width, handle, focused, enabled, first, reduced
 function resortPlace(t, width, item, focused, onClick) {
   const short = width < RESORT_LABEL_MIN_W;
   const own = short ? RESORT_ICON_W : RESORT_W;
-  const place2 = div18().id("agents-resort-place").flex_none().w(own).h(CONTROL.buttonSmH);
-  if (item === void 0) return place2;
-  return place2.child(
+  const place3 = div18().id("agents-resort-place").flex_none().w(own).h(CONTROL.buttonSmH);
+  if (item === void 0) return place3;
+  return place3.child(
     button2(t, {
       id: item.id,
       icon: ICONS.refresh,
@@ -43354,14 +43389,14 @@ function renderAgentsRosterList(props2) {
     itemExtent: rowHeight,
     fill: true,
     handle: scrollHandle,
-    getKey: (place2) => place2.id,
+    getKey: (place3) => place3.id,
     onItemClick: (id, cx) => {
       if (index.bodyById.has(id)) onClickAgentRow(id, cx);
     },
-    renderItem: (place2) => {
-      const { body } = place2;
+    renderItem: (place3) => {
+      const { body } = place3;
       if (body === null) {
-        return endedRow(t, place2.id, place2.ended, layout, rowHeight, focusedBodyId === place2.id);
+        return endedRow(t, place3.id, place3.ended, layout, rowHeight, focusedBodyId === place3.id);
       }
       return renderAgentRow({
         peak,
@@ -44209,7 +44244,7 @@ function renderAgentStrip(p) {
   if (!agentStripSpace(p.canvasWidth, p.canvasHeight)) return null;
   const places2 = placesOf(p.index);
   const planets = places2.filter(
-    (place2) => place2.id === p.anchorId || (place2.body ? place2.body.role === "planet" : place2.ended.rootPlanetId === place2.id)
+    (place3) => place3.id === p.anchorId || (place3.body ? place3.body.role === "planet" : place3.ended.rootPlanetId === place3.id)
   );
   if (!planets.length) return null;
   const target = p.focusedBodyId ?? (p.selection.kind === "body" ? p.selection.bodyId : p.rememberedBodyId);
@@ -44239,9 +44274,9 @@ function renderAgentStrip(p) {
       }
     }).accessibility_label(label3);
   };
-  const card3 = (place2, at, visible2 = true) => {
-    const shown = p.anchorId ? place2.id === active : at === leader;
-    return place2.body ? renderTile(p, peak, place2.body, shown, visible2) : endedTile(p.t, place2.id, place2.ended, cardHeight(p), shown).max_w(CARD_MAX_WIDTH);
+  const card3 = (place3, at, visible2 = true) => {
+    const shown = p.anchorId ? place3.id === active : at === leader;
+    return place3.body ? renderTile(p, peak, place3.body, shown, visible2) : endedTile(p.t, place3.id, place3.ended, cardHeight(p), shown).max_w(CARD_MAX_WIDTH);
   };
   const running = planets.filter(isRunning);
   const here = planets[leader];
@@ -44257,7 +44292,7 @@ function renderAgentStrip(p) {
   if (!owner || p.reducedMotion || planets.length <= count) {
     if (owner) tracks.delete(owner);
     return strip.child(
-      h_flex17().w_full().gap(gap2).children(planets.slice(first, first + count).map((place2, i) => card3(place2, first + i)))
+      h_flex17().w_full().gap(gap2).children(planets.slice(first, first + count).map((place3, i) => card3(place3, first + i)))
     );
   }
   const width = Math.min(CARD_MAX_WIDTH, Math.floor((available + gap2) / count) - gap2);
@@ -44265,10 +44300,10 @@ function renderAgentStrip(p) {
   const start = Math.max(0, first - 1);
   const cards = planets.slice(start, first + count + 1);
   const track = h_flex17().id(trackId(owner, first, stride)).relative().left(0 - first * stride).transition("left", { duration: SLIDE_MS, easing: "ease-out" }).flex_none().w((start + cards.length) * stride - gap2).pl(start * stride).gap(gap2).children(
-    cards.map((place2, offset) => {
+    cards.map((place3, offset) => {
       const index = start + offset;
       const visible2 = index >= first && index < first + count;
-      return card3(place2, index, visible2).flex_none().w(width);
+      return card3(place3, index, visible2).flex_none().w(width);
     })
   );
   return strip.child(
@@ -44468,8 +44503,8 @@ function needLook(t, b) {
       return null;
   }
 }
-function isRunning(place2) {
-  return place2.body !== null;
+function isRunning(place3) {
+  return place3.body !== null;
 }
 function cardHeight(p) {
   return tileHeight({
@@ -44485,6 +44520,19 @@ function colorFor(t, b) {
 // src/mods/simian-space/views/agents/parts/agent-tiles.ts
 import { h_flex as h_flex18, Scrollbar as Scrollbar2, v_flex as v_flex16 } from "gpui-base";
 import { div as div28 } from "gpui-kit";
+
+// src/mods/simian-space/model/in-sight.ts
+function stretchInSight(area, top, bottom) {
+  if (!area) return void 0;
+  return () => {
+    const view = area.viewport_size().height;
+    if (view <= 0) return true;
+    const offset = area.offset().y;
+    return bottom > offset && top < offset + view;
+  };
+}
+
+// src/mods/simian-space/views/agents/parts/agent-tiles.ts
 var AREA_ID = "agents-tile-rows";
 function renderAgentTiles(p) {
   const places2 = placesOf(p.index);
@@ -44501,7 +44549,7 @@ function renderAgentTiles(p) {
   const selected = p.selection.kind === "body" ? p.selection.bodyId : null;
   const current = p.focusedBodyId ?? selected ?? p.rememberedBodyId;
   const { start, end } = p.scroll.frame({
-    ids: places2.map((place2) => place2.id),
+    ids: places2.map((place3) => place3.id),
     columns,
     stride: height + TILE_GAP,
     gap: TILE_GAP,
@@ -44518,13 +44566,16 @@ function renderAgentTiles(p) {
   const ahead = [];
   for (let row = 0; row * columns < places2.length; row += 1) {
     const line = h_flex18().flex_none().w_full().h(height).gap(TILE_GAP);
-    if (row >= start && row < end)
+    if (row >= start && row < end) {
+      const top = row * (height + TILE_GAP);
+      const worlds = p.worlds?.within?.(stretchInSight(p.scroll.handle, top, top + height)) ?? p.worlds;
       line.children(
-        places2.slice(row * columns, (row + 1) * columns).map((place2) => {
-          const { id: placeId, body } = place2;
+        places2.slice(row * columns, (row + 1) * columns).map((place3) => {
+          const { id: placeId, body } = place3;
           const tile2 = body ? renderTile(
             {
               ...p,
+              worlds,
               still: (id, key, draw) => p.parts.part(id, key, draw),
               stackHandle: (id) => p.scroll.stack(id),
               navigate: (id, inspect2, cx) => {
@@ -44535,10 +44586,11 @@ function renderAgentTiles(p) {
             peak,
             body,
             placeId === current
-          ) : endedTile(p.t, placeId, place2.ended, height, placeId === current);
+          ) : endedTile(p.t, placeId, place3.ended, height, placeId === current);
           return tile2.flex_none().w(width);
         })
       );
+    }
     if (coming === null) {
       rows3.push(line);
       continue;
@@ -48573,35 +48625,35 @@ function handleChartReadingKey(event, reading, moves) {
   else return;
   event.stopPropagation();
 }
-function createChartDatum(place2) {
+function createChartDatum(place3) {
   const commit = (wanted, usual, { reason = usual, source } = {}) => {
-    const { active, count } = place2.read();
+    const { active, count } = place3.read();
     const next = chartIndex(wanted, count);
     if (next === active) return false;
     const details = createChangeDetails(reason, source);
-    place2.report(next, details);
+    place3.report(next, details);
     if (details.canceled) return false;
-    if (!place2.isControlled()) place2.keep(next);
+    if (!place3.isControlled()) place3.keep(next);
     return true;
   };
   return {
     set: (index, details) => commit(index, "imperative", details),
     step: (delta, details) => {
-      const { active, count } = place2.read();
+      const { active, count } = place3.read();
       const step = Math.trunc(delta);
       if (count <= 0 || step === 0) return false;
       let next = step > 0 ? 0 : count - 1;
       if (active !== null) {
         next = active + step;
-        next = place2.around ? (next % count + count) % count : Math.min(count - 1, Math.max(0, next));
+        next = place3.around ? (next % count + count) % count : Math.min(count - 1, Math.max(0, next));
       }
       return commit(next, "arrow-key", details);
     },
     first: (details) => commit(0, "home-key", details),
-    last: (details) => commit(place2.read().count - 1, "end-key", details),
+    last: (details) => commit(place3.read().count - 1, "end-key", details),
     clear: (details) => commit(null, "escape-key", details),
     point: (index, reason) => commit(index, reason, { source: "pointer" }),
-    reset: () => !place2.isControlled() && commit(place2.read().initial, "reset", { source: "programmatic" })
+    reset: () => !place3.isControlled() && commit(place3.read().initial, "reset", { source: "programmatic" })
   };
 }
 function handleChartDatumKey(event, active, steps, moves) {
@@ -49488,7 +49540,7 @@ function placeLabelsVertically(targets, spacing, min, max) {
 function placeLineNames(requests, area, obstacles = NO_OBSTACLES) {
   const places2 = requests.map(
     (request) => besideCandidates(request, area).filter(
-      (place2) => !(requests.some((other) => other !== request && coversMark(place2, other, area.rowHeight)) || coversObstacle(boxOf(place2, area.rowHeight), obstacles))
+      (place3) => !(requests.some((other) => other !== request && coversMark(place3, other, area.rowHeight)) || coversObstacle(boxOf(place3, area.rowHeight), obstacles))
     )
   );
   const refused = /* @__PURE__ */ new Set();
@@ -49497,18 +49549,18 @@ function placeLineNames(requests, area, obstacles = NO_OBSTACLES) {
     const rest = [];
     requests.forEach((request, index) => {
       const free = places2[index]?.find(
-        (place2) => !(refused.has(place2) || beside.some((other) => boxesOverlap(place2, other, area.rowHeight)))
+        (place3) => !(refused.has(place3) || beside.some((other) => boxesOverlap(place3, other, area.rowHeight)))
       );
       if (free === void 0) rest.push(request);
       else beside.push(free);
     });
     const away = area.overflow === "column" ? toColumn(rest, area) : aboveLines(rest, area);
-    const leaders = area.overflow === "column" ? away.flatMap((place2, index) => {
+    const leaders = area.overflow === "column" ? away.flatMap((place3, index) => {
       const request = rest[index];
-      return request === void 0 ? [] : [nameLeader(request, place2)];
+      return request === void 0 ? [] : [nameLeader(request, place3)];
     }) : [];
     const hit = beside.find(
-      (place2) => away.some((other) => boxesOverlap(place2, other, area.rowHeight)) || coversObstacle(boxOf(place2, area.rowHeight), { boxes: [], lines: leaders })
+      (place3) => away.some((other) => boxesOverlap(place3, other, area.rowHeight)) || coversObstacle(boxOf(place3, area.rowHeight), { boxes: [], lines: leaders })
     );
     if (hit === void 0) return [...beside, ...away];
     refused.add(hit);
@@ -51140,15 +51192,15 @@ function rankAt(racers, axis, position) {
   const ordered = [...scored].sort((a, b) => b.total - a.total);
   const ranks = [];
   let previousTotal = null;
-  let place2 = 0;
+  let place3 = 0;
   for (let i = 0; i < ordered.length; i += 1) {
     const entry = ordered[i];
     if (entry === void 0) continue;
     if (previousTotal === null || entry.total !== previousTotal) {
-      place2 = i + 1;
+      place3 = i + 1;
       previousTotal = entry.total;
     }
-    ranks.push({ factoryId: entry.racer.factoryId, total: entry.total, place: place2 });
+    ranks.push({ factoryId: entry.racer.factoryId, total: entry.total, place: place3 });
   }
   for (const racer of missing) {
     ranks.push({ factoryId: racer.factoryId, total: null, place: null });
@@ -53517,10 +53569,10 @@ function sharedWith(subjects, openedId) {
   const own = new Set(opened?.repositories.map((name) => name.toLowerCase()));
   return subjects.filter((s) => s.id !== openedId && s.repositories.some((r) => own.has(r.toLowerCase()))).map((subject2) => subject2.name);
 }
-function ordinal(place2) {
-  const tail = place2 % 100;
-  if (tail > 10 && tail < 14) return `${place2}th`;
-  return `${place2}${["th", "st", "nd", "rd"][place2 % 10] ?? "th"}`;
+function ordinal(place3) {
+  const tail = place3 % 100;
+  if (tail > 10 && tail < 14) return `${place3}th`;
+  return `${place3}${["th", "st", "nd", "rd"][place3 % 10] ?? "th"}`;
 }
 
 // src/mods/simian-space/views/factory/life/week.ts
@@ -57065,13 +57117,15 @@ function bodySystem(props2, planet2, parent, moons, pictures) {
       })
     );
   const size2 = Math.round(Math.min(256, Math.max(160, props2.canvasHeight * 0.32)));
+  const top = INSPECTOR_BODY_PAD + (parent ? CONTROL.actionButtonH + SPACE.s4 : 0);
+  const inSight = stretchInSight(props2.inspectorScrollHandle, top, top + size2);
   return stage.child(
     closeOrbit(
       t,
       planet2,
       moons,
       size2,
-      pictures,
+      pictures.within?.(inSight) ?? pictures,
       handlers.onSelectPlanet,
       "inspector",
       handlers.onZoomPlanet
@@ -61051,6 +61105,9 @@ function factRooms({ columns, messageHeight, moonsHeight }, waits) {
   if (waits || columns === 2) return { message: messageHeight, moons: moonsHeight };
   return { message: TASK_H, moons: moonsHeight + messageHeight - TASK_H };
 }
+function pictureEnd({ side, pad, picture, firstHeight }) {
+  return side === "beside" ? (firstHeight + picture) / 2 : pad + picture;
+}
 function planetLayout(input) {
   const { width, height, mapHeight } = input;
   const pad = width < NARROW_W ? PAD_NARROW : PAD_WIDE;
@@ -62401,13 +62458,13 @@ function placeAt(stretch, fromMs) {
   const at = stretch.fromMs + Math.round((fromMs - stretch.fromMs) / SNAP_MS) * SNAP_MS;
   return { kind: "at", fromMs: Math.max(stretch.fromMs, at) };
 }
-function recordWindow(stretch, place2) {
+function recordWindow(stretch, place3) {
   const { fromMs, toMs } = stretch;
   if (toMs - fromMs <= WINDOW_MS) return { fromMs, toMs, kind: "whole" };
   const latest2 = toMs - WINDOW_MS;
-  if (place2.kind === "latest" || place2.fromMs >= latest2)
+  if (place3.kind === "latest" || place3.fromMs >= latest2)
     return { fromMs: latest2, toMs, kind: "latest" };
-  const from = Math.max(fromMs, place2.fromMs);
+  const from = Math.max(fromMs, place3.fromMs);
   return { fromMs: from, toMs: from + WINDOW_MS, kind: "earlier" };
 }
 function restedMs({ toMs, activeUntilMs }) {
@@ -63385,9 +63442,9 @@ function placeMarks({ moments, mark, color: color2 }, py, width, toPixel) {
   const places2 = /* @__PURE__ */ new Map();
   for (const { id, x } of moments) {
     const px = toPixel(x);
-    const place2 = places2.get(px);
-    if (place2 === void 0) places2.set(px, { id, count: 1 });
-    else place2.count += 1;
+    const place3 = places2.get(px);
+    if (place3 === void 0) places2.set(px, { id, count: 1 });
+    else place3.count += 1;
   }
   const at = [...places2.keys()];
   return [...places2].map(([px, { id, count }], index) => {
@@ -63674,20 +63731,20 @@ function isOnPage(focusedId) {
 function focusBand(layout, view, focusedId) {
   const found = PLACES.find(([id]) => focusedId.startsWith(id));
   if (found === void 0) return null;
-  const [, place2, at] = found;
-  const { top, height } = bandOf(layout, place2);
+  const [, place3, at] = found;
+  const { top, height } = bandOf(layout, place3);
   const shown = Math.min(height, view);
   return { top: at === "start" ? top : top + height - shown, height: shown };
 }
-function bandOf({ firstHeight, sectionWidth }, place2) {
-  if (place2 === "first") return { top: 0, height: firstHeight };
+function bandOf({ firstHeight, sectionWidth }, place3) {
+  if (place3 === "first") return { top: 0, height: firstHeight };
   const context = { top: firstHeight, height: contextSectionHeight(sectionWidth) };
-  if (place2 === "context") return context;
+  if (place3 === "context") return context;
   const tokens4 = {
     top: context.top + context.height + SECTION_GAP,
     height: tokensSectionHeight(sectionWidth)
   };
-  if (place2 === "tokens") return tokens4;
+  if (place3 === "tokens") return tokens4;
   return {
     top: tokens4.top + tokens4.height + SECTION_GAP,
     height: workSectionHeight(sectionWidth)
@@ -63863,7 +63920,7 @@ function fillFirstScreen(first, props2, planet2, planetScreen, layout) {
     moons,
     index,
     frame: layout.picture,
-    pictures,
+    pictures: pictures.within?.(stretchInSight(scroll?.page, 0, pictureEnd(layout))) ?? pictures,
     onZoom: handlers.onZoomPlanet
   });
   const facts = renderPlanetFacts({
@@ -63956,10 +64013,10 @@ function restOffset(row, offset) {
   let nearest = clampToRow(row, offset);
   let way = Number.POSITIVE_INFINITY;
   for (const at of row.cards.keys()) {
-    const place2 = clampToRow(row, at === 0 ? 0 : startOf(row, at) - restBeside(row, at));
-    if (Math.abs(place2 - offset) < way) {
-      nearest = place2;
-      way = Math.abs(place2 - offset);
+    const place3 = clampToRow(row, at === 0 ? 0 : startOf(row, at) - restBeside(row, at));
+    if (Math.abs(place3 - offset) < way) {
+      nearest = place3;
+      way = Math.abs(place3 - offset);
     }
   }
   return nearest;
@@ -64033,7 +64090,7 @@ var cardRowPrimitive = definePrimitive({
       of: null,
       ids: /* @__PURE__ */ new Set()
     };
-    const place2 = () => ctx.store.get().offset;
+    const place3 = () => ctx.store.get().offset;
     const go = (target, glide) => {
       const s = ctx.store.get();
       const moved = moveRow(s, target, glide, ctx.options().glideMs ?? 0);
@@ -64047,15 +64104,15 @@ var cardRowPrimitive = definePrimitive({
       return direction === "back" ? s.offset > 0 : s.offset < rowEnd(rowOf(s));
     };
     return {
-      offset: place2,
+      offset: place3,
       canPage,
       page: (direction) => {
-        if (canPage(direction)) go(pageOffset(rowOf(ctx.store.get()), place2(), direction), true);
+        if (canPage(direction)) go(pageOffset(rowOf(ctx.store.get()), place3(), direction), true);
       },
       reveal: (id, glide = true) => {
         const row = rowOf(ctx.store.get());
         const at = row.cards.findIndex((card3) => card3.id === id);
-        if (at >= 0) go(offsetShowing(row, at, place2()), glide);
+        if (at >= 0) go(offsetShowing(row, at, place3()), glide);
       },
       isInView: (id) => {
         const s = ctx.store.get();
@@ -64071,10 +64128,10 @@ var cardRowPrimitive = definePrimitive({
         if (id === focusedKey) return true;
         return id === cards[0]?.id && !cards.some((card3) => card3.id === focusedKey);
       },
-      moveBy: (pixels) => go(place2() + pixels, false),
+      moveBy: (pixels) => go(place3() + pixels, false),
       drag: {
         start: (x) => {
-          held = rowEnd(rowOf(ctx.store.get())) > 0 ? { x, offset: place2(), moved: false } : null;
+          held = rowEnd(rowOf(ctx.store.get())) > 0 ? { x, offset: place3(), moved: false } : null;
         },
         move: (x, pressed) => {
           if (held === null) return;
@@ -64091,7 +64148,7 @@ var cardRowPrimitive = definePrimitive({
         end: () => {
           if (held?.moved === true) {
             cancelClickGesture();
-            go(restOffset(rowOf(ctx.store.get()), place2()), true);
+            go(restOffset(rowOf(ctx.store.get()), place3()), true);
           }
           held = null;
         }
@@ -64204,7 +64261,7 @@ var cardRowPrimitive = definePrimitive({
 });
 function cardRowZones(context, options) {
   const env = resolveRenderEnvironment(context);
-  const { items, previousIcon, nextIcon, drawAhead, arrowCenter } = options;
+  const { items, previousIcon, nextIcon, drawAhead, cardEdge, arrowCenter } = options;
   const instance = mountPrimitive(
     cardRowPrimitive,
     {
@@ -64231,8 +64288,9 @@ function cardRowZones(context, options) {
   const row = rowOf(s);
   const base = { instance, context };
   const near = drawnCards(s, drawAhead ?? DRAW_AHEAD_PX);
+  const seen = drawnCards(s, 0 - (cardEdge ?? 0));
   const cards = items.map(
-    (item, at) => near[at] === true ? div120().flex_none().w(item.width).child(item.cardZone()) : div120().id(`${options.id}-place-${item.id}`).flex_none().w(item.width)
+    (item, at) => near[at] === true ? div120().flex_none().w(item.width).child(item.cardZone(seen[at] === true)) : div120().id(`${options.id}-place-${item.id}`).flex_none().w(item.width)
   );
   const track = renderPart({
     ...base,
@@ -64301,12 +64359,12 @@ function cardRowZones(context, options) {
     });
     if (button3 === null) return null;
     const size2 = typeof style.height === "number" ? style.height : 0;
-    const place2 = h_flex85().absolute().items_center();
-    if (arrowCenter === void 0) place2.top(0).bottom(0);
-    else place2.top(arrowCenter - size2 / 2);
-    if (slot === "previous") place2.left(env.tokens.space.s8);
-    else place2.right(env.tokens.space.s8);
-    return place2.child(button3);
+    const place3 = h_flex85().absolute().items_center();
+    if (arrowCenter === void 0) place3.top(0).bottom(0);
+    else place3.top(arrowCenter - size2 / 2);
+    if (slot === "previous") place3.left(env.tokens.space.s8);
+    else place3.right(env.tokens.space.s8);
+    return place3.child(button3);
   };
   const stage = div120().relative().flex_none();
   if (options.viewWidth === void 0) stage.w_full();
@@ -65122,11 +65180,11 @@ function renderPeerTaskPreview(t, planet2, width) {
   const text3 = cutToLines(taskPreview.text, perLine, TASK_PREVIEW_LINES);
   return div127().id(`planet-task-${planet2.id}`).w_full().h(TASK_PREVIEW_H_PX).overflow_hidden().font_family(HEADING_FONT).text_size(TEXT_SIZE.lead).text_color(taskPreview.quiet ? t.textDim : t.text).when(text3 !== taskPreview.text, (el) => el.tooltip(taskPreview.text)).child(text3);
 }
-function renderPeerFacts(t, planet2, { day, place: place2 }, width) {
+function renderPeerFacts(t, planet2, { day, place: place3 }, width) {
   const chars = charsPerLine(width, TEXT_SIZE.caption);
-  return v_flex82().id(`planet-facts-${planet2.id}`).w_full().text_size(TEXT_SIZE.caption).text_color(t.textMuted).tooltip(`${day[0]}. ${place2}`).child(
+  return v_flex82().id(`planet-facts-${planet2.id}`).w_full().text_size(TEXT_SIZE.caption).text_color(t.textMuted).tooltip(`${day[0]}. ${place3}`).child(
     div127().w_full().truncate().child(day.find((form) => form.length <= chars) ?? day.at(-1) ?? "")
-  ).child(div127().w_full().truncate().child(place2));
+  ).child(div127().w_full().truncate().child(place3));
 }
 function renderZoomButton(t, planet2, worded, handlers) {
   return button2(t, {
@@ -65203,6 +65261,7 @@ function renderSystemScale(props2) {
     // An area without a name loses its place, so that the wheel moves nothing.
     id: `system-page-${sys.id}`,
     fill: true,
+    handle: props2.systemScene?.scroll,
     padding: { x: layout.padX, top: SPACE.s6, bottom: SPACE.s14 },
     gap: SPACE.s14,
     itemZones: [
@@ -65249,11 +65308,25 @@ function planetRow(props2, planets, shuttleByPeerIdx, layout, viewWidth) {
     };
   }
   const row = systemScene?.row;
+  const center2 = planetCenterInCard(
+    layout,
+    shouldReservePlanetModelSlot(
+      planets.map(({ body }) => body),
+      scan
+    )
+  );
+  const middle = SPACE.s6 + center2;
+  const inSight = stretchInSight(
+    systemScene?.scroll,
+    middle - layout.frameSize / 2,
+    middle + layout.frameSize / 2
+  );
   const cardOf = planetCards(
     props2,
     planets.map(({ body }) => body),
     shuttleByPeerIdx,
-    layout
+    layout,
+    inSight
   );
   return cardRowZones(row?.context, {
     id: row?.id ?? "system-row",
@@ -65262,13 +65335,9 @@ function planetRow(props2, planets, shuttleByPeerIdx, layout, viewWidth) {
     nextLabel: "Show more planets",
     previousIcon: ICONS.chevronLeft,
     nextIcon: ICONS.chevronRight,
-    arrowCenter: planetCenterInCard(
-      layout,
-      shouldReservePlanetModelSlot(
-        planets.map(({ body }) => body),
-        scan
-      )
-    ),
+    arrowCenter: center2,
+    // No moon comes nearer than this to the side of its frame.
+    cardEdge: (layout.cardWidth - layout.frameSize) / 2 + SPACE.s1,
     gap: layout.gap,
     viewWidth,
     marksVariant: "line",
@@ -65286,18 +65355,21 @@ function planetRow(props2, planets, shuttleByPeerIdx, layout, viewWidth) {
         color: ink?.color ?? t.text,
         quietColor: ink?.faintColor ?? t.textMuted,
         flag: hasWaitingInSubtree(body, index) ? { icon: ICONS.attention, color: t.blocked, label: "needs you" } : needsPerson(body, index) ? { icon: ICONS.failed, color: t.error, label: "failed" } : void 0,
-        cardZone: () => cardOf(body, at)
+        cardZone: (isSeen) => cardOf(body, at, isSeen)
       };
     })
   });
 }
-function planetCards(props2, peers, shuttleByPeerIdx, layout) {
+function planetCards(props2, peers, shuttleByPeerIdx, layout, inSight) {
   const { t, index, selection, scan, reducedMotion, nowMs, handlers } = props2;
   const reserveModelSlot = shouldReservePlanetModelSlot(peers, scan);
   const reserveAlert = peers.some(
     (peer) => summarizeHelpersBelow(peer.id, index).blocked.length || index.attention.failed.some((m) => m.id !== peer.id && m.rootPlanetId === peer.id)
   );
-  return (peer, idx) => {
+  const { pictures } = props2;
+  const seen = pictures?.within?.(inSight) ?? pictures;
+  const unseen = pictures?.within?.(() => false) ?? pictures;
+  return (peer, idx, isSeen) => {
     const moons = index.moonsByParent.get(peer.id) ?? [];
     const helperSubtree = summarizeHelpersBelow(peer.id, index);
     const hasWaiting = hasWaitingInSubtree(peer, index);
@@ -65305,7 +65377,7 @@ function planetCards(props2, peers, shuttleByPeerIdx, layout) {
     const selectedMoonId = selection.kind === "body" ? selection.bodyId : null;
     const shuttleBetween = shuttleByPeerIdx.get(idx);
     const card3 = renderPeerColumn(t, peer, {
-      pictures: props2.pictures,
+      pictures: isSeen ? seen : unseen,
       openTerminal: props2.openTerminal,
       terminalAction: props2.terminalAction,
       focusAgent: props2.focusAgent,
@@ -72982,12 +73054,12 @@ function joinContext(pieces) {
     end += part2.atMs.length;
   }
   if (isSorted) return { atMs, used };
-  const order = Uint32Array.from(atMs, (_ms, place2) => place2).sort(
+  const order = Uint32Array.from(atMs, (_ms, place3) => place3).sort(
     (a, b) => (atMs[a] ?? 0) - (atMs[b] ?? 0) || a - b
   );
   return {
-    atMs: Float64Array.from(order, (place2) => atMs[place2] ?? 0),
-    used: Float64Array.from(order, (place2) => used[place2] ?? 0)
+    atMs: Float64Array.from(order, (place3) => atMs[place3] ?? 0),
+    used: Float64Array.from(order, (place3) => used[place3] ?? 0)
   };
 }
 function since(context, fromMs) {
@@ -77273,7 +77345,7 @@ function renderActiveCanvasZone(frame3, deps) {
         rememberedBodyId: deps.rememberedAgentId,
         navigate: (id, inspect2, cx) => {
           view?.followSelection();
-          const row = placesOf(index).findIndex((place2) => place2.id === id && place2.body);
+          const row = placesOf(index).findIndex((place3) => place3.id === id && place3.body);
           if (row < 0) return;
           deps.handles.agentsScroll?.scroll_to_item(row);
           if (inspect2 || nav.selection.kind === "body") {
@@ -77285,7 +77357,7 @@ function renderActiveCanvasZone(frame3, deps) {
         }
       };
       if (view && view.layout !== "tiles") {
-        const ids = placesOf(index).map((place2) => place2.id);
+        const ids = placesOf(index).map((place3) => place3.id);
         const selected = nav.selection.kind === "body" ? nav.selection.bodyId : null;
         deps.handles.startAgentsList({ visit: view.visit, ids }, selected);
       }
@@ -77662,7 +77734,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "b9883bce76df2578" : "source";
+var BUILD_MARK = true ? "9c9b4b702bc27d52" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -78498,7 +78570,7 @@ var AtlasPositions = class _AtlasPositions {
     const anchors = hosts.filter(retained);
     const continuing = anchors.length > 0;
     let cursor = 0;
-    for (const host of hosts) if (!retained(host)) cursor = place(host, cursor, anchors);
+    for (const host of hosts) if (!retained(host)) cursor = place2(host, cursor, anchors);
     for (const host of hosts) {
       const local = [host];
       const ordered = [...host.children].sort(
@@ -78640,7 +78712,7 @@ function placeSystem(site, host, local) {
     }
   }
 }
-function place(site, start, anchors) {
+function place2(site, start, anchors) {
   let next = start;
   do {
     const slot = next++;
@@ -79382,11 +79454,11 @@ function nearestTo(at, mark, { marks }) {
   }
   return found.site;
 }
-function buttonAt(p, mark, side, id, place2 = {}) {
-  const { left = mark.x - side / 2, top = mark.y - side / 2, height = side, suns } = place2;
+function buttonAt(p, mark, side, id, place3 = {}) {
+  const { left = mark.x - side / 2, top = mark.y - side / 2, height = side, suns } = place3;
   const elId = id + mark.site.key;
   const el = div148().absolute().left(left).top(top).w(side).h(height).id(elId).cursor_pointer();
-  if (place2.hint !== false && !p.hoveredMessage) el.tooltip(mark.tooltip ?? mark.site.name);
+  if (place3.hint !== false && !p.hoveredMessage) el.tooltip(mark.tooltip ?? mark.site.name);
   return onPressClick(
     el,
     elId,
@@ -80791,8 +80863,8 @@ var Minimap = class {
       this.cache = chart2(atlas, width, height);
     const { map, dots, regions } = this.cache;
     const selected = keyFor(p.selection);
-    const place2 = mode !== "cards" ? "" : p.planetId ? `world/${p.planetId}` : p.systemId ? `star/${p.systemId}` : p.machineId ? `galaxy/${p.machineId}` : "";
-    const pin = (p.scale === "planet" ? dots.get(place2) : void 0) || dots.get(selected) || dots.get(place2);
+    const place3 = mode !== "cards" ? "" : p.planetId ? `world/${p.planetId}` : p.systemId ? `star/${p.systemId}` : p.machineId ? `galaxy/${p.machineId}` : "";
+    const pin = (p.scale === "planet" ? dots.get(place3) : void 0) || dots.get(selected) || dots.get(place3);
     let anchor = pin ?? { x: width / 2, y: height / 2 };
     if (mode === "tree") {
       let distance2 = Infinity;
@@ -81067,12 +81139,12 @@ var MapCamera = class {
     return { pose: this.pose, size: this.size, left: this.left, covered: this.covered };
   }
   /** Stands there again, also when the map has grown in the meantime. */
-  returnTo(place2) {
+  returnTo(place3) {
     this.stop();
-    this.pose = place2.pose;
-    this.size = place2.size;
-    this.left = place2.left;
-    this.covered = place2.covered;
+    this.pose = place3.pose;
+    this.size = place3.size;
+    this.left = place3.left;
+    this.covered = place3.covered;
     this.initialized = true;
     this.automatic = false;
     this.keepVisible = false;
@@ -81236,10 +81308,10 @@ var Explorer = class {
       this.time += this.now - this.previous;
     this.previous = this.now;
   }
-  pictures(t, zone, selection) {
+  pictures(t, zone, selection, inSight) {
     return {
       planet: makePlanet(
-        this.worlds,
+        this.worlds.within(inSight),
         t,
         zone,
         this.animated,
@@ -81248,7 +81320,8 @@ var Explorer = class {
       rings: this.rings,
       still: makePlanet(this.worlds, t, `${zone}-line`, false),
       phase: (body, radius2) => this.orbits.phase(body, this.time, this.animated, radius2),
-      glideMs: this.tick && this.animated && this.scene === this.lastScene ? this.interval : 0
+      glideMs: this.tick && this.animated && this.scene === this.lastScene ? this.interval : 0,
+      within: (seen) => this.pictures(t, zone, selection, seen)
     };
   }
   flush(cx) {
@@ -81352,8 +81425,8 @@ var Explorer = class {
     const mapped = showsSmallMap(props2.index, available, onPlanet ? props2.planetId : void 0);
     const reserve = mode === "cards" && mapped && this.atlas.geography.sites.size ? miniSize(available, mode).height + 64 : 0;
     const body = props2.canvasHeight - (props2.band?.height ?? 0);
-    const place2 = onPlanet && reserve > 0 ? planetMapPlace(props2.canvasWidth, body) : null;
-    const folded = onPlanet ? reserve > 0 && place2 === null : props2.band !== void 0 && reserve > 0 && body - reserve < CARD_ROOM_H;
+    const place3 = onPlanet && reserve > 0 ? planetMapPlace(props2.canvasWidth, body) : null;
+    const folded = onPlanet ? reserve > 0 && place3 === null : props2.band !== void 0 && reserve > 0 && body - reserve < CARD_ROOM_H;
     const footer = folded || onPlanet ? 0 : reserve;
     const toolbar2 = mode === "cards" && (props2.scale === "system" || onPlanet) ? 0 : TOOLBAR_H;
     const canvasHeight = Math.max(1, body - toolbar2 - footer);
@@ -81467,12 +81540,12 @@ var Explorer = class {
         props2.miniFocus ?? null,
         fit,
         folded || covered,
-        place2 ?? void 0
+        place3 ?? void 0
       );
     };
     const scene = mode === "cards" ? renderUniverseCanvas({
       ...props2,
-      planetScreen: props2.planetScreen && place2 !== null ? { ...props2.planetScreen, map: drawMinimap2() } : props2.planetScreen,
+      planetScreen: props2.planetScreen && place3 !== null ? { ...props2.planetScreen, map: drawMinimap2() } : props2.planetScreen,
       canvasHeight,
       pictures,
       machineSlots: this.machineSlots,
@@ -81489,7 +81562,7 @@ var Explorer = class {
       mode === "tree" ? this.tree.controls(p) : void 0
     );
     const stage = props2.band ? v_flex98().size_full().child(props2.band.node).child(toolbarStage.flex_1().min_h(0).w_full()) : toolbarStage;
-    const mini = place2 === null && mapped ? drawMinimap2() : null;
+    const mini = place3 === null && mapped ? drawMinimap2() : null;
     return mini ? div154().relative().size_full().child(
       footer ? div154().absolute().left(0).right(0).top(0).bottom(footer).child(stage) : stage
     ).child(mini) : stage;
@@ -83005,7 +83078,7 @@ var FocusController = class {
     if (id === null) return false;
     view.followSelection();
     this.deps.dispatch({ type: "select-body", bodyId: id }, cx);
-    this.deps.getAgentsScrollHandle()?.scroll_to_item(placesOf(index).findIndex((place2) => place2.id === id));
+    this.deps.getAgentsScrollHandle()?.scroll_to_item(placesOf(index).findIndex((place3) => place3.id === id));
     this.deps.revealTile?.(id);
     cx.notify();
     return true;
@@ -93069,20 +93142,20 @@ function unitHash(seed2, salt) {
 }
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/place.ts
-function placeRecipe(place2, choices2 = /* @__PURE__ */ new Map()) {
-  const seed2 = hash(JSON.stringify([place2.kind, place2.parent?.id, place2.id]));
-  const parent = place2.parent ? placeRecipe(place2.parent, choices2) : null;
+function placeRecipe(place3, choices2 = /* @__PURE__ */ new Map()) {
+  const seed2 = hash(JSON.stringify([place3.kind, place3.parent?.id, place3.id]));
+  const parent = place3.parent ? placeRecipe(place3.parent, choices2) : null;
   const slots = parent ? 3 : 16;
-  const group2 = `${opaqueKey(JSON.stringify([place2.kind, place2.parent?.id]))}.`;
-  const key = group2 + opaqueKey(place2.id);
+  const group2 = `${opaqueKey(JSON.stringify([place3.kind, place3.parent?.id]))}.`;
+  const key = group2 + opaqueKey(place3.id);
   const saved = choices2.get(key);
-  const value = saved ?? allocate(place2, choices2, group2, slots, key);
+  const value = saved ?? allocate(place3, choices2, group2, slots, key);
   const slot = value % slots;
   const palette2 = parent?.palette ?? slot % 4;
   const quadrant = parent ? (parent.quadrant + 1 + slot) % 4 : Math.floor(slot / 4);
   const orientation = (palette2 + quadrant) % 4;
   return {
-    kind: place2.kind,
+    kind: place3.kind,
     seed: seed2,
     palette: palette2,
     quadrant,
@@ -93098,8 +93171,8 @@ function skyFileName(recipe) {
 function opaqueKey(value) {
   return hash(value).toString(16).padStart(8, "0") + hash(value, 2538058380).toString(16).padStart(8, "0");
 }
-function allocate(place2, choices2, group2, slots, key) {
-  const peers = Array.from(/* @__PURE__ */ new Set([...place2.siblings, place2.id])).sort();
+function allocate(place3, choices2, group2, slots, key) {
+  const peers = Array.from(/* @__PURE__ */ new Set([...place3.siblings, place3.id])).sort();
   const present = new Set(peers.map((id) => group2 + opaqueKey(id)));
   const retired = /* @__PURE__ */ new Map();
   const used = /* @__PURE__ */ new Set();
@@ -93119,7 +93192,7 @@ function allocate(place2, choices2, group2, slots, key) {
   for (const peer of peers) {
     const id = group2 + opaqueKey(peer);
     if (choices2.has(id)) continue;
-    const preferred = hash(JSON.stringify([place2.kind, place2.parent?.id, peer])) % slots;
+    const preferred = hash(JSON.stringify([place3.kind, place3.parent?.id, peer])) % slots;
     const reclaim = used.size === slots && retired.size > 0;
     let best = -1;
     let slot = preferred;
@@ -93130,12 +93203,12 @@ function allocate(place2, choices2, group2, slots, key) {
       const sameCore = Array.from(used).some(
         (other) => Math.floor(other / 4) === Math.floor(choice / 4)
       );
-      const score = place2.parent ? 0 : (sameHue ? 0 : 2) + (sameCore ? 0 : 1);
+      const score = place3.parent ? 0 : (sameHue ? 0 : 2) + (sameCore ? 0 : 1);
       if (score > best) {
         slot = choice;
         best = score;
       }
-      if (place2.parent || best === 3) break;
+      if (place3.parent || best === 3) break;
     }
     const old = retired.get(slot);
     if (old !== void 0) {
@@ -93183,7 +93256,7 @@ var PlaceSkyStore = class {
     if (slotMatch !== null) return Number(slotMatch[1]) % 4;
     return null;
   }
-  async forPlace(place2, mode, current) {
+  async forPlace(place3, mode, current) {
     if (checking22() || !current()) return null;
     const dir = join7(appHome9(), ROOT);
     await mkdir7(dir, { recursive: true });
@@ -93192,7 +93265,7 @@ var PlaceSkyStore = class {
       const raw = await readTextFile12(file2);
       if (!current()) return null;
       const choices2 = readSlots(raw);
-      const recipe = placeRecipe(place2, choices2);
+      const recipe = placeRecipe(place3, choices2);
       const updated = JSON.stringify(Object.fromEntries(choices2));
       if (raw !== updated) {
         try {
@@ -93391,8 +93464,8 @@ var PlaceSkies = class {
         placePalette = activeFactoryLook.picture.slot % 4;
       }
       if (placePalette === null && own && image21?.path && !isOwnFactoryPictureAsset(image21.path)) {
-        const place2 = placeFor(snapshot, camera);
-        if (place2 !== null) placePalette = placeRecipe(place2).palette;
+        const place3 = placeFor(snapshot, camera);
+        if (place3 !== null) placePalette = placeRecipe(place3).palette;
       }
       this.activePalette = resolveShootingStarPalette(scene, placePalette);
     }
@@ -93669,12 +93742,12 @@ var PlaceSkies = class {
         if (look?.picture.kind === "sky" && this.store.forFactorySlot) {
           path = await this.store.forFactorySlot(look.picture.slot, current);
         } else {
-          const place2 = placeFor(request.snapshot, request.camera);
-          if (!place2) {
+          const place3 = placeFor(request.snapshot, request.camera);
+          if (!place3) {
             this.pending = null;
             return;
           }
-          path = await this.store.forPlace(place2, request.snapshot.mode, current);
+          path = await this.store.forPlace(place3, request.snapshot.mode, current);
         }
         if (!current()) return;
         this.pending = null;
@@ -94813,10 +94886,10 @@ function planetFacts(input) {
   const { day, isUnreadable, sinceMs, nowMs, repository, branch: branch2 } = input;
   const write2 = (worked) => day?.known === true ? `${day.atLeast ? "Recorded" : "24h"}: ${formatDuration(day.workedMs)}${worked} · ${formatCountNoun(day.turnCount, "turn", "turns")}` : isUnreadable ? "Record not readable" : "No record yet";
   const since2 = sinceMs === null ? "start unknown" : `since ${formatSince(sinceMs, nowMs)}`;
-  const place2 = [repository, branch2].filter((part2) => part2 !== null);
+  const place3 = [repository, branch2].filter((part2) => part2 !== null);
   return {
     day: [`${write2(" worked")} · ${since2}`, write2(" worked"), write2("")],
-    place: place2.length > 0 ? place2.join(" · ") : "Repository not known"
+    place: place3.length > 0 ? place3.join(" · ") : "Repository not known"
   };
 }
 function formatSince(sinceMs, nowMs) {
@@ -95154,6 +95227,43 @@ function isContext(value) {
   return typeof value === "object" && value !== null && "notify" in value;
 }
 
+// src/mods/simian-space/runtime/visit-scroll.ts
+import { ScrollHandle as ScrollHandle3 } from "gpui-base";
+var VisitScroll = class {
+  page = null;
+  current = null;
+  next = null;
+  left = null;
+  /** Call between renders. */
+  tend() {
+    this.next ??= ScrollHandle3.new();
+    this.left?.release();
+    this.left = null;
+  }
+  frame(page) {
+    if (this.page !== page) {
+      this.page = page;
+      this.left ??= this.current;
+      this.current = null;
+    }
+    if (this.current === null) {
+      this.current = this.next;
+      this.next = null;
+    }
+    return this.current;
+  }
+  leave() {
+    this.page = null;
+  }
+  release() {
+    for (const handle of [this.current, this.next, this.left]) handle?.release();
+    this.current = null;
+    this.next = null;
+    this.left = null;
+    this.page = null;
+  }
+};
+
 // src/mods/simian-space/runtime/system-day.ts
 var LOW_CANVAS_H = 620;
 var STORED_DAYS3 = 2;
@@ -95201,6 +95311,7 @@ var SystemDayView = class {
    * chart redraws the band and not the cards, and moving planets do not redraw the chart.
    */
   bandView = new KeptView(() => this.drawBand());
+  scroll = new VisitScroll();
   bandProps = null;
   /** Redraws the whole screen, also when a press inside the band's own view asks for it. */
   owner = null;
@@ -95258,6 +95369,7 @@ var SystemDayView = class {
       planets: order.ids.flatMap((id) => byId.get(id) ?? []),
       styles,
       band: this.band(planets, day, input),
+      scroll: this.scroll.frame(scope),
       row: {
         id: rowId,
         context: this.context(input.reducedMotion),
@@ -95333,6 +95445,7 @@ var SystemDayView = class {
   /** Between renders: reads the record and names the shown agents. */
   flush(cx) {
     this.owner = cx;
+    this.scroll.tend();
     this.bandView.flush(cx);
     this.askTrails(this.shown && !this.demo ? this.wanted : []);
     if (!this.shown) {
@@ -95352,6 +95465,7 @@ var SystemDayView = class {
     this.prominent = [];
     this.pointedId = null;
     this.oneLine = null;
+    this.scroll.leave();
     this.bandView.renew();
   }
   /** Names the planet whose own screen was left last; its card is in view on the way back. */
@@ -95369,6 +95483,7 @@ var SystemDayView = class {
     this.askTrails([]);
     this.stored.close();
     this.bandView.release();
+    this.scroll.release();
     this.host.dispose();
   }
   askTrails(addresses) {
@@ -95711,10 +95826,10 @@ function totals(planets, day, index) {
 }
 
 // src/mods/simian-space/runtime/view-handles.ts
-import { InputState as InputState2, ScrollHandle as ScrollHandle4, VirtualListScrollHandle } from "gpui-base";
+import { InputState as InputState2, ScrollHandle as ScrollHandle5, VirtualListScrollHandle } from "gpui-base";
 
 // src/mods/simian-space/runtime/tile-scroll.ts
-import { ScrollHandle as ScrollHandle3 } from "gpui-base";
+import { ScrollHandle as ScrollHandle4 } from "gpui-base";
 var SPARE_STACKS = 8;
 var FOLLOWED = ["focused", "selected", "remembered"];
 var TileScroll = class {
@@ -95731,7 +95846,7 @@ var TileScroll = class {
    * until the next frame the tiles must be drawn where they will stand, not in their rows.
    */
   coming = null;
-  constructor(handle = ScrollHandle3.new()) {
+  constructor(handle = ScrollHandle4.new()) {
     this.handle = handle;
     this.tendStacks([]);
   }
@@ -95806,7 +95921,7 @@ var TileScroll = class {
       handle.release();
       this.stacks.delete(id);
     }
-    while (this.spare.length < SPARE_STACKS) this.spare.push(ScrollHandle3.new());
+    while (this.spare.length < SPARE_STACKS) this.spare.push(ScrollHandle4.new());
   }
   /** The agent that was newly pressed, focused, or selected since the last frame. */
   follow(next, rowOf2) {
@@ -95857,7 +95972,7 @@ var ViewHandles = class {
     if (next.camera.tab === "settings") {
       const saved = this.savedScroll.get(next.camera);
       this.savedScroll.delete(next.camera);
-      this.settingsScroll = saved ?? this.settingsScroll ?? ScrollHandle4.new();
+      this.settingsScroll = saved ?? this.settingsScroll ?? ScrollHandle5.new();
       this.revealedFocus = null;
     }
     for (const [camera, handle] of this.savedScroll) {
@@ -95901,10 +96016,10 @@ var ViewHandles = class {
   syncingFilter = false;
   syncingBoardUrl = false;
   init(callbacks) {
-    this.inspectorScroll = ScrollHandle4.new();
-    this.bandScroll = ScrollHandle4.new();
-    this.settingsScroll = ScrollHandle4.new();
-    this.factoryScroll = ScrollHandle4.new();
+    this.inspectorScroll = ScrollHandle5.new();
+    this.bandScroll = ScrollHandle5.new();
+    this.settingsScroll = ScrollHandle5.new();
+    this.factoryScroll = ScrollHandle5.new();
     this.agentsScroll = VirtualListScrollHandle.new();
     this.tileScroll = new TileScroll();
     this.laneScroll = VirtualListScrollHandle.new();

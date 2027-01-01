@@ -4,6 +4,7 @@ import { SvgPlanetAssetStore } from '../io/svg-planet-assets.ts';
 import { type AgentIdentity, agentIdentity, agentWorldFor } from '../model/body/agent-worlds.ts';
 import { pictureSize, smallerPicture } from '../model/body/picture-size.ts';
 import type { SvgPlanetSizePx } from '../model/body/svg-planet-adapter.ts';
+import type { InSight } from '../model/in-sight.ts';
 import type { Body } from '../model/types.ts';
 
 import { AgentTurning } from './agent-turning.ts';
@@ -65,7 +66,23 @@ export class AgentWorlds {
     return worldKey(this.identity(body), contextShare(body));
   }
 
-  lookup(body: Body, visible = false, drawn = 96, selected = false, diameter = drawn) {
+  /** The same pictures for a place that can be scrolled out of view; they turn only while seen. */
+  within(inSight: InSight | undefined): Pick<AgentWorlds, 'lookup'> {
+    if (inSight === undefined) return this;
+    return {
+      lookup: (body, visible, drawn, selected, diameter) =>
+        this.lookup(body, visible, drawn, selected, diameter, inSight),
+    };
+  }
+
+  lookup(
+    body: Body,
+    visible = false,
+    drawn = 96,
+    selected = false,
+    diameter = drawn,
+    inSight?: InSight,
+  ) {
     const identity = this.identity(body);
     const share = contextShare(body);
     const size = body.role === 'moon' && !selected ? 32 : pictureSize(drawn);
@@ -92,6 +109,7 @@ export class AgentWorlds {
           body.id,
           selected,
           diameter,
+          inSight,
         )
       : undefined;
     return { identity, path: this.turning.still(body.id, diameter) ?? path, motion };
