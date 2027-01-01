@@ -1,6 +1,6 @@
 /**
  * Neutral default skin rules for the charts that draw one or more series over the same plot:
- * `bar-chart`, `line-chart`, and `radar-chart`.
+ * `area-chart`, `bar-chart`, `line-chart`, and `radar-chart`.
  *
  * Frames the vector plot, focusable inspection surface, keyed legend row, tooltip slot, and
  * empty-state placeholder using `KitTokens` exclusively.
@@ -12,7 +12,7 @@ import { type KitTokens, READOUT_FONT } from './tokens.ts';
 const EMPTY_MIN_HEIGHT_COMPACT = 112;
 const EMPTY_MIN_HEIGHT_REGULAR = 152;
 
-/** Builds the neutral skin part map for `bar-chart`, `line-chart`, and `radar-chart`. */
+/** Builds the neutral skin part map for `area-chart`, `bar-chart`, `line-chart`, and `radar-chart`. */
 export function buildNeutralSeriesChartSkin(t: KitTokens): ComponentSkinParts {
   return {
     root: {
