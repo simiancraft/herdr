@@ -26,16 +26,9 @@ const {
   findNodesBySlot,
   gpuiRoleOfNode,
   readLastCallArg,
+  requireNode,
   tabStopInfoOf,
 } = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
-
-function requireNode(root: InspectableNode, id: string): InspectableNode {
-  const node = findNodeById(root, id);
-  if (node === null) {
-    throw new Error(`Expected node #${id} to exist in rendered tree`);
-  }
-  return node;
-}
 
 const DEEP_TREE: readonly TreeNode[] = [
   {

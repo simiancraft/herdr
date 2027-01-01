@@ -7,6 +7,7 @@
  * Pure TypeScript with zero host or UI-layer imports.
  */
 
+import { clamp } from './bounded-number.ts';
 import {
   type ChartPlotBox,
   computeNiceLinearDomain,
@@ -529,7 +530,3 @@ function interpolate(x0: number, y0: number, x1: number, y1: number, x: number):
 }
 
 function noop(): void {}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}

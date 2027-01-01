@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, test } from 'bun:test';
-import { dispatchBubblingClick } from '../../../drawn-tree.ts';
+import { captureHoverCalls, dispatchBubblingClick } from '../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -31,27 +31,6 @@ const { OPACITY, uiTokens } = await importMod<{
 const { toggleChip } = await importMod<{
   toggleChip: (t: Record<string, string>, options: Record<string, unknown>) => RecordedNode;
 }>('ui/toggle.ts');
-
-function captureHoverCalls(node: RecordedNode): { method: string; args: unknown[] }[] {
-  const hoverEntry = [...node.calls].reverse().find((c) => c.method === 'hover');
-  if (hoverEntry === undefined || typeof hoverEntry.args[0] !== 'function') return [];
-  const fn = hoverEntry.args[0] as (probe: unknown) => unknown;
-  const calls: { method: string; args: unknown[] }[] = [];
-  const probe: Record<string, unknown> = new Proxy(
-    {},
-    {
-      get(_target, prop) {
-        if (typeof prop === 'symbol') return undefined;
-        return (...args: unknown[]) => {
-          calls.push({ method: prop, args });
-          return probe;
-        };
-      },
-    },
-  );
-  fn(probe);
-  return calls;
-}
 
 describe('ui/toggle primitive', () => {
   test('renders active, size, focused, icon, badge, and tooltip combinations consistently', () => {

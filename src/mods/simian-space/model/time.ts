@@ -16,3 +16,8 @@ export function isValidEpochMs(value: unknown): value is number {
     typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS
   );
 }
+
+/** Returns true when `value` is `null` or an epoch timestamp that `isValidEpochMs` takes. */
+export function isNullableEpochMs(value: unknown): value is number | null {
+  return value === null || isValidEpochMs(value);
+}

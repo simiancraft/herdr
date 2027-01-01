@@ -5,7 +5,7 @@
  */
 
 import { type LeadChange, leadChanges, rankAt, type ScoreAxis, scoreLine } from './race.ts';
-import type { FactoryRecordState } from './record-progress.ts';
+import type { FactoryRecordState, KeptRecord } from './record-progress.ts';
 import {
   birthOf,
   cumulative,
@@ -22,12 +22,6 @@ export interface LifeSubject {
   readonly name: string;
   readonly state: FactoryRecordState;
   readonly repositories: readonly string[];
-}
-
-/** A record that can be drawn, with the date it is complete from. */
-export interface KeptHistory {
-  readonly record: FactoryRecord;
-  readonly completeFromMs: number | null;
 }
 
 /** One point of a line: days of age or epoch milliseconds, and the total there. */
@@ -125,14 +119,14 @@ interface Scored {
 const births = new WeakMap<FactoryRecord, number | null>();
 
 /** Returns the record a state can show, or `null` while there is none. */
-export function keptOf(state: FactoryRecordState): KeptHistory | null {
+export function keptOf(state: FactoryRecordState): KeptRecord | null {
   if (state.kind === 'ready' || state.kind === 'stale') return state;
   if (state.kind === 'paused' && state.record !== null) return state;
   return null;
 }
 
 /** The first moment the record speaks for: the birth, or later when older items were cut. */
-export function historyStart({ record, completeFromMs }: KeptHistory): number | null {
+export function historyStart({ record, completeFromMs }: KeptRecord): number | null {
   let birth = births.get(record);
   if (birth === undefined) {
     birth = birthOf(record);
@@ -270,7 +264,7 @@ function readTogetherAt(racers: readonly Racer[], self: Racer): number {
   return atMs;
 }
 
-function scoreOf(id: string, kept: KeptHistory, metric: ScoreMetric): Scored | null {
+function scoreOf(id: string, kept: KeptRecord, metric: ScoreMetric): Scored | null {
   const birthMs = historyStart(kept);
   const { readAtMs } = kept.record;
   if (birthMs === null || birthMs > readAtMs) return null;

@@ -10,7 +10,8 @@ import { appHome, checking } from 'herdr';
 import { BURNDOWN_BLUEPRINT } from '../model/blueprint.data.ts';
 import { formatBlueprintVersion } from '../model/factory/snapshot.ts';
 import { isNonNegativeSafeInt, isPositiveSafeInt, isRecord } from '../model/guards.ts';
-import { isValidEpochMs } from '../model/time.ts';
+import { parseJson } from '../model/json.ts';
+import { isNullableEpochMs, isValidEpochMs } from '../model/time.ts';
 import type {
   Card,
   CardFlag,
@@ -209,8 +210,8 @@ export async function loadSummary(url: string, machine: string | null, deps: Cac
   if (
     !(
       isRecord(line) &&
-      isNullableValidEpochMs(line.stationAt) &&
-      isNullableValidEpochMs(line.boardAt) &&
+      isNullableEpochMs(line.stationAt) &&
+      isNullableEpochMs(line.boardAt) &&
       isNonNegativeSafeInt(line.done) &&
       isNonNegativeSafeInt(line.total)
     ) ||
@@ -257,10 +258,6 @@ function hasControlChar(value: string): boolean {
     if (code <= 0x1f || code === 0x7f) return true;
   }
   return false;
-}
-
-function isNullableValidEpochMs(value: unknown): value is number | null {
-  return value === null || isValidEpochMs(value);
 }
 
 function isNullableNonNegativeSafeInt(value: unknown): value is number | null {
@@ -374,7 +371,7 @@ function parseStation(raw: unknown): Station | null {
     cardIds === null ||
     exits === null ||
     metrics === null ||
-    !isNullableValidEpochMs(raw.oldestPlacedAtMs)
+    !isNullableEpochMs(raw.oldestPlacedAtMs)
   ) {
     return null;
   }
@@ -444,7 +441,7 @@ function parseCard(raw: unknown): Card | null {
     !isNullablePositiveSafeInt(raw.parentNumber) ||
     !isNullableNonNegativeSafeInt(raw.childrenReported) ||
     !isNullableString(raw.waitReason) ||
-    !isNullableValidEpochMs(raw.placedAtMs) ||
+    !isNullableEpochMs(raw.placedAtMs) ||
     !isNullableString(raw.seatLabel) ||
     !isNullableString(raw.bodyId) ||
     !isNullableString(raw.worktreePath) ||
@@ -499,7 +496,7 @@ function parseFactory(raw: unknown): Factory | null {
     !isNullableString(raw.blueprintMismatchNote) ||
     typeof raw.sourceLabel !== 'string' ||
     !isValidEpochMs(raw.refreshedAtMs) ||
-    !isNullableValidEpochMs(raw.boardUpdatedAtMs) ||
+    !isNullableEpochMs(raw.boardUpdatedAtMs) ||
     !isNullableString(raw.staleError) ||
     !isNullableString(raw.pauseReason) ||
     !isNullableString(raw.driverLabel) ||
@@ -600,11 +597,7 @@ async function readJsonFile(path: string, deps?: CacheDeps): Promise<unknown> {
     return null;
   }
   if (text === null) return null;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
+  return parseJson(text);
 }
 
 async function writeCompactJsonFile(

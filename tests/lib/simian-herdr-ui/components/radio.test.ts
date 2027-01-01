@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import type { InspectableNode } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -9,21 +8,13 @@ const { createRadioController, radioPrimitive, renderRadio } = await import(
 );
 const {
   attrOfNode,
-  findNodeById,
   findNodesByRole,
   findNodesBySlot,
   gpuiRoleOfNode,
   readLastCallArg,
+  requireNode,
   tabStopInfoOf,
 } = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
-
-function requireNode(root: InspectableNode, id: string): InspectableNode {
-  const node = findNodeById(root, id);
-  if (node === null) {
-    throw new Error(`Expected node #${id} to exist in rendered tree`);
-  }
-  return node;
-}
 
 describe('components/radio', () => {
   test('retains a native fade on radio-dot and disables it with reduced motion', () => {

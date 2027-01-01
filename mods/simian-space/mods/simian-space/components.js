@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "7bbb08f207ba2088" : "source";
+var BUILD_MARK = true ? "9a4b1afb80766930" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -18356,6 +18356,12 @@ var EMPTY_MODIFIERS = {
 // src/lib/simian-herdr-ui/adapter/host.ts
 import { InputState, TextareaState } from "gpui-base";
 
+// src/lib/simian-herdr-ui/adapter/cut-render.ts
+var current = null;
+function currentDrawing() {
+  return current;
+}
+
 // src/lib/simian-herdr-ui/adapter/tab-order.ts
 var EMPTY_ADDRESSES = [];
 var EMPTY_ESCAPE_HANDLERS = [];
@@ -18434,7 +18440,34 @@ function createTabOrderCoordinator(deps) {
   let pendingBlurAddress = null;
   let activeFocusAddress = null;
   let pressedAddress = null;
+  let tiedAddresses = /* @__PURE__ */ new Set();
+  let drawing = null;
+  let drawnAddresses = /* @__PURE__ */ new Set();
+  let shownAddress = null;
+  let owedAddress = null;
+  const settleDrawing = () => {
+    if (drawing?.isFinished !== true) return;
+    drawing = null;
+    [tiedAddresses, drawnAddresses] = [drawnAddresses, tiedAddresses];
+    if (shownAddress === null) return;
+    if (shownAddress === owedAddress) owedAddress = null;
+    const isPressed = shownAddress === pressedAddress && shownAddress === activeFocusAddress;
+    if (isPressed && pendingBlurAddress === null) pendingFocusSync = false;
+  };
+  const giveKeys = (address, handle) => {
+    handle.focus();
+    owedAddress = tiedAddresses.has(address) ? null : address;
+  };
+  const noteDrawing = () => {
+    const next = deps.currentDrawing();
+    if (next === null || next === drawing) return;
+    settleDrawing();
+    drawing = next;
+    drawnAddresses.clear();
+    shownAddress = null;
+  };
   const resolveActiveFocusAddress = () => {
+    settleDrawing();
     if (activeFocusAddress === null) {
       return null;
     }
@@ -18464,7 +18497,7 @@ function createTabOrderCoordinator(deps) {
       notifyTabStopBlur(prev);
     }
   };
-  const activateTabStop = (stop, cx) => {
+  const activateTabStop = (stop, cx, needsKeys = true) => {
     const prev = resolveActiveFocusAddress();
     pressedAddress = null;
     activeFocusAddress = stop.address;
@@ -18473,20 +18506,28 @@ function createTabOrderCoordinator(deps) {
       notifyTabStopBlur(prev);
     }
     if (stop.isTextEditor === true && stop.onFocus !== void 0) {
+      if (!needsKeys) return;
       stop.onFocus(cx);
+      owedAddress = stop.address;
     } else {
       const handle = deps.ensureFocusHandle(stop.address, cx);
-      handle.focus();
+      if (needsKeys) giveKeys(stop.address, handle);
       stop.onFocus?.(cx);
     }
   };
   const requestFocus = (nextAddress) => {
+    settleDrawing();
     if (activeFocusAddress !== null && activeFocusAddress !== nextAddress) {
       pendingBlurAddress = activeFocusAddress;
     }
     pressedAddress = null;
     activeFocusAddress = nextAddress;
+    owedAddress = nextAddress;
     pendingFocusSync = true;
+  };
+  const handlePartEscape = () => {
+    const focused = resolveActiveFocusAddress();
+    return focused !== null && partEscapeHandlers.get(focused)?.() === true;
   };
   const resolveTopModal = () => {
     if (modalLayers.length === 0) return void 0;
@@ -18519,24 +18560,28 @@ function createTabOrderCoordinator(deps) {
     }
     return out;
   };
-  const applyActiveFocus = (cx) => {
+  const finishPendingBlur = () => {
     if (pendingBlurAddress !== null && pendingBlurAddress !== activeFocusAddress) {
       deps.blurNativeEditors(pendingBlurAddress);
     }
     pendingBlurAddress = null;
+  };
+  const applyActiveFocus = (cx) => {
+    finishPendingBlur();
     if (activeFocusAddress === null) {
       return;
     }
     const idx = tabStopIndices.get(activeFocusAddress);
     const stop = idx !== void 0 ? tabStops[idx] : void 0;
+    const needsKeys = owedAddress === activeFocusAddress;
     if (stop !== void 0) {
-      activateTabStop(stop, cx);
-    } else {
-      const handle = deps.ensureFocusHandle(activeFocusAddress, cx);
-      handle.focus();
+      activateTabStop(stop, cx, needsKeys);
+    } else if (needsKeys) {
+      giveKeys(activeFocusAddress, deps.ensureFocusHandle(activeFocusAddress, cx));
     }
   };
   const focusPart = (partAddress, cx) => {
+    settleDrawing();
     pressedAddress = null;
     if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
       deps.blurNativeEditors(activeFocusAddress);
@@ -18544,16 +18589,15 @@ function createTabOrderCoordinator(deps) {
     activeFocusAddress = partAddress;
     const idx = tabStopIndices.get(partAddress);
     if (idx !== void 0 && tabStops[idx]?.isTextEditor === true) {
+      owedAddress = partAddress;
       return;
     }
     if (cx !== void 0) {
-      const handle = deps.ensureFocusHandle(partAddress, cx);
-      handle.focus();
+      giveKeys(partAddress, deps.ensureFocusHandle(partAddress, cx));
     } else {
       const existing = deps.getFocusHandle(partAddress);
-      if (existing !== void 0) {
-        existing.focus();
-      }
+      if (existing === void 0) owedAddress = partAddress;
+      else giveKeys(partAddress, existing);
       pendingFocusSync = true;
     }
   };
@@ -18561,10 +18605,13 @@ function createTabOrderCoordinator(deps) {
     focusPart,
     focusPressedPart: (partAddress, cx) => {
       focusPart(partAddress, cx);
+      finishPendingBlur();
       pressedAddress = partAddress;
     },
     requestFocus,
     focusEditorPart: (partAddress) => {
+      settleDrawing();
+      owedAddress = null;
       if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
         deps.blurNativeEditors(activeFocusAddress);
       }
@@ -18577,9 +18624,9 @@ function createTabOrderCoordinator(deps) {
     },
     clearFocus,
     isPartFocused: (partAddress) => {
-      const current = resolveActiveFocusAddress();
-      if (current !== null) {
-        return current === partAddress;
+      const current2 = resolveActiveFocusAddress();
+      if (current2 !== null) {
+        return current2 === partAddress;
       }
       if (activeFocusAddress !== null) {
         return false;
@@ -18590,6 +18637,7 @@ function createTabOrderCoordinator(deps) {
     focusedPartAddress: () => resolveActiveFocusAddress(),
     hasFocusedPart: () => resolveActiveFocusAddress() !== null,
     beginTabOrderPass: () => {
+      noteDrawing();
       passCount += 1;
       tabStops.length = 0;
       tabStopIndices.clear();
@@ -18726,25 +18774,25 @@ function createTabOrderCoordinator(deps) {
           }
         }
       }
-      const focused = resolveActiveFocusAddress();
-      if (focused !== null) {
-        const partHandler = partEscapeHandlers.get(focused);
-        if (partHandler?.() === true) {
-          return true;
-        }
-      }
-      return false;
+      return handlePartEscape();
     },
+    handlePartEscape,
     requestFocusSync: () => {
       pendingFocusSync = true;
     },
-    isFocusSyncPending: () => pendingFocusSync && pressedAddress !== null && pressedAddress === activeFocusAddress,
+    isFocusSyncPending: () => {
+      settleDrawing();
+      return pendingFocusSync && pressedAddress !== null && pressedAddress === activeFocusAddress;
+    },
     settleFocusSync: (partAddress) => {
-      if (!pendingFocusSync || pendingBlurAddress !== null) return;
-      if (partAddress !== pressedAddress || partAddress !== activeFocusAddress) return;
-      if (deps.getFocusHandle(partAddress)?.is_focused() === true) pendingFocusSync = false;
+      const handle = deps.getFocusHandle(partAddress);
+      if (handle === void 0) return;
+      noteDrawing();
+      drawnAddresses.add(partAddress);
+      if (partAddress === activeFocusAddress && handle.is_focused()) shownAddress = partAddress;
     },
     consumePendingFocusSync: (cx) => {
+      settleDrawing();
       if (!pendingFocusSync) {
         return false;
       }
@@ -18753,7 +18801,8 @@ function createTabOrderCoordinator(deps) {
       return true;
     },
     reassertActiveFocus: (cx) => {
-      if (activeFocusAddress === null) {
+      settleDrawing();
+      if (activeFocusAddress === null || owedAddress !== activeFocusAddress) {
         return;
       }
       applyActiveFocus(cx);
@@ -18790,19 +18839,19 @@ function createTabOrderCoordinator(deps) {
         }
         return "moved";
       }
-      const current = resolveActiveFocusAddress();
-      if (current === null) {
+      const current2 = resolveActiveFocusAddress();
+      if (current2 === null) {
         return "none";
       }
       if (tabStops.length === 0) {
         clearFocus();
         return direction === "next" ? "leave-end" : "leave-start";
       }
-      let idx = tabStopIndices.get(current);
+      let idx = tabStopIndices.get(current2);
       if (idx === void 0) {
-        const colonIdx = current.indexOf(":");
+        const colonIdx = current2.indexOf(":");
         if (colonIdx > 0) {
-          const instancePrefix = current.slice(0, colonIdx + 1);
+          const instancePrefix = current2.slice(0, colonIdx + 1);
           for (let i = 0; i < tabStops.length; i += 1) {
             if (tabStops[i]?.address.startsWith(instancePrefix)) {
               idx = i;
@@ -18840,6 +18889,7 @@ function createTabOrderCoordinator(deps) {
     reset: () => {
       tabStops.length = 0;
       tabStopIndices.clear();
+      tiedAddresses.clear();
       modalLayers.length = 0;
       knownModals.clear();
       escapeLayers.length = 0;
@@ -18870,7 +18920,7 @@ var FOCUS_SYNC_MAX_WAITS = 12;
 function formatPartAddress(instanceId, slot, key) {
   return key.length > 0 ? `${instanceId}:${slot}:${key}` : `${instanceId}:${slot}`;
 }
-function createKitHost() {
+function createKitHost(drawing = currentDrawing) {
   const instances = /* @__PURE__ */ new Map();
   const focusHandles = /* @__PURE__ */ new Map();
   const inputStates = /* @__PURE__ */ new Map();
@@ -18896,6 +18946,7 @@ function createKitHost() {
     ensureFocusHandle,
     getFocusHandle: (partAddress) => focusHandles.get(partAddress),
     hasNativeEditor,
+    currentDrawing: drawing,
     blurNativeEditors: (partAddress) => {
       inputStates.get(partAddress)?.blur();
       textareaStates.get(partAddress)?.blur();
@@ -19016,6 +19067,7 @@ function createKitHost() {
       }
       return handled;
     },
+    handlePartEscape: tabOrder.handlePartEscape,
     isFocusSyncPending: tabOrder.isFocusSyncPending,
     settleFocusSync: tabOrder.settleFocusSync,
     consumePendingFocusSync: tabOrder.consumePendingFocusSync,
@@ -19070,6 +19122,75 @@ function createKitHost() {
       tabOrder.reset();
     }
   };
+}
+
+// src/lib/simian-herdr-ui/adapter/key-event.ts
+function toKitModifiers(mods) {
+  return {
+    shift: mods?.shift === true,
+    control: mods?.control === true,
+    alt: mods?.alt === true,
+    platform: mods?.platform === true
+  };
+}
+function toKitKeyEvent(ev, cx) {
+  let stopped = false;
+  return {
+    key: canonicalizeKeyName(ev.key),
+    keystroke: ev.keystroke,
+    keyChar: ev.key_char,
+    isHeld: ev.is_held === true,
+    modifiers: toKitModifiers(ev.modifiers),
+    stopPropagation: () => {
+      stopped = true;
+      cx.stop_propagation();
+    },
+    isPropagationStopped: () => stopped
+  };
+}
+function canonicalizeKeyName(rawKey) {
+  const lower = rawKey.toLowerCase();
+  switch (lower) {
+    case "up":
+    case "arrowup":
+      return "ArrowUp";
+    case "down":
+    case "arrowdown":
+      return "ArrowDown";
+    case "left":
+    case "arrowleft":
+      return "ArrowLeft";
+    case "right":
+    case "arrowright":
+      return "ArrowRight";
+    case "home":
+      return "Home";
+    case "end":
+      return "End";
+    case "pageup":
+    case "page_up":
+      return "PageUp";
+    case "pagedown":
+    case "page_down":
+      return "PageDown";
+    case "enter":
+    case "return":
+      return "Enter";
+    case "space":
+    case " ":
+      return "Space";
+    case "escape":
+    case "esc":
+      return "Escape";
+    case "tab":
+      return "Tab";
+    case "backspace":
+      return "Backspace";
+    case "delete":
+      return "Delete";
+    default:
+      return rawKey;
+  }
 }
 
 // src/lib/simian-herdr-ui/adapter/meta.ts
@@ -19812,73 +19933,6 @@ function notifyIfChangedOrPending(instance, revBefore, cx, activated = false, ho
     cx.notify();
   }
 }
-function toKitModifiers(mods) {
-  return {
-    shift: mods?.shift === true,
-    control: mods?.control === true,
-    alt: mods?.alt === true,
-    platform: mods?.platform === true
-  };
-}
-function toKitKeyEvent(ev, cx) {
-  let stopped = false;
-  return {
-    key: canonicalizeKeyName(ev.key),
-    keystroke: ev.keystroke,
-    keyChar: ev.key_char,
-    isHeld: ev.is_held === true,
-    modifiers: toKitModifiers(ev.modifiers),
-    stopPropagation: () => {
-      stopped = true;
-      cx.stop_propagation();
-    },
-    isPropagationStopped: () => stopped
-  };
-}
-function canonicalizeKeyName(rawKey) {
-  const lower = rawKey.toLowerCase();
-  switch (lower) {
-    case "up":
-    case "arrowup":
-      return "ArrowUp";
-    case "down":
-    case "arrowdown":
-      return "ArrowDown";
-    case "left":
-    case "arrowleft":
-      return "ArrowLeft";
-    case "right":
-    case "arrowright":
-      return "ArrowRight";
-    case "home":
-      return "Home";
-    case "end":
-      return "End";
-    case "pageup":
-    case "page_up":
-      return "PageUp";
-    case "pagedown":
-    case "page_down":
-      return "PageDown";
-    case "enter":
-    case "return":
-      return "Enter";
-    case "space":
-    case " ":
-      return "Space";
-    case "escape":
-    case "esc":
-      return "Escape";
-    case "tab":
-      return "Tab";
-    case "backspace":
-      return "Backspace";
-    case "delete":
-      return "Delete";
-    default:
-      return rawKey;
-  }
-}
 function toKitPointerButtonEvent(ev, cx) {
   return {
     button: ev.button,
@@ -19933,26 +19987,26 @@ function sameStateValue(left, right) {
   return false;
 }
 function createStore(initial) {
-  let current = { ...initial };
+  let current2 = { ...initial };
   let rev = 0;
   const listeners = /* @__PURE__ */ new Set();
   return {
-    get: () => current,
+    get: () => current2,
     set: (partial) => {
       const changed = /* @__PURE__ */ new Set();
       for (const rawKey of Object.keys(partial)) {
         if (!(rawKey in partial)) continue;
         const incoming = partial[rawKey];
-        if (incoming === void 0 && !(rawKey in current)) continue;
-        if (!sameStateValue(current[rawKey], incoming)) {
+        if (incoming === void 0 && !(rawKey in current2)) continue;
+        if (!sameStateValue(current2[rawKey], incoming)) {
           changed.add(rawKey);
         }
       }
       if (changed.size === 0) return false;
-      current = { ...current, ...partial };
+      current2 = { ...current2, ...partial };
       rev += 1;
       for (const listener of [...listeners]) {
-        listener(current, changed);
+        listener(current2, changed);
       }
       return true;
     },
@@ -20305,8 +20359,8 @@ function createRovingFocus(context, options) {
   };
   const reconcile = () => {
     const next = resolveActiveStop();
-    const current = context.store.get()[options.stateKey] ?? null;
-    if (next !== current) {
+    const current2 = context.store.get()[options.stateKey] ?? null;
+    if (next !== current2) {
       if (remember) rememberedKey = next;
       setStopInStore(next);
     }
@@ -21011,8 +21065,8 @@ function createDisclosureRenderer(owner, env) {
     return renderPart;
   }
   const previous = layouts.get(owner);
-  const current = /* @__PURE__ */ new Map();
-  layouts.set(owner, current);
+  const current2 = /* @__PURE__ */ new Map();
+  layouts.set(owner, current2);
   const { space, motion } = env.tokens;
   return (options) => {
     const { part } = options;
@@ -21025,7 +21079,7 @@ function createDisclosureRenderer(owner, env) {
       height: prior?.height ?? (open && !prior ? void 0 : space.s0),
       closing: !open && (prior?.height ?? 0) > 0
     };
-    current.set(id, layout);
+    current2.set(id, layout);
     const frame2 = v_flex2().id(`${id}-slide`).w_full().flex_none().overflow_hidden();
     if (!open || layout.height !== void 0) {
       frame2.h(open ? layout.height ?? space.s0 : space.s0).transition("height", {
@@ -23813,6 +23867,17 @@ function buildPointCategoryAnchors(categories, plotBox) {
 import { h_flex as h_flex5, v_flex as v_flex6 } from "gpui-base";
 import { div as div13 } from "gpui-kit";
 
+// src/lib/simian-herdr-ui/behaviors/bounded-number.ts
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+function finiteOr(candidate, fallback) {
+  return typeof candidate === "number" && Number.isFinite(candidate) ? candidate : fallback;
+}
+function resolvePositive(value, fallback) {
+  return value !== void 0 && Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
 // src/lib/simian-herdr-ui/behaviors/trend-geometry.ts
 var TREND_DASH_PATTERNS = {
   solid: void 0,
@@ -23888,13 +23953,13 @@ function computeTrendLinePath(points, domain, yDomain, plot, gaps) {
   const segments = [];
   const loners = [];
   const vertices = [];
-  let current = [];
+  let current2 = [];
   let edge = null;
   const flush = () => {
-    const only = current[0];
-    if (current.length >= 2) segments.push(current);
+    const only = current2[0];
+    if (current2.length >= 2) segments.push(current2);
     else if (only !== void 0) loners.push(only);
-    current = [];
+    current2 = [];
   };
   walkTrendLine(points, domain, gaps, {
     vertex: (x, y) => {
@@ -23902,10 +23967,10 @@ function computeTrendLinePath(points, domain, yDomain, plot, gaps) {
     },
     moveTo: (x, y) => {
       flush();
-      current = [[xScale(x), yScale(y)]];
+      current2 = [[xScale(x), yScale(y)]];
     },
     lineTo: (x, y) => {
-      current.push([xScale(x), yScale(y)]);
+      current2.push([xScale(x), yScale(y)]);
     },
     clipEnd: (x, y) => {
       edge = [xScale(x), yScale(y)];
@@ -23942,13 +24007,13 @@ function findNearestSorted(sorted, value) {
   if (below !== void 0 && value - below <= above - value) return below;
   return above;
 }
-function stepSorted(sorted, current, delta) {
+function stepSorted(sorted, current2, delta) {
   if (sorted.length === 0) return null;
   const step = Math.trunc(delta);
-  if (current === null) {
+  if (current2 === null) {
     return step >= 0 ? sorted[0] ?? null : sorted[sorted.length - 1] ?? null;
   }
-  const nearest = findNearestSorted(sorted, current);
+  const nearest = findNearestSorted(sorted, current2);
   const index = nearest === null ? 0 : sorted.indexOf(nearest);
   const next = clamp(index + step, 0, sorted.length - 1);
   return sorted[next] ?? null;
@@ -24158,9 +24223,6 @@ function interpolate(x0, y0, x1, y1, x) {
   return y0 + (x - x0) / (x1 - x0) * (y1 - y0);
 }
 function noop() {
-}
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
 }
 
 // src/lib/simian-herdr-ui/components/chart-parts.ts
@@ -24890,11 +24952,11 @@ var areaChartPrimitive = definePrimitive({
       initialActiveCategoryIndex: chartIndex(initial, count)
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildAreaChartSlice(options);
     const count = slice.hasData ? slice.categoryCount : 0;
     const {
-      activeCategoryIndex: active = current.activeCategoryIndex,
+      activeCategoryIndex: active = current2.activeCategoryIndex,
       defaultActiveCategoryIndex: initial
     } = options;
     return {
@@ -25469,9 +25531,9 @@ function renderHostedInputEditor(options) {
         options.onFocusChange?.(true);
       },
       onBlur: () => {
-        const current = options.inputState ?? host.getInputState(address);
+        const current2 = options.inputState ?? host.getInputState(address);
         releaseHostTextFocus(host, address);
-        current?.blur();
+        current2?.blur();
         options.onFocusChange?.(false);
       }
     });
@@ -25539,9 +25601,9 @@ function renderHostedTextareaEditor(options) {
         options.onFocusChange?.(true);
       },
       onBlur: () => {
-        const current = options.textareaState ?? host.getTextareaState(address);
+        const current2 = options.textareaState ?? host.getTextareaState(address);
         releaseHostTextFocus(host, address);
-        current?.blur();
+        current2?.blur();
         options.onFocusChange?.(false);
       }
     });
@@ -25765,13 +25827,13 @@ function syncTextareaStateInEvent(state, options) {
 // src/lib/simian-herdr-ui/behaviors/text-entry.ts
 function initialTextEntryState(options) {
   const initial = clipToMaxLength(options.defaultValue ?? "", options.maxLength);
-  const current = options.value !== void 0 ? clipToMaxLength(options.value, options.maxLength) : initial;
+  const current2 = options.value !== void 0 ? clipToMaxLength(options.value, options.maxLength) : initial;
   const [selectionStart, selectionEnd] = clampTextSelection(
-    current.length,
-    options.defaultSelection ?? [current.length, current.length]
+    current2.length,
+    options.defaultSelection ?? [current2.length, current2.length]
   );
   return {
-    value: current,
+    value: current2,
     initialValue: initial,
     placeholder: options.placeholder ?? "",
     disabled: options.disabled === true,
@@ -26010,10 +26072,10 @@ function clampNumericValue(value, bounds) {
   const rounded = Math.round(out * factor) / factor;
   return Object.is(rounded, -0) ? 0 : rounded;
 }
-function stepNumericValue(current, deltaSteps, bounds) {
+function stepNumericValue(current2, deltaSteps, bounds) {
   const step = bounds?.step !== void 0 && Number.isFinite(bounds.step) && bounds.step > 0 ? bounds.step : 1;
-  const base = current !== null && Number.isFinite(current) ? current : bounds?.min !== void 0 && Number.isFinite(bounds.min) ? bounds.min : 0;
-  if (current === null) {
+  const base = current2 !== null && Number.isFinite(current2) ? current2 : bounds?.min !== void 0 && Number.isFinite(bounds.min) ? bounds.min : 0;
+  if (current2 === null) {
     return clampNumericValue(base, bounds);
   }
   return clampNumericValue(base + deltaSteps * step, bounds);
@@ -26222,10 +26284,10 @@ var autocompletePrimitive = definePrimitive({
         context.options().onSubmit?.(picked.value, { source: "suggestion", suggestion: picked });
         return true;
       }
-      const current = textEntry.getValue();
+      const current2 = textEntry.getValue();
       setHighlightedId(null);
       if (popup.isOpen()) popup.closePopup("close-press", source);
-      context.options().onSubmit?.(current, { source: "free-text" });
+      context.options().onSubmit?.(current2, { source: "free-text" });
       return true;
     };
     const syncPopupAfterEdit = (source) => {
@@ -26859,9 +26921,9 @@ function renderAvatar(context, options) {
     ]
   }) ?? div18().id(options.id);
 }
-function buildStoreState(options, current) {
+function buildStoreState(options, current2) {
   const src = options.src?.trim() || null;
-  const imageFailed = options.imageFailed ?? (current !== void 0 && src === current.src ? current.imageFailed : false);
+  const imageFailed = options.imageFailed ?? (current2 !== void 0 && src === current2.src ? current2.imageFailed : false);
   return {
     ...options,
     src,
@@ -27426,11 +27488,11 @@ var barChartPrimitive = definePrimitive({
       initialActiveCategoryIndex: chartIndex(initial, count)
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildBarChartSlice(options);
     const count = slice.hasData ? slice.categoryCount : 0;
     const {
-      activeCategoryIndex: active = current.activeCategoryIndex,
+      activeCategoryIndex: active = current2.activeCategoryIndex,
       defaultActiveCategoryIndex: initial
     } = options;
     return {
@@ -28488,7 +28550,7 @@ import { div as div26 } from "gpui-kit";
 // src/lib/simian-herdr-ui/components/calendar/calendar.ts
 import { div as div25 } from "gpui-kit";
 
-// src/lib/simian-herdr-ui/behaviors/virtualizer.ts
+// src/lib/simian-herdr-ui/behaviors/calendar-month.ts
 var CALENDAR_MONTH_NAMES = [
   "January",
   "February",
@@ -28504,66 +28566,6 @@ var CALENDAR_MONTH_NAMES = [
   "December"
 ];
 var CALENDAR_WEEKDAY_SHORT = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-function computeVirtualWindow(input) {
-  const count = Math.max(0, Math.trunc(input.count));
-  const overscan = Math.max(0, Math.trunc(input.overscan ?? 2));
-  const scrollTop = Math.max(0, input.scrollTop);
-  const viewportH = Math.max(1, input.viewportHeight);
-  const resolvedSizes = [];
-  const itemOffsets = [];
-  let running = 0;
-  for (let i = 0; i < count; i += 1) {
-    itemOffsets.push(running);
-    const raw = typeof input.itemSizes === "number" ? input.itemSizes : input.itemSizes[i] ?? 32;
-    const size2 = Math.max(1, raw);
-    resolvedSizes.push(size2);
-    running += size2;
-  }
-  if (count === 0) {
-    return {
-      start: 0,
-      end: 0,
-      totalSize: 0,
-      offsetStart: 0,
-      itemOffsets,
-      resolvedSizes
-    };
-  }
-  let firstVisible = 0;
-  while (firstVisible < count - 1 && (itemOffsets[firstVisible] ?? 0) + (resolvedSizes[firstVisible] ?? 0) <= scrollTop) {
-    firstVisible += 1;
-  }
-  const maxBottom = scrollTop + viewportH;
-  let lastVisible = firstVisible;
-  while (lastVisible < count && (itemOffsets[lastVisible] ?? 0) < maxBottom) {
-    lastVisible += 1;
-  }
-  const start = Math.max(0, firstVisible - overscan);
-  const end = Math.min(count, Math.max(start + 1, lastVisible + overscan));
-  return {
-    start,
-    end,
-    totalSize: running,
-    offsetStart: itemOffsets[start] ?? 0,
-    itemOffsets,
-    resolvedSizes
-  };
-}
-function scrollOffsetForIndex(metrics, index, currentScrollTop, viewportHeight) {
-  const count = metrics.itemOffsets.length;
-  if (count === 0) return 0;
-  const clamped = Math.max(0, Math.min(count - 1, Math.trunc(index)));
-  const top = metrics.itemOffsets[clamped] ?? 0;
-  const bottom = top + (metrics.resolvedSizes[clamped] ?? 0);
-  const maxScroll = Math.max(0, metrics.totalSize - Math.max(1, viewportHeight));
-  if (top < currentScrollTop) {
-    return Math.min(maxScroll, top);
-  }
-  if (bottom > currentScrollTop + viewportHeight) {
-    return Math.min(maxScroll, Math.max(0, bottom - viewportHeight));
-  }
-  return Math.min(maxScroll, Math.max(0, currentScrollTop));
-}
 var CALENDAR_GRID_CACHE = /* @__PURE__ */ new Map();
 var MAX_CALENDAR_GRID_CACHE = 64;
 function buildCalendarMonthGrid(year, month) {
@@ -28634,6 +28636,79 @@ function formatUtcIso(year, month, day) {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+// src/lib/simian-herdr-ui/components/calendar/iso-dates.ts
+function resolveNavTarget(fromIso, key, shift) {
+  switch (key) {
+    case "ArrowLeft":
+      return stepCalendarIsoDate(fromIso, -1);
+    case "ArrowRight":
+      return stepCalendarIsoDate(fromIso, 1);
+    case "ArrowUp":
+      return stepCalendarIsoDate(fromIso, -7);
+    case "ArrowDown":
+      return stepCalendarIsoDate(fromIso, 7);
+    case "Home":
+      return stepCalendarIsoDate(fromIso, -weekdayOf(fromIso));
+    case "End":
+      return stepCalendarIsoDate(fromIso, 6 - weekdayOf(fromIso));
+    case "PageUp":
+      return shiftIsoMonth(fromIso, shift ? -12 : -1);
+    case "PageDown":
+      return shiftIsoMonth(fromIso, shift ? 12 : 1);
+    default:
+      return null;
+  }
+}
+function formatHeading(year, month) {
+  return `${CALENDAR_MONTH_NAMES[month - 1] ?? "January"} ${year}`;
+}
+function normalizeIso(raw) {
+  return typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
+}
+function parseIso(iso) {
+  const p = iso.split("-").map((n) => Number.parseInt(n, 10));
+  return {
+    year: clampInt(p[0] ?? 2026, 1, 9999),
+    month: clampInt(p[1] ?? 1, 1, 12),
+    day: clampInt(p[2] ?? 1, 1, 31)
+  };
+}
+function clampInt(raw, min, max) {
+  return Number.isFinite(raw) ? Math.max(min, Math.min(max, Math.trunc(raw))) : min;
+}
+function clampIsoToMonth(iso, year, month) {
+  return formatIso(year, month, Math.min(parseIso(iso).day, daysInMonth(year, month)));
+}
+function isMonthOutOfBounds(year, month, min, max) {
+  if (min !== void 0 && formatIso(year, month, daysInMonth(year, month)) < min) return true;
+  if (max !== void 0 && formatIso(year, month, 1) > max) return true;
+  return false;
+}
+function initialFocusIso(year, month, value, today) {
+  for (const candidate of [value, today]) {
+    if (candidate !== null) {
+      const p = parseIso(candidate);
+      if (p.year === year && p.month === month) return candidate;
+    }
+  }
+  return formatIso(year, month, 1);
+}
+function formatIso(y, m, d) {
+  return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+function daysInMonth(year, month) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+function weekdayOf(iso) {
+  const { year, month, day } = parseIso(iso);
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+}
+function shiftIsoMonth(iso, deltaMonths) {
+  const { year, month, day } = parseIso(iso);
+  const next = stepCalendarMonth(year, month, deltaMonths);
+  return formatIso(next.year, next.month, Math.min(day, daysInMonth(next.year, next.month)));
+}
+
 // src/lib/simian-herdr-ui/components/calendar/calendar.ts
 var GRID_KEYS = [
   "ArrowLeft",
@@ -28656,26 +28731,6 @@ var WEEKDAY_NAMES = [
   "Friday",
   "Saturday"
 ];
-var KEY_ALIASES = {
-  up: "ArrowUp",
-  arrowup: "ArrowUp",
-  down: "ArrowDown",
-  arrowdown: "ArrowDown",
-  left: "ArrowLeft",
-  arrowleft: "ArrowLeft",
-  right: "ArrowRight",
-  arrowright: "ArrowRight",
-  home: "Home",
-  end: "End",
-  pageup: "PageUp",
-  page_up: "PageUp",
-  pagedown: "PageDown",
-  page_down: "PageDown",
-  enter: "Enter",
-  return: "Enter",
-  space: "Space",
-  " ": "Space"
-};
 var calendarPrimitive = definePrimitive({
   name: "calendar",
   options: {
@@ -28923,14 +28978,14 @@ var calendarPrimitive = definePrimitive({
       state: projectDayState,
       attrs: (s, { props, api }) => {
         const selected = s.value === props.value;
-        const current = s.today !== null && s.today === props.value;
+        const current2 = s.today !== null && s.today === props.value;
         const disabled = api.isDateDisabled(props.value);
         return {
           tabindex: s.focusedDate === props.value && !s.disabled ? "0" : "-1",
           "aria-label": props.value,
           "aria-selected": selected ? "true" : "false",
           "data-date": props.value,
-          ...current ? { "aria-current": "date", "data-today": "" } : {},
+          ...current2 ? { "aria-current": "date", "data-today": "" } : {},
           ...selected ? { "data-selected": "" } : {},
           ...!props.inCurrentMonth ? { "data-muted": "", "data-outside-month": "" } : {},
           ...disabled ? { "aria-disabled": "true", "data-disabled": "" } : {},
@@ -29045,7 +29100,7 @@ function renderCalendar(context, options) {
   });
   if (gridEl !== null) {
     gridEl.on_key_down((keyEv, cx) => {
-      const kitEv = toGridKeyEvent(keyEv, cx);
+      const kitEv = toKitKeyEvent(keyEv, cx);
       const revBefore = instance.store.version();
       const prevFocused = instance.getState().focusedDate;
       gridPart.onKeyDown?.(kitEv);
@@ -29097,107 +29152,16 @@ function projectRootState(s) {
 }
 function projectDayState(s, ctx) {
   const iso = ctx.props.value;
-  const current = s.today !== null && s.today === iso;
+  const current2 = s.today !== null && s.today === iso;
   return {
     iso,
     selected: s.value === iso,
-    current,
+    current: current2,
     muted: !ctx.props.inCurrentMonth,
     disabled: ctx.api.isDateDisabled(iso),
     readOnly: s.readOnly,
     focused: s.focusedKey === iso,
-    highlighted: current
-  };
-}
-function resolveNavTarget(fromIso, key, shift) {
-  switch (key) {
-    case "ArrowLeft":
-      return stepCalendarIsoDate(fromIso, -1);
-    case "ArrowRight":
-      return stepCalendarIsoDate(fromIso, 1);
-    case "ArrowUp":
-      return stepCalendarIsoDate(fromIso, -7);
-    case "ArrowDown":
-      return stepCalendarIsoDate(fromIso, 7);
-    case "Home":
-      return stepCalendarIsoDate(fromIso, -weekdayOf(fromIso));
-    case "End":
-      return stepCalendarIsoDate(fromIso, 6 - weekdayOf(fromIso));
-    case "PageUp":
-      return shiftIsoMonth(fromIso, shift ? -12 : -1);
-    case "PageDown":
-      return shiftIsoMonth(fromIso, shift ? 12 : 1);
-    default:
-      return null;
-  }
-}
-function formatHeading(year, month) {
-  return `${CALENDAR_MONTH_NAMES[month - 1] ?? "January"} ${year}`;
-}
-function normalizeIso(raw) {
-  return typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
-}
-function parseIso(iso) {
-  const p = iso.split("-").map((n) => Number.parseInt(n, 10));
-  return {
-    year: clampInt(p[0] ?? 2026, 1, 9999),
-    month: clampInt(p[1] ?? 1, 1, 12),
-    day: clampInt(p[2] ?? 1, 1, 31)
-  };
-}
-function formatIso(y, m, d) {
-  return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-}
-function clampInt(raw, min, max) {
-  return Number.isFinite(raw) ? Math.max(min, Math.min(max, Math.trunc(raw))) : min;
-}
-function daysInMonth(year, month) {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
-}
-function weekdayOf(iso) {
-  const { year, month, day } = parseIso(iso);
-  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-}
-function shiftIsoMonth(iso, deltaMonths) {
-  const { year, month, day } = parseIso(iso);
-  const next = stepCalendarMonth(year, month, deltaMonths);
-  return formatIso(next.year, next.month, Math.min(day, daysInMonth(next.year, next.month)));
-}
-function clampIsoToMonth(iso, year, month) {
-  return formatIso(year, month, Math.min(parseIso(iso).day, daysInMonth(year, month)));
-}
-function isMonthOutOfBounds(year, month, min, max) {
-  if (min !== void 0 && formatIso(year, month, daysInMonth(year, month)) < min) return true;
-  if (max !== void 0 && formatIso(year, month, 1) > max) return true;
-  return false;
-}
-function initialFocusIso(year, month, value, today) {
-  for (const candidate of [value, today]) {
-    if (candidate !== null) {
-      const p = parseIso(candidate);
-      if (p.year === year && p.month === month) return candidate;
-    }
-  }
-  return formatIso(year, month, 1);
-}
-function toGridKeyEvent(ev, cx) {
-  let stopped = false;
-  return {
-    key: KEY_ALIASES[ev.key.toLowerCase()] ?? ev.key,
-    keystroke: ev.keystroke,
-    keyChar: ev.key_char,
-    isHeld: ev.is_held === true,
-    modifiers: {
-      shift: ev.modifiers?.shift === true,
-      control: ev.modifiers?.control === true,
-      alt: ev.modifiers?.alt === true,
-      platform: ev.modifiers?.platform === true
-    },
-    stopPropagation: () => {
-      stopped = true;
-      cx.stop_propagation();
-    },
-    isPropagationStopped: () => stopped
+    highlighted: current2
   };
 }
 
@@ -32280,12 +32244,12 @@ var sliderPrimitive = definePrimitive({
     };
   },
   controlled: ["value"],
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const base = buildSliderSlice(options);
     return {
       ...base,
-      dragOffset: base.disabled || base.readOnly ? null : current.dragOffset,
-      value: clampNumber(options.value ?? current.value, base.min, base.max),
+      dragOffset: base.disabled || base.readOnly ? null : current2.dragOffset,
+      value: clampNumber(options.value ?? current2.value, base.min, base.max),
       ...options.defaultValue !== void 0 ? { initialValue: clampNumber(options.defaultValue, base.min, base.max) } : {}
     };
   },
@@ -34387,6 +34351,57 @@ function projectKeyboardHintPartState(s) {
   };
 }
 
+// src/lib/simian-herdr-ui/components/command/command-items.ts
+function filterCommandItems(items, query) {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return items;
+  return items.filter((item) => {
+    const haystack = [
+      item.label,
+      item.group ?? "",
+      item.description ?? "",
+      ...item.keywords ?? []
+    ].join(" ").toLowerCase();
+    return terms.every((term) => haystack.includes(term));
+  });
+}
+function groupItems(items) {
+  const map = /* @__PURE__ */ new Map();
+  for (const item of items) {
+    const label2 = (item.group ?? "").trim();
+    const bucket = map.get(label2);
+    if (bucket !== void 0) bucket.items.push(item);
+    else map.set(label2, { label: label2, items: [item] });
+  }
+  return [...map.values()].map((e, i) => ({
+    key: e.label.length > 0 ? `${i + 1}-${e.label}` : `ungrouped-${i + 1}`,
+    label: e.label,
+    items: e.items
+  }));
+}
+function firstEnabledId(items) {
+  return orderedEnabled(items)[0]?.id ?? null;
+}
+function resolveActive(items, requested) {
+  if (requested === null) return null;
+  if (requested !== void 0 && items.some((i) => i.id === requested && i.disabled !== true)) {
+    return requested;
+  }
+  return firstEnabledId(items);
+}
+function computeStepActive(items, currentId, move) {
+  const enabled = orderedEnabled(items);
+  if (enabled.length === 0) return null;
+  if (move === "first") return enabled[0]?.id ?? null;
+  if (move === "last") return enabled[enabled.length - 1]?.id ?? null;
+  const cur = enabled.findIndex((i) => i.id === currentId);
+  const idx = cur === -1 ? move >= 0 ? 0 : enabled.length - 1 : ((cur + move) % enabled.length + enabled.length) % enabled.length;
+  return enabled[idx]?.id ?? null;
+}
+function orderedEnabled(items) {
+  return groupItems(items).flatMap((b) => b.items.filter((i) => i.disabled !== true));
+}
+
 // src/lib/simian-herdr-ui/components/command/command.ts
 var INPUT_KEYS = [
   "ArrowDown",
@@ -34409,19 +34424,6 @@ var ITEM_PROPS = {
   hasDescription: "boolean",
   hasShortcut: "boolean"
 };
-function filterCommandItems(items, query) {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return items;
-  return items.filter((item) => {
-    const haystack = [
-      item.label,
-      item.group ?? "",
-      item.description ?? "",
-      ...item.keywords ?? []
-    ].join(" ").toLowerCase();
-    return terms.every((term) => haystack.includes(term));
-  });
-}
 var commandPrimitive = definePrimitive({
   name: "command",
   controlled: ["value"],
@@ -34878,42 +34880,6 @@ function buildMeta2(o) {
     hasFooter: o.hasFooter === true,
     showExecutionReadout: o.showExecutionReadout === true
   };
-}
-function groupItems(items) {
-  const map = /* @__PURE__ */ new Map();
-  for (const item of items) {
-    const label2 = (item.group ?? "").trim();
-    const bucket = map.get(label2);
-    if (bucket !== void 0) bucket.items.push(item);
-    else map.set(label2, { label: label2, items: [item] });
-  }
-  return [...map.values()].map((e, i) => ({
-    key: e.label.length > 0 ? `${i + 1}-${e.label}` : `ungrouped-${i + 1}`,
-    label: e.label,
-    items: e.items
-  }));
-}
-function orderedEnabled(items) {
-  return groupItems(items).flatMap((b) => b.items.filter((i) => i.disabled !== true));
-}
-function firstEnabledId(items) {
-  return orderedEnabled(items)[0]?.id ?? null;
-}
-function resolveActive(items, requested) {
-  if (requested === null) return null;
-  if (requested !== void 0 && items.some((i) => i.id === requested && i.disabled !== true)) {
-    return requested;
-  }
-  return firstEnabledId(items);
-}
-function computeStepActive(items, currentId, move) {
-  const enabled = orderedEnabled(items);
-  if (enabled.length === 0) return null;
-  if (move === "first") return enabled[0]?.id ?? null;
-  if (move === "last") return enabled[enabled.length - 1]?.id ?? null;
-  const cur = enabled.findIndex((i) => i.id === currentId);
-  const idx = cur === -1 ? move >= 0 ? 0 : enabled.length - 1 : ((cur + move) % enabled.length + enabled.length) % enabled.length;
-  return enabled[idx]?.id ?? null;
 }
 function resolveFooter(state, footerZone, footerText) {
   if (footerZone !== void 0 && footerZone !== null) return [footerZone];
@@ -36818,9 +36784,6 @@ function resolveProgressState(options, uncontrolledValue) {
 function resolveFillStyleOverride(state) {
   if (state.mode !== "determinate" || state.fraction <= 0) return void 0;
   return state.fraction >= 1 ? { width: "full" } : { flexGrow: state.fraction };
-}
-function finiteOr(candidate, fallback) {
-  return typeof candidate === "number" && Number.isFinite(candidate) ? candidate : fallback;
 }
 
 // src/lib/simian-herdr-ui/components/switch/switch.ts
@@ -38780,9 +38743,9 @@ function clampViewportZoom(zoom, limits) {
   const minZoom = resolvePositive(limits?.minZoom, DEFAULT_MIN_ZOOM);
   const maxZoom = Math.max(minZoom, resolvePositive(limits?.maxZoom, DEFAULT_MAX_ZOOM));
   if (!Number.isFinite(zoom) || zoom <= 0) {
-    return clampNumber2(1, minZoom, maxZoom);
+    return clamp(1, minZoom, maxZoom);
   }
-  return clampNumber2(zoom, minZoom, maxZoom);
+  return clamp(zoom, minZoom, maxZoom);
 }
 function worldToScreen(point, transform) {
   const zoom = resolvePositive(transform.zoom, 1);
@@ -38852,8 +38815,8 @@ function clampCropRect(rect, imageSize, options) {
   const minW = Math.min(maxW, resolvePositive(options?.minWidth, DEFAULT_MIN_CROP_SIZE));
   const minH = Math.min(maxH, resolvePositive(options?.minHeight, DEFAULT_MIN_CROP_SIZE));
   const ratio = options?.aspectRatio !== null && options?.aspectRatio !== void 0 && Number.isFinite(options.aspectRatio) && options.aspectRatio > 0 ? options.aspectRatio : null;
-  let width = clampNumber2(Number.isFinite(rect.width) ? rect.width : minW, minW, maxW);
-  let height = clampNumber2(Number.isFinite(rect.height) ? rect.height : minH, minH, maxH);
+  let width = clamp(Number.isFinite(rect.width) ? rect.width : minW, minW, maxW);
+  let height = clamp(Number.isFinite(rect.height) ? rect.height : minH, minH, maxH);
   if (ratio !== null) {
     height = width / ratio;
     if (height > maxH) {
@@ -38869,8 +38832,8 @@ function clampCropRect(rect, imageSize, options) {
       height = Math.min(maxH, width / ratio);
     }
   }
-  const x = clampNumber2(Number.isFinite(rect.x) ? rect.x : 0, 0, Math.max(0, maxW - width));
-  const y = clampNumber2(Number.isFinite(rect.y) ? rect.y : 0, 0, Math.max(0, maxH - height));
+  const x = clamp(Number.isFinite(rect.x) ? rect.x : 0, 0, Math.max(0, maxW - width));
+  const y = clamp(Number.isFinite(rect.y) ? rect.y : 0, 0, Math.max(0, maxH - height));
   return {
     x: Math.round(x),
     y: Math.round(y),
@@ -38880,19 +38843,13 @@ function clampCropRect(rect, imageSize, options) {
 }
 function nudgeCropRect(rect, deltaX, deltaY, imageSize, options) {
   const clamped = clampCropRect(rect, imageSize, options);
-  const nextX = clampNumber2(clamped.x + deltaX, 0, Math.max(0, imageSize.width - clamped.width));
-  const nextY = clampNumber2(clamped.y + deltaY, 0, Math.max(0, imageSize.height - clamped.height));
+  const nextX = clamp(clamped.x + deltaX, 0, Math.max(0, imageSize.width - clamped.width));
+  const nextY = clamp(clamped.y + deltaY, 0, Math.max(0, imageSize.height - clamped.height));
   return {
     ...clamped,
     x: Math.round(nextX),
     y: Math.round(nextY)
   };
-}
-function resolvePositive(value, fallback) {
-  return value !== void 0 && Number.isFinite(value) && value > 0 ? value : fallback;
-}
-function clampNumber2(value, min, max) {
-  return Math.min(max, Math.max(min, value));
 }
 
 // src/lib/simian-herdr-ui/components/flow-graph/graph-state.ts
@@ -39258,8 +39215,8 @@ var flowGraphPrimitive = definePrimitive({
       if (nodeId !== null && !curNodes.some((n) => n.id === nodeId)) {
         return false;
       }
-      const current = latestSelectedNodeId();
-      if (current === nodeId) return false;
+      const current2 = latestSelectedNodeId();
+      if (current2 === nodeId) return false;
       const envelope = createChangeDetails(
         details?.reason ?? "node-select",
         details?.source ?? "pointer"
@@ -39278,8 +39235,8 @@ var flowGraphPrimitive = definePrimitive({
       if (s.disabled) return false;
       const curNodes = change.latest("nodes");
       if (curNodes.length === 0) return false;
-      const current = latestSelectedNodeId();
-      const idx = current !== null ? curNodes.findIndex((n) => n.id === current) : -1;
+      const current2 = latestSelectedNodeId();
+      const idx = current2 !== null ? curNodes.findIndex((n) => n.id === current2) : -1;
       const nextIdx = idx === -1 ? delta === 1 ? 0 : curNodes.length - 1 : (idx + delta + curNodes.length) % curNodes.length;
       const target = curNodes[nextIdx];
       return target !== void 0 ? selectNode(target.id, details) : false;
@@ -44330,14 +44287,14 @@ function computeDefaultCrop(imageSize, minCropSize, clampOpts) {
     clampOpts
   );
 }
-function recenterClampedCrop(current, targetW, targetH, imageSize, clampOpts) {
+function recenterClampedCrop(current2, targetW, targetH, imageSize, clampOpts) {
   const sized = clampCropRect(
     { x: 0, y: 0, width: targetW, height: targetH },
     imageSize,
     clampOpts
   );
-  const centerX = current.x + current.width / 2;
-  const centerY = current.y + current.height / 2;
+  const centerX = current2.x + current2.width / 2;
+  const centerY = current2.y + current2.height / 2;
   return clampCropRect(
     {
       x: centerX - sized.width / 2,
@@ -44429,8 +44386,8 @@ var imageCropperPrimitive = definePrimitive({
       const s = ctx.store.get();
       if (s.disabled || s.readOnly) return false;
       const clamped = clampCropRect(candidate, getImageSize(), getClampOptions());
-      const current = change.latest("crop");
-      if (sameCropRect(current, clamped)) return false;
+      const current2 = change.latest("crop");
+      if (sameCropRect(current2, clamped)) return false;
       const ok = change("crop", clamped, {
         reason: details?.reason ?? "imperative",
         source: details?.source
@@ -44443,8 +44400,8 @@ var imageCropperPrimitive = definePrimitive({
     const nudge = (deltaX, deltaY, details) => {
       const s = ctx.store.get();
       if (s.disabled || s.readOnly) return false;
-      const current = change.latest("crop");
-      const next = nudgeCropRect(current, deltaX, deltaY, getImageSize(), getClampOptions());
+      const current2 = change.latest("crop");
+      const next = nudgeCropRect(current2, deltaX, deltaY, getImageSize(), getClampOptions());
       return commitCrop(next, {
         reason: details?.reason ?? "step-key",
         source: details?.source
@@ -44453,25 +44410,25 @@ var imageCropperPrimitive = definePrimitive({
     const resizeBy = (deltaW, deltaH, symmetric = false, details) => {
       const s = ctx.store.get();
       if (s.disabled || s.readOnly) return false;
-      const current = change.latest("crop");
+      const current2 = change.latest("crop");
       const imageSize = getImageSize();
       const clampOpts = getClampOptions();
       const ratio = clampOpts.aspectRatio ?? null;
-      let targetW = current.width + deltaW;
-      let targetH = current.height + deltaH;
+      let targetW = current2.width + deltaW;
+      let targetH = current2.height + deltaH;
       if (ratio !== null) {
         if (deltaW !== 0) {
-          targetW = current.width + deltaW;
+          targetW = current2.width + deltaW;
           targetH = targetW / ratio;
         } else if (deltaH !== 0) {
-          targetH = current.height + deltaH;
+          targetH = current2.height + deltaH;
           targetW = targetH * ratio;
         } else {
           return false;
         }
       }
-      const next = symmetric ? recenterClampedCrop(current, targetW, targetH, imageSize, clampOpts) : clampCropRect(
-        { x: current.x, y: current.y, width: targetW, height: targetH },
+      const next = symmetric ? recenterClampedCrop(current2, targetW, targetH, imageSize, clampOpts) : clampCropRect(
+        { x: current2.x, y: current2.y, width: targetW, height: targetH },
         imageSize,
         clampOpts
       );
@@ -44514,9 +44471,9 @@ var imageCropperPrimitive = definePrimitive({
     const accept = () => {
       const s = ctx.store.get();
       if (s.disabled || s.readOnly) return false;
-      const current = change.latest("crop");
-      ctx.store.set({ acceptedCrop: current });
-      ctx.options().onAccept?.(current);
+      const current2 = change.latest("crop");
+      ctx.store.set({ acceptedCrop: current2 });
+      ctx.options().onAccept?.(current2);
       return true;
     };
     const reset = () => {
@@ -45803,9 +45760,9 @@ function stepForward(track, cursor, here) {
   return next;
 }
 function nextStretch(track, x, here) {
-  const current = here?.kind === "stretch" ? here.stretch : null;
-  const id = current?.id ?? null;
-  const from = Math.max(x + 1, current === null ? 0 : columnOf(track, current.toMs));
+  const current2 = here?.kind === "stretch" ? here.stretch : null;
+  const id = current2?.id ?? null;
+  const from = Math.max(x + 1, current2 === null ? 0 : columnOf(track, current2.toMs));
   for (let column = from; column <= lastColumn(track); column += 1) {
     const stretch = columnStretch(track, column);
     if (stretch !== null && stretch.id !== id) {
@@ -46155,12 +46112,12 @@ var laneChartPrimitive = definePrimitive({
     isKeyReading: false,
     firstLane: options.laneIds[0] ?? null
   }),
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const isGone = (id) => id !== null && !options.laneIds.includes(id);
     return {
       firstLane: options.laneIds[0] ?? null,
-      ...isGone(current.focusedKey) ? { focusedKey: null } : {},
-      ...isGone(current.readingLane) ? { readingLane: null, cursor: null } : {}
+      ...isGone(current2.focusedKey) ? { focusedKey: null } : {},
+      ...isGone(current2.readingLane) ? { readingLane: null, cursor: null } : {}
     };
   },
   api: (context) => {
@@ -46759,11 +46716,11 @@ var lineChartPrimitive = definePrimitive({
       initialActiveCategoryIndex: chartIndex(initial, count)
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildLineChartSlice(options);
     const count = slice.hasData ? slice.categoryCount : 0;
     const {
-      activeCategoryIndex: active = current.activeCategoryIndex,
+      activeCategoryIndex: active = current2.activeCategoryIndex,
       defaultActiveCategoryIndex: initial
     } = options;
     return {
@@ -49461,7 +49418,7 @@ function buildTrackFill(instance, shared, s, t, seriesColor, tone, measure) {
   if (s.scale === "segmented") {
     const partialColor = seriesColor ?? resolveToneColor(t, tone);
     return Array.from({ length: s.segmentCount }, (_u, index) => {
-      const fillFraction = clamp4(s.ratio * s.segmentCount - index, 0, 1);
+      const fillFraction = clamp(s.ratio * s.segmentCount - index, 0, 1);
       const partial = fillFraction > 0 && fillFraction < 1 ? div72().h_full().w(formatPercent(fillFraction)).bg(partialColor) : null;
       const segOverride = {
         opacity: fillFraction > 0 ? t.opacity.full : t.opacity.muted,
@@ -49491,14 +49448,14 @@ function buildTrackFill(instance, shared, s, t, seriesColor, tone, measure) {
   return [fillEl];
 }
 function buildMeterState(options) {
-  const min = toFinite(options.min, 0);
-  const max = Math.max(min, toFinite(options.max, 100));
+  const min = finiteOr(options.min, 0);
+  const max = Math.max(min, finiteOr(options.max, 100));
   const span = max > min ? max - min : 0;
   const value = toOptionalFinite(options.value);
-  const clamped = value === null ? null : clamp4(value, min, max);
-  const ratio = clamped === null || span === 0 ? 0 : clamp4((clamped - min) / span, 0, 1);
+  const clamped = value === null ? null : clamp(value, min, max);
+  const ratio = clamped === null || span === 0 ? 0 : clamp((clamped - min) / span, 0, 1);
   const threshold = toOptionalFinite(options.threshold);
-  const thresholdRatio = threshold === null || span === 0 ? null : clamp4((clamp4(threshold, min, max) - min) / span, 0, 1);
+  const thresholdRatio = threshold === null || span === 0 ? null : clamp((clamp(threshold, min, max) - min) / span, 0, 1);
   const unit = options.unit ?? "";
   const reference = toOptionalFinite(options.reference?.value);
   const referenceText = reference === null ? "" : `${options.reference?.label ?? ""} ${formatValue(reference, unit)}`;
@@ -49514,7 +49471,7 @@ function buildMeterState(options) {
     missing: value === null,
     variant: options.variant ?? "inspector",
     scale: options.scale ?? "continuous",
-    segmentCount: Math.max(1, Math.round(toFinite(options.segmentCount, 5))),
+    segmentCount: Math.max(1, Math.round(finiteOr(options.segmentCount, 5))),
     displayValue,
     ariaValueText: [displayValue, staleLabel, referenceText].filter(Boolean).join(", "),
     label: label2,
@@ -49542,13 +49499,7 @@ function formatValue(value, unit) {
   return unit === "%" ? `${num}%` : `${num} ${unit}`;
 }
 function formatPercent(ratio) {
-  return `${Math.round(clamp4(ratio, 0, 1) * 1e4) / 100}%`;
-}
-function clamp4(v, min, max) {
-  return Math.min(max, Math.max(min, v));
-}
-function toFinite(v, fallback) {
-  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+  return `${Math.round(clamp(ratio, 0, 1) * 1e4) / 100}%`;
 }
 function toOptionalFinite(v) {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
@@ -49871,9 +49822,9 @@ var momentRowsPrimitive = definePrimitive({
     ...buildSlice(options),
     activeX: options.activeX ?? null
   }),
-  sync: (options, current) => ({
+  sync: (options, current2) => ({
     ...buildSlice(options),
-    activeX: options.activeX === void 0 ? current.activeX : options.activeX
+    activeX: options.activeX === void 0 ? current2.activeX : options.activeX
   }),
   api: (context) => {
     const keepPlot = createChartMemo();
@@ -51536,13 +51487,13 @@ import { div as div77 } from "gpui-kit";
 var PAGINATION_KEYS = ["ArrowLeft", "ArrowRight", "Home", "End"];
 function computePaginationItems(page, totalPages, siblingCount = 1, boundaryCount = 1) {
   const total = normalizeTotalPages(totalPages);
-  const current = clampPage(page, total);
+  const current2 = clampPage(page, total);
   const siblings = Math.max(0, Math.round(siblingCount));
   const boundaries = Math.max(1, Math.round(boundaryCount));
   const wanted = /* @__PURE__ */ new Set();
   for (let p = 1; p <= Math.min(boundaries, total); p += 1) wanted.add(p);
   for (let p = Math.max(1, total - boundaries + 1); p <= total; p += 1) wanted.add(p);
-  for (let p = Math.max(1, current - siblings); p <= Math.min(total, current + siblings); p += 1) {
+  for (let p = Math.max(1, current2 - siblings); p <= Math.min(total, current2 + siblings); p += 1) {
     wanted.add(p);
   }
   const sorted = [...wanted].sort((a, b) => a - b);
@@ -52801,11 +52752,11 @@ var pieChartPrimitive = definePrimitive({
       initialActiveSliceIndex: chartIndex(initial, count)
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildPieChartSlice(options);
     const count = slice.hasData ? slice.sliceCount : 0;
     const {
-      activeSliceIndex: active = current.activeSliceIndex,
+      activeSliceIndex: active = current2.activeSliceIndex,
       defaultActiveSliceIndex: initial
     } = options;
     return {
@@ -54716,13 +54667,13 @@ function renderSettingControl(context, env, instance, s, setting, controlId, dra
       });
     }
     case "choice": {
-      const current = String(draft);
+      const current2 = String(draft);
       const presentation = setting.presentation ?? (setting.options.length <= 4 ? "segmented" : "select");
       if (presentation === "select") {
         return renderSelect(context, {
           id: controlId,
           options: setting.options.map((opt) => ({ value: opt.value, label: opt.label })),
-          value: current,
+          value: current2,
           disabled: s.disabled,
           readOnly: s.readOnly,
           ariaLabel: setting.label,
@@ -54736,7 +54687,7 @@ function renderSettingControl(context, env, instance, s, setting, controlId, dra
       }
       const segOpts = {
         id: controlId,
-        defaultValue: current,
+        defaultValue: current2,
         disabled: s.disabled,
         readOnly: s.readOnly,
         ariaLabel: setting.label,
@@ -54745,8 +54696,8 @@ function renderSettingControl(context, env, instance, s, setting, controlId, dra
         }
       };
       const segInst = env.host ? env.host.use(segmentedControlPrimitive, segOpts) : segmentedControlPrimitive.create(segOpts);
-      if (segInst.getState().value !== current) {
-        segInst.store.set({ value: current });
+      if (segInst.getState().value !== current2) {
+        segInst.store.set({ value: current2 });
       }
       return renderSegmentedControl(context, {
         ...segOpts,
@@ -55255,10 +55206,10 @@ var radarChartPrimitive = definePrimitive({
       initialActiveAxisIndex: chartIndex(initial, count)
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildRadarChartSlice(options);
     const count = slice.hasData ? slice.axisCount : 0;
-    const { activeAxisIndex: active = current.activeAxisIndex, defaultActiveAxisIndex: initial } = options;
+    const { activeAxisIndex: active = current2.activeAxisIndex, defaultActiveAxisIndex: initial } = options;
     return {
       ...slice,
       activeAxisIndex: chartIndex(active, count),
@@ -55770,10 +55721,10 @@ var radialChartPrimitive = definePrimitive({
       initialActiveRingIndex: chartIndex(initial, count)
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildRadialChartSlice(options);
     const count = slice.hasData ? slice.ringCount : 0;
-    const { activeRingIndex: active = current.activeRingIndex, defaultActiveRingIndex: initial } = options;
+    const { activeRingIndex: active = current2.activeRingIndex, defaultActiveRingIndex: initial } = options;
     return {
       ...slice,
       activeRingIndex: chartIndex(active, count),
@@ -56681,9 +56632,9 @@ var rangeStripPrimitive = definePrimitive({
     const start = options.value ?? options.defaultValue ?? slice.max;
     return { ...slice, value: within(start, slice), held: null };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildSlice2(options);
-    return { ...slice, value: within(options.value ?? current.value, slice) };
+    return { ...slice, value: within(options.value ?? current2.value, slice) };
   },
   api: (context) => {
     const change = createChange(context);
@@ -57459,7 +57410,7 @@ var resizablePrimitive = definePrimitive({
     const setRatio = (next, d) => {
       const s = ctx.store.get();
       if (s.disabled || !Number.isFinite(next)) return false;
-      return change("ratio", clamp5(next, s.minRatio, s.minRatio, s.maxRatio), {
+      return change("ratio", clamp4(next, s.minRatio, s.minRatio, s.maxRatio), {
         reason: d?.reason ?? "imperative",
         source: d?.source
       });
@@ -57568,17 +57519,17 @@ function renderResizable(context, options) {
           renderPart({ ...shared, part: inst.part("grip"), extraStates: extra })
         ]
       }),
-      pane("secondPane", clamp5(1 - s.ratio, 0.5, 0, 1), secondPane)
+      pane("secondPane", clamp4(1 - s.ratio, 0.5, 0, 1), secondPane)
     ]
   }) ?? div90().id(options.id);
 }
 function resolveState(o, prev) {
-  const minRatio = clamp5(o.minRatio, 0.2, 0, 1);
-  const maxRatio = clamp5(o.maxRatio, 0.8, minRatio, 1);
-  const initialRatio = clamp5(o.defaultRatio, prev?.initialRatio ?? 0.5, minRatio, maxRatio);
+  const minRatio = clamp4(o.minRatio, 0.2, 0, 1);
+  const maxRatio = clamp4(o.maxRatio, 0.8, minRatio, 1);
+  const initialRatio = clamp4(o.defaultRatio, prev?.initialRatio ?? 0.5, minRatio, maxRatio);
   const disabled = o.disabled === true;
   return {
-    ratio: clamp5(o.ratio ?? prev?.ratio, initialRatio, minRatio, maxRatio),
+    ratio: clamp4(o.ratio ?? prev?.ratio, initialRatio, minRatio, maxRatio),
     initialRatio,
     minRatio,
     maxRatio,
@@ -57632,7 +57583,7 @@ function handleDrag(phase, ev, c) {
     });
   }
 }
-function clamp5(v, fallback, min, max) {
+function clamp4(v, fallback, min, max) {
   const n = typeof v === "number" && Number.isFinite(v) ? v : fallback;
   return Math.round(Math.min(max, Math.max(min, n)) * 1e4) / 1e4;
 }
@@ -57832,13 +57783,13 @@ import { div as div92 } from "gpui-kit";
 var VERTICAL_KEYS3 = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"];
 var HORIZONTAL_KEYS3 = ["ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"];
 function computeScrollThumbMetrics(params) {
-  const viewport2 = Math.max(1, finiteOr3(params.viewportSize, 1));
-  const content = Math.max(0, finiteOr3(params.contentSize, viewport2));
-  const track = Math.max(1, finiteOr3(params.trackLength, viewport2));
-  const minThumb = Math.max(1, Math.min(track, finiteOr3(params.minThumbLength, 24)));
+  const viewport2 = Math.max(1, finiteOr(params.viewportSize, 1));
+  const content = Math.max(0, finiteOr(params.contentSize, viewport2));
+  const track = Math.max(1, finiteOr(params.trackLength, viewport2));
+  const minThumb = Math.max(1, Math.min(track, finiteOr(params.minThumbLength, 24)));
   const maxScroll = Math.max(0, content - viewport2);
   const scrollable = maxScroll > 0;
-  const scrollOffset = scrollable ? Math.max(0, Math.min(maxScroll, finiteOr3(params.scrollOffset, 0))) : 0;
+  const scrollOffset = scrollable ? Math.max(0, Math.min(maxScroll, finiteOr(params.scrollOffset, 0))) : 0;
   const ratio = scrollable ? scrollOffset / maxScroll : 0;
   const rawThumb = content > 0 ? Math.round(viewport2 / content * track) : track;
   const thumbLength = scrollable ? Math.min(track, Math.max(minThumb, rawThumb)) : 0;
@@ -57882,7 +57833,7 @@ var scrollAreaPrimitive = definePrimitive({
       const s = context.store.get();
       if (s.disabled) return false;
       const maxScroll = Math.max(0, s.contentSize - s.viewportSize);
-      const clamped = Math.max(0, Math.min(maxScroll, Math.round(finiteOr3(raw, 0))));
+      const clamped = Math.max(0, Math.min(maxScroll, Math.round(finiteOr(raw, 0))));
       return change("scrollOffset", clamped, details);
     };
     const scrollBy = (delta, details) => scrollTo(change.latest("scrollOffset") + delta, details);
@@ -58058,16 +58009,16 @@ function renderScrollArea(context, options) {
   return rootEl ?? div92().id(options.id);
 }
 function buildScrollAreaState(options, rawOffset, prevHovered) {
-  const viewportSize = Math.max(1, finiteOr3(options.viewportSize, 160));
-  const contentSize = Math.max(0, finiteOr3(options.contentSize, viewportSize));
+  const viewportSize = Math.max(1, finiteOr(options.viewportSize, 160));
+  const contentSize = Math.max(0, finiteOr(options.contentSize, viewportSize));
   const maxScroll = Math.max(0, contentSize - viewportSize);
   return {
     orientation: options.orientation ?? "vertical",
     viewportSize,
     contentSize,
-    minThumbLength: Math.max(1, finiteOr3(options.minThumbLength, 24)),
-    step: Math.max(1, finiteOr3(options.step, 24)),
-    scrollOffset: Math.max(0, Math.min(maxScroll, Math.round(finiteOr3(rawOffset, 0)))),
+    minThumbLength: Math.max(1, finiteOr(options.minThumbLength, 24)),
+    step: Math.max(1, finiteOr(options.step, 24)),
+    scrollOffset: Math.max(0, Math.min(maxScroll, Math.round(finiteOr(rawOffset, 0)))),
     hovered: options.hovered !== void 0 ? options.hovered : prevHovered,
     dragging: options.dragging === true,
     disabled: options.disabled === true,
@@ -58095,9 +58046,6 @@ function projectScrollAreaPartState(s) {
     disabled: s.disabled,
     pending: s.pending
   };
-}
-function finiteOr3(candidate, fallback) {
-  return typeof candidate === "number" && Number.isFinite(candidate) ? candidate : fallback;
 }
 
 // src/lib/simian-herdr-ui/components/scroll-area/scene.ts
@@ -65677,9 +65625,9 @@ var toolbarPrimitive = definePrimitive({
       }
     );
     const setPressed = (itemId, next, details) => {
-      const current = change.latest("pressedIds");
-      if (current.includes(itemId) === next) return false;
-      const updated = next ? [...current, itemId] : current.filter((id) => id !== itemId);
+      const current2 = change.latest("pressedIds");
+      if (current2.includes(itemId) === next) return false;
+      const updated = next ? [...current2, itemId] : current2.filter((id) => id !== itemId);
       return change("pressedIds", updated, details);
     };
     const togglePressed = (itemId, details) => setPressed(itemId, !change.latest("pressedIds").includes(itemId), details);
@@ -66432,7 +66380,7 @@ function findTreeAncestry(roots, targetId) {
 function resolveTreeKeyAction(visibleNodes, focusedId, key) {
   const enabled = visibleNodes.filter((n) => !n.disabled);
   if (enabled.length === 0) return { kind: "none" };
-  const current = visibleNodes.find((n) => n.id === focusedId);
+  const current2 = visibleNodes.find((n) => n.id === focusedId);
   const enabledIdx = enabled.findIndex((n) => n.id === focusedId);
   if (key === "ArrowDown") {
     const next = enabled[enabledIdx === -1 ? 0 : Math.min(enabled.length - 1, enabledIdx + 1)];
@@ -66450,21 +66398,21 @@ function resolveTreeKeyAction(visibleNodes, focusedId, key) {
     const last = enabled[enabled.length - 1];
     return last !== void 0 ? { kind: "focus", id: last.id } : { kind: "none" };
   }
-  if (current === void 0 || current.disabled) {
+  if (current2 === void 0 || current2.disabled) {
     return { kind: "none" };
   }
   if (key === "ArrowRight") {
-    if (!current.isBranch) return { kind: "none" };
-    if (!current.isExpanded) return { kind: "expand", id: current.id };
-    const firstChild = enabled.find((n) => n.parentId === current.id);
+    if (!current2.isBranch) return { kind: "none" };
+    if (!current2.isExpanded) return { kind: "expand", id: current2.id };
+    const firstChild = enabled.find((n) => n.parentId === current2.id);
     return firstChild !== void 0 ? { kind: "focus", id: firstChild.id } : { kind: "none" };
   }
   if (key === "ArrowLeft") {
-    if (current.isBranch && current.isExpanded) {
-      return { kind: "collapse", id: current.id };
+    if (current2.isBranch && current2.isExpanded) {
+      return { kind: "collapse", id: current2.id };
     }
-    if (current.parentId !== null) {
-      const parent = enabled.find((n) => n.id === current.parentId);
+    if (current2.parentId !== null) {
+      const parent = enabled.find((n) => n.id === current2.parentId);
       if (parent !== void 0) {
         return { kind: "focus", id: parent.id };
       }
@@ -66472,7 +66420,7 @@ function resolveTreeKeyAction(visibleNodes, focusedId, key) {
     return { kind: "none" };
   }
   if (key === "Enter" || key === "Space") {
-    return { kind: "select", id: current.id };
+    return { kind: "select", id: current2.id };
   }
   return { kind: "none" };
 }
@@ -66532,22 +66480,6 @@ var ITEM_PROPS4 = {
   ariaLabel: "string",
   hasGlyph: "boolean",
   hasDetail: "boolean"
-};
-var KEY_ALIASES2 = {
-  up: "ArrowUp",
-  arrowup: "ArrowUp",
-  down: "ArrowDown",
-  arrowdown: "ArrowDown",
-  left: "ArrowLeft",
-  arrowleft: "ArrowLeft",
-  right: "ArrowRight",
-  arrowright: "ArrowRight",
-  home: "Home",
-  end: "End",
-  enter: "Enter",
-  return: "Enter",
-  space: "Space",
-  " ": "Space"
 };
 var focusSyncCleanup4 = /* @__PURE__ */ new WeakMap();
 var treePrimitive = definePrimitive({
@@ -66943,7 +66875,7 @@ function renderTree(context, options) {
   });
   if (treeEl !== null) {
     treeEl.on_key_down((keyEv, cx) => {
-      const kitEv = toTreeKeyEvent(keyEv, cx);
+      const kitEv = toKitKeyEvent(keyEv, cx);
       const revBefore = instance.store.version();
       const prevFocused = instance.getState().focusedKey;
       treePart.onKeyDown?.(kitEv);
@@ -67074,26 +67006,6 @@ function projectItemState5(s, ctx) {
     open: ctx.props.isBranch && ctx.props.isExpanded,
     disabled: s.disabled || ctx.props.disabled,
     readOnly: s.readOnly
-  };
-}
-function toTreeKeyEvent(ev, cx) {
-  let stopped = false;
-  return {
-    key: KEY_ALIASES2[ev.key.toLowerCase()] ?? ev.key,
-    keystroke: ev.keystroke,
-    keyChar: ev.key_char,
-    isHeld: ev.is_held === true,
-    modifiers: {
-      shift: ev.modifiers?.shift === true,
-      control: ev.modifiers?.control === true,
-      alt: ev.modifiers?.alt === true,
-      platform: ev.modifiers?.platform === true
-    },
-    stopPropagation: () => {
-      stopped = true;
-      cx.stop_propagation();
-    },
-    isPropagationStopped: () => stopped
   };
 }
 
@@ -67356,7 +67268,7 @@ function placeLabelsVertically(targets, spacing, min, max) {
   let next = 0;
   for (let pool = 0; pool < sums.length; pool += 1) {
     const size2 = sizes[pool] ?? 0;
-    const level = clamp6((sums[pool] ?? 0) / Math.max(1, size2), lo, hi);
+    const level = clamp((sums[pool] ?? 0) / Math.max(1, size2), lo, hi);
     for (let k = 0; k < size2; k += 1) {
       const index = order[next];
       if (index !== void 0) placed[index] = level + next * spacing;
@@ -67423,8 +67335,8 @@ function placeReadingPanel(request) {
   const rawLeft = side === "right" ? guideX + offset : guideX - offset - width;
   return {
     side,
-    left: clamp6(rawLeft, 0, Math.max(0, boundsWidth - width)),
-    top: clamp6(request.top, 0, Math.max(0, boundsHeight - height))
+    left: clamp(rawLeft, 0, Math.max(0, boundsWidth - width)),
+    top: clamp(request.top, 0, Math.max(0, boundsHeight - height))
   };
 }
 function chooseReadingRows(count, capacity, keep) {
@@ -67545,9 +67457,6 @@ function boxesOverlap(a, b, rowHeight) {
 }
 function coversMark(box, other, rowHeight) {
   return other.endX > box.left && other.endX < box.left + box.width && Math.abs(other.endY - box.centre) < rowHeight / 2;
-}
-function clamp6(value, min, max) {
-  return Math.min(max, Math.max(min, value));
 }
 
 // src/lib/simian-herdr-ui/components/trend-chart/trend-plot.ts
@@ -68442,15 +68351,15 @@ var trendChartPrimitive = definePrimitive({
       focusedKey: null
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildTrendSlice(options);
-    const known = options.lines.some((line) => line.id === current.nearLine);
-    const activeX = options.activeX === void 0 ? current.activeX : options.activeX;
+    const known = options.lines.some((line) => line.id === current2.nearLine);
+    const activeX = options.activeX === void 0 ? current2.activeX : options.activeX;
     return {
       ...slice,
       activeX: slice.hasData ? activeX : null,
-      held: slice.hasData && current.held,
-      nearLine: known ? current.nearLine : null
+      held: slice.hasData && current2.held,
+      nearLine: known ? current2.nearLine : null
     };
   },
   api: (context) => {
@@ -69787,16 +69696,16 @@ var viewportPrimitive = definePrimitive({
       drag: null
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const base = buildViewportSlice(options);
     const limits = { minZoom: base.minZoom, maxZoom: base.maxZoom };
-    const incomingTransform = options.transform !== void 0 ? sanitizeTransform(options.transform, limits) : sanitizeTransform(current.transform, limits);
-    const nextTransform = transformsEqual(current.transform, incomingTransform) ? current.transform : incomingTransform;
+    const incomingTransform = options.transform !== void 0 ? sanitizeTransform(options.transform, limits) : sanitizeTransform(current2.transform, limits);
+    const nextTransform = transformsEqual(current2.transform, incomingTransform) ? current2.transform : incomingTransform;
     return {
       ...base,
       transform: nextTransform,
-      selectedItemId: options.selectedItemId !== void 0 ? options.selectedItemId : current.selectedItemId,
-      drag: base.disabled ? null : current.drag
+      selectedItemId: options.selectedItemId !== void 0 ? options.selectedItemId : current2.selectedItemId,
+      drag: base.disabled ? null : current2.drag
     };
   },
   api: (context) => {
@@ -70339,6 +70248,136 @@ var VIEWPORT_CATALOGUE_ENTRY = {
 // src/lib/simian-herdr-ui/components/virtual-list/virtual-list.ts
 import { Scrollbar, v_flex as v_flex83, v_virtual_list } from "gpui-base";
 import { div as div121 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/behaviors/virtualizer.ts
+function computeVirtualWindow(input) {
+  const count = Math.max(0, Math.trunc(input.count));
+  const overscan = Math.max(0, Math.trunc(input.overscan ?? 2));
+  const scrollTop = Math.max(0, input.scrollTop);
+  const viewportH = Math.max(1, input.viewportHeight);
+  const resolvedSizes = [];
+  const itemOffsets = [];
+  let running = 0;
+  for (let i = 0; i < count; i += 1) {
+    itemOffsets.push(running);
+    const raw = typeof input.itemSizes === "number" ? input.itemSizes : input.itemSizes[i] ?? 32;
+    const size2 = Math.max(1, raw);
+    resolvedSizes.push(size2);
+    running += size2;
+  }
+  if (count === 0) {
+    return {
+      start: 0,
+      end: 0,
+      totalSize: 0,
+      offsetStart: 0,
+      itemOffsets,
+      resolvedSizes
+    };
+  }
+  let firstVisible = 0;
+  while (firstVisible < count - 1 && (itemOffsets[firstVisible] ?? 0) + (resolvedSizes[firstVisible] ?? 0) <= scrollTop) {
+    firstVisible += 1;
+  }
+  const maxBottom = scrollTop + viewportH;
+  let lastVisible = firstVisible;
+  while (lastVisible < count && (itemOffsets[lastVisible] ?? 0) < maxBottom) {
+    lastVisible += 1;
+  }
+  const start = Math.max(0, firstVisible - overscan);
+  const end = Math.min(count, Math.max(start + 1, lastVisible + overscan));
+  return {
+    start,
+    end,
+    totalSize: running,
+    offsetStart: itemOffsets[start] ?? 0,
+    itemOffsets,
+    resolvedSizes
+  };
+}
+function scrollOffsetForIndex(metrics, index, currentScrollTop, viewportHeight) {
+  const count = metrics.itemOffsets.length;
+  if (count === 0) return 0;
+  const clamped = Math.max(0, Math.min(count - 1, Math.trunc(index)));
+  const top = metrics.itemOffsets[clamped] ?? 0;
+  const bottom = top + (metrics.resolvedSizes[clamped] ?? 0);
+  const maxScroll = Math.max(0, metrics.totalSize - Math.max(1, viewportHeight));
+  if (top < currentScrollTop) {
+    return Math.min(maxScroll, top);
+  }
+  if (bottom > currentScrollTop + viewportHeight) {
+    return Math.min(maxScroll, Math.max(0, bottom - viewportHeight));
+  }
+  return Math.min(maxScroll, Math.max(0, currentScrollTop));
+}
+
+// src/lib/simian-herdr-ui/components/virtual-list/item-keys.ts
+var ITEM_META_CACHE = /* @__PURE__ */ new WeakMap();
+function extractItemMeta(items, getKey, isDisabled) {
+  if (getKey === void 0 && isDisabled === void 0) {
+    const cached = ITEM_META_CACHE.get(items);
+    if (cached !== void 0) {
+      return cached;
+    }
+  }
+  const itemKeys = [];
+  const disabledKeys = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (item === void 0) continue;
+    const key = getKey !== void 0 ? getKey(item, i) : typeof item === "object" && item !== null && "key" in item && typeof item.key === "string" ? item.key : String(i);
+    itemKeys.push(key);
+    const dis = isDisabled !== void 0 ? isDisabled(item, i) : typeof item === "object" && item !== null && "disabled" in item && item.disabled === true;
+    if (dis) disabledKeys.push(key);
+  }
+  const result = { itemKeys, disabledKeys };
+  if (getKey === void 0 && isDisabled === void 0) {
+    ITEM_META_CACHE.set(items, result);
+  }
+  return result;
+}
+var KEY_INDEX_CACHE = /* @__PURE__ */ new WeakMap();
+function indexKeys(keys) {
+  const cached = KEY_INDEX_CACHE.get(keys);
+  if (cached !== void 0) {
+    return cached;
+  }
+  const map = /* @__PURE__ */ new Map();
+  for (let i = 0; i < keys.length; i += 1) {
+    const k = keys[i];
+    if (k !== void 0) map.set(k, i);
+  }
+  KEY_INDEX_CACHE.set(keys, map);
+  return map;
+}
+function pickHighlight(keys, keyToIndex, disabled, explicit, selected) {
+  if (explicit === null) return null;
+  if (explicit !== void 0 && keyToIndex.has(explicit) && !disabled.has(explicit))
+    return explicit;
+  if (selected !== null && keyToIndex.has(selected) && !disabled.has(selected)) return selected;
+  return keys.find((k) => !disabled.has(k)) ?? null;
+}
+function findEnabled(s, from, step) {
+  for (let i = from; i >= 0 && i < s.itemKeys.length; i += step) {
+    const k = s.itemKeys[i];
+    if (k !== void 0 && !s.disabledKeySet.has(k)) return i;
+  }
+  return -1;
+}
+function stepPage(s, metrics, cur, dir) {
+  const count = s.itemKeys.length;
+  const base = dir === 1 ? Math.max(0, cur) : cur < 0 ? count - 1 : cur;
+  const targetPx = Math.max(0, (metrics.itemOffsets[base] ?? 0) + dir * s.viewportHeight);
+  let idx = Math.max(0, Math.min(count - 1, base + dir));
+  while (dir === 1 ? idx < count - 1 && (metrics.itemOffsets[idx] ?? 0) < targetPx : idx > 0 && (metrics.itemOffsets[idx] ?? 0) > targetPx) {
+    idx += dir;
+  }
+  const primary = findEnabled(s, idx, dir);
+  const next = primary !== -1 ? primary : findEnabled(s, idx, dir * -1);
+  return next !== -1 && (cur < 0 || (dir === 1 ? next >= base : next <= base)) ? next : -1;
+}
+
+// src/lib/simian-herdr-ui/components/virtual-list/virtual-list.ts
 var VIRTUAL_LIST_KEYS = [
   "ArrowDown",
   "ArrowUp",
@@ -70398,7 +70437,7 @@ var virtualListPrimitive = definePrimitive({
       keyToIndex,
       disabledKeySet,
       itemSizes: o.itemSizes,
-      viewportHeight: posOr(o.viewportHeight, 280),
+      viewportHeight: resolvePositive(o.viewportHeight, 280),
       overscan: Math.max(0, Math.trunc(o.overscan ?? 3)),
       scrollTop: Math.max(0, Math.round(o.scrollTop ?? o.defaultScrollTop ?? 0)),
       showHeader: o.showHeader === true,
@@ -70421,7 +70460,7 @@ var virtualListPrimitive = definePrimitive({
       ...sameKeys ? {} : { itemKeys: o.itemKeys, keyToIndex },
       ...sameDisabled ? {} : { disabledKeys, disabledKeySet },
       itemSizes: o.itemSizes,
-      viewportHeight: posOr(o.viewportHeight, 280),
+      viewportHeight: resolvePositive(o.viewportHeight, 280),
       overscan: Math.max(0, Math.trunc(o.overscan ?? 3)),
       ...o.scrollTop !== void 0 ? { scrollTop: Math.max(0, Math.round(o.scrollTop)) } : {},
       showHeader: o.showHeader === true,
@@ -70634,7 +70673,7 @@ function renderVirtualList(context, options) {
   const defaultExtent = env.tokens.density[density].rowH;
   const { items } = options;
   const { itemKeys, disabledKeys } = extractItemMeta(items, options.getKey, options.isItemDisabled);
-  const gpuiItemSizes = options.itemSizes !== void 0 ? normalizeSizes(options.itemSizes, items.length, defaultExtent) : posOr(options.itemExtent, defaultExtent);
+  const gpuiItemSizes = options.itemSizes !== void 0 ? normalizeSizes(options.itemSizes, items.length, defaultExtent) : resolvePositive(options.itemExtent, defaultExtent);
   const instance = mountPrimitive(
     virtualListPrimitive,
     {
@@ -70803,49 +70842,6 @@ function toSelOpts2(o, mode) {
     onSelectedKeysChange: o.onSelectedKeysChange
   };
 }
-function posOr(n, fallback) {
-  return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : fallback;
-}
-var KEY_INDEX_CACHE = /* @__PURE__ */ new WeakMap();
-function indexKeys(keys) {
-  const cached = KEY_INDEX_CACHE.get(keys);
-  if (cached !== void 0) {
-    return cached;
-  }
-  const map = /* @__PURE__ */ new Map();
-  for (let i = 0; i < keys.length; i += 1) {
-    const k = keys[i];
-    if (k !== void 0) map.set(k, i);
-  }
-  KEY_INDEX_CACHE.set(keys, map);
-  return map;
-}
-function pickHighlight(keys, keyToIndex, disabled, explicit, selected) {
-  if (explicit === null) return null;
-  if (explicit !== void 0 && keyToIndex.has(explicit) && !disabled.has(explicit))
-    return explicit;
-  if (selected !== null && keyToIndex.has(selected) && !disabled.has(selected)) return selected;
-  return keys.find((k) => !disabled.has(k)) ?? null;
-}
-function findEnabled(s, from, step) {
-  for (let i = from; i >= 0 && i < s.itemKeys.length; i += step) {
-    const k = s.itemKeys[i];
-    if (k !== void 0 && !s.disabledKeySet.has(k)) return i;
-  }
-  return -1;
-}
-function stepPage(s, metrics, cur, dir) {
-  const count = s.itemKeys.length;
-  const base = dir === 1 ? Math.max(0, cur) : cur < 0 ? count - 1 : cur;
-  const targetPx = Math.max(0, (metrics.itemOffsets[base] ?? 0) + dir * s.viewportHeight);
-  let idx = Math.max(0, Math.min(count - 1, base + dir));
-  while (dir === 1 ? idx < count - 1 && (metrics.itemOffsets[idx] ?? 0) < targetPx : idx > 0 && (metrics.itemOffsets[idx] ?? 0) > targetPx) {
-    idx += dir;
-  }
-  const primary = findEnabled(s, idx, dir);
-  const next = primary !== -1 ? primary : findEnabled(s, idx, dir * -1);
-  return next !== -1 && (cur < 0 || (dir === 1 ? next >= base : next <= base)) ? next : -1;
-}
 function projectRoot(s) {
   return {
     count: s.itemKeys.length,
@@ -70868,33 +70864,9 @@ function projectRow(s, props) {
 function emptyRowPS(s) {
   return { selected: false, highlighted: false, active: false, disabled: s.disabled };
 }
-var ITEM_META_CACHE = /* @__PURE__ */ new WeakMap();
-function extractItemMeta(items, getKey, isDisabled) {
-  if (getKey === void 0 && isDisabled === void 0) {
-    const cached = ITEM_META_CACHE.get(items);
-    if (cached !== void 0) {
-      return cached;
-    }
-  }
-  const itemKeys = [];
-  const disabledKeys = [];
-  for (let i = 0; i < items.length; i += 1) {
-    const item = items[i];
-    if (item === void 0) continue;
-    const key = getKey !== void 0 ? getKey(item, i) : typeof item === "object" && item !== null && "key" in item && typeof item.key === "string" ? item.key : String(i);
-    itemKeys.push(key);
-    const dis = isDisabled !== void 0 ? isDisabled(item, i) : typeof item === "object" && item !== null && "disabled" in item && item.disabled === true;
-    if (dis) disabledKeys.push(key);
-  }
-  const result = { itemKeys, disabledKeys };
-  if (getKey === void 0 && isDisabled === void 0) {
-    ITEM_META_CACHE.set(items, result);
-  }
-  return result;
-}
 function normalizeSizes(sizes, count, fallback) {
   const last = sizes[sizes.length - 1] ?? fallback;
-  return Array.from({ length: count }, (_unused, i) => posOr(sizes[i] ?? last, fallback));
+  return Array.from({ length: count }, (_unused, i) => resolvePositive(sizes[i] ?? last, fallback));
 }
 function collectRowStates(selected, highlighted, disabled) {
   const out = [];
@@ -78828,13 +78800,14 @@ function renderNoMatchesState(params) {
 // src/mods/simian-space/runtime/components-controller.ts
 var SCROLL_SYNC_DELAY_MS = 16;
 var ComponentsController = class {
-  host = createKitHost();
+  host;
   tokens = simianSpaceTokens();
   scrollTracker = createScrollAnchorTracker();
   scrollHandle = null;
   scrollFollowUpTask = null;
   entries;
   constructor(needs) {
+    this.host = createKitHost(needs?.drawing);
     this.entries = needs ? withSpaceCatalogue(KIT_CATALOGUE, needs.worlds, needs.meter) : KIT_CATALOGUE;
   }
   init() {
@@ -78896,6 +78869,8 @@ var ComponentsController = class {
     return this.host.hasActiveModalLayer();
   }
   handleEscape(cx) {
+    if (this.host.focusedPartAddress()?.startsWith("components-search:"))
+      return this.host.handlePartEscape();
     return this.host.handleEscape(cx);
   }
   clearFocus() {

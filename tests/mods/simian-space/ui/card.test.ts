@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { hasCall } from '../../../drawn-tree.ts';
+import { clickById, hasCall } from '../../../drawn-tree.ts';
 import {
   collectText,
   createNode,
@@ -46,40 +46,6 @@ function makeButton(
     })
     .child(label);
   return node;
-}
-
-function findPathById(root: RecordedNode, id: string): RecordedNode[] | null {
-  if (root.idName === id) return [root];
-  for (const child of root.childNodes) {
-    const sub = findPathById(child, id);
-    if (sub !== null) return [root, ...sub];
-  }
-  return null;
-}
-
-function dispatchClickBubble(
-  root: RecordedNode,
-  targetId: string,
-  event: Record<string, unknown> = { click_count: 1 },
-): { stopped: boolean } {
-  const path = findPathById(root, targetId);
-  if (path === null) {
-    throw new Error(`Target id not found: ${targetId}`);
-  }
-  let stopped = false;
-  const cx = {
-    stop_propagation: () => {
-      stopped = true;
-    },
-  };
-  for (let i = path.length - 1; i >= 0; i -= 1) {
-    const node = path[i];
-    if (node?.onClick) {
-      node.onClick(event, cx);
-      if (stopped) break;
-    }
-  }
-  return { stopped };
 }
 
 describe('card primitive', () => {
@@ -204,7 +170,7 @@ describe('card primitive', () => {
     expect(lastCallArg(dimmedNode, 'opacity')).toBe(0.5);
     expect(hasCall(dimmedNode, 'cursor_pointer')).toBe(true);
     expect(dimmedNode.onClick).not.toBeNull();
-    dispatchClickBubble(dimmedNode, 'dimmed-card');
+    clickById(dimmedNode, 'dimmed-card');
     expect(dimmedClicks).toBe(1);
 
     let disabledClicks = 0;
@@ -222,7 +188,7 @@ describe('card primitive', () => {
     expect(hasCall(disabledNode, 'cursor_pointer')).toBe(false);
     expect(hasCall(disabledNode, 'hover')).toBe(false);
     expect(disabledNode.onClick).toBeNull();
-    dispatchClickBubble(disabledNode, 'disabled-card');
+    clickById(disabledNode, 'disabled-card');
     expect(disabledClicks).toBe(0);
   });
 
@@ -278,17 +244,17 @@ describe('card primitive', () => {
       },
     });
 
-    const contentResult = dispatchClickBubble(node, 'inner-content-btn');
+    const contentResult = clickById(node, 'inner-content-btn');
     expect(contentResult.stopped).toBe(true);
     expect(contentButtonClicks).toBe(1);
     expect(cardClicks).toBe(0);
 
-    const actionResult = dispatchClickBubble(node, 'card-action-btn');
+    const actionResult = clickById(node, 'card-action-btn');
     expect(actionResult.stopped).toBe(true);
     expect(actionButtonClicks).toBe(1);
     expect(cardClicks).toBe(0);
 
-    const cardResult = dispatchClickBubble(node, 'outer-card', { click_count: 2 });
+    const cardResult = clickById(node, 'outer-card', { click_count: 2 });
     expect(cardResult.stopped).toBe(true);
     expect(cardClicks).toBe(1);
     expect(lastClickCount).toBe(2);

@@ -5,6 +5,7 @@
  */
 
 import { isNonNegativeSafeInt, isPositiveSafeInt, isRecord } from '../guards.ts';
+import { parseJson } from '../json.ts';
 
 /** Pull requests or issues: each has its own connection and its own cursor. */
 export type RecordKind = 'pulls' | 'issues';
@@ -232,15 +233,6 @@ function splitRepository(repository: string): { owner: string; name: string } | 
   const name = match?.[2];
   if (owner === undefined || name === undefined) return null;
   return { owner, name };
-}
-
-function parseJson(text: string): unknown {
-  if (text.trim().length === 0) return null;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
 }
 
 function parseTime(value: unknown): number | null {

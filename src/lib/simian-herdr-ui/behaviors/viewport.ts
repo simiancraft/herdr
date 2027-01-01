@@ -5,6 +5,8 @@
  * Pure TypeScript with zero host or UI-layer imports.
  */
 
+import { clamp, resolvePositive } from './bounded-number.ts';
+
 export interface ViewportPoint {
   readonly x: number;
   readonly y: number;
@@ -72,9 +74,9 @@ export function clampViewportZoom(zoom: number, limits?: ViewportLimits): number
   const minZoom = resolvePositive(limits?.minZoom, DEFAULT_MIN_ZOOM);
   const maxZoom = Math.max(minZoom, resolvePositive(limits?.maxZoom, DEFAULT_MAX_ZOOM));
   if (!Number.isFinite(zoom) || zoom <= 0) {
-    return clampNumber(1, minZoom, maxZoom);
+    return clamp(1, minZoom, maxZoom);
   }
-  return clampNumber(zoom, minZoom, maxZoom);
+  return clamp(zoom, minZoom, maxZoom);
 }
 
 /** Projects a world coordinate into viewport screen pixels (`world * zoom + pan`). */
@@ -216,8 +218,8 @@ export function clampCropRect(
       ? options.aspectRatio
       : null;
 
-  let width = clampNumber(Number.isFinite(rect.width) ? rect.width : minW, minW, maxW);
-  let height = clampNumber(Number.isFinite(rect.height) ? rect.height : minH, minH, maxH);
+  let width = clamp(Number.isFinite(rect.width) ? rect.width : minW, minW, maxW);
+  let height = clamp(Number.isFinite(rect.height) ? rect.height : minH, minH, maxH);
 
   if (ratio !== null) {
     height = width / ratio;
@@ -235,8 +237,8 @@ export function clampCropRect(
     }
   }
 
-  const x = clampNumber(Number.isFinite(rect.x) ? rect.x : 0, 0, Math.max(0, maxW - width));
-  const y = clampNumber(Number.isFinite(rect.y) ? rect.y : 0, 0, Math.max(0, maxH - height));
+  const x = clamp(Number.isFinite(rect.x) ? rect.x : 0, 0, Math.max(0, maxW - width));
+  const y = clamp(Number.isFinite(rect.y) ? rect.y : 0, 0, Math.max(0, maxH - height));
 
   return {
     x: Math.round(x),
@@ -255,20 +257,11 @@ export function nudgeCropRect(
   options?: CropClampOptions,
 ): CropRect {
   const clamped = clampCropRect(rect, imageSize, options);
-  const nextX = clampNumber(clamped.x + deltaX, 0, Math.max(0, imageSize.width - clamped.width));
-  const nextY = clampNumber(clamped.y + deltaY, 0, Math.max(0, imageSize.height - clamped.height));
+  const nextX = clamp(clamped.x + deltaX, 0, Math.max(0, imageSize.width - clamped.width));
+  const nextY = clamp(clamped.y + deltaY, 0, Math.max(0, imageSize.height - clamped.height));
   return {
     ...clamped,
     x: Math.round(nextX),
     y: Math.round(nextY),
   };
-}
-
-/** `value` when it is a finite number above zero, otherwise `fallback`. */
-export function resolvePositive(value: number | undefined, fallback: number): number {
-  return value !== undefined && Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-function clampNumber(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
 }

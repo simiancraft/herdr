@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { CommandItem } from '../../../../src/lib/simian-herdr-ui/components/command/command.ts';
-import type { InspectableNode } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
+import type { CommandItem } from '../../../../src/lib/simian-herdr-ui/components/command/command-items.ts';
 import {
   inputMock,
   makeFakeContext,
@@ -12,8 +11,9 @@ import {
 await setupKitTestEnv();
 
 const { formatPartAddress } = await import('../../../../src/lib/simian-herdr-ui/adapter/host.ts');
-const { commandPrimitive, createCommandController, filterCommandItems, renderCommand } =
-  await import('../../../../src/lib/simian-herdr-ui/components/command/command.ts');
+const { commandPrimitive, createCommandController, renderCommand } = await import(
+  '../../../../src/lib/simian-herdr-ui/components/command/command.ts'
+);
 const { COMMAND_CATALOGUE_ENTRY } = await import(
   '../../../../src/lib/simian-herdr-ui/components/command/scene.ts'
 );
@@ -28,20 +28,13 @@ const {
   findNodesByRole,
   findNodesBySlot,
   gpuiRoleOfNode,
+  requireNode,
   roleOfNode,
 } = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 type MouseDownNode = {
   readonly mouseDown: Map<string, (ev: unknown, cx: unknown) => void>;
 };
-
-function requireNode(root: InspectableNode, id: string): InspectableNode {
-  const node = findNodeById(root, id);
-  if (node === null) {
-    throw new Error(`Expected node #${id} to exist in rendered tree`);
-  }
-  return node;
-}
 
 function makeSampleCommands(executed: string[]): readonly CommandItem[] {
   return [
@@ -91,26 +84,6 @@ function makeSampleCommands(executed: string[]): readonly CommandItem[] {
 }
 
 describe('components/command', () => {
-  test('filterCommandItems matches case-insensitively across label, group, description, and keywords', () => {
-    const items = makeSampleCommands([]);
-
-    expect(filterCommandItems(items, '').map((i) => i.id)).toEqual([
-      'nav-switcher',
-      'nav-disabled',
-      'telemetry-refresh',
-      'workspace-units',
-    ]);
-    expect(filterCommandItems(items, 'SWITCHER').map((i) => i.id)).toEqual(['nav-switcher']);
-    expect(filterCommandItems(items, 'telemetry').map((i) => i.id)).toEqual(['telemetry-refresh']);
-    expect(filterCommandItems(items, 'latency').map((i) => i.id)).toEqual(['telemetry-refresh']);
-    expect(filterCommandItems(items, 'fleet').map((i) => i.id)).toEqual(['workspace-units']);
-    expect(filterCommandItems(items, 'navigation jump').map((i) => i.id)).toEqual([
-      'nav-switcher',
-      'nav-disabled',
-    ]);
-    expect(filterCommandItems(items, 'no-such-command')).toEqual([]);
-  });
-
   test('supports combobox ARIA wiring, ArrowDown, ArrowUp, Home, and End skipping disabled items, and Enter or click execution', () => {
     const executed: string[] = [];
     const controller = createCommandController();

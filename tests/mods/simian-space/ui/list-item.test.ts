@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { hasCall } from '../../../drawn-tree.ts';
+import { findPathById, hasCall } from '../../../drawn-tree.ts';
 import {
   collectText,
   createNode,
@@ -78,15 +78,6 @@ function dispatchBubblingClick(
   }
 
   return { stoppedCount, visitedIds };
-}
-
-function findPathById(node: RecordedNode, targetId: string): RecordedNode[] | null {
-  if (node.idName === targetId) return [node];
-  for (const child of node.childNodes) {
-    const sub = findPathById(child, targetId);
-    if (sub !== null) return [node, ...sub];
-  }
-  return null;
 }
 
 describe('listItem primitive', () => {

@@ -17,6 +17,11 @@ import {
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
 import {
+  type CalendarDisableRules,
+  isCalendarDateDisabled,
+  stepCalendarMonth,
+} from '../../behaviors/calendar-month.ts';
+import {
   type DateSegmentDraft,
   type DateSegmentKey,
   parseDateToSegments,
@@ -31,11 +36,6 @@ import {
   type PopupStateSlice,
   syncPopupState,
 } from '../../behaviors/popup.ts';
-import {
-  type CalendarDisableRules,
-  isCalendarDateDisabled,
-  stepCalendarMonth,
-} from '../../behaviors/virtualizer.ts';
 import {
   type BaseSlotProps,
   definePrimitive,

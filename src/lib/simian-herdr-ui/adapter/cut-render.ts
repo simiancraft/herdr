@@ -1,6 +1,18 @@
 /** The longest pause between two tries, counted in looks of the watch. */
 const LONGEST_PAUSE = 32;
 
+export interface Drawing {
+  /** Stays false when the host cut the render short, or when it failed: nobody has seen it then. */
+  readonly isFinished: boolean;
+}
+
+let current: Drawing | null = null;
+
+/** The render that runs now; null where nobody watches for cut ones. */
+export function currentDrawing(): Drawing | null {
+  return current;
+}
+
 /**
  * Notices a render that the host cut short, and says when to ask for one more.
  *
@@ -24,13 +36,18 @@ export class CutRender {
     this.notice();
     this.open = true;
     this.noticed = false;
+    const around = current;
+    const drawing = { isFinished: false };
+    current = drawing;
     try {
       const drawn = render();
       this.pause = 1;
+      drawing.isFinished = true;
       return drawn;
     } finally {
       // A thrown error comes by here and a cut does not, so a fault is not drawn over and over.
       this.open = false;
+      current = around;
     }
   }
 

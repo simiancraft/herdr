@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import type { PopupChangeReason } from '../../../../src/lib/simian-herdr-ui/behaviors/popup.ts';
 import type { ListboxOption } from '../../../../src/lib/simian-herdr-ui/components/listbox/listbox.ts';
 import type { SelectOptions } from '../../../../src/lib/simian-herdr-ui/components/select/select.ts';
-import type { InspectableNode } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
 import { textAndSigns } from '../signs.ts';
 import { makeFakeContext, mountKit, setupKitTestEnv } from '../standin.ts';
 
@@ -30,17 +29,10 @@ const {
   gpuiRoleOfNode,
   pressOutside,
   readLastCallArg,
+  requireNode,
   roleOfNode,
   tabStopInfoOf,
 } = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
-
-function requireNode(root: InspectableNode, id: string): InspectableNode {
-  const node = findNodeById(root, id);
-  if (node === null) {
-    throw new Error(`Expected node #${id} to exist in rendered tree`);
-  }
-  return node;
-}
 
 const SAMPLE_OPTIONS: readonly ListboxOption[] = [
   { value: 'alpha', label: 'Alpha Cluster', glyphText: '●', group: 'Core' },

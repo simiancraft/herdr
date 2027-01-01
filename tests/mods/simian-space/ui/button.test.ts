@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, test } from 'bun:test';
-import { dispatchBubblingClick } from '../../../drawn-tree.ts';
+import { captureHoverCalls, dispatchBubblingClick } from '../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -34,27 +34,6 @@ const { button } = await importMod<{
 
 const TONES = ['default', 'accent', 'attention', 'danger', 'quiet'] as const;
 const SIZES = ['xs', 'sm', 'md', 'toolbar', 'icon'] as const;
-
-function captureHoverCalls(node: RecordedNode): { method: string; args: unknown[] }[] {
-  const hoverEntry = [...node.calls].reverse().find((c) => c.method === 'hover');
-  if (hoverEntry === undefined || typeof hoverEntry.args[0] !== 'function') return [];
-  const fn = hoverEntry.args[0] as (probe: unknown) => unknown;
-  const calls: { method: string; args: unknown[] }[] = [];
-  const probe: Record<string, unknown> = new Proxy(
-    {},
-    {
-      get(_target, prop) {
-        if (typeof prop === 'symbol') return undefined;
-        return (...args: unknown[]) => {
-          calls.push({ method: prop, args });
-          return probe;
-        };
-      },
-    },
-  );
-  fn(probe);
-  return calls;
-}
 
 describe('ui/button primitive', () => {
   test('renders every tone axis with distinct closed-table colors', () => {

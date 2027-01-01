@@ -22,6 +22,7 @@ import type { UiTokens } from '../ui/tokens.ts';
 import { renderLifeBlock, renderLifeWaiting } from '../views/factory/life/block.ts';
 import { lifeRowHeight, renderLifeRow } from '../views/factory/life/row.ts';
 import type { LifeHandlers, LifeProps, LifeTab } from '../views/factory/life/types.ts';
+import { sameKey } from './still-parts.ts';
 
 /** Where the records of live factories come from. */
 export interface LifeSource {
@@ -287,8 +288,4 @@ function keyOf(
     if (state.kind === 'reading') key.push(state.from, state.reachesMs);
   }
   return key;
-}
-
-function sameKey(a: readonly unknown[], b: readonly unknown[]): boolean {
-  return a.length === b.length && a.every((part, i) => part === b[i]);
 }

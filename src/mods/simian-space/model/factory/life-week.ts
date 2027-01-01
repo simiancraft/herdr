@@ -3,7 +3,8 @@
  * days, and the weekly flow. Kept with the record until the hour passes.
  */
 
-import { type Gate, historyStart, type KeptHistory, OPEN } from './life.ts';
+import { type Gate, historyStart, OPEN } from './life.ts';
+import type { KeptRecord } from './record-progress.ts';
 import type { FactoryRecord } from './score.ts';
 import {
   type CohortWeek,
@@ -46,8 +47,8 @@ export interface LifeFlow {
 
 export interface LifeWeekReader {
   /** `undefined` while the gate has not let the first count run. */
-  readonly week: (kept: KeptHistory, nowMs: number, may?: Gate) => LifeWeek | null | undefined;
-  readonly flow: (kept: KeptHistory, nowMs: number, may?: Gate) => LifeFlow | null | undefined;
+  readonly week: (kept: KeptRecord, nowMs: number, may?: Gate) => LifeWeek | null | undefined;
+  readonly flow: (kept: KeptRecord, nowMs: number, may?: Gate) => LifeFlow | null | undefined;
 }
 
 const HOUR_MS = 3_600_000;
@@ -82,7 +83,7 @@ export function createLifeWeekReader(): LifeWeekReader {
   };
 }
 
-function readWeek(kept: KeptHistory, nowMs: number): LifeWeek | null {
+function readWeek(kept: KeptRecord, nowMs: number): LifeWeek | null {
   const birthMs = historyStart(kept);
   if (birthMs === null) return null;
   const { record } = kept;
@@ -116,7 +117,7 @@ function readWeek(kept: KeptHistory, nowMs: number): LifeWeek | null {
   };
 }
 
-function readFlow(kept: KeptHistory, nowMs: number): LifeFlow | null {
+function readFlow(kept: KeptRecord, nowMs: number): LifeFlow | null {
   const birthMs = historyStart(kept);
   if (birthMs === null) return null;
   const { record } = kept;

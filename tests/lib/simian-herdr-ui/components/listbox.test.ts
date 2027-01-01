@@ -3,7 +3,6 @@ import type {
   ListboxOption,
   ListboxOptions,
 } from '../../../../src/lib/simian-herdr-ui/components/listbox/listbox.ts';
-import type { InspectableNode } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -24,20 +23,12 @@ const { checkPattern } = await import(
 const {
   attrOfNode,
   collectNodeText,
-  findNodeById,
   findNodesByRole,
   findNodesBySlot,
   gpuiRoleOfNode,
+  requireNode,
   tabStopInfoOf,
 } = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
-
-function requireNode(root: InspectableNode, id: string): InspectableNode {
-  const node = findNodeById(root, id);
-  if (node === null) {
-    throw new Error(`Expected node #${id} to exist in rendered tree`);
-  }
-  return node;
-}
 
 const SAMPLE_OPTIONS: readonly ListboxOption[] = [
   {

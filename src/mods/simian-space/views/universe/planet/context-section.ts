@@ -31,7 +31,6 @@ import {
   HEADING_H,
   inkOf,
   LINE_H,
-  MIDDLE_W,
   NARROW_W,
   PLOT_H,
   plotWidth,
@@ -42,6 +41,7 @@ import {
   settingsButton,
   TITLE_W,
   whyNone,
+  wordLinesOf,
 } from './record-parts.ts';
 import type { ContextSectionProps, StripShown } from './types.ts';
 
@@ -192,14 +192,8 @@ function renderChart(
   });
 }
 
-// Three lines of words where one has no room beside the button.
-function footLines(width: number): 1 | 2 | 3 {
-  if (width < NARROW_W) return 3;
-  return width < MIDDLE_W ? 2 : 1;
-}
-
 function footHeight(width: number): number {
-  return Math.max(FOOT_H, LINE_H * footLines(width));
+  return Math.max(FOOT_H, LINE_H * wordLinesOf(width));
 }
 
 // The value at the place pointed at, else what is shown, and the way back to the last hours.
@@ -219,7 +213,7 @@ function renderFoot(props: ContextSectionProps): NativeElement {
     .gap(SPACE.s10)
     .child(
       sectionLine(t, 'planet-context-reading', words, withButton ? width - BUTTON_W : width, {
-        lines: footLines(width),
+        lines: wordLinesOf(width),
       }).flex_1(),
     );
   if (!withButton) return row;

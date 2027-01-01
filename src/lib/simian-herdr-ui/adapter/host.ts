@@ -20,6 +20,7 @@ import type {
   SlotDescriptor,
 } from '../define-primitive.ts';
 import type { ChangeSource } from '../store.ts';
+import { currentDrawing, type Drawing } from './cut-render.ts';
 import {
   createTabOrderCoordinator,
   type KitEscapeLayerRegistration,
@@ -91,6 +92,8 @@ export interface KitHost {
   readonly releaseEscapeLayer: (layerId: string) => void;
   readonly registerPartEscapeHandler: (partAddress: string, onEscape: () => boolean) => void;
   readonly handleEscape: (cx: Context) => boolean;
+  /** Asks only the part with the keys, and no open dialog or drawer. */
+  readonly handlePartEscape: () => boolean;
   /** A pressed part has the focus, and no drawing has tied it to its handle yet. */
   readonly isFocusSyncPending: () => boolean;
   /** A drawing has tied the part to its focus handle. */
@@ -114,8 +117,11 @@ export function formatPartAddress(instanceId: string, slot: string, key: string)
 
 /**
  * Creates a retained `KitHost` scoped to a view or controller lifetime.
+ *
+ * `drawing` names the render that runs now. Give it when that render is watched by another copy of
+ * the kit.
  */
-export function createKitHost(): KitHost {
+export function createKitHost(drawing: () => Drawing | null = currentDrawing): KitHost {
   const instances = new Map<string, PrimitiveInstance>();
   const focusHandles = new Map<string, FocusHandle>();
   const inputStates = new Map<string, InputState>();
@@ -145,6 +151,7 @@ export function createKitHost(): KitHost {
     ensureFocusHandle,
     getFocusHandle: (partAddress) => focusHandles.get(partAddress),
     hasNativeEditor,
+    currentDrawing: drawing,
     blurNativeEditors: (partAddress) => {
       inputStates.get(partAddress)?.blur();
       textareaStates.get(partAddress)?.blur();
@@ -283,6 +290,7 @@ export function createKitHost(): KitHost {
       }
       return handled;
     },
+    handlePartEscape: tabOrder.handlePartEscape,
     isFocusSyncPending: tabOrder.isFocusSyncPending,
     settleFocusSync: tabOrder.settleFocusSync,
     consumePendingFocusSync: tabOrder.consumePendingFocusSync,

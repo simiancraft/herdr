@@ -6,6 +6,8 @@
  * Pure TypeScript with zero host or UI-layer imports.
  */
 
+import { clamp } from './bounded-number.ts';
+
 /** A line's name, wanting to stand at the end of its line. */
 export interface LineNameRequest {
   readonly id: string;
@@ -411,8 +413,4 @@ function coversMark(box: LineNamePlacement, other: LineNameRequest, rowHeight: n
     other.endX < box.left + box.width &&
     Math.abs(other.endY - box.centre) < rowHeight / 2
   );
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
 }

@@ -17,6 +17,7 @@ import {
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
 import { renderVectorSurface, type VectorShapeSpec } from '../../adapter/vector-canvas.ts';
+import { resolvePositive } from '../../behaviors/bounded-number.ts';
 import {
   computeFlowNodeBounds,
   connectFlowPorts,
@@ -33,7 +34,6 @@ import {
   DEFAULT_VIEWPORT_TRANSFORM,
   fitBoundsToViewport,
   panViewport,
-  resolvePositive,
   stepViewportZoom,
   type ViewportPoint,
   type ViewportTransform,
