@@ -60,7 +60,6 @@ export function seedOf(id: string) {
 export interface Activity {
   sum: number;
   reported: number;
-  total: number;
 }
 export class AtlasPositions {
   sites = new Map<string, Site>();
@@ -218,8 +217,7 @@ export class AtlasPositions {
 function activityByMachine(snapshot: SimianSpaceSnapshot) {
   const values = new Map<string, Activity>();
   for (const body of snapshot.bodies) {
-    const value = values.get(body.machineId) ?? { sum: 0, reported: 0, total: 0 };
-    value.total++;
+    const value = values.get(body.machineId) ?? { sum: 0, reported: 0 };
     const rate = reportedTokenRate(body);
     if (rate !== null) {
       value.sum += rate;

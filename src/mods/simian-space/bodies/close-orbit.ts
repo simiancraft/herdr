@@ -88,7 +88,7 @@ export function closeOrbit(
           .size(size)
           .rounded_full()
           .cursor_pointer()
-          .tooltip(`${bodyWords(moon)} · ${usageText(moon).compact}`),
+          .tooltip(`${bodyWords(moon)} · ${usageText(moon).summary}`),
         `${zone}-moon-${moon.id}`,
         (e, cx) => ((e.click_count ?? 1) >= 2 ? zoom(moon.id, cx) : select(moon.id, cx)),
       ).child(worlds.planet(moon, size)),

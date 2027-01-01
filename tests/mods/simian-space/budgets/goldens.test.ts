@@ -236,19 +236,19 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Agents tab wide (1280px, 48 rows)',
-    '7bffb6b4e8e7cc4de3ac708b9913ddf835d14c3cad2b7d7c18e937934f094153',
+    '3c3f6becbadae5dc15224dc94087df22363c5b80462e79f06ecb4bda0ca1ea63',
   ],
   [
     'Agents tab compact (760px, 48 rows)',
-    '740c3bdf59dfafd54896b9728f0715ea0fc19f4ddfcdcf4f7e84bc4f8e44e93e',
+    '94e0e4f7f4624a0e08cc8e52d996e1322285114ac6ebe8c119e4fe96853ff760',
   ],
   [
     'Agents tab tiles (1280px, 48 rows)',
-    '91db6b7135ebebd48ef9f85871647e7fd63d733fce3f79c0e823d3fdcec124bc',
+    '752d2fa89cd0018f2ebc3bf60bf5a28870d16c26145c25b9a8d8053a2d23d88b',
   ],
   [
     'Agents tab combined (1280px, 48 rows)',
-    'c9d701c7f130838992b4aea122102889907f32d8ca2ff45c0d58c5a79be0dff3',
+    '28960f02a7140203e15640c24cb0328316443be90506f1c7f5b7a4d5df8ae1db',
   ],
   [
     'Events tab wide (1280px, 50 rows)',

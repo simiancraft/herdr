@@ -1,14 +1,15 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { type Context, div, type NativeElement } from 'gpui-kit';
 import { bodyWords } from '../../../model/format/agent.ts';
-import type { usageSummary } from '../../../model/format/usage.ts';
+import { charsPerLine } from '../../../model/format/lines.ts';
+import { rateWords, type usageSummary } from '../../../model/format/usage.ts';
 import type { Body } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { SPACE, TEXT_SIZE, textWidth, type UiTokens } from '../../../ui/tokens.ts';
 
 // The longest texts the line can hold. The widths come from these and never from the numbers of
 // the moment, so new numbers cannot add or remove a row and move the agents below.
-const LONGEST_TOTALS = 'Read at least 999.9M · Written at least 999.9M / min';
+const LONGEST_TOTALS = 'Read ≥999.9M · Written ≥999.9M / min';
 const LONGEST_SHARE = 'Of which helpers >99% of read · >99% of written';
 const LONGEST_BUTTONS = 'Most tokens · twelve chars 999 nearly full';
 const BUTTONS_PADDING = 36;
@@ -20,7 +21,6 @@ const rowWidth =
 
 interface UsageLineProps {
   readonly totals: ReturnType<typeof usageSummary>;
-  readonly agents: number;
   /** The width inside the margins of the tab. */
   readonly width: number;
   readonly focusedMemberId: string | null;
@@ -32,16 +32,17 @@ interface UsageLineProps {
 export function renderUsageLine(t: UiTokens, props: UsageLineProps): NativeElement {
   const { totals, width } = props;
   const share = width >= shareWidth ? totals.helpers : null;
-  const hidden = share === null && totals.helpers !== null ? `${totals.helpers}\n` : '';
+  const tips = [
+    totals.boundReason,
+    share === null ? totals.helpers : null,
+    'Tokens per minute over five minutes, including helpers.',
+    'Read includes cached input.',
+  ];
   const numbers = h_flex()
     .items_center()
     .min_w(SPACE.s0)
     .gap(SPACE.s6)
-    .child(
-      width >= totalsWidth
-        ? text(totalsText(totals).join(' · '))
-        : v_flex().min_w(SPACE.s0).children(totalsText(totals).map(text)),
-    );
+    .child(text(rateWords(totals.rates, charsPerLine(width, TEXT_SIZE.body))));
   if (share !== null) numbers.child(text(share).text_color(t.textMuted));
   return (width >= rowWidth ? h_flex().items_center() : v_flex())
     .id('agents-usage-line')
@@ -49,17 +50,9 @@ export function renderUsageLine(t: UiTokens, props: UsageLineProps): NativeEleme
     .gap(SPACE.s6)
     .text_color(t.text)
     .text_size(TEXT_SIZE.body)
-    .tooltip(
-      `${hidden}Tokens per minute over five minutes, including helpers.\n${totals.reported} of ${props.agents} agents reported. Read includes cached input.`,
-    )
+    .tooltip(tips.filter((tip) => tip !== null).join('\n'))
     .child(numbers)
     .child(buttons(t, props));
-}
-
-function totalsText(totals: UsageLineProps['totals']): string[] {
-  return totals.reported
-    ? [`Read ${totals.read}`, `Written ${totals.written} / min`]
-    : ['Tokens/min', 'Not reported'];
 }
 
 function text(value: string): NativeElement {

@@ -5167,6 +5167,7 @@ function isReportedContext(used, capacity) {
 }
 
 // src/mods/simian-space/model/format/usage.ts
+var UNSEEN = { perMin: null, isLowerBound: true };
 var AGENT_USAGE_SWITCH_ID = "settings-agent-usage-switch";
 var AGENT_USAGE_SWITCH_LABEL = "Read session records";
 var AGENT_USAGE_OFF_TOOLTIP = `Turn on “${AGENT_USAGE_SWITCH_LABEL}” in Settings > Data for messages, token rates, and context.`;
@@ -5322,22 +5323,16 @@ function usageText(body) {
   const r = body.rates;
   const share = contextShare(body);
   const context = share === null ? body.contextUsed !== null && body.contextUsed >= 0 ? `Context ${formatTokens(body.contextUsed)}` : "Context not reported" : `Context ${Math.floor(share * 100 + 1e-9)}%${share >= 0.9 ? " nearly full" : ""}`;
-  const read = rateText(r?.readPerMin ?? null, r?.rateCovered);
-  const written = rateText(r?.writtenPerMin ?? null, r?.rateCovered);
-  const fresh = r && r.readPerMin !== null && r.readCachedPerMin !== null ? Math.max(0, r.readPerMin - r.readCachedPerMin) : null;
-  const split = `New ${rateText(fresh, r?.rateCovered)} · From cache ${rateText(r?.readCachedPerMin ?? null, r?.rateCovered)}`;
-  const helpers = r ? helperShareText(r) : null;
-  const missing = "Tokens not reported";
-  if (!hasTokenRate(body))
-    return { context, summary: missing, compact: missing, tip: `${context}
-${missing}` };
-  const lower = r && !r.rateCovered && r.readPerMin !== null && r.writtenPerMin !== null && r.readPerMin > 0 && r.writtenPerMin > 0;
-  const summary = lower ? `At least ${rateText(r.readPerMin)} read · ${rateText(r.writtenPerMin)} written / min` : `Read ${read} · Written ${written} / min`;
-  const compact = lower ? `Read ≥${rateText(r.readPerMin)} · Written ≥${rateText(r.writtenPerMin)} / min` : summary;
+  const summary = rateWords(ratesOf([body]));
+  if (!(r && hasTokenRate(body))) return { context, summary, tip: `${context}
+${summary}` };
+  const fresh = r.readPerMin !== null && r.readCachedPerMin !== null ? Math.max(0, r.readPerMin - r.readCachedPerMin) : null;
+  const part2 = (perMin) => boundText(seenRate(perMin, r.rateCovered), rateText);
+  const split = `New ${part2(fresh)} · From cache ${part2(r.readCachedPerMin)}`;
+  const helpers = helperShareText(r);
   return {
     context,
     summary,
-    compact,
     tip: `${context}
 ${summary}
 ${split}
@@ -5345,10 +5340,9 @@ ${helpers === null ? "" : `${helpers}
 `}Tokens per minute over the last five minutes`
   };
 }
-function rateLine(body, chars) {
-  const r = body.rates;
-  if (!(r && hasTokenRate(body))) return "Tokens not reported";
-  const say = (read, written, write2) => `${read} ${boundText(r.readPerMin, r.rateCovered, write2)} · ${written} ${boundText(r.writtenPerMin, r.rateCovered, write2)}`;
+function rateWords({ read: reads, written: writes }, chars = Number.POSITIVE_INFINITY) {
+  if (reads.perMin === null && writes.perMin === null) return "Tokens not reported";
+  const say = (read, written, write2) => `${read} ${boundText(reads, write2)} · ${written} ${boundText(writes, write2)}`;
   const forms = [
     `${say("Read", "Written", rateText)} / min`,
     `${say("Read", "Written", wholeRateText)} / min`,
@@ -5356,27 +5350,22 @@ function rateLine(body, chars) {
   ];
   return forms.find((form) => form.length <= chars) ?? say("In", "Out", wholeRateText);
 }
+function rateLine(body, chars) {
+  return rateWords(ratesOf([body]), chars);
+}
 function usageSummary(bodies) {
-  let read = null, written = null, peak = 0, highest = null, full = 0, reported = 0;
-  let covered = true, reads = 0, writes = 0;
+  const rates = ratesOf(bodies);
+  let peak = 0, highest = null, full = 0;
+  let covered = true;
   let helperRead = 0, helperWritten = 0;
   for (const body of bodies) {
     if ((contextShare(body) ?? 0) >= 0.9) full++;
     const total = totalRate(body);
     const r = body.rates;
     if (total === null || !r) continue;
-    reported++;
     helperRead += r.helpers?.readPerMin ?? 0;
     helperWritten += r.helpers?.writtenPerMin ?? 0;
     if (!r.rateCovered) covered = false;
-    if (r.readPerMin !== null) {
-      read = (read ?? 0) + r.readPerMin;
-      reads++;
-    }
-    if (r.writtenPerMin !== null) {
-      written = (written ?? 0) + r.writtenPerMin;
-      writes++;
-    }
     if (total > peak) {
       highest = body;
       peak = total;
@@ -5386,12 +5375,11 @@ function usageSummary(bodies) {
     peak,
     highest,
     full,
-    reported,
-    read: rateText(read, covered && reads === bodies.length),
-    written: rateText(written, covered && writes === bodies.length),
+    rates,
+    boundReason: boundReason(bodies, rates),
     helpers: helperShareText({
-      readPerMin: read,
-      writtenPerMin: written,
+      readPerMin: rates.read.perMin,
+      writtenPerMin: rates.written.perMin,
       rateCovered: covered,
       ...helperRead + helperWritten > 0 ? { helpers: { readPerMin: helperRead, writtenPerMin: helperWritten } } : {}
     })
@@ -5413,19 +5401,47 @@ function sharePercent(part2, whole2) {
   if (percent > 99 && percent < 100) return ">99%";
   return `${Math.round(percent)}%`;
 }
-function boundText(rate, covered, write2) {
-  if (rate === null || !covered && rate === 0) return "unknown";
-  return `${covered ? "" : "≥"}${write2(rate)}`;
+function ratesOf(bodies) {
+  const sum = (pick2) => {
+    let perMin = null;
+    let isLowerBound = false;
+    for (const { rates } of bodies) {
+      const seen = rates ? seenRate(pick2(rates), rates.rateCovered) : UNSEEN;
+      if (seen.perMin !== null) perMin = (perMin ?? 0) + seen.perMin;
+      if (seen.isLowerBound) isLowerBound = true;
+    }
+    return { perMin, isLowerBound };
+  };
+  return { read: sum((r) => r.readPerMin), written: sum((r) => r.writtenPerMin) };
+}
+function boundReason(bodies, { read, written }) {
+  if (![read, written].some((rate) => rate.perMin !== null && rate.isLowerBound)) return null;
+  let silent = 0;
+  let cut = 0;
+  for (const { rates } of bodies) {
+    if (!rates || rates.readPerMin === null && rates.writtenPerMin === null) silent += 1;
+    else if (!rates.rateCovered) cut += 1;
+  }
+  const reasons = [];
+  if (silent > 0) reasons.push(`${silent} of ${bodies.length} agents did not report.`);
+  if (cut === 1) reasons.push("The record of 1 agent was read only in part.");
+  if (cut > 1) reasons.push(`The records of ${cut} agents were read only in part.`);
+  return reasons.join(" ");
+}
+function seenRate(perMin, covered) {
+  return perMin === null || !covered && perMin === 0 ? UNSEEN : { perMin, isLowerBound: !covered };
+}
+function boundText({ perMin, isLowerBound }, write2) {
+  return perMin === null ? "unknown" : `${isLowerBound ? "≥" : ""}${write2(perMin)}`;
 }
 function wholeRateText(rate) {
   const text3 = rateText(rate);
   return /^\d\d+\./.test(text3) ? text3.replace(/\.\d/, "") : text3;
 }
-function rateText(rate, covered = true) {
-  if (rate === null || !covered && rate === 0) return "Not reported";
+function rateText(rate) {
   const scale = rate >= 1e6 ? 1e6 : rate >= 1e3 ? 1e3 : 1;
   const value = Math.floor(rate / scale * (scale === 1 ? 1 : 10)) / (scale === 1 ? 1 : 10);
-  return (covered ? "" : "at least ") + (rate > 0 && value === 0 ? "<1" : String(value)) + (scale === 1e6 ? "M" : scale === 1e3 ? "k" : "");
+  return (rate > 0 && value === 0 ? "<1" : String(value)) + (scale === 1e6 ? "M" : scale === 1e3 ? "k" : "");
 }
 function bodyReportsUsage(body) {
   return hasReportedContext([body]) || hasTokenRate(body);
@@ -43442,7 +43458,7 @@ function renderAgentsSummary(t, sorted, showContextCol, compact, failures = 0) {
 // src/mods/simian-space/views/agents/parts/usage-line.ts
 import { h_flex as h_flex14, v_flex as v_flex12 } from "gpui-base";
 import { div as div24 } from "gpui-kit";
-var LONGEST_TOTALS = "Read at least 999.9M · Written at least 999.9M / min";
+var LONGEST_TOTALS = "Read ≥999.9M · Written ≥999.9M / min";
 var LONGEST_SHARE = "Of which helpers >99% of read · >99% of written";
 var LONGEST_BUTTONS = "Most tokens · twelve chars 999 nearly full";
 var BUTTONS_PADDING = 36;
@@ -43452,19 +43468,15 @@ var rowWidth = shareWidth + SPACE.s6 + textWidth(LONGEST_BUTTONS, TEXT_SIZE.tag)
 function renderUsageLine(t, props2) {
   const { totals: totals2, width } = props2;
   const share = width >= shareWidth ? totals2.helpers : null;
-  const hidden = share === null && totals2.helpers !== null ? `${totals2.helpers}
-` : "";
-  const numbers2 = h_flex14().items_center().min_w(SPACE.s0).gap(SPACE.s6).child(
-    width >= totalsWidth ? text(totalsText(totals2).join(" · ")) : v_flex12().min_w(SPACE.s0).children(totalsText(totals2).map(text))
-  );
+  const tips = [
+    totals2.boundReason,
+    share === null ? totals2.helpers : null,
+    "Tokens per minute over five minutes, including helpers.",
+    "Read includes cached input."
+  ];
+  const numbers2 = h_flex14().items_center().min_w(SPACE.s0).gap(SPACE.s6).child(text(rateWords(totals2.rates, charsPerLine(width, TEXT_SIZE.body))));
   if (share !== null) numbers2.child(text(share).text_color(t.textMuted));
-  return (width >= rowWidth ? h_flex14().items_center() : v_flex12()).id("agents-usage-line").w_full().gap(SPACE.s6).text_color(t.text).text_size(TEXT_SIZE.body).tooltip(
-    `${hidden}Tokens per minute over five minutes, including helpers.
-${totals2.reported} of ${props2.agents} agents reported. Read includes cached input.`
-  ).child(numbers2).child(buttons(t, props2));
-}
-function totalsText(totals2) {
-  return totals2.reported ? [`Read ${totals2.read}`, `Written ${totals2.written} / min`] : ["Tokens/min", "Not reported"];
+  return (width >= rowWidth ? h_flex14().items_center() : v_flex12()).id("agents-usage-line").w_full().gap(SPACE.s6).text_color(t.text).text_size(TEXT_SIZE.body).tooltip(tips.filter((tip) => tip !== null).join("\n")).child(numbers2).child(buttons(t, props2));
 }
 function text(value) {
   return div24().min_w(SPACE.s0).truncate().child(value);
@@ -43936,7 +43948,6 @@ function renderAgentsTab(props2) {
     header.child(
       renderUsageLine(t, {
         totals: usageSummary(sorted),
-        agents: sorted.length,
         width,
         focusedMemberId: props2.focusedMemberId ?? null,
         onOpen: (body, cx) => handlers.onClickAgentRow(body.id, cx),
@@ -57090,7 +57101,7 @@ function closeOrbit(t, body, moons, frame3, worlds, select2, zone, zoom, selecte
         div78().id(`${zone}-moon-${moon.id}`).absolute().left(center2 + Math.cos(angle) * radius2 - size2 / 2).top(center2 + Math.sin(angle) * radius2 - size2 / 2).when(
           Boolean(worlds.glideMs) && moon.status === "working",
           (el) => el.transition("left", { duration: worlds.glideMs ?? 0, easing: "linear" }).transition("top", { duration: worlds.glideMs ?? 0, easing: "linear" })
-        ).size(size2).rounded_full().cursor_pointer().tooltip(`${bodyWords(moon)} · ${usageText(moon).compact}`),
+        ).size(size2).rounded_full().cursor_pointer().tooltip(`${bodyWords(moon)} · ${usageText(moon).summary}`),
         `${zone}-moon-${moon.id}`,
         (e, cx) => (e.click_count ?? 1) >= 2 ? zoom(moon.id, cx) : select2(moon.id, cx)
       ).child(worlds.planet(moon, size2))
@@ -60202,7 +60213,7 @@ var PRIVACY_FACTS = [
   },
   {
     heading: "What is kept",
-    detail: 'Keeps context used plus five-minute read (new and cached input) and written (output) token rates in memory (marked "at least" when a limit cut a record off) with the share of the helpers, keeps the past of the agents on screen (context used, resets, token and tool call counts over time, and the pull requests of your factories that Claude Code linked to the session) in memory only, and stores 24-hour finished-turn times, durations, question timestamps, read-coverage start times, and inter-agent message times and terminal addresses in the 14-day local history record.'
+    detail: 'Keeps context used plus five-minute read (new and cached input) and written (output) token rates in memory (marked "≥" when a limit cut a record off) with the share of the helpers, keeps the past of the agents on screen (context used, resets, token and tool call counts over time, and the pull requests of your factories that Claude Code linked to the session) in memory only, and stores 24-hour finished-turn times, durations, question timestamps, read-coverage start times, and inter-agent message times and terminal addresses in the 14-day local history record.'
   },
   {
     heading: "Never read out",
@@ -76798,7 +76809,7 @@ var SnapshotStore = class {
       this.frameInput = void 0;
     }
   }
-  currentData(demoMode, registered = null, agentUsage2, factoryRegister) {
+  currentData(demoMode, registered = null, agentUsage3, factoryRegister) {
     if (demoMode) {
       if (this.cachedDemoSnapshot !== null && this.cachedDemoIndex !== null) {
         return { snapshot: this.cachedDemoSnapshot, index: this.cachedDemoIndex };
@@ -76814,16 +76825,16 @@ var SnapshotStore = class {
       this.readAt = Date.now();
       this.frameInput = input;
     }
-    const usageRev = agentUsage2?.revision() ?? 0;
-    const usageMode = agentUsage2 !== void 0 ? agentUsage2.isEnabled() ? "on" : "off" : "on";
+    const usageRev = agentUsage3?.revision() ?? 0;
+    const usageMode = agentUsage3 !== void 0 ? agentUsage3.isEnabled() ? "on" : "off" : "on";
     const rateBucket = usageMode === "on" ? Math.floor(this.nowMs / 15e3) : 0;
     if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && this.registered === registered && this.cachedLiveSnapshot.factoryRegister === factoryRegister && this.cachedUsageRevision === usageRev && this.cachedUsageMode === usageMode && this.cachedRateBucket === rateBucket && (input === this.cachedLiveInput || sameLiveInput(this.cachedLiveInput, input))) {
       return { snapshot: this.cachedLiveSnapshot, index: this.cachedLiveIndex };
     }
     this.nowMs = Date.now();
-    const overlays = agentUsage2?.overlaysAt(this.nowMs);
-    const talks = agentUsage2?.talksAt(this.nowMs);
-    const talkCoverage = agentUsage2?.talkCoverageAt();
+    const overlays = agentUsage3?.overlaysAt(this.nowMs);
+    const talks = agentUsage3?.talksAt(this.nowMs);
+    const talkCoverage = agentUsage3?.talkCoverageAt();
     const baseLive = buildLiveSnapshot(input, this.nowMs, overlays, usageMode, talks, talkCoverage);
     const nextLive = registered ? { ...baseLive, registered: true, factories: registered } : baseLive;
     if (factoryRegister !== void 0) nextLive.factoryRegister = factoryRegister;
@@ -77734,7 +77745,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "9c9b4b702bc27d52" : "source";
+var BUILD_MARK = true ? "f313a529d6f1042b" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -78316,7 +78327,7 @@ import { h_flex as h_flex100, v_flex as v_flex94 } from "gpui-base";
 import { div as div145 } from "gpui-kit";
 var INSPECT_W = 280;
 var INSPECT_EDGE = SPACE.s10;
-function inspect(p, site, ancestor, rate, center2, children, upperLeft) {
+function inspect(p, site, ancestor, center2, children, upperLeft) {
   const { t, camera } = p;
   const w = Math.min(INSPECT_W, Math.max(1, p.canvasWidth - 2 * INSPECT_EDGE));
   const panel3 = v_flex94().absolute().left(INSPECT_EDGE).when(upperLeft, (el) => el.top(SPACE.s12)).when(!upperLeft, (el) => el.bottom(SPACE.s12)).w(w).max_h(Math.max(1, p.canvasHeight - 64)).id("atlas-inspect").bg(t.panelDenseBg).border(RULE.hairline).border_color(t.borderStrong).p(SPACE.s10).gap(SPACE.s6).child(
@@ -78345,9 +78356,10 @@ function inspect(p, site, ancestor, rate, center2, children, upperLeft) {
         onClick: (cx) => p.enterPlace(way, cx)
       }).accessibility_label(way.tooltip)
     );
-  for (const text3 of detail(p, site, rate))
+  const chars = charsPerLine(w - 2 * (SPACE.s10 + RULE.hairline), TEXT_SIZE.body);
+  for (const [i, { text: text3, tip = text3 }] of detail(p, site.source, chars).entries())
     panel3.child(
-      div145().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().tooltip(text3).child(text3)
+      div145().id(`atlas-line-${i}`).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().tooltip(tip).child(text3)
     );
   if (ancestor) {
     panel3.child(
@@ -78386,32 +78398,49 @@ function inspect(p, site, ancestor, rate, center2, children, upperLeft) {
   }
   return panel3.child(actions(p, site, center2));
 }
-function detail(p, site, rate) {
-  const { source } = site;
-  if ("displayName" in source) {
-    const measured = rate?.reported ? `Written ${Math.round(rate.sum * 60)} / min${rate.reported < rate.total ? " (partial)" : ""}` : "Rate not reported";
+function detail(p, source, chars) {
+  const off = p.snapshot.usage === "off";
+  if ("displayName" in source)
     return [
-      formatConnection(source.connection, source.lastSeenMs, p.nowMs),
-      `${formatMachineWorkingValue(source)} working · ${measured}`
+      { text: formatConnection(source.connection, source.lastSeenMs, p.nowMs) },
+      { text: `${formatMachineWorkingValue(source)} working` },
+      off ? { text: "Tokens off" } : machineRates(p, source.id, chars)
     ];
-  }
   if ("planetIds" in source)
     return [
-      source.machineName,
-      `${formatCountNoun(source.planetIds.length, "planet", "planets")} · ${formatCountNoun(source.moonCount, "moon", "moons")}`
+      { text: source.machineName },
+      {
+        text: `${formatCountNoun(source.planetIds.length, "planet", "planets")} · ${formatCountNoun(source.moonCount, "moon", "moons")}`
+      }
     ];
   const host = p.index.machineById.get(source.machineId);
-  const off = p.snapshot.usage === "off";
   const context = source.contextUsed !== null && source.contextUsed >= 0 && source.contextCapacity !== null && source.contextCapacity > 0 ? source.contextUsed / source.contextCapacity : null;
-  const contextText = context !== null ? formatContextShare(context) : source.contextUsed !== null && Number.isFinite(source.contextUsed) && source.contextUsed >= 0 && source.contextCapacity === null ? formatTokens(source.contextUsed) : off ? "Off" : "Not reported";
-  const rateText2 = off ? "Off" : usageText(source).summary;
+  const contextText = context !== null ? formatContextShare(context) : source.contextUsed !== null && Number.isFinite(source.contextUsed) && source.contextUsed >= 0 && source.contextCapacity === null ? formatTokens(source.contextUsed) : "Off";
   const age = formatAgeLabel(source.sinceMs, p.nowMs, source.sinceSource);
   return [
-    formatSoftwareLine(source),
-    `${host?.connection === "unavailable" ? "Last known · " : ""}${STATUS_PRESENTATION[source.status].label} · ${age}`,
-    source.rates && !off ? usageText(source).tip : `Context · ${contextText} · ${rateText2}`,
-    formatPlanetCardTask(source).text
+    { text: formatSoftwareLine(source) },
+    {
+      text: `${host?.connection === "unavailable" ? "Last known · " : ""}${STATUS_PRESENTATION[source.status].label} · ${age}`
+    },
+    off ? { text: `Context · ${contextText} · Off` } : agentUsage2(source, chars),
+    { text: formatPlanetCardTask(source).text }
   ];
+}
+function agentUsage2(body, chars = Number.POSITIVE_INFINITY) {
+  const { context, tip } = usageText(body);
+  return { text: `${context}
+${rateLine(body, chars)}`, tip };
+}
+function machineRates(p, machineId, chars) {
+  const { rates, boundReason: boundReason2 } = usageSummary(
+    p.index.orderedBodies.filter((body) => body.machineId === machineId)
+  );
+  const whole2 = rateWords(rates);
+  return {
+    text: rateWords(rates, chars),
+    tip: boundReason2 === null ? whole2 : `${whole2}
+${boundReason2}`
+  };
 }
 function actions(p, site, center2) {
   const { t } = p;
@@ -78615,8 +78644,7 @@ var AtlasPositions = class _AtlasPositions {
 function activityByMachine(snapshot) {
   const values = /* @__PURE__ */ new Map();
   for (const body of snapshot.bodies) {
-    const value = values.get(body.machineId) ?? { sum: 0, reported: 0, total: 0 };
-    value.total++;
+    const value = values.get(body.machineId) ?? { sum: 0, reported: 0 };
     const rate = reportedTokenRate(body);
     if (rate !== null) {
       value.sum += rate;
@@ -79162,7 +79190,7 @@ var AtlasView = class {
   render(p) {
     const { camera, t } = p;
     const canvas = div148().relative().size_full().overflow_hidden().font_family(HEADING_FONT2);
-    const { sites, bounds, activity } = this.positions;
+    const { sites, bounds } = this.positions;
     if (!sites.size)
       return canvas.child(
         div148().text_color(t.textMuted).p(SPACE.s20).child("Waiting for Herdr to report a machine.")
@@ -79271,7 +79299,7 @@ var AtlasView = class {
       const selected = site.key === selectedKey;
       const size2 = radius2 * 2;
       const hit = Math.max(16, size2);
-      mark.tooltip = this.hints.get(site.key) ?? ("role" in source ? [site.name, ...detail(p, site, void 0)].join("\n") : site.name);
+      mark.tooltip = this.hints.get(site.key) ?? ("role" in source ? [site.name, ...detail(p, source).map(({ text: text3, tip }) => tip ?? text3)].join("\n") : site.name);
       this.hints.set(site.key, mark.tooltip);
       const suns = "role" in source ? void 0 : this.suns;
       const box = buttonAt(p, mark, hit, "atlas-point-", { suns }).flex().items_center().justify_center().rounded_full().hover((s) => s.bg(t.hoverBg));
@@ -79372,7 +79400,6 @@ var AtlasView = class {
           p,
           site,
           sites.get(site.parentKey ?? ""),
-          activity.get(site.source.id),
           (cx) => focus(p, active.home, cx),
           children,
           upperLeft

@@ -150,7 +150,54 @@ test('the longest totals fit at every width and the helper share is always reach
       expect(visible !== tooltip, `${name} at ${width}`).toBe(true);
       if (width >= 740) expect(visible).toBe(true);
       if (visible) shown++;
-      if (name !== 'helped') expect(collectText(line).join(' ')).toContain('at least');
+      if (name !== 'helped') expect(collectText(line).join(' ')).toContain(' ≥');
     }
   expect(shown).toBeGreaterThan(0);
+});
+
+test('the head says what the cards, the tiles, and the table below it say', () => {
+  const wordsAt = (bodies: Body[], width: number, layout: AgentRosterView['layout']) => {
+    const view = new AgentRosterView();
+    view.layout = layout;
+    const root = renderAgentsTab({
+      agentsView: view,
+      t: uiTokens(),
+      index: { ...view.project(indexSnapshot({ ...demo, bodies })), usage: 'on' },
+      selection: { kind: 'none' },
+      nowMs: 120000,
+      canvasWidth: width,
+      canvasHeight: 900,
+      handlers: { onClickAgentRow: () => {} },
+    });
+    const words = (node: RecordedNode | null | undefined) =>
+      (node ? collectText(node) : []).filter((text) => /^(Read|In|Tokens) /.test(text));
+    const [header] = root.childNodes;
+    const tip = collectTooltips(header ?? root).find((text) => text.includes('five minutes'));
+    return {
+      tip,
+      head: words(header),
+      below: [...new Set(words(root).slice(words(header).length))],
+    };
+  };
+  const zero = 'Read 0 · Written 0 / min';
+  const none = 'Tokens not reported';
+  const some = [...crew(2, rates(0)), ...crew(1, undefined, { label: 'silent' })];
+  const mixed = some.map((body, i) => ({ ...body, id: `own-${i}`, rootPlanetId: `own-${i}` }));
+  for (const width of [312, 700, 1280])
+    for (const layout of ['list', 'tiles', 'combined'] as const) {
+      expect(wordsAt(crew(3, rates(0)), width, layout)).toMatchObject({
+        head: [zero],
+        below: [zero],
+      });
+      expect(wordsAt(crew(3, undefined), width, layout)).toMatchObject({
+        head: [none],
+        below: [none],
+      });
+      const { tip, head, below } = wordsAt(mixed, width, layout);
+      expect(tip).toStartWith('1 of 3 agents did not report.\n');
+      for (const bodies of [crew(3, rates(0)), crew(3, undefined)])
+        expect(wordsAt(bodies, width, layout).tip).toStartWith('Tokens per minute');
+      expect(head).toEqual(['Read ≥0 · Written ≥0 / min']);
+      expect(below.sort()).toEqual([zero, none]);
+    }
 });

@@ -18,6 +18,7 @@ import {
 } from '../../../../../src/mods/simian-space/io/session-records/usage-parse.ts';
 import { AGENT_USAGE_SH_SCRIPT } from '../../../../../src/mods/simian-space/io/session-records/usage-script.ts';
 import {
+  rateWords,
   usageSummary,
   usageText,
 } from '../../../../../src/mods/simian-space/model/format/usage.ts';
@@ -331,11 +332,9 @@ describe('sums over agents', () => {
     expect(moon?.rates).toMatchObject(perMin(TWO));
 
     // Agents: 72,100 read and 8,000 written in five minutes, each answer once.
-    expect(usageSummary(live.bodies)).toMatchObject({
-      read: '12.4k',
-      written: '1.6k',
-      helpers: 'Of which helpers 16% of read · 38% of written',
-    });
+    const together = usageSummary(live.bodies);
+    expect(rateWords(together.rates)).toBe('Read 12.4k · Written 1.6k / min');
+    expect(together.helpers).toBe('Of which helpers 16% of read · 38% of written');
     // Universe: the machine's sum.
     const positions = new AtlasPositions();
     positions.prepare(live);
