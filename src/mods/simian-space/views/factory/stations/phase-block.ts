@@ -5,9 +5,9 @@ import { overviewDifference } from '../../../model/factory/activity.ts';
  * active station rows, and compact empty-station strip via `accordion`.
  */
 
-import { v_flex } from 'gpui-base';
+import { h_flex, v_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
+import { div, svg } from 'gpui-kit';
 import { ICONS } from '../../../model/assets.ts';
 import { PHASE_HEADER_H, partitionPhaseStations } from '../../../model/factory/layout.ts';
 import type { StationViewResult } from '../../../model/factory/station.ts';
@@ -25,7 +25,7 @@ import { badge } from '../../../ui/badge.ts';
 import { button } from '../../../ui/button.ts';
 import { emptyState } from '../../../ui/empty.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { ICON_SIZE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { FactoryViewHandlers } from '../types.ts';
 import { renderEmptyStationStrip, renderStationRow } from './station-card.ts';
 
@@ -283,17 +283,24 @@ function buildPhaseTrailingZones(
     people && hasShortCounts(props.box.width)
       ? formatPeoplePhase(phaseTotal, openDecisions, true)
       : words;
-  const count = div()
+  const countColor = deciding ? t.decision : people ? t.text : colors.total;
+  const count = h_flex()
+    .items_center()
+    .gap(SPACE.s4)
     .font_family(HEADING_FONT)
     .text_size(deciding ? TEXT_SIZE.body : TEXT_SIZE.lead)
     .font_semibold()
-    .text_color(deciding ? t.decision : people ? t.text : colors.total);
+    .text_color(countColor)
+    .child(total);
   const notes = [total === words ? null : words, difference].filter((note) => note !== null);
   if (notes.length > 0) count.tooltip(notes.join('. '));
+  // The icon stands behind the number: it says that the tooltip explains it.
+  if (difference)
+    count.child(svg(ICONS.info).size(ICON_SIZE.sm).flex_none().text_color(countColor));
   zones.push(
     allUnavailable
       ? emptyState(t, { variant: 'inline', size: 'sm', tone: 'dim', title: 'Unavailable' })
-      : count.child(difference ? `${total} ⓘ` : total),
+      : count,
   );
 
   return zones;
