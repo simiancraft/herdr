@@ -77394,7 +77394,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "3b69e73a19a4274a" : "source";
+var BUILD_MARK = true ? "8bfaff8d0f3836e9" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

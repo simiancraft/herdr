@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "3b69e73a19a4274a" : "source";
+var BUILD_MARK = true ? "8bfaff8d0f3836e9" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -28633,6 +28633,79 @@ function formatUtcIso(year, month, day) {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+// src/lib/simian-herdr-ui/components/calendar/iso-dates.ts
+function resolveNavTarget(fromIso, key, shift) {
+  switch (key) {
+    case "ArrowLeft":
+      return stepCalendarIsoDate(fromIso, -1);
+    case "ArrowRight":
+      return stepCalendarIsoDate(fromIso, 1);
+    case "ArrowUp":
+      return stepCalendarIsoDate(fromIso, -7);
+    case "ArrowDown":
+      return stepCalendarIsoDate(fromIso, 7);
+    case "Home":
+      return stepCalendarIsoDate(fromIso, -weekdayOf(fromIso));
+    case "End":
+      return stepCalendarIsoDate(fromIso, 6 - weekdayOf(fromIso));
+    case "PageUp":
+      return shiftIsoMonth(fromIso, shift ? -12 : -1);
+    case "PageDown":
+      return shiftIsoMonth(fromIso, shift ? 12 : 1);
+    default:
+      return null;
+  }
+}
+function formatHeading(year, month) {
+  return `${CALENDAR_MONTH_NAMES[month - 1] ?? "January"} ${year}`;
+}
+function normalizeIso(raw) {
+  return typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
+}
+function parseIso(iso) {
+  const p = iso.split("-").map((n) => Number.parseInt(n, 10));
+  return {
+    year: clampInt(p[0] ?? 2026, 1, 9999),
+    month: clampInt(p[1] ?? 1, 1, 12),
+    day: clampInt(p[2] ?? 1, 1, 31)
+  };
+}
+function clampInt(raw, min, max) {
+  return Number.isFinite(raw) ? Math.max(min, Math.min(max, Math.trunc(raw))) : min;
+}
+function clampIsoToMonth(iso, year, month) {
+  return formatIso(year, month, Math.min(parseIso(iso).day, daysInMonth(year, month)));
+}
+function isMonthOutOfBounds(year, month, min, max) {
+  if (min !== void 0 && formatIso(year, month, daysInMonth(year, month)) < min) return true;
+  if (max !== void 0 && formatIso(year, month, 1) > max) return true;
+  return false;
+}
+function initialFocusIso(year, month, value, today) {
+  for (const candidate of [value, today]) {
+    if (candidate !== null) {
+      const p = parseIso(candidate);
+      if (p.year === year && p.month === month) return candidate;
+    }
+  }
+  return formatIso(year, month, 1);
+}
+function formatIso(y, m, d) {
+  return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+function daysInMonth(year, month) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+function weekdayOf(iso) {
+  const { year, month, day } = parseIso(iso);
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+}
+function shiftIsoMonth(iso, deltaMonths) {
+  const { year, month, day } = parseIso(iso);
+  const next = stepCalendarMonth(year, month, deltaMonths);
+  return formatIso(next.year, next.month, Math.min(day, daysInMonth(next.year, next.month)));
+}
+
 // src/lib/simian-herdr-ui/components/calendar/calendar.ts
 var GRID_KEYS = [
   "ArrowLeft",
@@ -29107,77 +29180,6 @@ function projectDayState(s, ctx) {
     focused: s.focusedKey === iso,
     highlighted: current
   };
-}
-function resolveNavTarget(fromIso, key, shift) {
-  switch (key) {
-    case "ArrowLeft":
-      return stepCalendarIsoDate(fromIso, -1);
-    case "ArrowRight":
-      return stepCalendarIsoDate(fromIso, 1);
-    case "ArrowUp":
-      return stepCalendarIsoDate(fromIso, -7);
-    case "ArrowDown":
-      return stepCalendarIsoDate(fromIso, 7);
-    case "Home":
-      return stepCalendarIsoDate(fromIso, -weekdayOf(fromIso));
-    case "End":
-      return stepCalendarIsoDate(fromIso, 6 - weekdayOf(fromIso));
-    case "PageUp":
-      return shiftIsoMonth(fromIso, shift ? -12 : -1);
-    case "PageDown":
-      return shiftIsoMonth(fromIso, shift ? 12 : 1);
-    default:
-      return null;
-  }
-}
-function formatHeading(year, month) {
-  return `${CALENDAR_MONTH_NAMES[month - 1] ?? "January"} ${year}`;
-}
-function normalizeIso(raw) {
-  return typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
-}
-function parseIso(iso) {
-  const p = iso.split("-").map((n) => Number.parseInt(n, 10));
-  return {
-    year: clampInt(p[0] ?? 2026, 1, 9999),
-    month: clampInt(p[1] ?? 1, 1, 12),
-    day: clampInt(p[2] ?? 1, 1, 31)
-  };
-}
-function formatIso(y, m, d) {
-  return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-}
-function clampInt(raw, min, max) {
-  return Number.isFinite(raw) ? Math.max(min, Math.min(max, Math.trunc(raw))) : min;
-}
-function daysInMonth(year, month) {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
-}
-function weekdayOf(iso) {
-  const { year, month, day } = parseIso(iso);
-  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-}
-function shiftIsoMonth(iso, deltaMonths) {
-  const { year, month, day } = parseIso(iso);
-  const next = stepCalendarMonth(year, month, deltaMonths);
-  return formatIso(next.year, next.month, Math.min(day, daysInMonth(next.year, next.month)));
-}
-function clampIsoToMonth(iso, year, month) {
-  return formatIso(year, month, Math.min(parseIso(iso).day, daysInMonth(year, month)));
-}
-function isMonthOutOfBounds(year, month, min, max) {
-  if (min !== void 0 && formatIso(year, month, daysInMonth(year, month)) < min) return true;
-  if (max !== void 0 && formatIso(year, month, 1) > max) return true;
-  return false;
-}
-function initialFocusIso(year, month, value, today) {
-  for (const candidate of [value, today]) {
-    if (candidate !== null) {
-      const p = parseIso(candidate);
-      if (p.year === year && p.month === month) return candidate;
-    }
-  }
-  return formatIso(year, month, 1);
 }
 function toGridKeyEvent(ev, cx) {
   let stopped = false;
