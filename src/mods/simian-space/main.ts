@@ -85,6 +85,7 @@ export default class SimianSpace extends View {
   private readonly systemDay = new SystemDayView({
     unsaved: () => this.live.unsavedHistory(),
     trails: this.live,
+    returnKeys: () => this.focus.takeFromPagePart(),
   });
   private readonly agentsView = new AgentRosterView((body, range, now) =>
     this.live.flowSummary(body, range, now),
@@ -163,6 +164,7 @@ export default class SimianSpace extends View {
       focusBoundary: (edge, cx) => this.kitScreen().focusBoundary(edge, cx),
       moveFocus: (direction, cx) => this.kitScreen().moveFocus(direction, cx),
     },
+    pageParts: this.systemDay,
   });
 
   private readonly handlers = createSurfaceHandlers({

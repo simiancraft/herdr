@@ -4649,6 +4649,10 @@ function activationKeyToken(key) {
   if (entry === void 0 || entry.kind !== "activate") return null;
   return key === "enter" ? "enter" : "space";
 }
+function isPageKey(key) {
+  const kind = KEY_INTENT_TABLE.get(key)?.kind;
+  return kind === "shortcut" || kind === "back";
+}
 function keyToIntent(key, isHeld, context) {
   const entry = KEY_INTENT_TABLE.get(key);
   if (entry === void 0) return { kind: "none" };
@@ -74559,7 +74563,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "1b632eff571b03aa" : "source";
+var BUILD_MARK = true ? "0644c760a1a3556c" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -79724,6 +79728,16 @@ var FocusController = class {
   focusRoot() {
     this.focusHandle?.focus();
   }
+  /** A pressed part of the page gives the keyboard back; false when none holds it. */
+  takeFromPagePart() {
+    const { pageParts } = this.deps;
+    if (pageParts?.hasFocus() !== true) return false;
+    pageParts.clearFocus();
+    this.focusRoot();
+    this.lastRootFocused = true;
+    this.pointerFocused = false;
+    return true;
+  }
   onInputFocus(kind) {
     this.focusedInput = kind;
     this.heldActivationKeys.clear();
@@ -79985,7 +79999,7 @@ var FocusController = class {
         return;
       }
     }
-    if (!this.ownsKeyboardFocus()) return;
+    if (!(this.takeFromPagePart() || this.ownsKeyboardFocus())) return;
     this.lastRootFocused = true;
     this.pointerFocused = false;
     this.deps.onResetClickSuppression();
@@ -80033,9 +80047,10 @@ var FocusController = class {
         return;
       }
     }
-    if (!this.ownsKeyboardFocus()) return;
+    const fromPart = this.takeFromPagePart();
+    if (!(fromPart || this.ownsKeyboardFocus())) return;
     this.deps.onResetClickSuppression();
-    this.performEscape(this.isTextFieldFocused(), cx);
+    this.performEscape(!fromPart && this.isTextFieldFocused(), cx);
   }
   handleKeyUp(event) {
     const token = activationKeyToken(event.key);
@@ -80045,12 +80060,13 @@ var FocusController = class {
   }
   handleKeyDown(event, cx) {
     this.deps.onResetClickSuppression();
-    const textFieldFocused = this.isTextFieldFocused();
+    const nav = this.deps.getNav();
+    const fromPart = isPageKey(event.key) && this.takeFromPagePart();
+    const textFieldFocused = !fromPart && this.isTextFieldFocused();
     if (!textFieldFocused) {
       this.lastRootFocused = true;
       this.pointerFocused = false;
     }
-    const nav = this.deps.getNav();
     if (nav.camera.tab === "agents" && !textFieldFocused && this.deps.agentsView?.sortKey(event.key, this.deps.getAgentsScrollHandle())) {
       cx.stop_propagation();
       cx.notify();
@@ -91998,16 +92014,18 @@ var SystemDayView = class {
       this.ask(planetId, !arrives);
     }
     const byId = new Map(planets.map((body) => [body.id, body]));
+    const rowId = `system-row-${scope}`;
     return {
       planets: order.ids.flatMap((id) => byId.get(id) ?? []),
       styles,
       band: this.band(planets, day, input),
       row: {
-        id: `system-row-${scope}`,
+        id: rowId,
         context: this.context(input.reducedMotion),
         reveal: this.asks !== null && order.ids.includes(this.asks.id) ? this.asks : null,
         onMove: () => {
           this.readingMoved = true;
+          this.returnKeysOfArrow(rowId);
         },
         ink: ({ color: color2 }) => this.lineInk(color2)
       },
@@ -92022,6 +92040,19 @@ var SystemDayView = class {
         });
       }
     };
+  }
+  /** A pressed chart or mark holds the keyboard. */
+  hasFocus() {
+    return this.host.hasFocusedPart();
+  }
+  clearFocus() {
+    this.host.clearFocus();
+  }
+  // An arrow leaves at the end of the row, and a focus that leaves with it would end every key.
+  returnKeysOfArrow(rowId) {
+    const focused = this.host.focusedPartAddress();
+    const arrows = ["previous", "next"].map((slot) => formatPartAddress(rowId, slot, ""));
+    if (focused !== null && arrows.includes(focused)) this.options.returnKeys?.();
   }
   /** The band and the height it takes. */
   placeBand(props2) {
@@ -94805,7 +94836,8 @@ var SimianSpace = class extends View5 {
   });
   systemDay = new SystemDayView({
     unsaved: () => this.live.unsavedHistory(),
-    trails: this.live
+    trails: this.live,
+    returnKeys: () => this.focus.takeFromPagePart()
   });
   agentsView = new AgentRosterView(
     (body, range2, now) => this.live.flowSummary(body, range2, now)
@@ -94877,7 +94909,8 @@ var SimianSpace = class extends View5 {
       clearFocus: () => this.kitScreen().clearFocus(),
       focusBoundary: (edge, cx) => this.kitScreen().focusBoundary(edge, cx),
       moveFocus: (direction, cx) => this.kitScreen().moveFocus(direction, cx)
-    }
+    },
+    pageParts: this.systemDay
   });
   handlers = createSurfaceHandlers({
     guardClick: (fn) => this.pointer.guardClick(fn),
