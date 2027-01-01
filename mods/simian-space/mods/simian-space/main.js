@@ -77473,7 +77473,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "d1e1cea377d26d1e" : "source";
+var BUILD_MARK = true ? "cefbd1c334227ffe" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
