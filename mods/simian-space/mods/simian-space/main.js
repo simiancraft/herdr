@@ -59698,7 +59698,8 @@ function renderSettingsDataSection(props2) {
   const coverage = summarizeAgentUsageCoverage(snapshot, index, usageStatus);
   props2.reveal(focusedMemberId, CARD_OF_CONTROL.indexOf(focusedMemberId));
   const switchRow = h_flex71().w_full().items_center().justify_between().gap(SPACE.s12).child(
-    // Without a host: the page itself reads this switch's keys and draws its mark.
+    // Without a host: the page itself reads this switch's keys and draws its mark. The host
+    // only keeps the switch, so that a render makes none anew.
     renderSwitch(
       { ...kitContext2, host: void 0 },
       {
@@ -59706,7 +59707,11 @@ function renderSettingsDataSection(props2) {
         checked: usageStatus.enabled,
         label: AGENT_USAGE_SWITCH_LABEL,
         focused: focusedMemberId === AGENT_USAGE_SWITCH_ID,
-        onCheckedChange: (next) => props2.onToggleEnabled(next)
+        onCheckedChange: (next) => props2.onToggleEnabled(next),
+        instance: kitContext2.host?.use(switchPrimitive, {
+          id: AGENT_USAGE_SWITCH_ID,
+          checked: usageStatus.enabled
+        })
       }
     )
   ).child(
@@ -74456,7 +74461,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "75b89f804d2b7283" : "source";
+var BUILD_MARK = true ? "49756e5a72333784" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

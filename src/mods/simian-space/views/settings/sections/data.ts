@@ -10,7 +10,10 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { KitRenderContext } from '../../../../../lib/simian-herdr-ui/adapter/render-part.ts';
-import { renderSwitch } from '../../../../../lib/simian-herdr-ui/components/switch/switch.ts';
+import {
+  renderSwitch,
+  switchPrimitive,
+} from '../../../../../lib/simian-herdr-ui/components/switch/switch.ts';
 import { ICONS } from '../../../model/assets.ts';
 import {
   type LoadRecord,
@@ -101,7 +104,8 @@ export function renderSettingsDataSection(props: SettingsDataSectionProps): Nati
     .justify_between()
     .gap(SPACE.s12)
     .child(
-      // Without a host: the page itself reads this switch's keys and draws its mark.
+      // Without a host: the page itself reads this switch's keys and draws its mark. The host
+      // only keeps the switch, so that a render makes none anew.
       renderSwitch(
         { ...kitContext, host: undefined },
         {
@@ -110,6 +114,10 @@ export function renderSettingsDataSection(props: SettingsDataSectionProps): Nati
           label: AGENT_USAGE_SWITCH_LABEL,
           focused: focusedMemberId === AGENT_USAGE_SWITCH_ID,
           onCheckedChange: (next) => props.onToggleEnabled(next),
+          instance: kitContext.host?.use(switchPrimitive, {
+            id: AGENT_USAGE_SWITCH_ID,
+            checked: usageStatus.enabled,
+          }),
         },
       ),
     )
