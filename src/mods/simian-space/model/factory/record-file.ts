@@ -17,7 +17,8 @@
  */
 
 import { isNonNegativeSafeInt, isPositiveSafeInt, isRecord } from '../guards.ts';
-import { isValidEpochMs } from '../time.ts';
+import { parseJson } from '../json.ts';
+import { isNullableEpochMs, isValidEpochMs } from '../time.ts';
 import type { IssueTimes, PullRequestTimes } from './score.ts';
 
 /**
@@ -152,7 +153,7 @@ export function parseStoredRecord(text: string, factoryId: string): StoredRecord
     raw.version !== RECORD_FILE_VERSION ||
     raw.factory !== factoryId ||
     !isNonNegativeSafeInt(raw.written) ||
-    !(isNullableEpoch(raw.paused) && isNullableEpoch(raw.from)) ||
+    !(isNullableEpochMs(raw.paused) && isNullableEpochMs(raw.from)) ||
     !isNames(raw.listed) ||
     !Array.isArray(raw.repositories)
   ) {
@@ -192,24 +193,12 @@ export function newerRecord(a: StoredRecord | null, b: StoredRecord | null): Sto
   return b.writtenMs > a.writtenMs ? b : a;
 }
 
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
-}
-
 function toSeconds(ms: number): number {
   return Math.floor(ms / 1000);
 }
 
 function progressRow(progress: KindProgress): readonly (string | number | null)[] {
   return [progress.cursor, progress.complete ? 1 : 0, progress.reachesMs, progress.sinceMs];
-}
-
-function isNullableEpoch(value: unknown): value is number | null {
-  return value === null || isValidEpochMs(value);
 }
 
 function isSeconds(value: unknown): value is number {
@@ -236,14 +225,14 @@ function parseProgress(raw: unknown): KindProgress | null {
   const cursor = first === null ? null : typeof first === 'string' && first ? first : undefined;
   if (cursor === undefined) return null;
   if (complete !== 0 && complete !== 1) return null;
-  if (!(isNullableEpoch(reachesMs) && isNullableEpoch(sinceMs))) return null;
+  if (!(isNullableEpochMs(reachesMs) && isNullableEpochMs(sinceMs))) return null;
   return { cursor, complete: complete === 1, reachesMs, sinceMs };
 }
 
 function parseRepository(raw: unknown): RepositoryRecord | null {
   if (!isRecord(raw) || typeof raw.name !== 'string' || raw.name.length === 0) return null;
-  if (!(isNullableEpoch(raw.started) && isNullableEpoch(raw.updated))) return null;
-  if (!isNullableEpoch(raw.asof)) return null;
+  if (!(isNullableEpochMs(raw.started) && isNullableEpochMs(raw.updated))) return null;
+  if (!isNullableEpochMs(raw.asof)) return null;
   const pulls = parseProgress(raw.pulls);
   const issues = parseProgress(raw.issues);
   if (pulls === null || issues === null || !Array.isArray(raw.p) || !Array.isArray(raw.i)) {

@@ -5,6 +5,8 @@
  * millisecond multiples, so 23-hour and 25-hour daylight saving days stay exact.
  */
 
+import { medianOf } from '../record/comparison.ts';
+
 /** One of the three local work shifts of a day. */
 export type Shift = 'night' | 'day' | 'evening';
 
@@ -229,19 +231,6 @@ function countWindow(
     count += 1;
   }
   return count;
-}
-
-/** Median of `values`, the mean of the middle two for an even count, null when empty. */
-function medianOf(values: readonly number[]): number | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  const upper = sorted[middle];
-  if (upper === undefined) return null;
-  if (sorted.length % 2 === 1) return upper;
-  const lower = sorted[middle - 1];
-  if (lower === undefined) return null;
-  return (lower + upper) / 2;
 }
 
 /** Builds one `Usual` from the running week and the earlier comparison windows. */

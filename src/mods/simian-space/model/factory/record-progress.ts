@@ -20,7 +20,7 @@ export type FailedReason =
  * A record to show, with the date it is complete from. When `completeFromMs` is not `null`,
  * older items were dropped to fit the file: no total may be called "all time".
  */
-interface KeptRecord {
+export interface KeptRecord {
   readonly record: FactoryRecord;
   readonly completeFromMs: number | null;
 }

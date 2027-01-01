@@ -24,7 +24,6 @@ import {
   hourStops,
   inkOf,
   LINE_H,
-  MIDDLE_W,
   NARROW_W,
   PLOT_H,
   plotWidth,
@@ -33,6 +32,7 @@ import {
   sectionPlate,
   sectionTitle,
   whyNone,
+  wordLinesOf,
 } from './record-parts.ts';
 import type { TokensSectionProps } from './types.ts';
 
@@ -65,7 +65,7 @@ const TABS: readonly {
 ];
 
 export function tokensSectionHeight(width: number): number {
-  return HEADING_H + PLOT_H + LINE_H * linesOf(width) * 2 + SPACE.s6 * 3;
+  return HEADING_H + PLOT_H + LINE_H * wordLinesOf(width) * 2 + SPACE.s6 * 3;
 }
 
 /** The tokens of each hour: this agent strong, the others beside it thin, by name. */
@@ -123,13 +123,8 @@ export function renderTokensSection(props: TokensSectionProps): NativeElement {
           )
         : renderChart(props, shown),
     )
-    .child(sectionLine(t, 'planet-tokens-reading', words, width, { lines: linesOf(width) }))
-    .child(sectionLine(t, 'planet-tokens-others', beside, width, { lines: linesOf(width) }));
-}
-
-function linesOf(width: number): 1 | 2 | 3 {
-  if (width < NARROW_W) return 3;
-  return width < MIDDLE_W ? 2 : 1;
+    .child(sectionLine(t, 'planet-tokens-reading', words, width, { lines: wordLinesOf(width) }))
+    .child(sectionLine(t, 'planet-tokens-others', beside, width, { lines: wordLinesOf(width) }));
 }
 
 interface Shown {

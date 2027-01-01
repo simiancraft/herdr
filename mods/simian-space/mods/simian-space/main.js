@@ -649,6 +649,9 @@ var MAX_VALID_EPOCH_MS = 864e13;
 function isValidEpochMs(value) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS;
 }
+function isNullableEpochMs(value) {
+  return value === null || isValidEpochMs(value);
+}
 
 // src/mods/simian-space/model/live/parse.ts
 function isLiveTerminalState(state) {
@@ -50784,6 +50787,33 @@ function dateDomain(entries) {
   return { min, max: Math.max(max, min + DAY_MS2) };
 }
 
+// src/mods/simian-space/model/record/comparison.ts
+var SAME_RATE = 1.25;
+var FEWEST_OTHERS = 2;
+function compareResets(own, { values }) {
+  const median = medianResets(values);
+  if (values.length < FEWEST_OTHERS || own.everyMs === null || median?.kind !== "every")
+    return null;
+  const ratio = median.everyMs / Math.max(1, own.everyMs);
+  const times = Math.max(ratio, 1 / ratio);
+  if (times < SAME_RATE) return { kind: "about-as-often", times };
+  return { kind: ratio > 1 ? "more-often" : "less-often", times };
+}
+function medianOf(values) {
+  const upper = upperMiddleOf(values);
+  const lower = [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)];
+  return upper === null || lower === void 0 ? null : (lower + upper) / 2;
+}
+function upperMiddleOf(values) {
+  return [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? null;
+}
+function medianResets(rates) {
+  const everyMs = medianOf(rates.map((rate) => rate.everyMs ?? Number.POSITIVE_INFINITY));
+  if (everyMs === null) return null;
+  if (Number.isFinite(everyMs)) return { kind: "every", everyMs };
+  return { kind: rates.every(({ count }) => count === 0) ? "none" : "few" };
+}
+
 // src/mods/simian-space/model/factory/week.ts
 function weekStart(ms, offset = 0) {
   const d = new Date(ms);
@@ -50921,17 +50951,6 @@ function countWindow(times, fromMs, toMs, shift) {
     count += 1;
   }
   return count;
-}
-function medianOf(values) {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  const upper = sorted[middle];
-  if (upper === void 0) return null;
-  if (sorted.length % 2 === 1) return upper;
-  const lower = sorted[middle - 1];
-  if (lower === void 0) return null;
-  return (lower + upper) / 2;
 }
 function buildUsual(times, windows, runningFromMs, runningToMs, shift, minWeeks) {
   const counts = windows.map((w) => countWindow(times, w.fromMs, w.toMs, shift));
@@ -61827,33 +61846,6 @@ function dayLabel(at) {
   return `${at.getMonth() + 1}/${at.getDate()}`;
 }
 
-// src/mods/simian-space/model/record/comparison.ts
-var SAME_RATE = 1.25;
-var FEWEST_OTHERS = 2;
-function compareResets(own, { values }) {
-  const median = medianResets(values);
-  if (values.length < FEWEST_OTHERS || own.everyMs === null || median?.kind !== "every")
-    return null;
-  const ratio = median.everyMs / Math.max(1, own.everyMs);
-  const times = Math.max(ratio, 1 / ratio);
-  if (times < SAME_RATE) return { kind: "about-as-often", times };
-  return { kind: ratio > 1 ? "more-often" : "less-often", times };
-}
-function medianOf2(values) {
-  const upper = upperMiddleOf(values);
-  const lower = [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)];
-  return upper === null || lower === void 0 ? null : (lower + upper) / 2;
-}
-function upperMiddleOf(values) {
-  return [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? null;
-}
-function medianResets(rates) {
-  const everyMs = medianOf2(rates.map((rate) => rate.everyMs ?? Number.POSITIVE_INFINITY));
-  if (everyMs === null) return null;
-  if (Number.isFinite(everyMs)) return { kind: "every", everyMs };
-  return { kind: rates.every(({ count }) => count === 0) ? "none" : "few" };
-}
-
 // src/mods/simian-space/model/record/hours.ts
 function hourOf(atMs) {
   const fromMs = Math.floor(atMs / HOUR_MS2) * HOUR_MS2;
@@ -62126,7 +62118,7 @@ function describeTokenHour(stretch, kind, series, atMs) {
 }
 function describeOtherTokens(others, atMs) {
   const values = others.values.flatMap((other) => tokensAt(other, atMs) ?? []);
-  const median = medianOf2(values.map(({ value }) => value));
+  const median = medianOf(values.map(({ value }) => value));
   if (median === null) return null;
   const upper = upperMiddleOf(values.map(({ value }) => value)) ?? median;
   const atLeast = values.some((other) => other.atLeast && other.value <= upper);
@@ -62278,6 +62270,10 @@ var NAMES_SHARE = 0.18;
 var NAMES_MIN = 110;
 var NAMES_MAX = 220;
 var INK_CONTRAST = 4.5;
+function wordLinesOf(width) {
+  if (width < NARROW_W2) return 3;
+  return width < MIDDLE_W ? 2 : 1;
+}
 function chartSides(width) {
   const names = Math.min(NAMES_MAX, Math.max(NAMES_MIN, Math.round(width * NAMES_SHARE)));
   return { left: AXIS_W, right: width < NAMES_W ? SPACE.s16 : names };
@@ -62460,12 +62456,8 @@ function renderChart(props2, record, window, height) {
     onReadingChange: onPoint
   });
 }
-function footLines(width) {
-  if (width < NARROW_W2) return 3;
-  return width < MIDDLE_W ? 2 : 1;
-}
 function footHeight(width) {
-  return Math.max(FOOT_H, LINE_H * footLines(width));
+  return Math.max(FOOT_H, LINE_H * wordLinesOf(width));
 }
 function renderFoot(props2) {
   const { t, reading, stretch, window, pointedMs, onWindow } = props2;
@@ -62474,7 +62466,7 @@ function renderFoot(props2) {
   const withButton = stretch !== null && window !== null && window.kind !== "whole";
   const row = h_flex82().w_full().h(footHeight(width)).flex_none().items_center().gap(SPACE.s10).child(
     sectionLine(t, "planet-context-reading", words, withButton ? width - BUTTON_W : width, {
-      lines: footLines(width)
+      lines: wordLinesOf(width)
     }).flex_1()
   );
   if (!withButton) return row;
@@ -62532,7 +62524,7 @@ var TABS2 = [
   }
 ];
 function tokensSectionHeight(width) {
-  return HEADING_H + PLOT_H + LINE_H * linesOf(width) * 2 + SPACE.s6 * 3;
+  return HEADING_H + PLOT_H + LINE_H * wordLinesOf(width) * 2 + SPACE.s6 * 3;
 }
 function renderTokensSection(props2) {
   const { t, reading, width, kind, software, stretch, window, pointedMs, others } = props2;
@@ -62563,11 +62555,7 @@ function renderTokensSection(props2) {
       whyNone(reading.kind === "none" ? reading.why : "coming", software, subject(kind)),
       PLOT_H
     ) : renderChart2(props2, shown)
-  ).child(sectionLine(t, "planet-tokens-reading", words, width, { lines: linesOf(width) })).child(sectionLine(t, "planet-tokens-others", beside, width, { lines: linesOf(width) }));
-}
-function linesOf(width) {
-  if (width < NARROW_W2) return 3;
-  return width < MIDDLE_W ? 2 : 1;
+  ).child(sectionLine(t, "planet-tokens-reading", words, width, { lines: wordLinesOf(width) })).child(sectionLine(t, "planet-tokens-others", beside, width, { lines: wordLinesOf(width) }));
 }
 function renderChart2(props2, { series, stretch, window }) {
   const { t, style, label: label3, width, kind, drawn, pointedMs, onPoint } = props2;
@@ -63029,12 +63017,12 @@ var OUTCOME_ROW = {
 var ROW_H2 = 30;
 var ROWS_H = momentRowsHeight(OUTCOMES.length + 1, ROW_H2);
 function workSectionHeight(width) {
-  const { numbers: numbers2, key, words } = linesOf2(width);
+  const { numbers: numbers2, key, words } = linesOf(width);
   return HEADING_H + (numbers2 === 0 ? 0 : LINE_H * numbers2 + SPACE.s6) + LINE_H * (key + words) + ROWS_H + SPACE.s6 * 3;
 }
 function renderWorkSection(props2) {
   const { t, reading, width, software, stretch, window, pointedMs } = props2;
-  const lines = linesOf2(width);
+  const lines = linesOf(width);
   const work = reading.kind === "record" ? reading.value : null;
   const unmarked = work === null ? "" : describeUnmarked(work);
   const numbers2 = sectionLine(
@@ -63060,7 +63048,7 @@ function renderWorkSection(props2) {
     none !== null || shown === null ? sectionPlate(t, "planet-work-none", none ?? "", ROWS_H) : div119().id("planet-work-plot").w_full().h(ROWS_H).flex_none().child(renderRows(props2, shown))
   );
 }
-function linesOf2(width) {
+function linesOf(width) {
   if (width < NARROW_W2) return { numbers: 4, key: 2, words: 4 };
   return width < STACKED_W ? { numbers: 2, key: 1, words: 2 } : { numbers: 0, key: 1, words: 1 };
 }
@@ -63147,7 +63135,7 @@ function describePlace2(shown, pointedMs, width) {
   const { work, stretch, window } = shown;
   if (pointedMs !== null) {
     const perLine = charsPerLine(width, TEXT_SIZE.body);
-    const { words } = linesOf2(width);
+    const { words } = linesOf(width);
     return describeWorkHour(
       stretch,
       work,
@@ -69160,6 +69148,17 @@ import { checking as checking7, readTextFile as readTextFile5, writeTextFile as 
 
 // src/mods/simian-space/io/cache.ts
 import { appHome as appHome6, checking as checking6 } from "herdr";
+
+// src/mods/simian-space/model/json.ts
+function parseJson(text3) {
+  try {
+    return JSON.parse(text3);
+  } catch {
+    return null;
+  }
+}
+
+// src/mods/simian-space/io/cache.ts
 var DATA_SUBDIR = "data/simian-space";
 var FACTORY_CACHE_FILE = "factory-cache.json";
 var BOARD_CONFIG_VERSION = 1;
@@ -69246,7 +69245,7 @@ async function loadSummary(url, machine, deps) {
     ...Array.isArray(repositories) && repositories.every((r) => typeof r === "string") ? { repositories: repositories.map(String) } : {}
   };
   if (line === void 0) return { time: raw.time, counts };
-  if (!(isRecord(line) && isNullableValidEpochMs(line.stationAt) && isNullableValidEpochMs(line.boardAt) && isNonNegativeSafeInt(line.done) && isNonNegativeSafeInt(line.total)) || line.done > line.total || line.total < open + unknown)
+  if (!(isRecord(line) && isNullableEpochMs(line.stationAt) && isNullableEpochMs(line.boardAt) && isNonNegativeSafeInt(line.done) && isNonNegativeSafeInt(line.total)) || line.done > line.total || line.total < open + unknown)
     return null;
   return {
     time: raw.time,
@@ -69274,9 +69273,6 @@ function hasControlChar(value) {
     if (code <= 31 || code === 127) return true;
   }
   return false;
-}
-function isNullableValidEpochMs(value) {
-  return value === null || isValidEpochMs(value);
 }
 function isNullableNonNegativeSafeInt(value) {
   return value === null || isNonNegativeSafeInt(value);
@@ -69358,7 +69354,7 @@ function parseStation(raw) {
   const cardIds = parseStringArray2(raw.cardIds);
   const exits = parseStationExits(raw.exits);
   const metrics = parseStationMetrics(raw.metrics);
-  if (column === null || presence === null || role === null || cardIds === null || exits === null || metrics === null || !isNullableValidEpochMs(raw.oldestPlacedAtMs)) {
+  if (column === null || presence === null || role === null || cardIds === null || exits === null || metrics === null || !isNullableEpochMs(raw.oldestPlacedAtMs)) {
     return null;
   }
   return {
@@ -69407,7 +69403,7 @@ function parseCard(raw) {
   } else if (isNonNegativeSafeInt(raw.blockedByTotal)) {
     blockedByTotal = raw.blockedByTotal;
   }
-  if (trackerState === null || childKeys === null || blockedByKeys === null || blockedByTotal === void 0 || !isNullableString(raw.repository) || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || flag === void 0 || typeof raw.isParent !== "boolean" || !isNullableString(raw.parentRepository) || !isNullablePositiveSafeInt(raw.parentNumber) || !isNullableNonNegativeSafeInt(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableValidEpochMs(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullablePositiveSafeInt(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
+  if (trackerState === null || childKeys === null || blockedByKeys === null || blockedByTotal === void 0 || !isNullableString(raw.repository) || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || flag === void 0 || typeof raw.isParent !== "boolean" || !isNullableString(raw.parentRepository) || !isNullablePositiveSafeInt(raw.parentNumber) || !isNullableNonNegativeSafeInt(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableEpochMs(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullablePositiveSafeInt(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
     return null;
   }
   return {
@@ -69443,7 +69439,7 @@ function parseCard(raw) {
 }
 function parseFactory(raw) {
   if (!isRecord(raw)) return null;
-  if (typeof raw.id !== "string" || typeof raw.name !== "string" || typeof raw.repository !== "string" || typeof raw.boardLabel !== "string" || typeof raw.blueprintVersion !== "string" || !isNullableString(raw.blueprintMismatchNote) || typeof raw.sourceLabel !== "string" || !isValidEpochMs(raw.refreshedAtMs) || !isNullableValidEpochMs(raw.boardUpdatedAtMs) || !isNullableString(raw.staleError) || !isNullableString(raw.pauseReason) || !isNullableString(raw.driverLabel) || !isNullableNonNegativeSafeInt(raw.workforceOccupied) || !isNullableNonNegativeSafeInt(raw.workforceCapacity) || !isNonNegativeSafeInt(raw.decisionCount) || !isNonNegativeSafeInt(raw.discrepancyCount)) {
+  if (typeof raw.id !== "string" || typeof raw.name !== "string" || typeof raw.repository !== "string" || typeof raw.boardLabel !== "string" || typeof raw.blueprintVersion !== "string" || !isNullableString(raw.blueprintMismatchNote) || typeof raw.sourceLabel !== "string" || !isValidEpochMs(raw.refreshedAtMs) || !isNullableEpochMs(raw.boardUpdatedAtMs) || !isNullableString(raw.staleError) || !isNullableString(raw.pauseReason) || !isNullableString(raw.driverLabel) || !isNullableNonNegativeSafeInt(raw.workforceOccupied) || !isNullableNonNegativeSafeInt(raw.workforceCapacity) || !isNonNegativeSafeInt(raw.decisionCount) || !isNonNegativeSafeInt(raw.discrepancyCount)) {
     return null;
   }
   const lineState = parseEnum(raw.lineState, LINE_STATES);
@@ -69527,11 +69523,7 @@ async function readJsonFile(path, deps) {
     return null;
   }
   if (text3 === null) return null;
-  try {
-    return JSON.parse(text3);
-  } catch {
-    return null;
-  }
+  return parseJson(text3);
 }
 async function writeCompactJsonFile(path, payload, deps) {
   const isChecking2 = deps?.checking ?? checking6;
@@ -77446,7 +77438,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "7d581a39b2ff982c" : "source";
+var BUILD_MARK = true ? "4dba9d0c7f56b677" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -81754,6 +81746,51 @@ function ageWords(subject2, nowMs) {
   return kind === "ready" || kind === "stale" ? "no record" : kind.replace("-", " ");
 }
 
+// src/mods/simian-space/runtime/still-parts.ts
+var StillParts = class {
+  parts = /* @__PURE__ */ new Map();
+  spent = [];
+  frame = 0;
+  begin() {
+    this.frame += 1;
+  }
+  /** `key` names everything `draw` reads. A changed part is drawn at once, in place. */
+  part(id, key, draw) {
+    const held = this.parts.get(id);
+    if (held && sameKey(held.key, key)) {
+      held.settled = true;
+      held.frame = this.frame;
+      return held.view?.entity ?? draw();
+    }
+    if (held?.view) this.spent.push(held.view);
+    this.parts.set(id, { key, draw, settled: false, frame: this.frame, view: null });
+    return draw();
+  }
+  /** The host makes no view during a render; the watch does it between two. */
+  flush(cx) {
+    for (const view of this.spent.splice(0)) view.release();
+    if (!makesViews(cx)) return;
+    for (const [id, part2] of this.parts) {
+      if (part2.frame < this.frame) {
+        part2.view?.release();
+        this.parts.delete(id);
+      } else if (part2.view) {
+        part2.view.look(cx);
+      } else if (part2.settled) {
+        part2.view = new OwnView(cx, part2.draw);
+      }
+    }
+  }
+  release() {
+    for (const view of this.spent.splice(0)) view.release();
+    for (const part2 of this.parts.values()) part2.view?.release();
+    this.parts.clear();
+  }
+};
+function sameKey(a, b) {
+  return a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
+}
+
 // src/mods/simian-space/runtime/factory-life.ts
 var SLICE_MS2 = 25;
 var STATE_AGE_MS = 1e3;
@@ -81937,9 +81974,6 @@ function keyOf(tab, axis, { snapshot, openedId, nowMs }, subjects) {
     if (state.kind === "reading") key.push(state.from, state.reachesMs);
   }
   return key;
-}
-function sameKey(a, b) {
-  return a.length === b.length && a.every((part2, i) => part2 === b[i]);
 }
 
 // src/mods/simian-space/model/focus/reduce.ts
@@ -86290,13 +86324,6 @@ async function findOwnerBoardsByTitle(owner, title2, machine, current2, run2 = e
 function cleanBoardTitle(title2, number) {
   return title2.replace(/[\p{Cc}]/gu, " ").trim().slice(0, 128) || `Project ${number}`;
 }
-function parseJson(text3) {
-  try {
-    return JSON.parse(text3);
-  } catch {
-    return null;
-  }
-}
 
 // src/mods/simian-space/runtime/board-setup/read-board.ts
 async function readOpenBoard(url, machine, current2, run2) {
@@ -88625,8 +88652,8 @@ function serializeStoredRecord(record) {
   });
 }
 function parseStoredRecord(text3, factoryId) {
-  const raw = parseJson2(text3);
-  if (!isRecord(raw) || raw.version !== RECORD_FILE_VERSION || raw.factory !== factoryId || !isNonNegativeSafeInt(raw.written) || !(isNullableEpoch(raw.paused) && isNullableEpoch(raw.from)) || !isNames(raw.listed) || !Array.isArray(raw.repositories)) {
+  const raw = parseJson(text3);
+  if (!isRecord(raw) || raw.version !== RECORD_FILE_VERSION || raw.factory !== factoryId || !isNonNegativeSafeInt(raw.written) || !(isNullableEpochMs(raw.paused) && isNullableEpochMs(raw.from)) || !isNames(raw.listed) || !Array.isArray(raw.repositories)) {
     return null;
   }
   const lease = parseLease(raw.lease);
@@ -88650,7 +88677,7 @@ function parseStoredRecord(text3, factoryId) {
   };
 }
 function isNewerRecordFile(text3) {
-  const raw = parseJson2(text3);
+  const raw = parseJson(text3);
   return isRecord(raw) && isPositiveSafeInt(raw.version) && raw.version > RECORD_FILE_VERSION;
 }
 function newerRecord(a, b) {
@@ -88658,21 +88685,11 @@ function newerRecord(a, b) {
   if (b === null) return a;
   return b.writtenMs > a.writtenMs ? b : a;
 }
-function parseJson2(text3) {
-  try {
-    return JSON.parse(text3);
-  } catch {
-    return null;
-  }
-}
 function toSeconds(ms) {
   return Math.floor(ms / 1e3);
 }
 function progressRow(progress2) {
   return [progress2.cursor, progress2.complete ? 1 : 0, progress2.reachesMs, progress2.sinceMs];
-}
-function isNullableEpoch(value) {
-  return value === null || isValidEpochMs(value);
 }
 function isSeconds(value) {
   return isNonNegativeSafeInt(value) && isValidEpochMs(value * 1e3);
@@ -88695,13 +88712,13 @@ function parseProgress(raw) {
   const cursor = first === null ? null : typeof first === "string" && first ? first : void 0;
   if (cursor === void 0) return null;
   if (complete !== 0 && complete !== 1) return null;
-  if (!(isNullableEpoch(reachesMs) && isNullableEpoch(sinceMs))) return null;
+  if (!(isNullableEpochMs(reachesMs) && isNullableEpochMs(sinceMs))) return null;
   return { cursor, complete: complete === 1, reachesMs, sinceMs };
 }
 function parseRepository(raw) {
   if (!isRecord(raw) || typeof raw.name !== "string" || raw.name.length === 0) return null;
-  if (!(isNullableEpoch(raw.started) && isNullableEpoch(raw.updated))) return null;
-  if (!isNullableEpoch(raw.asof)) return null;
+  if (!(isNullableEpochMs(raw.started) && isNullableEpochMs(raw.updated))) return null;
+  if (!isNullableEpochMs(raw.asof)) return null;
   const pulls = parseProgress(raw.pulls);
   const issues = parseProgress(raw.issues);
   if (pulls === null || issues === null || !Array.isArray(raw.p) || !Array.isArray(raw.i)) {
@@ -88799,7 +88816,7 @@ function sizePoints(labels2) {
 }
 function parseRecordPage(result, request) {
   const answer = splitAnswer(result.stdout);
-  const raw = parseJson3(answer.body);
+  const raw = parseJson(answer.body);
   const serverMs = parseTime(answer.headers.get("date"));
   if (isRateLimited(answer.status, raw)) {
     return { kind: "rate-limited", retryInMs: retryIn(answer.headers, serverMs) };
@@ -88889,14 +88906,6 @@ function splitRepository(repository) {
   const name = match?.[2];
   if (owner === void 0 || name === void 0) return null;
   return { owner, name };
-}
-function parseJson3(text3) {
-  if (text3.trim().length === 0) return null;
-  try {
-    return JSON.parse(text3);
-  } catch {
-    return null;
-  }
 }
 function parseTime(value) {
   if (typeof value !== "string") return null;
@@ -93808,51 +93817,6 @@ function random(seed2) {
   };
 }
 
-// src/mods/simian-space/runtime/still-parts.ts
-var StillParts = class {
-  parts = /* @__PURE__ */ new Map();
-  spent = [];
-  frame = 0;
-  begin() {
-    this.frame += 1;
-  }
-  /** `key` names everything `draw` reads. A changed part is drawn at once, in place. */
-  part(id, key, draw) {
-    const held = this.parts.get(id);
-    if (held && sameKey2(held.key, key)) {
-      held.settled = true;
-      held.frame = this.frame;
-      return held.view?.entity ?? draw();
-    }
-    if (held?.view) this.spent.push(held.view);
-    this.parts.set(id, { key, draw, settled: false, frame: this.frame, view: null });
-    return draw();
-  }
-  /** The host makes no view during a render; the watch does it between two. */
-  flush(cx) {
-    for (const view of this.spent.splice(0)) view.release();
-    if (!makesViews(cx)) return;
-    for (const [id, part2] of this.parts) {
-      if (part2.frame < this.frame) {
-        part2.view?.release();
-        this.parts.delete(id);
-      } else if (part2.view) {
-        part2.view.look(cx);
-      } else if (part2.settled) {
-        part2.view = new OwnView(cx, part2.draw);
-      }
-    }
-  }
-  release() {
-    for (const view of this.spent.splice(0)) view.release();
-    for (const part2 of this.parts.values()) part2.view?.release();
-    this.parts.clear();
-  }
-};
-function sameKey2(a, b) {
-  return a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
-}
-
 // src/mods/simian-space/runtime/kept-view.ts
 var KeptView = class {
   view = null;
@@ -93891,7 +93855,7 @@ var KeptView = class {
   place(key, news = null) {
     const isNew = this.news !== news;
     this.news = news;
-    if (this.key !== null && sameKey2(this.key, key)) {
+    if (this.key !== null && sameKey(this.key, key)) {
       if (isNew) this.redraw();
       this.settled = true;
       this.inFrame = this.current;

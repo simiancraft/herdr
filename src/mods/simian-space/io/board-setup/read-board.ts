@@ -3,6 +3,7 @@
 import { checking, exec } from 'herdr';
 import { parseBoardUrl } from '../../model/board-url.ts';
 import { isRecord } from '../../model/guards.ts';
+import { parseJson } from '../../model/json.ts';
 import { extractFailureDetail } from '../../model/provisioning.ts';
 import type { ExecFn } from '../github.ts';
 
@@ -177,12 +178,4 @@ function cleanBoardTitle(title: string, number: number): string {
       .trim()
       .slice(0, 128) || `Project ${number}`
   );
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
 }

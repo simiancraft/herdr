@@ -18,7 +18,7 @@ export const PLOT_H = 220;
 /** Below this width what stands beside a heading has a place under it. */
 export const NARROW_W = 480;
 /** Below this width the words for an hour can need a second line. */
-export const MIDDLE_W = 640;
+const MIDDLE_W = 640;
 /** Room for the heading of a section, with the gap after it. */
 export const TITLE_W = 168;
 /** Below this width a trend chart has no room for names beside its lines. */
@@ -29,6 +29,12 @@ const NAMES_SHARE = 0.18;
 const NAMES_MIN = 110;
 const NAMES_MAX = 220;
 const INK_CONTRAST = 4.5;
+
+/** How many lines of words a section needs at this width, where one has no room. */
+export function wordLinesOf(width: number): 1 | 2 | 3 {
+  if (width < NARROW_W) return 3;
+  return width < MIDDLE_W ? 2 : 1;
+}
 
 /** The room beside every plot of the screen: one hour stands at one place in all of them. */
 export function chartSides(width: number): { readonly left: number; readonly right: number } {
