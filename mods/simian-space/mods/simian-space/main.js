@@ -1047,7 +1047,7 @@ import {
 
 // src/mods/simian-space/io/history.ts
 import { mkdir, readdir, unlink } from "fs/promises";
-import { appHome, checking, readTextFile, writeTextFile } from "herdr";
+import { appHome, checking } from "herdr";
 import { join } from "path";
 
 // src/mods/simian-space/model/utf8-length.ts
@@ -2311,6 +2311,18 @@ async function setAside(path, content, read, write2) {
   }
 }
 
+// src/mods/simian-space/io/whole-file.ts
+import { readTextFile, writeTextFile } from "herdr";
+async function readWholeFile(path, read = readTextFile) {
+  return await read(path) || null;
+}
+async function writeWholeFile(path, text3, expected, write2 = writeTextFile) {
+  if (expected === null) {
+    await write2(path, "", null).catch(() => null);
+  }
+  return write2(path, text3, expected ?? "");
+}
+
 // src/mods/simian-space/io/history.ts
 var HISTORY_SUBDIR = "data/simian-space/history";
 var MAX_CAS_ATTEMPTS = 4;
@@ -2336,10 +2348,9 @@ function resolveUnreadableHistoryFilePath(dateKey, deps) {
 async function loadHistoryDay(dateKey, deps) {
   const path = resolveHistoryFilePath(dateKey, deps);
   if (path === null) return null;
-  const read = deps?.readTextFile ?? readTextFile;
   let text3;
   try {
-    text3 = await read(path);
+    text3 = await readWholeFile(path, deps?.readTextFile);
   } catch {
     deps?.onReadFailure?.("The local history file could not be read.", dateKey);
     return null;
@@ -2369,8 +2380,8 @@ async function mergeAndSaveHistoryDay(delta, deps) {
   if (path === null) return { saved: false, reason: "invalid-date" };
   const dir = resolveHistoryDir(deps);
   const ensureDir = deps?.mkdir ?? mkdir;
-  const read = deps?.readTextFile ?? readTextFile;
-  const write2 = deps?.writeTextFile ?? writeTextFile;
+  const read = (file2) => readWholeFile(file2, deps?.readTextFile);
+  const write2 = (file2, text3, expected) => writeWholeFile(file2, text3, expected, deps?.writeTextFile);
   const maxBytes = deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
   try {
     await ensureDir(dir, { recursive: true });
@@ -74676,7 +74687,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "d9d3855e32e506fa" : "source";
+var BUILD_MARK = true ? "3df8fafe3ca4d453" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

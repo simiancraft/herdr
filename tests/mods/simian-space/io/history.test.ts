@@ -64,6 +64,7 @@ const { HistoryRecorder } = await import(
 interface InMemoryFs {
   readonly files: Map<string, string>;
   readonly deps: HistoryIoDeps;
+  /** Writes of a day's contents; the empty file a new day begins as is not one. */
   writeCalls: number;
   failNextCasOnce: ((path: string) => void) | null;
 }
@@ -80,7 +81,7 @@ function createMemoryFs(home = '/virtual-home'): InMemoryFs {
       mkdir: () => Promise.resolve(undefined),
       readTextFile: (path) => Promise.resolve(files.get(path) ?? null),
       writeTextFile: (path, text, expected) => {
-        state.writeCalls += 1;
+        if (text !== '') state.writeCalls += 1;
         if (state.failNextCasOnce !== null) {
           const hook = state.failNextCasOnce;
           state.failNextCasOnce = null;
@@ -110,6 +111,12 @@ function createMemoryFs(home = '/virtual-home'): InMemoryFs {
     },
   };
   return state;
+}
+
+function writeWhole(fs: InMemoryFs, path: string, text: string, expected: string | null) {
+  if ((fs.files.get(path) ?? null) !== expected) return Promise.reject(new Error('stale snapshot'));
+  fs.files.set(path, text);
+  return Promise.resolve(null);
 }
 
 function localMs(year: number, month: number, day: number, hour = 10, min = 0): number {
@@ -223,6 +230,92 @@ describe('io/history daily storage, two-window CAS merge, 14-day prune, and 256 
     expect(fs.files.has(`${dir}/notes.json`)).toBe(true);
     expect(fs.files.has(`${dir}/2026-05-01.json.bak`)).toBe(true);
     expect(fs.files.has(`${dir}/README.md`)).toBe(true);
+  });
+
+  const oneMinuteFrom = (hour: number): HistoryDayRecord => {
+    const startMs = localMs(2026, 6, 15, hour);
+    return {
+      version: HISTORY_SCHEMA_VERSION,
+      date: '2026-06-15',
+      spans: [{ startMs, endMs: startMs + 60_000 }],
+      changes: [],
+      boardHours: [],
+    };
+  };
+
+  test.each([
+    ['making the file of a new day', 1, []],
+    ['filling the file of a new day', 2, []],
+    ['saving a day that has a file', 1, [oneMinuteFrom(10)]],
+  ])('a save cut off while %s leaves the old day, never half of one', async (_, cut, before) => {
+    const fs = createMemoryFs();
+    for (const day of before) await mergeAndSaveHistoryDay(day, fs.deps);
+    const cutOff = Promise.withResolvers<void>();
+    let writes = 0;
+    const saving = mergeAndSaveHistoryDay(oneMinuteFrom(12), {
+      ...fs.deps,
+      // As Herdr does: a new file grows in place, one that exists is replaced at the end.
+      writeTextFile: (path, text, expected) => {
+        writes += 1;
+        if (writes < cut) return writeWhole(fs, path, text, expected);
+        if (expected === null) fs.files.set(path, text.slice(0, text.length / 2));
+        cutOff.resolve();
+        return new Promise(() => {});
+      },
+    });
+    await Promise.race([saving, cutOff.promise]);
+
+    const unreadable: string[] = [];
+    const left = await loadHistoryDay('2026-06-15', {
+      ...fs.deps,
+      onReadFailure: (reason) => unreadable.push(reason),
+    });
+    expect(unreadable).toEqual([]);
+    expect(left?.spans ?? []).toEqual(before.flatMap((day) => day.spans));
+
+    expect((await mergeAndSaveHistoryDay(oneMinuteFrom(12), fs.deps)).saved).toBe(true);
+    expect((await loadHistoryDay('2026-06-15', fs.deps))?.spans).toEqual(
+      [...before, oneMinuteFrom(12)].flatMap((day) => day.spans),
+    );
+    expect(fs.files.size).toBe(1);
+  });
+
+  // The second window saves in full before each call of the first, also while the file is empty.
+  test.each([
+    ['no file', null],
+    ['the empty file another window has just made', ''],
+  ])('two windows that start a day at once keep both, from %s', async (_, found) => {
+    let meetings = 0;
+    for (let meetAt = 1; meetings === meetAt - 1; meetAt += 1) {
+      const fs = createMemoryFs();
+      const path = resolveHistoryFilePath('2026-06-15', fs.deps) ?? '';
+      if (found !== null) fs.files.set(path, found);
+      let calls = 0;
+      const meet = async (): Promise<void> => {
+        calls += 1;
+        if (calls !== meetAt) return;
+        meetings += 1;
+        expect((await mergeAndSaveHistoryDay(oneMinuteFrom(12), fs.deps)).saved).toBe(true);
+      };
+      const first = await mergeAndSaveHistoryDay(oneMinuteFrom(10), {
+        ...fs.deps,
+        readTextFile: async (file) => {
+          await meet();
+          return fs.files.get(file) ?? null;
+        },
+        writeTextFile: async (file, text, expected) => {
+          await meet();
+          return writeWhole(fs, file, text, expected);
+        },
+      });
+      expect(first.saved).toBe(true);
+      if (meetings < meetAt) break;
+      expect((await loadHistoryDay('2026-06-15', fs.deps))?.spans).toEqual(
+        [oneMinuteFrom(10), oneMinuteFrom(12)].flatMap((day) => day.spans),
+      );
+      expect([...fs.files.keys()]).toEqual([path]);
+    }
+    expect(meetings).toBe(3);
   });
 
   test('sets an unreadable or newer-version daily file aside once as <date>.unreadable.json before starting a new file', async () => {
@@ -656,9 +749,8 @@ describe('runtime/history-recorder throttling, gaps, and zero-text guarantee', (
       mkdir: () => Promise.resolve(undefined),
       readTextFile: (path) => Promise.resolve(files.get(path) ?? null),
       writeTextFile: async (path, text, expected) => {
-        writeCount += 1;
-        const callNum = writeCount;
-        if (callNum === 1) {
+        if (text !== '') writeCount += 1;
+        if (writeCount === 1) {
           notifyFirstWriteStarted?.();
           await new Promise<void>((resolveGate) => {
             releaseFirstWrite = resolveGate;
@@ -792,6 +884,7 @@ test('what is not in the files yet stays readable while a flush is writing it', 
     ioDeps: {
       ...fs.deps,
       writeTextFile: async (...args) => {
+        if (args[1] === '') return fs.deps.writeTextFile?.(...args) ?? null;
         isWriting = true;
         await new Promise<void>((resolve) => {
           finishWrite = resolve;
