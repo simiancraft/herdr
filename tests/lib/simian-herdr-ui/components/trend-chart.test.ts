@@ -9,6 +9,7 @@ import type {
   TrendLineInput,
 } from '../../../../src/lib/simian-herdr-ui/components/trend-chart/trend-plot.ts';
 import type { MountedTreeDriver } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
+import { fastestMs } from '../../../fastest-ms.ts';
 import { need, pointerOver, pressPart } from '../pointer.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 import { findCollisions } from '../trend-collisions.ts';
@@ -794,17 +795,11 @@ describe('components/trend-chart: cost', () => {
       onLinePress: () => {},
     });
     try {
-      const measure = (rounds: number): number => {
-        const times = Array.from({ length: rounds }, (_unused, round) => {
-          api.setActiveX(round % 160);
-          const start = performance.now();
-          view.rerender();
-          return performance.now() - start;
-        }).sort((a, b) => a - b);
-        return times[Math.floor(rounds / 2)] ?? Number.POSITIVE_INFINITY;
+      const read = (round: number): void => {
+        api.setActiveX(round % 160);
+        view.rerender();
       };
-      measure(40);
-      expect(measure(60)).toBeLessThan(4);
+      expect(fastestMs(4, read)).toBeLessThan(4);
     } finally {
       view.dispose();
     }

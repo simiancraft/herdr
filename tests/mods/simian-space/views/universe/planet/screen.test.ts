@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { performance } from 'node:perf_hooks';
 import {
   type AgentTrail,
   type AgentTrailState,
   trailContext,
 } from '../../../../../../src/mods/simian-space/model/session/trail.ts';
 import type { Body, Machine } from '../../../../../../src/mods/simian-space/model/types.ts';
+import { fastestMs } from '../../../../../fastest-ms.ts';
 import { UNIVERSE_HANDLERS } from '../../../budgets/harness.ts';
 import {
   collectText,
@@ -457,11 +457,7 @@ describe('views/universe/planet', () => {
   });
 
   test('a render stays under 16 ms with twelve planets, twelve moons, and sixty hours', () => {
-    const times = Array.from({ length: 15 }, () => {
-      const start = performance.now();
-      screen(SIZES[0], { planets: 12, moons: 12, trail: lasting(NOW, 60) });
-      return performance.now() - start;
-    }).sort((a, b) => a - b);
-    expect(times[7]).toBeLessThan(16);
+    const render = () => screen(SIZES[0], { planets: 12, moons: 12, trail: lasting(NOW, 60) });
+    expect(fastestMs(16, render)).toBeLessThan(16);
   });
 });

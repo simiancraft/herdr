@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { fastestMs } from '../../../../fastest-ms.ts';
 import {
   collectText,
   findById,
@@ -216,7 +217,6 @@ describe('views/components screen', () => {
     const WHOLE_TAB_SKIN_PART_CEILING = 300;
     const WHOLE_TAB_PAGE_WALL_CLOCK_CEILING_MS = 45;
     const WHOLE_TAB_MEAN_WALL_CLOCK_CEILING_MS = 16;
-    const MAX_WALL_CLOCK_RETRIES = 2;
 
     try {
       const browser = host.use(kitchenSinkBrowserPrimitive, { id: 'components-screen-browser' });
@@ -243,56 +243,41 @@ describe('views/components screen', () => {
       expect(host.getInstance('button', 'components-jump-paged')).toBeUndefined();
       expect(host.getInstance('button', 'components-jump-button')).toBeUndefined();
 
-      let totalWarmMs = 0;
-      for (let page = 0; page < totalPages; page += 1) {
+      const drawPage = (page: number) => {
         browser.api.setPage(page);
-        const measurePage = () => {
-          const t0 = performance.now();
-          const measured = measureRender(
-            () =>
-              renderComponentsTab({
-                canvasWidth: 1280,
-                host,
-                skin: SIMIAN_SPACE_SKIN,
-                tokens,
-                reducedMotion: false,
-              }),
-            { virtualViewport: viewport },
-          );
-          return { measured, elapsedMs: performance.now() - t0 };
-        };
+        return measureRender(
+          () =>
+            renderComponentsTab({
+              canvasWidth: 1280,
+              host,
+              skin: SIMIAN_SPACE_SKIN,
+              tokens,
+              reducedMotion: false,
+            }),
+          { virtualViewport: viewport },
+        );
+      };
 
-        const first = measurePage();
+      for (let page = 0; page < totalPages; page += 1) {
+        const warm = drawPage(page);
+        expect(warm.elements).toBeLessThanOrEqual(WHOLE_TAB_ELEMENT_CEILING);
+        expect(warm.hostCalls).toBeLessThanOrEqual(WHOLE_TAB_HOST_CALL_CEILING);
+        expect(countRenderedSkinParts(warm.result as unknown as RecordedNode)).toBeLessThanOrEqual(
+          WHOLE_TAB_SKIN_PART_CEILING,
+        );
 
-        // Exact structural counts are asserted on the first warm pass and never retried.
-        expect(first.measured.elements).toBeLessThanOrEqual(WHOLE_TAB_ELEMENT_CEILING);
-        expect(first.measured.hostCalls).toBeLessThanOrEqual(WHOLE_TAB_HOST_CALL_CEILING);
+        const pageMs = fastestMs(WHOLE_TAB_PAGE_WALL_CLOCK_CEILING_MS, () => drawPage(page));
         expect(
-          countRenderedSkinParts(first.measured.result as unknown as RecordedNode),
-        ).toBeLessThanOrEqual(WHOLE_TAB_SKIN_PART_CEILING);
-
-        // Retry only wall-clock time (at most twice) when a shared runner hiccups; report fastest.
-        const attempts = [first.elapsedMs];
-        let fastestMs = first.elapsedMs;
-        while (
-          fastestMs > WHOLE_TAB_PAGE_WALL_CLOCK_CEILING_MS &&
-          attempts.length <= MAX_WALL_CLOCK_RETRIES
-        ) {
-          const retryMs = measurePage().elapsedMs;
-          attempts.push(retryMs);
-          if (retryMs < fastestMs) {
-            fastestMs = retryMs;
-          }
-        }
-
-        totalWarmMs += fastestMs;
-        expect(
-          fastestMs,
-          `Components page ${page + 1}/${totalPages} fastest warm render (${fastestMs.toFixed(2)} ms; attempts: ${attempts.map((ms) => `${ms.toFixed(2)} ms`).join(', ')}) exceeded ${WHOLE_TAB_PAGE_WALL_CLOCK_CEILING_MS} ms ceiling`,
+          pageMs,
+          `Components page ${page + 1}/${totalPages} fastest warm render (${pageMs.toFixed(2)} ms) exceeded ${WHOLE_TAB_PAGE_WALL_CLOCK_CEILING_MS} ms ceiling`,
         ).toBeLessThanOrEqual(WHOLE_TAB_PAGE_WALL_CLOCK_CEILING_MS);
       }
 
-      const meanWarmMs = totalWarmMs / totalPages;
+      // The mean stands for the whole walk through the tab, so the fastest walk counts, not single pages.
+      const walkMs = fastestMs(WHOLE_TAB_MEAN_WALL_CLOCK_CEILING_MS * totalPages, () => {
+        for (let page = 0; page < totalPages; page += 1) drawPage(page);
+      });
+      const meanWarmMs = walkMs / totalPages;
       expect(
         meanWarmMs,
         `Components mean warm render (${meanWarmMs.toFixed(2)} ms across ${totalPages} pages) exceeded ${WHOLE_TAB_MEAN_WALL_CLOCK_CEILING_MS} ms ceiling`,

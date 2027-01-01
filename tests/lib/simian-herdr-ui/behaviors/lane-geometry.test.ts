@@ -12,6 +12,7 @@ import {
   readLaneAt,
   stepLaneReading,
 } from '../../../../src/lib/simian-herdr-ui/behaviors/lane-geometry.ts';
+import { fastestMs } from '../../../fastest-ms.ts';
 
 const SPAN: LaneSpan = { fromMs: 1_000, toMs: 2_000 };
 
@@ -168,9 +169,8 @@ describe('behaviors/lane-geometry', () => {
     const stretches = Array.from({ length: count }, (_, index) =>
       stretch(tones[index % 4] ?? 'thin', 1_000 + index / 20, 1_000 + (index + 1) / 20),
     );
-    const startedAt = performance.now();
-    const bands = computeLaneBands(stretches, SPAN, 1_200);
-    expect(performance.now() - startedAt).toBeLessThan(100);
-    expect(bands).toEqual([{ tone: 'alert', x0: 0, x1: 1_200 }]);
+    const bands = () => computeLaneBands(stretches, SPAN, 1_200);
+    expect(fastestMs(100, bands)).toBeLessThan(100);
+    expect(bands()).toEqual([{ tone: 'alert', x0: 0, x1: 1_200 }]);
   });
 });

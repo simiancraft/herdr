@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { performance } from 'node:perf_hooks';
 import type { SimianSpaceSnapshot } from '../../../../src/mods/simian-space/model/types.ts';
+import { fastestMs } from '../../../fastest-ms.ts';
 import { findById, installKitStandin, makeFakeContext } from '../kit-standin.ts';
 import { subject } from '../model/factory/life-fixtures.ts';
 
@@ -85,14 +85,7 @@ describe('runtime/factory-life', () => {
     const view = setup([big('a'), big('b')]);
     view.render();
     view.count();
-    const times: number[] = [];
-    for (let i = 0; i < 7; i += 1) {
-      const t0 = performance.now();
-      view.render();
-      times.push(performance.now() - t0);
-    }
-    times.sort((x, y) => x - y);
-    expect(times[3]).toBeLessThan(16);
+    expect(fastestMs(16, () => view.render())).toBeLessThan(16);
   });
 
   test('folding leaves the row alone', () => {

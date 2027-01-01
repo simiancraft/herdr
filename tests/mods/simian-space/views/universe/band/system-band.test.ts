@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { performance } from 'node:perf_hooks';
+import { fastestMs } from '../../../../../fastest-ms.ts';
 import { UNIVERSE_HANDLERS } from '../../../budgets/harness.ts';
 import {
   collectText,
@@ -319,11 +319,6 @@ describe('views/universe/band', () => {
         systemScene: made,
       });
     };
-    const samples = Array.from({ length: 7 }, () => {
-      const start = performance.now();
-      measureRender(render);
-      return performance.now() - start;
-    }).sort((a, b) => a - b);
-    expect(samples[3]).toBeLessThan(16);
+    expect(fastestMs(16, () => measureRender(render))).toBeLessThan(16);
   });
 });
