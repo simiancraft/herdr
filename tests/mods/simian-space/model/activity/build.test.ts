@@ -10,6 +10,7 @@ import type {
   HistoryDayRecord,
 } from '../../../../../src/mods/simian-space/model/history/types.ts';
 import type { RepositoryMoment } from '../../../../../src/mods/simian-space/model/types.ts';
+import { fastestMs } from '../../../../fastest-ms.ts';
 import {
   activity,
   afterwards,
@@ -356,15 +357,8 @@ describe('activity', () => {
 
   test('50 agents, 14 days, and 1,500 changes a day take well under 16 ms per call', () => {
     const big = largeInput();
-    // Other processes can only make a run slower, so the fastest one tells what the work costs.
-    let fastestMs = Infinity;
-    for (let i = 0; i < 25 && fastestMs >= 16; i += 1) {
-      const start = performance.now();
-      const view = buildActivity(big);
-      fastestMs = Math.min(fastestMs, performance.now() - start);
-      expect(view.agentLanes).toHaveLength(50);
-    }
-    expect(fastestMs).toBeLessThan(16);
+    expect(buildActivity(big).agentLanes).toHaveLength(50);
+    expect(fastestMs(16, () => buildActivity(big))).toBeLessThan(16);
   }, 30_000);
 });
 

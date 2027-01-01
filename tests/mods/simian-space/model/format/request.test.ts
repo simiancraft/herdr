@@ -12,6 +12,7 @@ import {
   NO_MESSAGE_REPORTED,
   NO_TASK_REPORTED,
 } from '../../../../../src/mods/simian-space/model/format/request.ts';
+import { fastestMs } from '../../../../fastest-ms.ts';
 
 describe('messageLine', () => {
   test('returns trimmed message or fallback when null or blank', () => {
@@ -100,31 +101,13 @@ describe('cleanPreviewBold and view-text selectors (requests, inspectors, and ev
 
   test('cleanPreviewBold stays linear on 100,000 repeated unclosed bold openers (under 1s)', () => {
     const LINEAR_CEILING_MS = 1_000;
-    const MAX_RETRIES = 2;
     const pathological = '**a '.repeat(100_000);
-    const measurePass = () => {
-      const start = performance.now();
-      const cleaned = cleanPreviewBold(pathological);
-      return { cleaned, elapsedMs: performance.now() - start };
-    };
-
-    const first = measurePass();
-    expect(first.cleaned).toBe(pathological);
-
-    const attempts = [first.elapsedMs];
-    let fastestMs = first.elapsedMs;
-    while (fastestMs >= LINEAR_CEILING_MS && attempts.length <= MAX_RETRIES) {
-      const retryMs = measurePass().elapsedMs;
-      attempts.push(retryMs);
-      if (retryMs < fastestMs) {
-        fastestMs = retryMs;
-      }
-    }
-
-    expect(
-      fastestMs,
-      `cleanPreviewBold fastest pass (${fastestMs.toFixed(2)} ms; attempts: ${attempts.map((ms) => `${ms.toFixed(2)} ms`).join(', ')}) reached ${LINEAR_CEILING_MS} ms ceiling`,
-    ).toBeLessThan(LINEAR_CEILING_MS);
+    let cleaned = '';
+    const fastest = fastestMs(LINEAR_CEILING_MS, () => {
+      cleaned = cleanPreviewBold(pathological);
+    });
+    expect(cleaned).toBe(pathological);
+    expect(fastest).toBeLessThan(LINEAR_CEILING_MS);
   });
 
   test('requests, inspector messages, and event title/detail always stay verbatim; only compact non-request previews clean bold', () => {
