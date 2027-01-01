@@ -82,6 +82,8 @@ export interface CompactButtonOptions extends BaseButtonOptions {
   variant: 'compact';
   label: string;
   icon?: string | undefined;
+  /** Leaves out the label, which stays the button's name for assistive technology. */
+  iconOnly?: boolean | undefined;
   tone?: CompactButtonTone | undefined;
   size?: CompactButtonSize | undefined;
   layout?: 'auto' | 'intrinsic' | undefined;
@@ -255,7 +257,8 @@ function renderCompact(t: UiTokens, o: CompactButtonOptions): NativeElement {
     const color = dis ? t.textDim : sel ? (keepSel ? palText : t.cyan) : palText;
     el.child(svg(o.icon).size(I.xs).flex_none().text_color(color));
   }
-  if (o.label) el.child(o.label);
+  if (o.icon !== undefined && o.iconOnly === true) el.accessibility_label(o.label);
+  else if (o.label) el.child(o.label);
   return applyKeyboardFocusMark(el, t, o.focused === true, 'button');
 }
 

@@ -484,6 +484,19 @@ describe('ui/button primitive', () => {
     );
     expect(stopped).toBe(true);
 
+    const drawn = measureRender(() =>
+      button(t, {
+        variant: 'compact',
+        id: 'phase-exits',
+        label: 'Exits',
+        icon: 'mods/simian-space/exits.svg',
+        iconOnly: true,
+        onClick: () => {},
+      }),
+    ).result;
+    expect(collectText(drawn)).toEqual([]);
+    expect(lastCallArg(drawn, 'accessibility_label')).toBe('Exits');
+
     const dangerSelected = measureRender(() =>
       button(t, {
         variant: 'compact',

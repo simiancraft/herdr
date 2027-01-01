@@ -36,8 +36,8 @@ export const FACTORY_DIAGRAM_PAD_X = 40;
 export const NARROW_DIAGRAM_BREAKPOINT_W = 760;
 const STATION_LABEL_MIN_BUDGET_W = 220;
 const STATION_GLYPH_SLOT_W = 20;
-/** What `HUMAN DECISIONS`, its button, and `5 to decide` take on one line, measured in a window. */
-const COUNT_WORDS_MIN_BOX_W = 267;
+/** What `HUMAN DECISIONS`, `Exits` with its icon, and `5 to decide` take on one line, measured in a window. */
+const COUNT_WORDS_MIN_BOX_W = 284;
 const MAX_STATION_GLYPHS = 7;
 
 const VIEWPORT_BUCKET_PX = 32;
@@ -304,22 +304,24 @@ export function isNarrowDiagram(diagramWidth: number): boolean {
   return diagramWidth < NARROW_DIAGRAM_BREAKPOINT_W;
 }
 
-/** Whether a phase box is so narrow that its counts drop their words, to leave the names whole. */
+/** Whether a phase box is so narrow that its counts and its button drop their words, to leave the names whole. */
 export function hasShortCounts(boxWidth: number): boolean {
   return boxWidth < COUNT_WORDS_MIN_BOX_W;
+}
+
+/** Whether a station row has room for how many cards stand behind its drawings; the total stays. */
+export function hasGlyphRest(boxWidth: number): boolean {
+  return boxWidth >= STATION_LABEL_MIN_BUDGET_W;
 }
 
 /**
  * Dynamic inline glyph cap for a station row inside a phase box of width `boxWidth`.
  * Reserves enough horizontal budget for the station code, readable label, and card count
- * before adding inline glyphs (0 at narrow 3-column widths like 1056px, up to 7 on wide canvases).
+ * before adding inline glyphs, up to 7 on wide canvases. One always stays: words go first.
  */
 export function stationGlyphLimit(boxWidth: number): number {
-  if (boxWidth < STATION_LABEL_MIN_BUDGET_W) {
-    return 0;
-  }
   const extra = Math.floor((boxWidth - STATION_LABEL_MIN_BUDGET_W) / STATION_GLYPH_SLOT_W);
-  return Math.min(MAX_STATION_GLYPHS, Math.max(0, extra));
+  return Math.min(MAX_STATION_GLYPHS, Math.max(1, extra));
 }
 
 /**

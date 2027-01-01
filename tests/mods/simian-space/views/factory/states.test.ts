@@ -28,6 +28,7 @@ import {
   makeFakeContext,
   type RecordedNode,
   resetHerdrMock,
+  signsOf,
 } from '../../kit-standin.ts';
 
 await installKitStandin();
@@ -136,10 +137,17 @@ describe('Registered Factory load states and registration form', () => {
       ),
     );
     const human = findById(root, 'phase-header-phase-human') as RecordedNode;
-    expect(collectText(human)).toEqual(['HUMAN DECISIONS', 'Exits', '5']);
+    expect(collectText(human)).toEqual(['HUMAN DECISIONS', '5']);
+    const exits = findById(root, 'phase-focus-phase-human') as RecordedNode;
+    expect(lastCallArg(exits, 'accessibility_label')).toBe('Exits');
+    expect(exits.tooltipText).toBe('Show all outgoing routes from Human Decisions');
     expect(human.tooltipText).toBe('Human Decisions');
     expect(findNodes(human, (n) => n.tooltipText === '5 to decide')).toHaveLength(1);
-    expect(collectText(findById(root, 'station-P1') as RecordedNode)).toContain('7 · 5 open');
+    expect(collectText(findById(root, 'station-P1') as RecordedNode)).toContain('5 of 7 open');
+    // One drawing of a kind stays; how many more there are goes before it.
+    const needs = findById(root, 'station-H1') as RecordedNode;
+    expect(collectText(needs)).toEqual(['H1', 'Needs decision', '3']);
+    expect(signsOf(needs)).toContain('kind-');
   });
 
   test('keep overview counts during the first read and failure, then leave without stale cards', () => {

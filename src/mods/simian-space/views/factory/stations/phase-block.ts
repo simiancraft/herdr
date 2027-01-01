@@ -126,7 +126,7 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
               family,
               familyCardIds,
               nowMs,
-              shortCounts,
+              boxWidth: box.width,
               handlers,
             }),
           ),
@@ -256,7 +256,7 @@ function buildPhaseTrailingZones(
   familyBadgeText: string | null,
   allUnavailable: boolean,
 ): NativeElement[] {
-  const { t, phase, focusedPhase, handlers } = props;
+  const { t, phase } = props;
   const zones: NativeElement[] = [];
 
   if (familyBadgeText !== null) {
@@ -272,7 +272,7 @@ function buildPhaseTrailingZones(
   }
 
   if (!allUnavailable) {
-    zones.push(renderPhaseFocusButton(t, phase, focusedPhase, handlers.onFocusPhase));
+    zones.push(renderPhaseFocusButton(props, hasShortCounts(props.box.width)));
   }
 
   const difference = overviewDifference(props.factory, phase.id, phaseTotal);
@@ -307,14 +307,14 @@ function buildPhaseTrailingZones(
 }
 
 function renderPhaseFocusButton(
-  t: UiTokens,
-  phase: Phase,
-  focusedPhase: boolean,
-  onFocusPhase: FactoryViewHandlers['onFocusPhase'],
+  { t, phase, focusedPhase, handlers }: PhaseBlockProps,
+  iconOnly: boolean,
 ): NativeElement {
   return button(t, {
     variant: 'compact',
     id: `phase-focus-${phase.id}`,
+    icon: ICONS.exits,
+    iconOnly,
     label: 'Exits',
     tone: 'panel-dim',
     size: 'mini',
@@ -324,6 +324,6 @@ function renderPhaseFocusButton(
     tooltip: focusedPhase
       ? 'Clear phase route focus (Esc)'
       : `Show all outgoing routes from ${phase.label}`,
-    onClick: (cx) => onFocusPhase(phase.id, cx),
+    onClick: (cx) => handlers.onFocusPhase(phase.id, cx),
   });
 }

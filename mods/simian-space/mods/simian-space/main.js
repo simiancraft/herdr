@@ -347,7 +347,7 @@ var FACTORY_DIAGRAM_PAD_X = 40;
 var NARROW_DIAGRAM_BREAKPOINT_W = 760;
 var STATION_LABEL_MIN_BUDGET_W = 220;
 var STATION_GLYPH_SLOT_W = 20;
-var COUNT_WORDS_MIN_BOX_W = 267;
+var COUNT_WORDS_MIN_BOX_W = 284;
 var MAX_STATION_GLYPHS = 7;
 var VIEWPORT_BUCKET_PX = 32;
 var EXACT_VIEWPORT_WIDTH_MAX = 1080;
@@ -505,12 +505,12 @@ function isNarrowDiagram(diagramWidth) {
 function hasShortCounts(boxWidth) {
   return boxWidth < COUNT_WORDS_MIN_BOX_W;
 }
+function hasGlyphRest(boxWidth) {
+  return boxWidth >= STATION_LABEL_MIN_BUDGET_W;
+}
 function stationGlyphLimit(boxWidth) {
-  if (boxWidth < STATION_LABEL_MIN_BUDGET_W) {
-    return 0;
-  }
   const extra = Math.floor((boxWidth - STATION_LABEL_MIN_BUDGET_W) / STATION_GLYPH_SLOT_W);
-  return Math.min(MAX_STATION_GLYPHS, Math.max(0, extra));
+  return Math.min(MAX_STATION_GLYPHS, Math.max(1, extra));
 }
 function layoutFactoryDiagram(blocks, width, edges, requestedBranch) {
   const branch2 = requestedBranch ?? (isNarrowDiagram(width) ? "delivery" : void 0);
@@ -2792,6 +2792,7 @@ var ICONS = {
   plus: "mods/simian-space/plus.svg",
   minus: "mods/simian-space/minus.svg",
   external: "mods/simian-space/external.svg",
+  exits: "mods/simian-space/exits.svg",
   replay: "mods/simian-space/replay.svg",
   live: "mods/simian-space/live.svg",
   info: "mods/simian-space/info.svg",
@@ -3868,8 +3869,9 @@ function openDecisions(stations, cards) {
 function stationCountLabel(station, cards, short = false) {
   const count = station.cardIds.length;
   const open = cards.filter((c) => c.stationId === station.id && c.trackerState === "open").length;
-  const noun = short ? "" : count === 1 ? " card" : " cards";
-  return `${count}${noun}${count !== open ? ` · ${open} open` : ""}`;
+  if (short) return count === open ? `${count}` : `${open} of ${count} open`;
+  const noun = count === 1 ? "card" : "cards";
+  return `${count} ${noun}${count !== open ? ` · ${open} open` : ""}`;
 }
 function overviewRoles(stations) {
   const present = stations.filter((s) => s.presence !== "blueprint-only");
@@ -40683,7 +40685,8 @@ function renderCompact(t, o) {
     const color2 = dis ? t.textDim : sel ? keepSel ? palText : t.cyan : palText;
     el.child(svg2(o.icon).size(I.xs).flex_none().text_color(color2));
   }
-  if (o.label) el.child(o.label);
+  if (o.icon !== void 0 && o.iconOnly === true) el.accessibility_label(o.label);
+  else if (o.label) el.child(o.label);
   return applyKeyboardFocusMark(el, t, o.focused === true, "button");
 }
 function renderInline(t, o) {
@@ -54507,11 +54510,11 @@ function renderStationIdentity(t, station, isSelected, isUnavailable) {
   );
 }
 function renderStationMetrics(props2, isUnavailable) {
-  const { t, factory, fIdx, station, view, selectedCardId, familyCardIds, handlers } = props2;
+  const { t, factory, fIdx, station, view, selectedCardId, familyCardIds, boxWidth, handlers } = props2;
   const cards = view?.cards ?? [];
   const split = (station.role === "decision" || station.role === "parked") && cards.some((c) => c.trackerState !== "open");
   const shown = split ? [] : view?.shown ?? [];
-  const remainder = view?.remainder ?? 0;
+  const remainder = hasGlyphRest(boxWidth) ? view?.remainder ?? 0 : 0;
   const discrepancies = view?.discrepancies ?? 0;
   return h_flex39().flex_none().items_center().gap(SPACE.s6).when(
     isUnavailable,
@@ -54550,7 +54553,7 @@ function renderStationMetrics(props2, isUnavailable) {
       div60().text_size(TEXT_SIZE.body).font_semibold().text_color(
         station.role === "decision" && !cards.some((c) => c.trackerState === "open") ? t.text : stationCountColor(t, station)
       ).child(
-        split ? stationCountLabel(station, cards, props2.shortCounts) : String(cards.length)
+        split ? stationCountLabel(station, cards, hasShortCounts(boxWidth)) : String(cards.length)
       )
     )
   );
@@ -54627,7 +54630,7 @@ function renderPhaseBlock(props2) {
         family,
         familyCardIds,
         nowMs,
-        shortCounts,
+        boxWidth: box.width,
         handlers
       })
     )
@@ -54707,7 +54710,7 @@ function resolvePhaseColors(t, summary, deadLetter, allUnavailable, focusedPhase
   return { tone, title: title2, total };
 }
 function buildPhaseTrailingZones(props2, colors, { phaseTotal, openDecisions: openDecisions2 }, familyBadgeText, allUnavailable) {
-  const { t, phase, focusedPhase, handlers } = props2;
+  const { t, phase } = props2;
   const zones = [];
   if (familyBadgeText !== null) {
     zones.push(
@@ -54721,7 +54724,7 @@ function buildPhaseTrailingZones(props2, colors, { phaseTotal, openDecisions: op
     );
   }
   if (!allUnavailable) {
-    zones.push(renderPhaseFocusButton(t, phase, focusedPhase, handlers.onFocusPhase));
+    zones.push(renderPhaseFocusButton(props2, hasShortCounts(props2.box.width)));
   }
   const difference = overviewDifference(props2.factory, phase.id, phaseTotal);
   const people = props2.stations.some((s) => s.role === "decision" || s.role === "parked");
@@ -54739,10 +54742,12 @@ function buildPhaseTrailingZones(props2, colors, { phaseTotal, openDecisions: op
   );
   return zones;
 }
-function renderPhaseFocusButton(t, phase, focusedPhase, onFocusPhase) {
+function renderPhaseFocusButton({ t, phase, focusedPhase, handlers }, iconOnly) {
   return button2(t, {
     variant: "compact",
     id: `phase-focus-${phase.id}`,
+    icon: ICONS.exits,
+    iconOnly,
     label: "Exits",
     tone: "panel-dim",
     size: "mini",
@@ -54750,7 +54755,7 @@ function renderPhaseFocusButton(t, phase, focusedPhase, onFocusPhase) {
     selected: focusedPhase,
     stopMouseDown: true,
     tooltip: focusedPhase ? "Clear phase route focus (Esc)" : `Show all outgoing routes from ${phase.label}`,
-    onClick: (cx) => onFocusPhase(phase.id, cx)
+    onClick: (cx) => handlers.onFocusPhase(phase.id, cx)
   });
 }
 
@@ -78007,7 +78012,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "6f9d36d60e5ab935" : "source";
+var BUILD_MARK = true ? "2f6cd653b4d4003b" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

@@ -32,8 +32,9 @@ export function openDecisions(stations: readonly Station[], cards: readonly Card
 export function stationCountLabel(station: Station, cards: readonly Card[], short = false) {
   const count = station.cardIds.length;
   const open = cards.filter((c) => c.stationId === station.id && c.trackerState === 'open').length;
-  const noun = short ? '' : count === 1 ? ' card' : ' cards';
-  return `${count}${noun}${count !== open ? ` · ${open} open` : ''}`;
+  if (short) return count === open ? `${count}` : `${open} of ${count} open`;
+  const noun = count === 1 ? 'card' : 'cards';
+  return `${count} ${noun}${count !== open ? ` · ${open} open` : ''}`;
 }
 
 export function overviewRoles(stations: readonly Station[]) {

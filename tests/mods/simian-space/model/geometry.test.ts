@@ -13,6 +13,7 @@ import {
   FACTORY_DIAGRAM_PAD_X,
   HELPER_PILL_HEIGHT_PX,
   HELPER_PILL_RESERVED_WIDTH_PX,
+  hasGlyphRest,
   hasShortCounts,
   isMoonClearOfPill,
   isNarrowDiagram,
@@ -199,17 +200,20 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(computeDiagramWidth(20)).toBe(0);
   });
 
-  test('counts drop their words where the longest phase header does not fit on its line', () => {
-    expect([210, 266, 267, 400].map(hasShortCounts)).toEqual([true, true, false, false]);
+  test('counts and the button drop their words where the longest phase header does not fit on its line', () => {
+    expect([210, 283, 284, 400].map(hasShortCounts)).toEqual([true, true, false, false]);
   });
 
-  test('stationGlyphLimit scales monotonically with box width and protects station labels at narrow 3-column widths', () => {
-    // At 1056px window (canvas 824 -> diagram 784 -> 3 columns -> boxWidth ~220px),
-    // glyphs step back to 0 so labels like "A1 Inbox" stay readable without crowding.
+  test('stationGlyphLimit grows with the box and leaves one drawing in the narrowest', () => {
+    // At 1056px window (canvas 824 -> diagram 784 -> 3 columns -> boxWidth ~220px) one glyph
+    // stays: the kind of the work is the last thing to go, after the words.
     const layout1056 = layoutFactoryDiagram(blocksFor(0), computeDiagramWidth(1056 - 232), []);
     const box1056 = layout1056.boxes.get('0');
     expect(box1056).toBeDefined();
-    expect(stationGlyphLimit(box1056?.width ?? 0)).toBe(0);
+    expect(stationGlyphLimit(box1056?.width ?? 0)).toBe(1);
+
+    expect(hasGlyphRest(box1056?.width ?? 0)).toBe(true);
+    expect(hasGlyphRest(210)).toBe(false);
 
     // At 1600px wide (canvas 1368 -> diagram 1328 -> 3 columns -> boxWidth ~382px), full 7 glyphs fit.
     const layout1600 = layoutFactoryDiagram(blocksFor(0), computeDiagramWidth(1600 - 232), []);
@@ -221,7 +225,7 @@ describe('model/geometry layoutFactoryDiagram', () => {
     let prev = 0;
     for (let w = 100; w <= 600; w += 5) {
       const cap = stationGlyphLimit(w);
-      expect(cap).toBeGreaterThanOrEqual(0);
+      expect(cap).toBeGreaterThanOrEqual(1);
       expect(cap).toBeLessThanOrEqual(7);
       expect(cap).toBeGreaterThanOrEqual(prev);
       prev = cap;
