@@ -200,7 +200,8 @@ export function laneReadingAtEdge(track: LaneTrack, edge: 'first' | 'last'): Lan
   return stretch;
 }
 
-function markRoom(count: number): number {
+/** How far the next mark has to stand from one of `count` moments. */
+export function markRoom(count: number): number {
   return count === 1 ? MARK_DISTANCE : COUNT_ROOM + COUNT_DIGIT * String(count).length;
 }
 

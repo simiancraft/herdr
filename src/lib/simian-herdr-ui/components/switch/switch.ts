@@ -229,7 +229,7 @@ export function renderSwitch(
 
   const textColumn =
     labelEl !== null && descEl !== null
-      ? v_flex().gap(env.tokens.space.s2).children([labelEl, descEl])
+      ? v_flex().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl])
       : (labelEl ?? descEl);
 
   const rootEl = renderPart({
@@ -242,7 +242,8 @@ export function renderSwitch(
     children: [trackEl, textColumn, spinnerEl],
   });
 
-  return rootEl ?? div().id(options.id);
+  // Never wider than its place: there the words break into lines.
+  return rootEl?.max_w_full() ?? div().id(options.id);
 }
 
 function projectSwitchPartState(s: SwitchStoreState): SwitchPartState {

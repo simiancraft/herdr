@@ -409,7 +409,7 @@ function factoryCard(
   const age = counts ? formatFactoryRefreshAge(f.refreshedAtMs, now) : null;
   const freshness = age
     ? f.staleError
-      ? `Cached · ${age}`
+      ? `Cached ${age}`
       : `Read ${age}`
     : f.staleError
       ? row.status
@@ -426,7 +426,7 @@ function factoryCard(
         .truncate()
         .tooltip(freshness),
     );
-  if (f.staleError)
+  if (f.staleError && retry !== undefined)
     strip.child(
       button(t, {
         variant: 'compact',
@@ -438,7 +438,7 @@ function factoryCard(
         size: 'sm',
         onClick: (cx) => {
           cx.stop_propagation();
-          retry?.(f.id, cx);
+          retry(f.id, cx);
         },
       }),
     );

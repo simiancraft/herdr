@@ -32834,7 +32834,7 @@ function renderTrackPicture(id, drawing, lines, size2, tokens4, fade) {
   if (litMarks.marks.length > 0) {
     layers.push(renderMarks(`${id}-lit`, litMarks, size2, tokens4));
     if (litMarks.marks.some((mark) => mark.moments.length > 1)) {
-      layers.push(renderCounts(`${id}-counts`, litMarks.marks, tokens4));
+      layers.push(renderCounts(`${id}-counts`, litMarks.marks, size2.width, tokens4));
     }
   }
   return div7().absolute().inset_0().children(layers);
@@ -33031,12 +33031,18 @@ function strokeShape(id, outlines, strokeColor, strokeWidth) {
   const [points, ...moreLines] = outlines;
   return points === void 0 ? null : { id, points, moreLines, strokeColor, strokeWidth };
 }
-function renderCounts(id, marks, tokens4) {
-  const counts = layer(id).font_family(READOUT_FONT).text_size(tokens4.fontSize.nano).line_height(`${tokens4.lineHeight.tight}px`).text_color(tokens4.colors.foreground);
+function renderCounts(id, marks, width, tokens4) {
+  const counts = layer(id).font_family(READOUT_FONT).text_size(tokens4.fontSize.nano).line_height(`${tokens4.lineHeight.tight}px`).text_color(tokens4.colors.foreground).whitespace_nowrap();
+  let free = 0;
   for (const { moments, x } of marks) {
+    const room = markRoom(moments.length);
+    const isLeft = x + room > width && x - room >= free;
+    free = x + room;
     if (moments.length < 2) continue;
+    const count = div7().absolute().top(MARK_ROW_Y - COUNT_OFFSET_Y).child(String(moments.length));
+    const near = Math.round(x);
     counts.child(
-      div7().absolute().left(Math.round(x) + COUNT_OFFSET_X).top(MARK_ROW_Y - COUNT_OFFSET_Y).child(String(moments.length))
+      isLeft ? count.right(width - near + COUNT_OFFSET_X) : count.left(near + COUNT_OFFSET_X)
     );
   }
   return counts;
@@ -47487,11 +47493,11 @@ function factoryCard(t, row, w, sky, now, focus2, open, retry, look) {
     }
   }
   const age = counts ? formatFactoryRefreshAge(f.refreshedAtMs, now) : null;
-  const freshness = age ? f.staleError ? `Cached · ${age}` : `Read ${age}` : f.staleError ? row.status : "Waiting";
+  const freshness = age ? f.staleError ? `Cached ${age}` : `Read ${age}` : f.staleError ? row.status : "Waiting";
   const strip = h_flex30().h(CONTROL.actionButtonIconH).w_full().items_center().gap(SPACE.s5).child(
     text2(freshness, TEXT_SIZE.caption, t.textMuted).flex_1().min_w(SPACE.s0).truncate().tooltip(freshness)
   );
-  if (f.staleError)
+  if (f.staleError && retry !== void 0)
     strip.child(
       button2(t, {
         variant: "compact",
@@ -47503,7 +47509,7 @@ function factoryCard(t, row, w, sky, now, focus2, open, retry, look) {
         size: "sm",
         onClick: (cx) => {
           cx.stop_propagation();
-          retry?.(f.id, cx);
+          retry(f.id, cx);
         }
       })
     );
@@ -49851,7 +49857,7 @@ function renderCheckbox(context, options) {
     part: instance.part("spinner"),
     pendingIndicator: true
   });
-  const textColumn = labelEl !== null && descEl !== null ? v_flex36().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
+  const textColumn = labelEl !== null && descEl !== null ? v_flex36().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
   const rootEl = renderPart({
     ...shared2,
     part: instance.part("root"),
@@ -49860,7 +49866,7 @@ function renderCheckbox(context, options) {
     tooltip: tooltip3,
     children: [boxEl, textColumn, spinnerEl]
   });
-  return rootEl ?? div61().id(options.id);
+  return rootEl?.max_w_full() ?? div61().id(options.id);
 }
 function projectCheckboxPartState(s) {
   return {
@@ -53022,7 +53028,7 @@ function renderSwitch(context, options) {
     part: instance.part("spinner"),
     pendingIndicator: true
   });
-  const textColumn = labelEl !== null && descEl !== null ? v_flex55().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
+  const textColumn = labelEl !== null && descEl !== null ? v_flex55().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
   const rootEl = renderPart({
     ...shared2,
     part: instance.part("root"),
@@ -53032,7 +53038,7 @@ function renderSwitch(context, options) {
     tooltip: options.tooltip,
     children: [trackEl, textColumn, spinnerEl]
   });
-  return rootEl ?? div84().id(options.id);
+  return rootEl?.max_w_full() ?? div84().id(options.id);
 }
 function projectSwitchPartState(s) {
   return {
@@ -62144,12 +62150,14 @@ function createFactoryLooksRegistrationAdapter(options) {
         const card3 = factoryCardFrame(t, id, {
           picture: thumb,
           name: nameNode,
-          line: div118().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(`${factory.repository} · ${status}`)
+          line: div118().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(factory.repository)
         });
         decorateCard(t, card3, id);
         const editorOpen = controller.openEditorId === id;
         card3.child(
-          h_flex84().w_full().items_center().justify_end().gap(SPACE.s8).child(
+          h_flex84().w_full().items_center().gap(SPACE.s8).child(
+            div118().flex_1().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(status)
+          ).child(
             button2(t, {
               variant: "compact",
               id: `registration-looks-${id}`,
@@ -76477,7 +76485,8 @@ function renderActiveCanvasZone(frame3, deps) {
           budget.canvasHeight,
           deps.focusedMemberId ?? null,
           deps.handlers.shell.onSelectFactory,
-          deps.handlers.factory.onRetryFactory,
+          // Demo has no board to read, so its cards offer no Retry.
+          nav.demoMode ? void 0 : deps.handlers.factory.onRetryFactory,
           (cx) => deps.handlers.settings.onSelectSection("factories", cx),
           deps.factorySkies,
           deps.handles.bandScroll,
@@ -76841,7 +76850,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "ef93f09c31bf1fc6" : "source";
+var BUILD_MARK = true ? "b37e4f358ca3dcda" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "ef93f09c31bf1fc6" : "source";
+var BUILD_MARK = true ? "b37e4f358ca3dcda" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -30450,7 +30450,7 @@ function renderCheckbox(context, options) {
     part: instance.part("spinner"),
     pendingIndicator: true
   });
-  const textColumn = labelEl !== null && descEl !== null ? v_flex15().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
+  const textColumn = labelEl !== null && descEl !== null ? v_flex15().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
@@ -30459,7 +30459,7 @@ function renderCheckbox(context, options) {
     tooltip: tooltip2,
     children: [boxEl, textColumn, spinnerEl]
   });
-  return rootEl ?? div32().id(options.id);
+  return rootEl?.max_w_full() ?? div32().id(options.id);
 }
 function projectCheckboxPartState(s) {
   return {
@@ -35932,7 +35932,7 @@ function renderSwitch(context, options) {
     part: instance.part("spinner"),
     pendingIndicator: true
   });
-  const textColumn = labelEl !== null && descEl !== null ? v_flex23().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
+  const textColumn = labelEl !== null && descEl !== null ? v_flex23().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
@@ -35942,7 +35942,7 @@ function renderSwitch(context, options) {
     tooltip: options.tooltip,
     children: [trackEl, textColumn, spinnerEl]
   });
-  return rootEl ?? div46().id(options.id);
+  return rootEl?.max_w_full() ?? div46().id(options.id);
 }
 function projectSwitchPartState(s) {
   return {
@@ -44864,7 +44864,7 @@ function renderTrackPicture(id, drawing, lines, size2, tokens, fade) {
   if (litMarks.marks.length > 0) {
     layers.push(renderMarks2(`${id}-lit`, litMarks, size2, tokens));
     if (litMarks.marks.some((mark) => mark.moments.length > 1)) {
-      layers.push(renderCounts(`${id}-counts`, litMarks.marks, tokens));
+      layers.push(renderCounts(`${id}-counts`, litMarks.marks, size2.width, tokens));
     }
   }
   return div64().absolute().inset_0().children(layers);
@@ -45061,12 +45061,18 @@ function strokeShape(id, outlines, strokeColor, strokeWidth) {
   const [points, ...moreLines] = outlines;
   return points === void 0 ? null : { id, points, moreLines, strokeColor, strokeWidth };
 }
-function renderCounts(id, marks, tokens) {
-  const counts = layer(id).font_family(READOUT_FONT).text_size(tokens.fontSize.nano).line_height(`${tokens.lineHeight.tight}px`).text_color(tokens.colors.foreground);
+function renderCounts(id, marks, width, tokens) {
+  const counts = layer(id).font_family(READOUT_FONT).text_size(tokens.fontSize.nano).line_height(`${tokens.lineHeight.tight}px`).text_color(tokens.colors.foreground).whitespace_nowrap();
+  let free = 0;
   for (const { moments, x } of marks) {
+    const room = markRoom(moments.length);
+    const isLeft = x + room > width && x - room >= free;
+    free = x + room;
     if (moments.length < 2) continue;
+    const count = div64().absolute().top(MARK_ROW_Y - COUNT_OFFSET_Y).child(String(moments.length));
+    const near = Math.round(x);
     counts.child(
-      div64().absolute().left(Math.round(x) + COUNT_OFFSET_X).top(MARK_ROW_Y - COUNT_OFFSET_Y).child(String(moments.length))
+      isLeft ? count.right(width - near + COUNT_OFFSET_X) : count.left(near + COUNT_OFFSET_X)
     );
   }
   return counts;
@@ -55399,7 +55405,7 @@ function renderRadio(context, options) {
       part: instance.part("description", props),
       children: item.description !== void 0 ? [item.description] : []
     });
-    const text = labelEl && descEl ? v_flex53().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
+    const text = labelEl && descEl ? v_flex53().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
     return renderPart({
       ...shared,
       part: instance.part("item", props),
@@ -55415,7 +55421,7 @@ function renderRadio(context, options) {
     container: orientation === "horizontal" ? "row" : "column",
     children
   });
-  return rootEl ?? div87().id(options.id);
+  return rootEl?.max_w_full() ?? div87().id(options.id);
 }
 function syncFields(o) {
   return {

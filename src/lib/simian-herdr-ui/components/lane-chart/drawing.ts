@@ -20,6 +20,7 @@ import {
   type LaneStretchTone,
   type LaneTrack,
   laneX,
+  markRoom,
 } from '../../behaviors/lane-geometry.ts';
 import { type KitTokens, READOUT_FONT } from '../../skins/tokens.ts';
 
@@ -188,7 +189,7 @@ export function renderTrackPicture(
   if (litMarks.marks.length > 0) {
     layers.push(renderMarks(`${id}-lit`, litMarks, size, tokens));
     if (litMarks.marks.some((mark) => mark.moments.length > 1)) {
-      layers.push(renderCounts(`${id}-counts`, litMarks.marks, tokens));
+      layers.push(renderCounts(`${id}-counts`, litMarks.marks, size.width, tokens));
     }
   }
   return div().absolute().inset_0().children(layers);
@@ -502,21 +503,35 @@ function strokeShape(
   return points === undefined ? null : { id, points, moreLines, strokeColor, strokeWidth };
 }
 
-// The text style stands on the layer, so a count is little more than its place.
-function renderCounts(id: string, marks: readonly LaneMark[], tokens: KitTokens): NativeElement {
+/**
+ * A count stands right of its mark, or left of it where the track ends before the count does. The
+ * text style stands on the layer, so a count is little more than its place.
+ */
+function renderCounts(
+  id: string,
+  marks: readonly LaneMark[],
+  width: number,
+  tokens: KitTokens,
+): NativeElement {
   const counts = layer(id)
     .font_family(READOUT_FONT)
     .text_size(tokens.fontSize.nano)
     .line_height(`${tokens.lineHeight.tight}px`)
-    .text_color(tokens.colors.foreground);
+    .text_color(tokens.colors.foreground)
+    .whitespace_nowrap();
+  let free = 0;
   for (const { moments, x } of marks) {
+    const room = markRoom(moments.length);
+    const isLeft = x + room > width && x - room >= free;
+    free = x + room;
     if (moments.length < 2) continue;
+    const count = div()
+      .absolute()
+      .top(MARK_ROW_Y - COUNT_OFFSET_Y)
+      .child(String(moments.length));
+    const near = Math.round(x);
     counts.child(
-      div()
-        .absolute()
-        .left(Math.round(x) + COUNT_OFFSET_X)
-        .top(MARK_ROW_Y - COUNT_OFFSET_Y)
-        .child(String(moments.length)),
+      isLeft ? count.right(width - near + COUNT_OFFSET_X) : count.left(near + COUNT_OFFSET_X),
     );
   }
   return counts;

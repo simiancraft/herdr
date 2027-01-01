@@ -319,7 +319,7 @@ export function renderRadio(
     });
     const text =
       labelEl && descEl
-        ? v_flex().gap(env.tokens.space.s2).children([labelEl, descEl])
+        ? v_flex().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl])
         : (labelEl ?? descEl);
     return renderPart({
       ...shared,
@@ -337,7 +337,8 @@ export function renderRadio(
     container: orientation === 'horizontal' ? 'row' : 'column',
     children,
   });
-  return rootEl ?? div().id(options.id);
+  // Never wider than its place: there the words break into lines.
+  return rootEl?.max_w_full() ?? div().id(options.id);
 }
 
 function syncFields(o: RadioOptions) {
