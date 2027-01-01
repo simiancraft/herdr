@@ -77398,7 +77398,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "85aaf52d7949b391" : "source";
+var BUILD_MARK = true ? "2851667ddd2856c2" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -78941,7 +78941,9 @@ var AtlasView = class {
       candidates.push(mark);
     }
     const priority2 = (m) => m.site.target.kind === "machine" ? -1 : attention.has(m.site.key) ? m.site.target.kind === "body" ? 0 : 1 : m.site.key === selectedKey ? 2 : failures.has(m.site.key) ? 2.5 : m.endpoint ? 3 : m.site.target.kind === "system" ? 4 : 5;
-    candidates.sort((a, b) => priority2(a) - priority2(b));
+    const order = /* @__PURE__ */ new Map();
+    for (const mark of candidates) order.set(mark, priority2(mark));
+    candidates.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
     let doorAt = null;
     const settleMoving = () => {
       if (picked && way && visible(p, picked, picked.radius)) {
@@ -79644,12 +79646,12 @@ function title(node) {
   if (node.kind === "system") return node.value.name;
   return planetCardPresentation(node.value).heading;
 }
-function tile(p, node, selected, actions2) {
+function tile(p, lens, node, selected, actions2) {
   const { camera, t } = p;
-  const z = camera.zoom;
+  const z = lens.zoom;
   const name = title(node);
   const action = node.kind === "machine" ? node.children.length ? "Collapse" : "Expand" : node.kind === "body" ? "Inspect" : "Open system";
-  const root = div154().id(node.key).absolute().left(Math.round(camera.x + z * node.x)).top(Math.round(camera.y + z * (node.center - node.h / 2))).w(Math.round(node.w * z)).h(Math.round(node.h * z)).overflow_hidden().bg(selected ? t.scrimSelected : t.scrimCard).border(selected ? RULE.medium : RULE.hairline).border_color(selected ? t.cyan : node.children.length ? t.borderStrong : t.hairline).font_family(HEADING_FONT2).text_color(t.text).cursor_pointer().hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted)).accessibility_label(`${action} ${name}`);
+  const root = div154().id(node.key).absolute().left(Math.round(lens.x + z * node.x)).top(Math.round(lens.y + z * (node.center - node.h / 2))).w(Math.round(node.w * z)).h(Math.round(node.h * z)).overflow_hidden().bg(selected ? t.scrimSelected : t.scrimCard).border(selected ? RULE.medium : RULE.hairline).border_color(selected ? t.cyan : node.children.length ? t.borderStrong : t.hairline).font_family(HEADING_FONT2).text_color(t.text).cursor_pointer().hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted)).accessibility_label(`${action} ${name}`);
   if (actions2.moving)
     root.transition("left", { duration: 220, easing: "ease-out" }).transition("top", { duration: 220, easing: "ease-out" });
   onPressClick(root, node.key, (e, cx) => {
@@ -79690,8 +79692,8 @@ function tile(p, node, selected, actions2) {
   else parentCard(root, p, node, z, name, actions2);
   return root;
 }
-function viewSlot(p, node, actions2) {
-  const labeled = p.camera.zoom >= 1;
+function viewSlot(p, node, z, actions2) {
+  const labeled = z >= 1;
   const vertical = labeled && node.kind === "system";
   const width = vertical ? 32 : labeled ? 46 : VIEW_SLOT_W;
   const height = vertical ? 30 : 24;
@@ -79776,11 +79778,11 @@ function parentCard(root, p, node, z, name, actions2) {
   ).child(text3);
   const sideView = folded && compact;
   if (!(machine || sideView || compact && !actions2.hovered))
-    header.child(viewSlot(p, node, actions2));
+    header.child(viewSlot(p, node, z, actions2));
   stack.child(header);
   if (folded) stack.child(preview(p, node, z, sideView ? 24 : 0));
   label3.child(stack);
-  if (sideView) label3.child(viewSlot(p, node, actions2));
+  if (sideView) label3.child(viewSlot(p, node, z, actions2));
   const foldWords = `${node.children.length ? "Collapse" : "Expand"} ${name}`;
   if (node.count)
     label3.child(
@@ -79890,7 +79892,7 @@ function planet(root, p, node, z, name, actions2) {
     )
   );
   if (z >= 0.8) {
-    header.child(viewSlot(p, node, actions2));
+    header.child(viewSlot(p, node, z, actions2));
     const opening = p.terminalAction(body);
     const available = opening.available && !lastKnown;
     const hint = lastKnown ? "Machine unavailable" : actionTooltip(opening);
@@ -79966,7 +79968,7 @@ function planet(root, p, node, z, name, actions2) {
     }
   }
   content.child(info);
-  if (isViewBeside) content.child(viewSlot(p, node, actions2));
+  if (isViewBeside) content.child(viewSlot(p, node, z, actions2));
   if (helpers.length) {
     content.child(
       moonLine(
@@ -80061,14 +80063,15 @@ var TreeView = class {
       cx.notify();
     };
     const moving = !p.reducedMotion && Date.now() < this.moveUntil;
+    const lens = { x: camera.x, y: camera.y, zoom: z };
     if (forest.polar) spokes(canvas, p, forest, path);
     const draw = (node) => {
-      const x = camera.x + node.x * z;
-      const y = camera.y + (node.center - node.h / 2) * z;
-      if (!forest.polar) connectors(canvas, p, node, path);
+      const x = lens.x + node.x * z;
+      const y = lens.y + (node.center - node.h / 2) * z;
+      if (!forest.polar) connectors(canvas, p, lens, node, path);
       if (x + node.w * z > 0 && x < width && y + node.h * z > 0 && y < height) {
         canvas.child(
-          tile(p, node, node === selected, {
+          tile(p, lens, node, node === selected, {
             moving,
             radial: this.branches.style === "radial",
             hovered: this.hovered === node.key,
@@ -80198,14 +80201,15 @@ function spokes(canvas, p, forest, path) {
       );
   }
 }
-function connectors(canvas, p, node, path) {
+function connectors(canvas, p, lens, node, path) {
   const first = node.children[0], last = node.children.at(-1);
   if (!(first && last)) return;
-  const { camera, t } = p;
-  const screenY = (branch2) => Math.round(camera.y + camera.zoom * branch2.center);
+  const { t } = p;
+  const { x: left, y: top, zoom } = lens;
+  const screenY = (branch2) => Math.round(top + zoom * branch2.center);
   if (screenY(last) < 0 || screenY(first) > p.canvasHeight) return;
-  const start = Math.round(camera.x + camera.zoom * (node.x + node.w));
-  const rail = Math.round((start + camera.x + camera.zoom * first.x) / 2);
+  const start = Math.round(left + zoom * (node.x + node.w));
+  const rail = Math.round((start + left + zoom * first.x) / 2);
   const line = (x1, y1, x2, y2, active) => {
     const x = Math.max(0, x1), y = Math.max(0, Math.min(y1, y2));
     const right = Math.min(p.canvasWidth, x2), bottom = Math.min(p.canvasHeight, Math.max(y1, y2));
@@ -80222,8 +80226,8 @@ function connectors(canvas, p, node, path) {
     const active = path.includes(child);
     const y = screenY(child);
     if (active) line(rail, origin, rail, y, true);
-    const from = previous?.center === child.center ? Math.round(camera.x + camera.zoom * (previous.x + previous.w)) : rail;
-    line(from, y, Math.round(camera.x + camera.zoom * child.x), y, active);
+    const from = previous?.center === child.center ? Math.round(left + zoom * (previous.x + previous.w)) : rail;
+    line(from, y, Math.round(left + zoom * child.x), y, active);
     previous = child;
   }
 }
@@ -82313,18 +82317,22 @@ function resolveMemberForStop(state, stop) {
   }
   return stop.members[0] ?? null;
 }
+function isInOrder(members, order) {
+  if (order?.length !== members.length) return false;
+  for (let i = 0; i < members.length; i += 1) if (members[i]?.id !== order[i]) return false;
+  return true;
+}
 function withSnapshotOrders(state, path) {
-  let changed = false;
-  const nextOrders = new Map(state.lastOrderByStop);
-  for (const stop of path.stops) {
-    const ids = stop.members.map((m) => m.id);
-    const prev = nextOrders.get(stop.id);
-    if (prev === void 0 || prev.length !== ids.length || prev.some((v, idx) => v !== ids[idx])) {
-      nextOrders.set(stop.id, ids);
-      changed = true;
-    }
+  let nextOrders = null;
+  for (const { id, members } of path.stops) {
+    if (isInOrder(members, (nextOrders ?? state.lastOrderByStop).get(id))) continue;
+    nextOrders ??= new Map(state.lastOrderByStop);
+    nextOrders.set(
+      id,
+      members.map((m) => m.id)
+    );
   }
-  return changed ? { ...state, lastOrderByStop: nextOrders } : state;
+  return nextOrders === null ? state : { ...state, lastOrderByStop: nextOrders };
 }
 function focusOn(state, stop, member, path, options) {
   const nextRemembered = new Map(state.rememberedByStop);

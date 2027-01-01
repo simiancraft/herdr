@@ -286,7 +286,9 @@ export class AtlasView {
                 : m.site.target.kind === 'system'
                   ? 4
                   : 5;
-    candidates.sort((a, b) => priority(a) - priority(b));
+    const order = new Map<Mark, number>();
+    for (const mark of candidates) order.set(mark, priority(mark));
+    candidates.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
     let doorAt: Box | null = null;
     const settleMoving = () => {
       // The names of the machines stand by now, and every other name makes room for the button.

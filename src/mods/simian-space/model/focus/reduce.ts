@@ -529,18 +529,24 @@ function resolveMemberForStop(state: FocusState, stop: FocusStop): FocusMember |
   return stop.members[0] ?? null;
 }
 
+/** Runs for every stop in every render, so it makes no list of its own to compare. */
+function isInOrder(members: readonly FocusMember[], order: readonly string[] | undefined): boolean {
+  if (order?.length !== members.length) return false;
+  for (let i = 0; i < members.length; i += 1) if (members[i]?.id !== order[i]) return false;
+  return true;
+}
+
 function withSnapshotOrders(state: FocusState, path: FocusPath): FocusState {
-  let changed = false;
-  const nextOrders = new Map(state.lastOrderByStop);
-  for (const stop of path.stops) {
-    const ids = stop.members.map((m) => m.id);
-    const prev = nextOrders.get(stop.id);
-    if (prev === undefined || prev.length !== ids.length || prev.some((v, idx) => v !== ids[idx])) {
-      nextOrders.set(stop.id, ids);
-      changed = true;
-    }
+  let nextOrders: Map<FocusStopId, readonly string[]> | null = null;
+  for (const { id, members } of path.stops) {
+    if (isInOrder(members, (nextOrders ?? state.lastOrderByStop).get(id))) continue;
+    nextOrders ??= new Map(state.lastOrderByStop);
+    nextOrders.set(
+      id,
+      members.map((m) => m.id),
+    );
   }
-  return changed ? { ...state, lastOrderByStop: nextOrders } : state;
+  return nextOrders === null ? state : { ...state, lastOrderByStop: nextOrders };
 }
 
 function focusOn(
