@@ -35,13 +35,14 @@ import {
   type ChangeDetails,
   type ChangeDispatchOptions,
   type ControllerHandle,
-  createChangeDetails,
   createController,
 } from '../../store.ts';
 import {
   ALL_ARROW_STEPS,
+  type ChartDatumReason,
   chartDimension,
   chartIndex,
+  createChartDatum,
   describeActiveDatum,
   describeChart,
   formatChartNumber,
@@ -53,16 +54,7 @@ import { type ChartTooltipSeriesRow, renderChartTooltip } from '../chart-tooltip
 
 export type RadialChartSweep = 'full' | 'gauge';
 
-export type RadialChartChangeReason =
-  | 'arrow-key'
-  | 'home-key'
-  | 'end-key'
-  | 'escape-key'
-  | 'pointer-move'
-  | 'pointer-press'
-  | 'legend-click'
-  | 'reset'
-  | 'imperative';
+export type RadialChartChangeReason = ChartDatumReason | 'legend-click';
 
 export interface RadialChartApi {
   readonly getActiveRingIndex: () => number | null;
@@ -179,19 +171,12 @@ export const radialChartPrimitive = definePrimitive({
   },
   state: (options: RadialChartOptions): RadialChartStoreState => {
     const slice = buildRadialChartSlice(options);
-    const initialActive = slice.hasData
-      ? chartIndex(
-          options.activeRingIndex ?? options.defaultActiveRingIndex ?? null,
-          slice.ringCount,
-        )
-      : null;
-    const resetTarget = slice.hasData
-      ? chartIndex(options.defaultActiveRingIndex ?? null, slice.ringCount)
-      : null;
+    const count = slice.hasData ? slice.ringCount : 0;
+    const { activeRingIndex: active, defaultActiveRingIndex: initial } = options;
     return {
       ...slice,
-      activeRingIndex: initialActive,
-      initialActiveRingIndex: resetTarget,
+      activeRingIndex: chartIndex(active ?? initial, count),
+      initialActiveRingIndex: chartIndex(initial, count),
     };
   },
   sync: (
@@ -199,43 +184,29 @@ export const radialChartPrimitive = definePrimitive({
     current: RadialChartStoreState,
   ): Partial<RadialChartStoreState> => {
     const slice = buildRadialChartSlice(options);
-    const rawActive =
-      options.activeRingIndex !== undefined ? options.activeRingIndex : current.activeRingIndex;
-    const nextActive = slice.hasData ? chartIndex(rawActive, slice.ringCount) : null;
+    const count = slice.hasData ? slice.ringCount : 0;
+    const { activeRingIndex: active = current.activeRingIndex, defaultActiveRingIndex: initial } =
+      options;
     return {
       ...slice,
-      activeRingIndex: nextActive,
-      ...(options.defaultActiveRingIndex !== undefined
-        ? {
-            initialActiveRingIndex: slice.hasData
-              ? chartIndex(options.defaultActiveRingIndex, slice.ringCount)
-              : null,
-          }
-        : {}),
+      activeRingIndex: chartIndex(active, count),
+      ...(initial === undefined ? {} : { initialActiveRingIndex: chartIndex(initial, count) }),
     };
   },
   api: (context): RadialChartApi => {
-    const commitActiveIndex = (
-      rawNext: number | null,
-      dispatchOpts?: ChangeDispatchOptions<RadialChartChangeReason>,
-      fallbackReason: RadialChartChangeReason = 'imperative',
-    ): boolean => {
-      const s = context.store.get();
-      const clamped = s.hasData ? chartIndex(rawNext, s.ringCount) : null;
-      if (clamped === s.activeRingIndex) {
-        return false;
-      }
-      const reason = dispatchOpts?.reason ?? fallbackReason;
-      const details = createChangeDetails(reason, dispatchOpts?.source);
-      context.options().onActiveRingChange?.(clamped, details);
-      if (details.canceled) {
-        return false;
-      }
-      if (!context.isControlled('activeRingIndex')) {
-        context.store.set({ activeRingIndex: clamped });
-      }
-      return true;
-    };
+    const datum = createChartDatum<'legend-click'>({
+      read: () => {
+        const s = context.store.get();
+        return {
+          active: s.activeRingIndex,
+          initial: s.initialActiveRingIndex,
+          count: s.hasData ? s.ringCount : 0,
+        };
+      },
+      isControlled: () => context.isControlled('activeRingIndex'),
+      report: (index, details) => context.options().onActiveRingChange?.(index, details),
+      keep: (index) => context.store.set({ activeRingIndex: index }),
+    });
 
     return {
       getActiveRingIndex: () => context.store.get().activeRingIndex,
@@ -249,31 +220,11 @@ export const radialChartPrimitive = definePrimitive({
           s.activeRingIndex,
         );
       },
-      setActiveRingIndex: (next, details) => commitActiveIndex(next, details, 'imperative'),
-      stepActiveRing: (delta, details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.ringCount <= 0) return false;
-        const step = Math.trunc(delta);
-        if (step === 0) return false;
-        let next: number;
-        if (s.activeRingIndex === null) {
-          next = step > 0 ? 0 : s.ringCount - 1;
-        } else {
-          next = Math.min(s.ringCount - 1, Math.max(0, s.activeRingIndex + step));
-        }
-        return commitActiveIndex(next, details, 'arrow-key');
-      },
-      selectFirstRing: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.ringCount <= 0) return false;
-        return commitActiveIndex(0, details, 'home-key');
-      },
-      selectLastRing: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.ringCount <= 0) return false;
-        return commitActiveIndex(s.ringCount - 1, details, 'end-key');
-      },
-      clearActiveRing: (details) => commitActiveIndex(null, details, 'escape-key'),
+      setActiveRingIndex: datum.set,
+      stepActiveRing: datum.step,
+      selectFirstRing: datum.first,
+      selectLastRing: datum.last,
+      clearActiveRing: datum.clear,
       selectRingFromPointer: (localX, localY, reason = 'pointer-move') => {
         const s = context.store.get();
         if (!s.hasData || s.ringCount <= 0) return false;
@@ -282,17 +233,9 @@ export const radialChartPrimitive = definePrimitive({
         const cy = s.size / 2;
         const hitIndex = findRingIndexAtPoint(geom, cx, cy, localX, localY);
         if (hitIndex < 0) return false;
-        return commitActiveIndex(hitIndex, { reason, source: 'pointer' }, reason);
+        return datum.point(hitIndex, reason);
       },
-      reset: () => {
-        if (context.isControlled('activeRingIndex')) return false;
-        const s = context.store.get();
-        return commitActiveIndex(
-          s.initialActiveRingIndex,
-          { reason: 'reset', source: 'programmatic' },
-          'reset',
-        );
-      },
+      reset: datum.reset,
     };
   },
   slots: (slot) => ({

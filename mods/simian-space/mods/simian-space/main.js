@@ -48015,6 +48015,37 @@ function handleChartReadingKey(event, reading, moves) {
   else return;
   event.stopPropagation();
 }
+function createChartDatum(place2) {
+  const commit = (wanted, usual, { reason = usual, source } = {}) => {
+    const { active, count } = place2.read();
+    const next = chartIndex(wanted, count);
+    if (next === active) return false;
+    const details = createChangeDetails(reason, source);
+    place2.report(next, details);
+    if (details.canceled) return false;
+    if (!place2.isControlled()) place2.keep(next);
+    return true;
+  };
+  return {
+    set: (index, details) => commit(index, "imperative", details),
+    step: (delta, details) => {
+      const { active, count } = place2.read();
+      const step = Math.trunc(delta);
+      if (count <= 0 || step === 0) return false;
+      let next = step > 0 ? 0 : count - 1;
+      if (active !== null) {
+        next = active + step;
+        next = place2.around ? (next % count + count) % count : Math.min(count - 1, Math.max(0, next));
+      }
+      return commit(next, "arrow-key", details);
+    },
+    first: (details) => commit(0, "home-key", details),
+    last: (details) => commit(place2.read().count - 1, "end-key", details),
+    clear: (details) => commit(null, "escape-key", details),
+    point: (index, reason) => commit(index, reason, { source: "pointer" }),
+    reset: () => !place2.isControlled() && commit(place2.read().initial, "reset", { source: "programmatic" })
+  };
+}
 function handleChartDatumKey(event, active, steps, moves) {
   const step = steps.get(event.key);
   if (step !== void 0) {
@@ -51187,47 +51218,41 @@ var barChartPrimitive = definePrimitive({
   },
   state: (options) => {
     const slice = buildBarChartSlice(options);
-    const initialActive = slice.hasData ? chartIndex(
-      options.activeCategoryIndex ?? options.defaultActiveCategoryIndex ?? null,
-      slice.categoryCount
-    ) : null;
-    const resetTarget = slice.hasData ? chartIndex(options.defaultActiveCategoryIndex ?? null, slice.categoryCount) : null;
+    const count = slice.hasData ? slice.categoryCount : 0;
+    const { activeCategoryIndex: active, defaultActiveCategoryIndex: initial } = options;
     return {
       ...slice,
-      activeCategoryIndex: initialActive,
-      initialActiveCategoryIndex: resetTarget
+      activeCategoryIndex: chartIndex(active ?? initial, count),
+      initialActiveCategoryIndex: chartIndex(initial, count)
     };
   },
   sync: (options, current) => {
     const slice = buildBarChartSlice(options);
-    const rawActive = options.activeCategoryIndex !== void 0 ? options.activeCategoryIndex : current.activeCategoryIndex;
-    const nextActive = slice.hasData ? chartIndex(rawActive, slice.categoryCount) : null;
+    const count = slice.hasData ? slice.categoryCount : 0;
+    const {
+      activeCategoryIndex: active = current.activeCategoryIndex,
+      defaultActiveCategoryIndex: initial
+    } = options;
     return {
       ...slice,
-      activeCategoryIndex: nextActive,
-      ...options.defaultActiveCategoryIndex !== void 0 ? {
-        initialActiveCategoryIndex: slice.hasData ? chartIndex(options.defaultActiveCategoryIndex, slice.categoryCount) : null
-      } : {}
+      activeCategoryIndex: chartIndex(active, count),
+      ...initial === void 0 ? {} : { initialActiveCategoryIndex: chartIndex(initial, count) }
     };
   },
   api: (context) => {
-    const commitActiveIndex = (rawNext, dispatchOpts, fallbackReason = "imperative") => {
-      const s = context.store.get();
-      const clamped = s.hasData ? chartIndex(rawNext, s.categoryCount) : null;
-      if (clamped === s.activeCategoryIndex) {
-        return false;
-      }
-      const reason = dispatchOpts?.reason ?? fallbackReason;
-      const details = createChangeDetails(reason, dispatchOpts?.source);
-      context.options().onActiveCategoryChange?.(clamped, details);
-      if (details.canceled) {
-        return false;
-      }
-      if (!context.isControlled("activeCategoryIndex")) {
-        context.store.set({ activeCategoryIndex: clamped });
-      }
-      return true;
-    };
+    const datum = createChartDatum({
+      read: () => {
+        const s = context.store.get();
+        return {
+          active: s.activeCategoryIndex,
+          initial: s.initialActiveCategoryIndex,
+          count: s.hasData ? s.categoryCount : 0
+        };
+      },
+      isControlled: () => context.isControlled("activeCategoryIndex"),
+      report: (index, details) => context.options().onActiveCategoryChange?.(index, details),
+      keep: (index) => context.store.set({ activeCategoryIndex: index })
+    });
     return {
       getActiveCategoryIndex: () => context.store.get().activeCategoryIndex,
       getCategoryCount: () => context.store.get().categoryCount,
@@ -51244,31 +51269,11 @@ var barChartPrimitive = definePrimitive({
           s.activeCategoryIndex
         );
       },
-      setActiveCategoryIndex: (next, details) => commitActiveIndex(next, details, "imperative"),
-      stepActiveCategory: (delta, details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.categoryCount <= 0) return false;
-        const step = Math.trunc(delta);
-        if (step === 0) return false;
-        let next;
-        if (s.activeCategoryIndex === null) {
-          next = step > 0 ? 0 : s.categoryCount - 1;
-        } else {
-          next = Math.min(s.categoryCount - 1, Math.max(0, s.activeCategoryIndex + step));
-        }
-        return commitActiveIndex(next, details, "arrow-key");
-      },
-      selectFirstCategory: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.categoryCount <= 0) return false;
-        return commitActiveIndex(0, details, "home-key");
-      },
-      selectLastCategory: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.categoryCount <= 0) return false;
-        return commitActiveIndex(s.categoryCount - 1, details, "end-key");
-      },
-      clearActiveCategory: (details) => commitActiveIndex(null, details, "escape-key"),
+      setActiveCategoryIndex: datum.set,
+      stepActiveCategory: datum.step,
+      selectFirstCategory: datum.first,
+      selectLastCategory: datum.last,
+      clearActiveCategory: datum.clear,
       selectCategoryFromPointer: (localCoord, reason = "pointer-move") => {
         if (reason === "pointer-move" && context.options().inspectOnHover === false) return false;
         const s = context.store.get();
@@ -51281,17 +51286,9 @@ var barChartPrimitive = definePrimitive({
         const anchors = geom.categoryAnchors.map((a) => ({ index: a.index, x: a.center }));
         const nearest = findNearestCategoryIndex(anchors, localCoord);
         if (nearest < 0) return false;
-        return commitActiveIndex(nearest, { reason, source: "pointer" }, reason);
+        return datum.point(nearest, reason);
       },
-      reset: () => {
-        if (context.isControlled("activeCategoryIndex")) return false;
-        const s = context.store.get();
-        return commitActiveIndex(
-          s.initialActiveCategoryIndex,
-          { reason: "reset", source: "programmatic" },
-          "reset"
-        );
-      }
+      reset: datum.reset
     };
   },
   slots: (slot) => ({
@@ -74687,7 +74684,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "f21c67837ac92276" : "source";
+var BUILD_MARK = true ? "d124133afc7955a7" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

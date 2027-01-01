@@ -35,13 +35,14 @@ import {
   type ChangeDetails,
   type ChangeDispatchOptions,
   type ControllerHandle,
-  createChangeDetails,
   createController,
 } from '../../store.ts';
 import {
   ALL_ARROW_STEPS,
+  type ChartDatumReason,
   chartDimension,
   chartIndex,
+  createChartDatum,
   describeActiveDatum,
   describeChart,
   formatChartNumber,
@@ -53,16 +54,7 @@ import { type ChartTooltipSeriesRow, renderChartTooltip } from '../chart-tooltip
 
 export type PieChartVariant = 'donut' | 'pie';
 
-export type PieChartChangeReason =
-  | 'arrow-key'
-  | 'home-key'
-  | 'end-key'
-  | 'escape-key'
-  | 'pointer-move'
-  | 'pointer-press'
-  | 'legend-press'
-  | 'reset'
-  | 'imperative';
+export type PieChartChangeReason = ChartDatumReason | 'legend-press';
 
 export interface PieChartApi {
   readonly getActiveSliceIndex: () => number | null;
@@ -179,60 +171,41 @@ export const pieChartPrimitive = definePrimitive({
   },
   state: (options: PieChartOptions): PieChartStoreState => {
     const slice = buildPieChartSlice(options);
-    const initialActive = slice.hasData
-      ? chartIndex(
-          options.activeSliceIndex ?? options.defaultActiveSliceIndex ?? null,
-          slice.sliceCount,
-        )
-      : null;
-    const resetTarget = slice.hasData
-      ? chartIndex(options.defaultActiveSliceIndex ?? null, slice.sliceCount)
-      : null;
+    const count = slice.hasData ? slice.sliceCount : 0;
+    const { activeSliceIndex: active, defaultActiveSliceIndex: initial } = options;
     return {
       ...slice,
-      activeSliceIndex: initialActive,
-      initialActiveSliceIndex: resetTarget,
+      activeSliceIndex: chartIndex(active ?? initial, count),
+      initialActiveSliceIndex: chartIndex(initial, count),
     };
   },
   sync: (options: PieChartOptions, current: PieChartStoreState): Partial<PieChartStoreState> => {
     const slice = buildPieChartSlice(options);
-    const rawActive =
-      options.activeSliceIndex !== undefined ? options.activeSliceIndex : current.activeSliceIndex;
-    const nextActive = slice.hasData ? chartIndex(rawActive, slice.sliceCount) : null;
+    const count = slice.hasData ? slice.sliceCount : 0;
+    const {
+      activeSliceIndex: active = current.activeSliceIndex,
+      defaultActiveSliceIndex: initial,
+    } = options;
     return {
       ...slice,
-      activeSliceIndex: nextActive,
-      ...(options.defaultActiveSliceIndex !== undefined
-        ? {
-            initialActiveSliceIndex: slice.hasData
-              ? chartIndex(options.defaultActiveSliceIndex, slice.sliceCount)
-              : null,
-          }
-        : {}),
+      activeSliceIndex: chartIndex(active, count),
+      ...(initial === undefined ? {} : { initialActiveSliceIndex: chartIndex(initial, count) }),
     };
   },
   api: (context): PieChartApi => {
-    const commitActiveIndex = (
-      rawNext: number | null,
-      dispatchOpts?: ChangeDispatchOptions<PieChartChangeReason>,
-      fallbackReason: PieChartChangeReason = 'imperative',
-    ): boolean => {
-      const s = context.store.get();
-      const clamped = s.hasData ? chartIndex(rawNext, s.sliceCount) : null;
-      if (clamped === s.activeSliceIndex) {
-        return false;
-      }
-      const reason = dispatchOpts?.reason ?? fallbackReason;
-      const details = createChangeDetails(reason, dispatchOpts?.source);
-      context.options().onActiveSliceChange?.(clamped, details);
-      if (details.canceled) {
-        return false;
-      }
-      if (!context.isControlled('activeSliceIndex')) {
-        context.store.set({ activeSliceIndex: clamped });
-      }
-      return true;
-    };
+    const datum = createChartDatum<'legend-press'>({
+      read: () => {
+        const s = context.store.get();
+        return {
+          active: s.activeSliceIndex,
+          initial: s.initialActiveSliceIndex,
+          count: s.hasData ? s.sliceCount : 0,
+        };
+      },
+      isControlled: () => context.isControlled('activeSliceIndex'),
+      report: (index, details) => context.options().onActiveSliceChange?.(index, details),
+      keep: (index) => context.store.set({ activeSliceIndex: index }),
+    });
 
     return {
       getActiveSliceIndex: () => context.store.get().activeSliceIndex,
@@ -247,31 +220,11 @@ export const pieChartPrimitive = definePrimitive({
           s.activeSliceIndex,
         );
       },
-      setActiveSliceIndex: (next, details) => commitActiveIndex(next, details, 'imperative'),
-      stepActiveSlice: (delta, details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.sliceCount <= 0) return false;
-        const step = Math.trunc(delta);
-        if (step === 0) return false;
-        let next: number;
-        if (s.activeSliceIndex === null) {
-          next = step > 0 ? 0 : s.sliceCount - 1;
-        } else {
-          next = Math.min(s.sliceCount - 1, Math.max(0, s.activeSliceIndex + step));
-        }
-        return commitActiveIndex(next, details, 'arrow-key');
-      },
-      selectFirstSlice: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.sliceCount <= 0) return false;
-        return commitActiveIndex(0, details, 'home-key');
-      },
-      selectLastSlice: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.sliceCount <= 0) return false;
-        return commitActiveIndex(s.sliceCount - 1, details, 'end-key');
-      },
-      clearActiveSlice: (details) => commitActiveIndex(null, details, 'escape-key'),
+      setActiveSliceIndex: datum.set,
+      stepActiveSlice: datum.step,
+      selectFirstSlice: datum.first,
+      selectLastSlice: datum.last,
+      clearActiveSlice: datum.clear,
       selectSliceFromPointer: (localX, localY, reason = 'pointer-move') => {
         const s = context.store.get();
         if (
@@ -299,17 +252,9 @@ export const pieChartPrimitive = definePrimitive({
           outerRadius,
         );
         if (hitIndex < 0) return false;
-        return commitActiveIndex(hitIndex, { reason, source: 'pointer' }, reason);
+        return datum.point(hitIndex, reason);
       },
-      reset: () => {
-        if (context.isControlled('activeSliceIndex')) return false;
-        const s = context.store.get();
-        return commitActiveIndex(
-          s.initialActiveSliceIndex,
-          { reason: 'reset', source: 'programmatic' },
-          'reset',
-        );
-      },
+      reset: datum.reset,
     };
   },
   slots: (slot) => ({

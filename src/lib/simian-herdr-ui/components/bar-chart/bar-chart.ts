@@ -56,18 +56,19 @@ import {
   type ChangeDetails,
   type ChangeDispatchOptions,
   type ControllerHandle,
-  createChangeDetails,
   createController,
 } from '../../store.ts';
 import {
   ALL_ARROW_STEPS,
   buildSeriesRows,
+  type ChartDatumReason,
   type ChartMargins,
   type ChartNumberFormat,
   type ChartSeriesIdentity,
   chartDimension,
   chartIndex,
   chartPlotBox,
+  createChartDatum,
   describeActiveDatum,
   describeChart,
   formatChartNumber,
@@ -87,15 +88,7 @@ export type BarChartMode = 'grouped' | 'stacked';
 
 export type BarChartOrientation = 'vertical' | 'horizontal';
 
-export type BarChartChangeReason =
-  | 'arrow-key'
-  | 'home-key'
-  | 'end-key'
-  | 'escape-key'
-  | 'pointer-move'
-  | 'pointer-press'
-  | 'reset'
-  | 'imperative';
+export type BarChartChangeReason = ChartDatumReason;
 
 export interface BarChartApi {
   readonly getActiveCategoryIndex: () => number | null;
@@ -248,62 +241,41 @@ export const barChartPrimitive = definePrimitive({
   },
   state: (options: BarChartOptions): BarChartStoreState => {
     const slice = buildBarChartSlice(options);
-    const initialActive = slice.hasData
-      ? chartIndex(
-          options.activeCategoryIndex ?? options.defaultActiveCategoryIndex ?? null,
-          slice.categoryCount,
-        )
-      : null;
-    const resetTarget = slice.hasData
-      ? chartIndex(options.defaultActiveCategoryIndex ?? null, slice.categoryCount)
-      : null;
+    const count = slice.hasData ? slice.categoryCount : 0;
+    const { activeCategoryIndex: active, defaultActiveCategoryIndex: initial } = options;
     return {
       ...slice,
-      activeCategoryIndex: initialActive,
-      initialActiveCategoryIndex: resetTarget,
+      activeCategoryIndex: chartIndex(active ?? initial, count),
+      initialActiveCategoryIndex: chartIndex(initial, count),
     };
   },
   sync: (options: BarChartOptions, current: BarChartStoreState): Partial<BarChartStoreState> => {
     const slice = buildBarChartSlice(options);
-    const rawActive =
-      options.activeCategoryIndex !== undefined
-        ? options.activeCategoryIndex
-        : current.activeCategoryIndex;
-    const nextActive = slice.hasData ? chartIndex(rawActive, slice.categoryCount) : null;
+    const count = slice.hasData ? slice.categoryCount : 0;
+    const {
+      activeCategoryIndex: active = current.activeCategoryIndex,
+      defaultActiveCategoryIndex: initial,
+    } = options;
     return {
       ...slice,
-      activeCategoryIndex: nextActive,
-      ...(options.defaultActiveCategoryIndex !== undefined
-        ? {
-            initialActiveCategoryIndex: slice.hasData
-              ? chartIndex(options.defaultActiveCategoryIndex, slice.categoryCount)
-              : null,
-          }
-        : {}),
+      activeCategoryIndex: chartIndex(active, count),
+      ...(initial === undefined ? {} : { initialActiveCategoryIndex: chartIndex(initial, count) }),
     };
   },
   api: (context): BarChartApi => {
-    const commitActiveIndex = (
-      rawNext: number | null,
-      dispatchOpts?: ChangeDispatchOptions<BarChartChangeReason>,
-      fallbackReason: BarChartChangeReason = 'imperative',
-    ): boolean => {
-      const s = context.store.get();
-      const clamped = s.hasData ? chartIndex(rawNext, s.categoryCount) : null;
-      if (clamped === s.activeCategoryIndex) {
-        return false;
-      }
-      const reason = dispatchOpts?.reason ?? fallbackReason;
-      const details = createChangeDetails(reason, dispatchOpts?.source);
-      context.options().onActiveCategoryChange?.(clamped, details);
-      if (details.canceled) {
-        return false;
-      }
-      if (!context.isControlled('activeCategoryIndex')) {
-        context.store.set({ activeCategoryIndex: clamped });
-      }
-      return true;
-    };
+    const datum = createChartDatum({
+      read: () => {
+        const s = context.store.get();
+        return {
+          active: s.activeCategoryIndex,
+          initial: s.initialActiveCategoryIndex,
+          count: s.hasData ? s.categoryCount : 0,
+        };
+      },
+      isControlled: () => context.isControlled('activeCategoryIndex'),
+      report: (index, details) => context.options().onActiveCategoryChange?.(index, details),
+      keep: (index) => context.store.set({ activeCategoryIndex: index }),
+    });
 
     return {
       getActiveCategoryIndex: () => context.store.get().activeCategoryIndex,
@@ -321,31 +293,11 @@ export const barChartPrimitive = definePrimitive({
           s.activeCategoryIndex,
         );
       },
-      setActiveCategoryIndex: (next, details) => commitActiveIndex(next, details, 'imperative'),
-      stepActiveCategory: (delta, details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.categoryCount <= 0) return false;
-        const step = Math.trunc(delta);
-        if (step === 0) return false;
-        let next: number;
-        if (s.activeCategoryIndex === null) {
-          next = step > 0 ? 0 : s.categoryCount - 1;
-        } else {
-          next = Math.min(s.categoryCount - 1, Math.max(0, s.activeCategoryIndex + step));
-        }
-        return commitActiveIndex(next, details, 'arrow-key');
-      },
-      selectFirstCategory: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.categoryCount <= 0) return false;
-        return commitActiveIndex(0, details, 'home-key');
-      },
-      selectLastCategory: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.categoryCount <= 0) return false;
-        return commitActiveIndex(s.categoryCount - 1, details, 'end-key');
-      },
-      clearActiveCategory: (details) => commitActiveIndex(null, details, 'escape-key'),
+      setActiveCategoryIndex: datum.set,
+      stepActiveCategory: datum.step,
+      selectFirstCategory: datum.first,
+      selectLastCategory: datum.last,
+      clearActiveCategory: datum.clear,
       selectCategoryFromPointer: (localCoord, reason = 'pointer-move') => {
         if (reason === 'pointer-move' && context.options().inspectOnHover === false) return false;
         const s = context.store.get();
@@ -358,17 +310,9 @@ export const barChartPrimitive = definePrimitive({
         const anchors = geom.categoryAnchors.map((a) => ({ index: a.index, x: a.center }));
         const nearest = findNearestCategoryIndex(anchors, localCoord);
         if (nearest < 0) return false;
-        return commitActiveIndex(nearest, { reason, source: 'pointer' }, reason);
+        return datum.point(nearest, reason);
       },
-      reset: () => {
-        if (context.isControlled('activeCategoryIndex')) return false;
-        const s = context.store.get();
-        return commitActiveIndex(
-          s.initialActiveCategoryIndex,
-          { reason: 'reset', source: 'programmatic' },
-          'reset',
-        );
-      },
+      reset: datum.reset,
     };
   },
   slots: (slot) => ({

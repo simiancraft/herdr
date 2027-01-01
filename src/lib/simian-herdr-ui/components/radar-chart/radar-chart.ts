@@ -35,15 +35,16 @@ import {
   type ChangeDetails,
   type ChangeDispatchOptions,
   type ControllerHandle,
-  createChangeDetails,
   createController,
 } from '../../store.ts';
 import {
   ALL_ARROW_STEPS,
   buildSeriesRows,
   CHART_AXIS_LABEL_HEIGHT,
+  type ChartDatumReason,
   chartDimension,
   chartIndex,
+  createChartDatum,
   describeActiveDatum,
   describeChart,
   formatChartNumber,
@@ -55,15 +56,7 @@ import {
 } from '../chart-parts.ts';
 import { renderChartTooltip } from '../chart-tooltip/chart-tooltip.ts';
 
-export type RadarChartChangeReason =
-  | 'arrow-key'
-  | 'home-key'
-  | 'end-key'
-  | 'escape-key'
-  | 'pointer-move'
-  | 'pointer-press'
-  | 'reset'
-  | 'imperative';
+export type RadarChartChangeReason = ChartDatumReason;
 
 export interface RadarChartApi {
   readonly getActiveAxisIndex: () => number | null;
@@ -176,19 +169,12 @@ export const radarChartPrimitive = definePrimitive({
   },
   state: (options: RadarChartOptions): RadarChartStoreState => {
     const slice = buildRadarChartSlice(options);
-    const initialActive = slice.hasData
-      ? chartIndex(
-          options.activeAxisIndex ?? options.defaultActiveAxisIndex ?? null,
-          slice.axisCount,
-        )
-      : null;
-    const resetTarget = slice.hasData
-      ? chartIndex(options.defaultActiveAxisIndex ?? null, slice.axisCount)
-      : null;
+    const count = slice.hasData ? slice.axisCount : 0;
+    const { activeAxisIndex: active, defaultActiveAxisIndex: initial } = options;
     return {
       ...slice,
-      activeAxisIndex: initialActive,
-      initialActiveAxisIndex: resetTarget,
+      activeAxisIndex: chartIndex(active ?? initial, count),
+      initialActiveAxisIndex: chartIndex(initial, count),
     };
   },
   sync: (
@@ -196,43 +182,30 @@ export const radarChartPrimitive = definePrimitive({
     current: RadarChartStoreState,
   ): Partial<RadarChartStoreState> => {
     const slice = buildRadarChartSlice(options);
-    const rawActive =
-      options.activeAxisIndex !== undefined ? options.activeAxisIndex : current.activeAxisIndex;
-    const nextActive = slice.hasData ? chartIndex(rawActive, slice.axisCount) : null;
+    const count = slice.hasData ? slice.axisCount : 0;
+    const { activeAxisIndex: active = current.activeAxisIndex, defaultActiveAxisIndex: initial } =
+      options;
     return {
       ...slice,
-      activeAxisIndex: nextActive,
-      ...(options.defaultActiveAxisIndex !== undefined
-        ? {
-            initialActiveAxisIndex: slice.hasData
-              ? chartIndex(options.defaultActiveAxisIndex, slice.axisCount)
-              : null,
-          }
-        : {}),
+      activeAxisIndex: chartIndex(active, count),
+      ...(initial === undefined ? {} : { initialActiveAxisIndex: chartIndex(initial, count) }),
     };
   },
   api: (context): RadarChartApi => {
-    const commitActiveIndex = (
-      rawNext: number | null,
-      dispatchOpts?: ChangeDispatchOptions<RadarChartChangeReason>,
-      fallbackReason: RadarChartChangeReason = 'imperative',
-    ): boolean => {
-      const s = context.store.get();
-      const clamped = s.hasData ? chartIndex(rawNext, s.axisCount) : null;
-      if (clamped === s.activeAxisIndex) {
-        return false;
-      }
-      const reason = dispatchOpts?.reason ?? fallbackReason;
-      const details = createChangeDetails(reason, dispatchOpts?.source);
-      context.options().onActiveAxisChange?.(clamped, details);
-      if (details.canceled) {
-        return false;
-      }
-      if (!context.isControlled('activeAxisIndex')) {
-        context.store.set({ activeAxisIndex: clamped });
-      }
-      return true;
-    };
+    const datum = createChartDatum({
+      read: () => {
+        const s = context.store.get();
+        return {
+          active: s.activeAxisIndex,
+          initial: s.initialActiveAxisIndex,
+          count: s.hasData ? s.axisCount : 0,
+        };
+      },
+      isControlled: () => context.isControlled('activeAxisIndex'),
+      report: (index, details) => context.options().onActiveAxisChange?.(index, details),
+      keep: (index) => context.store.set({ activeAxisIndex: index }),
+      around: true,
+    });
 
     return {
       getActiveAxisIndex: () => context.store.get().activeAxisIndex,
@@ -246,31 +219,11 @@ export const radarChartPrimitive = definePrimitive({
           s.activeAxisIndex,
         );
       },
-      setActiveAxisIndex: (next, details) => commitActiveIndex(next, details, 'imperative'),
-      stepActiveAxis: (delta, details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.axisCount <= 0) return false;
-        const step = Math.trunc(delta);
-        if (step === 0) return false;
-        let next: number;
-        if (s.activeAxisIndex === null) {
-          next = step > 0 ? 0 : s.axisCount - 1;
-        } else {
-          next = (((s.activeAxisIndex + step) % s.axisCount) + s.axisCount) % s.axisCount;
-        }
-        return commitActiveIndex(next, details, 'arrow-key');
-      },
-      selectFirstAxis: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.axisCount <= 0) return false;
-        return commitActiveIndex(0, details, 'home-key');
-      },
-      selectLastAxis: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.axisCount <= 0) return false;
-        return commitActiveIndex(s.axisCount - 1, details, 'end-key');
-      },
-      clearActiveAxis: (details) => commitActiveIndex(null, details, 'escape-key'),
+      setActiveAxisIndex: datum.set,
+      stepActiveAxis: datum.step,
+      selectFirstAxis: datum.first,
+      selectLastAxis: datum.last,
+      clearActiveAxis: datum.clear,
       selectAxisFromPointer: (localX, localY, reason = 'pointer-move') => {
         const s = context.store.get();
         if (
@@ -284,17 +237,9 @@ export const radarChartPrimitive = definePrimitive({
         const half = s.size / 2;
         const nearest = findNearestSpokeIndex(localX - half, localY - half, s.axisCount);
         if (nearest < 0) return false;
-        return commitActiveIndex(nearest, { reason, source: 'pointer' }, reason);
+        return datum.point(nearest, reason);
       },
-      reset: () => {
-        if (context.isControlled('activeAxisIndex')) return false;
-        const s = context.store.get();
-        return commitActiveIndex(
-          s.initialActiveAxisIndex,
-          { reason: 'reset', source: 'programmatic' },
-          'reset',
-        );
-      },
+      reset: datum.reset,
     };
   },
   slots: (slot) => ({

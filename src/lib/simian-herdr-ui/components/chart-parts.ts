@@ -1,8 +1,8 @@
 /**
  * The frame of a chart, which is everything besides its own marks: sizes and
- * the plot box, the header, the position a reader is at, the arrow keys that
- * move it, the spoken label, axis labels and their thinning, vertex markers,
- * the legend, tooltip rows, kept geometry, and plain numbers.
+ * the plot box, the header, the datum a reader is at, the ways to another one
+ * and the keys for them, the spoken label, axis labels and their thinning,
+ * vertex markers, the legend, tooltip rows, kept geometry, and plain numbers.
  *
  * What only `line-chart` and `area-chart` share is in `point-chart-parts.ts`.
  */
@@ -19,7 +19,7 @@ import {
 } from '../behaviors/trend-geometry.ts';
 import type { HandledKey } from '../roles.ts';
 import { HEADING_FONT, type KitTokens, READOUT_FONT } from '../skins/tokens.ts';
-import type { ChangeDispatchOptions } from '../store.ts';
+import { type ChangeDetails, type ChangeDispatchOptions, createChangeDetails } from '../store.ts';
 import type { ChartTooltipSeriesRow } from './chart-tooltip/chart-tooltip.ts';
 
 export interface ChartMargins {
@@ -45,6 +45,46 @@ export interface ChartDatumMoves {
   readonly first: (details: ChartKeyDetails) => boolean;
   readonly last: (details: ChartKeyDetails) => boolean;
   readonly clear: (details: ChartKeyDetails) => boolean;
+}
+
+/** What moved the reader of a chart from one datum to another. */
+export type ChartDatumReason =
+  | 'arrow-key'
+  | 'home-key'
+  | 'end-key'
+  | 'escape-key'
+  | 'pointer-move'
+  | 'pointer-press'
+  | 'reset'
+  | 'imperative';
+
+/**
+ * Where a chart keeps its active datum. Each chart has its own name for it: a category, a slice, an
+ * axis, or a ring.
+ */
+export interface ChartDatumPlace<Reason extends string> {
+  /** `count` is 0 while the chart has nothing to show. */
+  readonly read: () => {
+    readonly active: number | null;
+    readonly initial: number | null;
+    readonly count: number;
+  };
+  readonly isControlled: () => boolean;
+  readonly report: (index: number | null, details: ChangeDetails<Reason>) => void;
+  readonly keep: (index: number | null) => void;
+  /** The first follows the last, as on a circle. */
+  readonly around?: boolean | undefined;
+}
+
+/** The ways to another active datum. Each returns whether it changed. */
+export interface ChartDatum<Reason extends string> {
+  readonly set: (index: number | null, details?: ChangeDispatchOptions<Reason>) => boolean;
+  readonly step: (delta: number, details?: ChangeDispatchOptions<Reason>) => boolean;
+  readonly first: (details?: ChangeDispatchOptions<Reason>) => boolean;
+  readonly last: (details?: ChangeDispatchOptions<Reason>) => boolean;
+  readonly clear: (details?: ChangeDispatchOptions<Reason>) => boolean;
+  readonly point: (index: number, reason: 'pointer-move' | 'pointer-press') => boolean;
+  readonly reset: () => boolean;
 }
 
 /** How a series, a slice, or a ring is told from the others. */
@@ -181,6 +221,53 @@ export function handleChartReadingKey(
   else if (event.key === 'Escape' && reading) moves.clear();
   else return;
   event.stopPropagation();
+}
+
+/**
+ * Moves the active datum of a chart. The change callback hears of a move
+ * before it happens and may cancel it, and a controlled chart leaves the move
+ * to its caller.
+ */
+export function createChartDatum<Extra extends string = never>(
+  place: ChartDatumPlace<ChartDatumReason | Extra>,
+): ChartDatum<ChartDatumReason | Extra> {
+  type Reason = ChartDatumReason | Extra;
+  const commit = (
+    wanted: number | null,
+    usual: Reason,
+    { reason = usual, source }: ChangeDispatchOptions<Reason> = {},
+  ): boolean => {
+    const { active, count } = place.read();
+    const next = chartIndex(wanted, count);
+    if (next === active) return false;
+    const details = createChangeDetails(reason, source);
+    place.report(next, details);
+    if (details.canceled) return false;
+    if (!place.isControlled()) place.keep(next);
+    return true;
+  };
+  return {
+    set: (index, details) => commit(index, 'imperative', details),
+    step: (delta, details) => {
+      const { active, count } = place.read();
+      const step = Math.trunc(delta);
+      if (count <= 0 || step === 0) return false;
+      let next = step > 0 ? 0 : count - 1;
+      if (active !== null) {
+        next = active + step;
+        next = place.around
+          ? ((next % count) + count) % count
+          : Math.min(count - 1, Math.max(0, next));
+      }
+      return commit(next, 'arrow-key', details);
+    },
+    first: (details) => commit(0, 'home-key', details),
+    last: (details) => commit(place.read().count - 1, 'end-key', details),
+    clear: (details) => commit(null, 'escape-key', details),
+    point: (index, reason) => commit(index, reason, { source: 'pointer' }),
+    reset: () =>
+      !place.isControlled() && commit(place.read().initial, 'reset', { source: 'programmatic' }),
+  };
 }
 
 /**
