@@ -1526,7 +1526,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       const leadCol = findById(root, 'peer-col-planet:t1');
       expect(leadCol).not.toBeNull();
       const initialLeadTexts = collectText(leadCol as RecordedNode);
-      expect(initialLeadTexts).toContain('5s');
+      expect(initialLeadTexts).toContain('Working · 5s');
 
       // Hide window for 2 minutes (8 ticks): nowMs advances, NO redraw, NO board refresh
       herdrMock.window = () => ({ visible: false });
@@ -1545,8 +1545,8 @@ describe('SimianSpace main.ts integration behavior', () => {
       const returnedLeadTexts = collectText(
         findById(afterReturnRoot, 'peer-col-planet:t1') as RecordedNode,
       );
-      expect(returnedLeadTexts).toContain('2m');
-      expect(returnedLeadTexts).not.toContain('5s');
+      expect(returnedLeadTexts).toContain('Working · 2m');
+      expect(returnedLeadTexts).not.toContain('Working · 5s');
 
       // First tick while visible again requests a redraw (still under 5-minute board auto-refresh interval)
       fakeNow += 10_000;
@@ -1731,7 +1731,9 @@ describe('SimianSpace main.ts integration behavior', () => {
       root = view.render();
       findById(root, 'm-sys-sys:sp-1')?.onClick?.({ click_count: 2 }, cx);
       root = view.render();
-      expect(collectText(findById(root, 'peer-col-planet:t1') as RecordedNode)).toContain('5s');
+      expect(collectText(findById(root, 'peer-col-planet:t1') as RecordedNode)).toContain(
+        'Working · 5s',
+      );
       expect(internal.snapshots.cachedLiveSnapshot?.capturedAtMs).toBe(NOW);
 
       // Advance wall clock by 10s WITHOUT firing the 15s tick, then change store state (since = NOW + 3s -> 7s old)
@@ -1770,8 +1772,8 @@ describe('SimianSpace main.ts integration behavior', () => {
       // Rebuild triggered by the store change takes Date.now() -> age reads '7s', NOT '0s'
       const rebuiltRoot = view.render();
       const leadTexts = collectText(findById(rebuiltRoot, 'peer-col-planet:t1') as RecordedNode);
-      expect(leadTexts).toContain('7s');
-      expect(leadTexts).not.toContain('0s');
+      expect(leadTexts).toContain('Needs you · 7s');
+      expect(leadTexts.join(' ')).not.toContain('· 0s');
       expect(internal.snapshots.cachedLiveSnapshot?.capturedAtMs).toBe(NOW + 10_000);
 
       // Quiet render with unchanged stores keeps cached snapshot and does not churn capturedAtMs

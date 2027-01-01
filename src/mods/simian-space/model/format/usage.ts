@@ -263,6 +263,23 @@ export function usageText(body: Body) {
   };
 }
 
+/**
+ * The token rates for one line of `chars` characters, in the longest form that fits. The short
+ * ones leave out the unit and the decimals; the tooltip has both.
+ */
+export function rateLine(body: Body, chars: number): string {
+  const r = body.rates;
+  if (!(r && hasTokenRate(body))) return 'Tokens not reported';
+  const say = (read: string, written: string, write: (rate: number) => string): string =>
+    `${read} ${boundText(r.readPerMin, r.rateCovered, write)} · ${written} ${boundText(r.writtenPerMin, r.rateCovered, write)}`;
+  const forms = [
+    `${say('Read', 'Written', rateText)} / min`,
+    `${say('Read', 'Written', wholeRateText)} / min`,
+    say('Read', 'Written', wholeRateText),
+  ];
+  return forms.find((form) => form.length <= chars) ?? say('In', 'Out', wholeRateText);
+}
+
 export function usageSummary(bodies: readonly Body[]) {
   let read: number | null = null,
     written: number | null = null,
@@ -338,6 +355,17 @@ function sharePercent(part: number, whole: number): string {
   if (percent > 0 && percent < 1) return '<1%';
   if (percent > 99 && percent < 100) return '>99%';
   return `${Math.round(percent)}%`;
+}
+
+// A zero that was only partly seen says nothing, so it is unknown as well.
+function boundText(rate: number | null, covered: boolean, write: (rate: number) => string): string {
+  if (rate === null || (!covered && rate === 0)) return 'unknown';
+  return `${covered ? '' : '≥'}${write(rate)}`;
+}
+
+function wholeRateText(rate: number): string {
+  const text = rateText(rate);
+  return /^\d\d+\./.test(text) ? text.replace(/\.\d/, '') : text;
 }
 
 function rateText(rate: number | null, covered = true): string {

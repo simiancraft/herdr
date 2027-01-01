@@ -15,6 +15,7 @@ import type { SeriesGap, SeriesPoint } from './series.ts';
 
 export const HOUR_MS = 3_600_000;
 const DAY_HOURS = 24;
+export const DAY_MS = DAY_HOURS * HOUR_MS;
 const MINUTE_MS = 60_000;
 /** Less than this seen of an hour says nothing about it. */
 const LEAST_SEEN_MS = 5 * MINUTE_MS;
@@ -33,6 +34,8 @@ export interface PlanetDay {
   readonly waiting: readonly SeriesPoint[];
   /** Hours (by `x`) observed for less time than the planet was there: values are lower bounds. */
   readonly partial: ReadonlySet<number>;
+  /** Hours observed for less time than was recorded in them: a lower bound of the record itself. */
+  readonly missed: ReadonlySet<number>;
   /** False when nothing of the day is known. */
   readonly known: boolean;
   readonly atLeast: boolean;
@@ -45,6 +48,8 @@ export interface SystemDay {
   readonly toMs: number;
   readonly hours: readonly SystemHour[];
   readonly gaps: readonly SeriesGap[];
+  /** How much of the day was recorded at all. */
+  readonly recordedMs: number;
   readonly planets: ReadonlyMap<string, PlanetDay>;
 }
 
@@ -55,7 +60,7 @@ export function buildSystemDay(input: {
   readonly nowMs: number;
 }): SystemDay {
   const toMs = Math.floor(input.nowMs / MINUTE_MS) * MINUTE_MS;
-  const fromMs = toMs - DAY_HOURS * HOUR_MS;
+  const fromMs = toMs - DAY_MS;
   const timelines = buildRecordTimelines(input.days, input.nowMs);
   const hours: SystemHour[] = Array.from({ length: DAY_HOURS }, (_unused, index) => {
     const start = fromMs + index * HOUR_MS;
@@ -71,6 +76,7 @@ export function buildSystemDay(input: {
     const turns: SeriesPoint[] = [];
     const waiting: SeriesPoint[] = [];
     const partial = new Set<number>();
+    const missed = new Set<number>();
     let workedMs = 0;
     let turnCount = 0;
     let known = false;
@@ -84,6 +90,9 @@ export function buildSystemDay(input: {
       turnCount += moments;
       const read = buildStretches(source.segments, timelines.spans, hour.fromMs, hour.toMs);
       if (lifeMs > 0 && read.observedMs < lifeMs - MINUTE_MS) atLeast = true;
+      const recordedMs =
+        lifeFrom > hour.fromMs ? coveredMs(timelines.spans, lifeFrom, hour.toMs) : hour.observedMs;
+      if (lifeMs > 0 && read.observedMs < recordedMs - MINUTE_MS) missed.add(hour.x);
       const seen = lifeMs > 0 && read.observedMs > 0;
       if (seen) {
         known = true;
@@ -109,13 +118,20 @@ export function buildSystemDay(input: {
       turns,
       waiting,
       partial,
+      missed,
       known: known || turnCount > 0,
       atLeast,
       workedMs,
       turnCount,
     });
   }
-  return { fromMs, toMs, hours, gaps: unobservedGaps(hours), planets };
+  const recordedMs = hours.reduce((sum, hour) => sum + hour.observedMs, 0);
+  return { fromMs, toMs, hours, gaps: unobservedGaps(hours), recordedMs, planets };
+}
+
+/** True when at most a minute of `wholeMs` is missing from the record. */
+export function isWhole(recordedMs: number, wholeMs: number): boolean {
+  return recordedMs >= wholeMs - MINUTE_MS;
 }
 
 // Whole hours in which nothing was recorded at all.

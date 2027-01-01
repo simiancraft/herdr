@@ -7,6 +7,7 @@ import {
   importMod,
   installKitStandin,
   lastCallArg,
+  makeFakeContext,
   measureRender,
   type RecordedNode,
 } from '../../../kit-standin.ts';
@@ -141,6 +142,30 @@ describe('views/universe/band', () => {
     }
   });
 
+  test('a chart without a record is one line, and grows only when asked to', () => {
+    const { band: model } = scene();
+    const shown: string[] = [];
+    const onShowChart = (): void => {
+      shown.push('chart');
+    };
+    for (const width of [1920, 1000, 500]) {
+      const open = band(model, width).height;
+      const empty = band({ ...model, lines: [], recording: true, line: 'empty' }, width);
+      const begun = band({ ...model, line: 'begun', onShowChart }, width);
+      expect(empty.height).toBeLessThan(open - 200);
+      expect(begun.height).toBe(empty.height);
+      const root = empty.node as unknown as RecordedNode;
+      expect(findById(root, 'system-band-chart')).toBeNull();
+      expect(collectText(root)).toContain('No record yet. It fills while Simian Space is open.');
+      expect(findById(root, 'system-band-show')).toBeNull();
+      findById(begun.node as unknown as RecordedNode, 'system-band-show')?.onClick?.(
+        { click_count: 1 },
+        makeFakeContext(),
+      );
+    }
+    expect(shown).toEqual(['chart', 'chart', 'chart']);
+  });
+
   test('gives every planet, the time, and the missing ones a place in the kept rows', () => {
     const { band: model } = scene();
     for (const width of [1920, 1000, 731, 730, 729, 700, 500]) {
@@ -154,6 +179,50 @@ describe('views/universe/band', () => {
       expect(cells).toHaveLength(12);
       expect(Math.ceil(13 / columns) * 20).toBe(Number(lastCallArg(ranking as RecordedNode, 'h')));
     }
+  });
+
+  test('the header has the state first, and the day only with what is known of it', () => {
+    const { band: model } = scene();
+    const day = { recordedMs: 70 * 60_000, turns: 0, workedMs: 111 * 60_000, missed: false };
+    const words = (width: number, of: typeof model.totals.day): readonly string[] => {
+      const made = band({ ...model, totals: { ...model.totals, day: of } }, width);
+      const totals = findById(made.node as unknown as RecordedNode, 'system-band-totals');
+      return collectText(totals as RecordedNode);
+    };
+    const counts = ['11 working', '1 needs you', '0 idle'];
+    expect(words(1900, null)).toEqual(counts);
+    expect(words(1900, day)).toEqual([
+      ...counts,
+      'Recorded 1h 10m of 24h:',
+      '0 turns · 1h 51m worked',
+    ]);
+    expect(words(1900, { ...day, recordedMs: 24 * 3_600_000 }).slice(3)).toEqual([
+      'Last 24h:',
+      '0 turns · 1h 51m worked',
+    ]);
+  });
+
+  test('an hour recorded in part says so where it has room, and then its numbers stand alone', () => {
+    const { band: model } = scene();
+    const hour = model.day.hours[10];
+    const [first] = model.lines;
+    if (hour === undefined || first === undefined) throw new Error('Expected a day and a line');
+    const hours = model.day.hours.map((one) =>
+      one === hour ? { ...one, observedMs: 34 * 60_000 } : one,
+    );
+    const text = (width: number, missed: readonly number[] = []): string => {
+      const points = [{ x: hour.x, y: 0 }];
+      const line = { ...first, points, partial: new Set([hour.x]), missed: new Set(missed) };
+      const day = { ...model.day, hours };
+      const made = band({ ...model, day, lines: [line], readingX: hour.x }, width);
+      const ranking = findById(made.node as unknown as RecordedNode, 'system-band-ranking');
+      return collectText(ranking as RecordedNode).join(' ');
+    };
+    expect(text(1900)).toContain('· 34m recorded');
+    expect(text(1900)).not.toContain('≥');
+    expect(text(1900, [hour.x])).toContain('≥0m');
+    expect(text(500)).not.toContain('recorded');
+    expect(text(500)).toContain('≥0m');
   });
 
   test('says how many planets were not observed at all', () => {

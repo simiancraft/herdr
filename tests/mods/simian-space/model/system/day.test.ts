@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { ActivityAgentNow } from '../../../../../src/mods/simian-space/model/activity/types.ts';
 import { demoHistoryDays } from '../../../../../src/mods/simian-space/model/demo/system-day.ts';
-import { buildSystemDay, HOUR_MS } from '../../../../../src/mods/simian-space/model/system/day.ts';
+import {
+  buildSystemDay,
+  DAY_MS,
+  HOUR_MS,
+} from '../../../../../src/mods/simian-space/model/system/day.ts';
 import { crowdedSystem } from '../../views/universe/band/crowded.ts';
 
 const NOW = Date.UTC(2026, 0, 15, 12);
@@ -25,6 +29,11 @@ describe('model/system/day', () => {
     expect(planet?.known).toBe(true);
     expect(planet?.atLeast).toBe(true);
     expect(planet?.workedMs).toBeGreaterThan(HOUR_MS);
+    // The gap is missing from the record of every planet, not from the record of this one alone.
+    expect(planet?.missed.size).toBe(0);
+    const gapMs = gap === undefined ? 0 : gap.to - gap.from;
+    expect(day.recordedMs).toBeLessThanOrEqual(DAY_MS - gapMs);
+    expect(day.recordedMs).toBeGreaterThan(DAY_MS - gapMs - 2 * HOUR_MS);
   });
 
   test('without a record nothing is known', () => {

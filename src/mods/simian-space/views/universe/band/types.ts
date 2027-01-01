@@ -3,7 +3,7 @@ import type { KitRenderContext } from '../../../../../lib/simian-herdr-ui/adapte
 import type { TrendLineInput } from '../../../../../lib/simian-herdr-ui/components/trend-chart/trend-plot.ts';
 import type { SystemDay } from '../../../model/system/day.ts';
 import type { LineStyle } from '../../../model/system/styles.ts';
-import type { Measure } from '../../../model/system/words.ts';
+import type { DayFigures, Measure, PlanetFacts } from '../../../model/system/words.ts';
 import type { Body } from '../../../model/types.ts';
 
 export interface BandLine
@@ -13,6 +13,8 @@ export interface BandLine
   > {
   /** Places (`x`) whose value is a lower bound. */
   readonly partial: ReadonlySet<number>;
+  /** Of these, the places whose value is a lower bound of the record itself, where that is known. */
+  readonly missed?: ReadonlySet<number>;
   /** Tokens read at each place, for the reading. */
   readonly read?: ReadonlyMap<number, number>;
   /** The helpers' part of the tokens written at each place, for the reading. */
@@ -29,6 +31,11 @@ export interface BandModel {
   /** Live: the record fills only while Simian Space is open. */
   readonly recording: boolean;
   readonly loaded: boolean;
+  /**
+   * One line stands for the chart: `empty` while there is nothing to draw, `begun` once there is.
+   * The chart then waits for a press, so that the row below does not move under the pointer.
+   */
+  readonly line: 'empty' | 'begun' | null;
   /** The shown measure needs session records, and reading them is off. */
   readonly usageOff: boolean;
   /** Some planet's session record is still being read. */
@@ -43,8 +50,8 @@ export interface BandModel {
     readonly working: number;
     readonly waiting: number;
     readonly idle: number;
-    readonly turns: string;
-    readonly worked: string;
+    /** `null` while nothing of the day is known. */
+    readonly day: DayFigures | null;
   };
   readonly readingX: number | null;
   /** The planet whose line or name the pointer is on. */
@@ -52,6 +59,7 @@ export interface BandModel {
   readonly context: KitRenderContext;
   readonly onMeasure: (measure: Measure, cx: Context) => void;
   readonly onFold: (folded: boolean, cx: Context) => void;
+  readonly onShowChart: (cx: Context) => void;
   readonly onReading: (x: number | null) => void;
   readonly onPoint: (planetId: string | null) => void;
   /** The pointer left that name; it may already be on the next one. */
@@ -64,7 +72,7 @@ export interface SystemScene {
   readonly planets: readonly Body[];
   readonly band: BandModel;
   readonly styles: ReadonlyMap<string, LineStyle>;
-  readonly facts: (body: Body) => readonly [string, string];
+  readonly facts: (body: Body) => PlanetFacts;
   readonly row: SystemRow;
 }
 

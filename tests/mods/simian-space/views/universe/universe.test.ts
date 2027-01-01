@@ -776,7 +776,7 @@ describe('Universe views', () => {
     );
     const ashCol = findById(ashRoot, 'peer-col-planet:ash/t3');
     expect(ashCol).not.toBeNull();
-    expect(collectText(ashCol as RecordedNode)).toContain('Last known');
+    expect(collectText(ashCol as RecordedNode)).toContain('Last known · ~10s (est.)');
   });
 
   test('galaxy orbit dot, and the arrow and the mark of a system row, tell of blocked grandchildren via hasWaitingInSubtree', () => {
@@ -1467,6 +1467,61 @@ describe('Universe views', () => {
     expect(findById(draw(false), `system-focus-${planet.id}`)?.tooltipText).toBe(
       'Agent has no pane; use Terminal',
     );
+  });
+
+  test('a System card says what its agent does under the name, and has its actions in one row', () => {
+    const snapshot = buildDemoSnapshot(NOW);
+    const planet = snapshot.bodies.find((b) => b.role === 'planet');
+    if (!planet) throw new Error('Missing planet');
+    const task = `${'Compare the survey '.repeat(8)}and report`;
+    const bodies = snapshot.bodies.map((body) =>
+      body.id === planet.id
+        ? {
+            ...body,
+            status: 'working' as const,
+            blockedRequest: null,
+            currentTask: task,
+            sinceMs: NOW - 69 * 60_000,
+            sinceSource: 'agent' as const,
+          }
+        : body,
+    );
+    const column = (canvasWidth: number): RecordedNode => {
+      const root = renderSystemScale(
+        makeUniverseProps(
+          { ...snapshot, bodies },
+          {
+            scale: 'system',
+            machineId: planet.machineId,
+            systemId: planet.systemId,
+            canvasWidth,
+            openTerminal: () => {},
+            terminalAction: () => ({ available: true, tooltip: 'Open terminal' }),
+            focusAgent: () => {},
+            focusAction: () => ({ available: true, tooltip: 'Focus' }),
+          },
+        ),
+      );
+      return findById(root, `peer-col-${planet.id}`) as RecordedNode;
+    };
+    for (const [canvasWidth, state, rate, words] of [
+      [1900, 'Working · 1h 9m', /^Read .* · Written .* \/ min$/, ['Terminal', 'Focus', 'Zoom']],
+      [560, 'Working · 1h', /^Read .* · Written /, ['Terminal', 'Focus']],
+    ] as const) {
+      const card = column(canvasWidth);
+      const text = collectText(card);
+      expect(text.indexOf(state)).toBeGreaterThan(text.indexOf(planet.label));
+      expect(text.indexOf(state)).toBeLessThan(text.indexOf('CTX'));
+      // The time stands once, beside the state that it measures.
+      expect(text.filter((part) => part.includes('1h'))).toEqual([state]);
+      expect(text[text.indexOf('CTX') - 1]).toMatch(rate);
+      const row = card.childNodes.at(-1) as RecordedNode;
+      expect(findById(row, `system-terminal-${planet.id}`)).not.toBeNull();
+      expect(findById(row, `zoom-planet-${planet.id}`)?.tooltipText).toBe('Zoom to this planet');
+      expect(collectText(row)).toEqual([...words]);
+      const cut = text.find((part) => part.startsWith('Compare the survey'));
+      expect(cut?.endsWith('…')).toBe(true);
+    }
   });
 
   test('unavailable machine card dims its galaxy image (opacity 0.32 vs 1) and hides its working pill', () => {
@@ -2285,7 +2340,13 @@ describe('Universe views', () => {
 
     // 1. Failed parent (>= 80px): dashed error orbit SVG + red failed disc + Error status text + separate helper pill
     const failedCol = findById(sysRoot, `peer-col-${failedLead.id}`) as RecordedNode;
-    const failedOrbit = findNodes(failedCol, (n) => n.kind === 'svg')[0] as RecordedNode;
+    // The state badge above the planet has an icon of its own.
+    const orbitOf = (column: RecordedNode): RecordedNode =>
+      findNodes(
+        column,
+        (n) => n.kind === 'svg' && n.srcPath?.includes('/orbit') === true,
+      )[0] as RecordedNode;
+    const failedOrbit = orbitOf(failedCol);
     expect(failedOrbit.srcPath).toBe('mods/simian-space/orbit-dashed.svg');
     expect(lastCallArg(failedOrbit, 'text_color')).toBe(t.error);
     const failedBadge = findNodes(failedCol, isDisc('failed'))[0];
@@ -2299,7 +2360,7 @@ describe('Universe views', () => {
 
     // 2. Blocked planet: solid orbit SVG + amber attention disc
     const blockedCol = findById(sysRoot, `peer-col-${blockedLead.id}`) as RecordedNode;
-    const blockedOrbit = findNodes(blockedCol, (n) => n.kind === 'svg')[0] as RecordedNode;
+    const blockedOrbit = orbitOf(blockedCol);
     expect(blockedOrbit.srcPath).toBe('mods/simian-space/orbit.svg');
     const blockedBadge = findNodes(blockedCol, isDisc('attention'))[0];
     expect(blockedBadge).toBeDefined();

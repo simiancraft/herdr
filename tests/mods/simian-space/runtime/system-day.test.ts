@@ -110,6 +110,42 @@ describe('runtime/system-day', () => {
     view.close();
   });
 
+  test('a chart that began without a record waits for a press, or for the next visit', async () => {
+    let state: AgentTrailState = { kind: 'waiting' };
+    let demo = true;
+    const view = new SystemDayView({
+      unsaved: () => [],
+      load: () => Promise.resolve([]),
+      trails: { agentTrail: () => state, wantTrails: () => {} },
+    });
+    const cx = context([]);
+    const shown = () => {
+      view.begin();
+      const { band } = view.scene(input(demo));
+      view.flush(cx);
+      return band;
+    };
+    // Demo has a day from the start, so its chart is whole.
+    expect(shown().line).toBeNull();
+    demo = false;
+    shown().onMeasure('context', cx);
+    await until(() => shown().loaded, 'the record is read');
+    state = { kind: 'not-reported' };
+    expect(shown().line).toBe('empty');
+    state = { kind: 'ready', trail: demoTrail('sample/p0', null, NOW), readAtMs: NOW };
+    const begun = shown();
+    expect(begun.line).toBe('begun');
+    expect(shown().line).toBe('begun');
+    begun.onShowChart(cx);
+    expect(shown().line).toBeNull();
+    state = { kind: 'not-reported' };
+    expect(shown().line).toBe('empty');
+    view.leave();
+    state = { kind: 'ready', trail: demoTrail('sample/p0', null, NOW), readAtMs: NOW };
+    expect(shown().line).toBeNull();
+    view.close();
+  });
+
   test('computes the next minute between renders, not inside one', () => {
     const view = new SystemDayView({ unsaved: () => [], trails });
     view.begin();

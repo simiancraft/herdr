@@ -113,9 +113,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow System workspace (870x535)',
     scene: '4 machines, 12 systems, 48 agents, full shell + System canvas on Space 0',
-    measuredElements: 222,
+    measuredElements: 216,
     ceilingElements: 224,
-    measuredHostCalls: 1586,
+    measuredHostCalls: 1565,
     ceilingHostCalls: 1612,
     virtualViewport: null,
     render: () => renderLiveWorkspace('system', liveFleet.snapshot.systems[0]?.id ?? null),
@@ -123,9 +123,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'System workspace under Context scan (870x535)',
     scene: 'Space 0 planets reporting contextUsed/contextCapacity under Context scan',
-    measuredElements: 249,
+    measuredElements: 243,
     ceilingElements: 249,
-    measuredHostCalls: 1693,
+    measuredHostCalls: 1672,
     ceilingHostCalls: 1730,
     virtualViewport: null,
     render: () =>
@@ -138,9 +138,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Planet workspace (870x535)',
     scene: 'Space 0 first planet zoomed with orbiting moons + planet-scale left rail card',
-    measuredElements: 171,
+    measuredElements: 172,
     ceilingElements: 180,
-    measuredHostCalls: 1221,
+    measuredHostCalls: 1237,
     ceilingHostCalls: 1283,
     virtualViewport: null,
     render: () =>
@@ -151,9 +151,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Moon workspace (870x535, jump to parent)',
     scene: 'Space 0 helper moon zoomed drawing the jump-parent-planet control',
-    measuredElements: 137,
+    measuredElements: 138,
     ceilingElements: 144,
-    measuredHostCalls: 990,
+    measuredHostCalls: 1006,
     ceilingHostCalls: 1040,
     virtualViewport: null,
     render: () =>
@@ -164,9 +164,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Demo dock open (System dock + Exchange & Workstation inspectors)',
     scene: 'Demo System canvas with dock & shuttles plus Exchange and Workstation inspectors',
-    measuredElements: 309,
+    measuredElements: 303,
     ceilingElements: 325,
-    measuredHostCalls: 1912,
+    measuredHostCalls: 1894,
     ceilingHostCalls: 2008,
     virtualViewport: null,
     render: () =>

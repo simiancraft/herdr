@@ -8,29 +8,30 @@ import { contextMeter } from '../../../marks/context-meter.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
 import { actionTooltip } from '../../../model/actions.ts';
 import { ICONS } from '../../../model/assets.ts';
-import {
-  formatPlanetCardTask,
-  planetCardPresentation,
-  TERMINAL_AGE_TOOLTIP,
-} from '../../../model/format/agent.ts';
+import { formatPlanetCardTask, planetCardPresentation } from '../../../model/format/agent.ts';
+import { charsPerLine, cutToLines } from '../../../model/format/lines.ts';
 import { formatAgeLabel, formatShortAge } from '../../../model/format/time.ts';
-import { AGENT_USAGE_OFF_TOOLTIP, usageText } from '../../../model/format/usage.ts';
+import { AGENT_USAGE_OFF_TOOLTIP, rateLine, usageText } from '../../../model/format/usage.ts';
 import type { ScanEmphasisLevel } from '../../../model/select/scan.ts';
 import { scanEmphasis } from '../../../model/select/scan.ts';
 import type { LineStyle } from '../../../model/system/styles.ts';
+import type { PlanetFacts } from '../../../model/system/words.ts';
 import type { Body, ScanMode } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { type CardTone, card } from '../../../ui/card.ts';
-import { ICON_SIZE, OPACITY, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import type { UniverseViewHandlers } from '../types.ts';
 import { seriesMark } from './series-mark.ts';
 
 const PLATE_HEADER_COMPACT_H = 42;
 const PLATE_HEADER_WIDE_H = 44;
 const TASK_PREVIEW_H_PX = 44;
-/** The name, the line below it, and the plate besides its header. */
-const HEADING_COMPACT_H = 44;
-const HEADING_H = 52;
+const TASK_PREVIEW_LINES = 2;
+/** Room that Terminal, Focus, and Zoom need beside each other with their words. */
+const WORDED_ACTIONS_W = 208;
+/** The name, the state, the line below them, and the plate besides its header. */
+const HEADING_COMPACT_H = 68;
+const HEADING_H = 76;
 const PLATE_REST_H = 43;
 const SCAN_EMPHASIS_OPACITY: Record<ScanEmphasisLevel, number> = {
   normal: OPACITY.full,
@@ -46,8 +47,7 @@ export interface PeerColumnOptions
   > {
   /** Tells this planet's line apart in the charts above. */
   lineStyle?: LineStyle | undefined;
-  /** Its day, then where it works. */
-  facts?: readonly [string, string] | undefined;
+  facts?: PlanetFacts | undefined;
   selected: boolean;
   selectedMoonId: string | null;
   scan: ScanMode;
@@ -103,13 +103,7 @@ export function renderPeerColumn(
       : 'transparent';
 
   const cardText = planetCardPresentation(planet);
-  const blockedSuffix =
-    planet.status === 'blocked' && planet.sinceMs !== null
-      ? opts.compactCard
-        ? (formatShortAge(planet.sinceMs, opts.nowMs, planet.sinceSource) ??
-          formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource))
-        : formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource)
-      : null;
+  const room = opts.cardWidth - 2 * (opts.compactCard ? SPACE.s10 : SPACE.s12) - 2 * RULE.hairline;
 
   return card(t, {
     id: `peer-col-${planet.id}`,
@@ -124,15 +118,8 @@ export function renderPeerColumn(
     opacity,
     onClick: (cx, e) => opts.handlers.onClickPlanet(planet.id, e.click_count, cx),
     itemZones: [
-      renderPeerHeading(
-        t,
-        planet,
-        cardText.heading,
-        cardText.subtitle,
-        opts.compactCard,
-        opts.lineStyle,
-      ),
-      renderPeerMetricsPlate(t, planet, cardText.modelLine, opts),
+      renderPeerHeading(t, planet, cardText, opts),
+      renderPeerMetricsPlate(t, planet, cardText.modelLine, { ...opts, width: room }),
       opts.pictures
         ? closeOrbit(
             t,
@@ -172,10 +159,12 @@ export function renderPeerColumn(
               ),
           ]
         : []),
-      renderPeerTaskPreview(t, planet),
-      ...(opts.facts ? [renderPeerFacts(t, planet, opts.facts)] : []),
-      ...(opts.openTerminal ? [renderTerminalActions(t, planet, opts)] : []),
-      renderPeerFooter(t, planet, blockedSuffix, opts.hostUnavailable, opts.handlers),
+      renderPeerTaskPreview(t, planet, room),
+      ...(opts.facts ? [renderPeerFacts(t, planet, opts.facts, room)] : []),
+      (opts.openTerminal
+        ? renderTerminalActions(t, planet, opts)
+        : h_flex().justify_center()
+      ).child(renderZoomButton(t, planet, room >= WORDED_ACTIONS_W, opts.handlers)),
     ],
   });
 }
@@ -215,41 +204,23 @@ export function renderPeerMetricsPlate(
   t: UiTokens,
   planet: Body,
   modelLine: string | null,
-  opts: Pick<PeerColumnOptions, 'scan' | 'usage' | 'compactCard' | 'reserveModelSlot' | 'nowMs'>,
+  opts: Pick<PeerColumnOptions, 'scan' | 'usage' | 'compactCard' | 'reserveModelSlot'> & {
+    readonly width: number;
+  },
 ): NativeElement {
   const topPlateLine =
     opts.scan === 'ownership' ? (planet.account ?? 'account unknown') : modelLine;
-  const showingTerminalAge = planet.sinceMs === null && (planet.createdMs ?? null) !== null;
-  const ageRow = h_flex()
+  const textSize = opts.compactCard ? TEXT_SIZE.caption : TEXT_SIZE.bodyLg;
+  const rateRow = div()
     .w_full()
-    .justify_between()
-    .text_size(opts.compactCard ? TEXT_SIZE.caption : TEXT_SIZE.bodyLg)
+    .text_size(textSize)
+    .text_color(opts.scan === 'consumption' ? t.cyan : t.textDim)
+    .truncate()
     .child(
-      div()
-        .text_color(opts.scan === 'consumption' ? t.cyan : t.textDim)
-        .truncate()
-        .child(
-          opts.usage !== 'off'
-            ? usageText(planet).compact
-            : showingTerminalAge
-              ? 'Terminal age'
-              : planet.sinceSource === 'terminal'
-                ? 'Terminal status'
-                : 'In this state',
-        ),
-    )
-    .child(
-      div()
-        .text_color(t.textDim)
-        .child(
-          showingTerminalAge
-            ? formatAgeLabel(planet.createdMs ?? null, opts.nowMs)
-            : formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource),
-        ),
+      opts.usage === 'off'
+        ? 'Tokens off'
+        : rateLine(planet, charsPerLine(opts.width - 2 * SPACE.s10, textSize)),
     );
-  if (showingTerminalAge) {
-    ageRow.tooltip(TERMINAL_AGE_TOOLTIP);
-  }
   const modelRow =
     topPlateLine !== null
       ? div()
@@ -267,8 +238,8 @@ export function renderPeerMetricsPlate(
         .justify_center()
         .gap(SPACE.s5)
         .when(modelRow !== null, (el) => (modelRow !== null ? el.child(modelRow) : el))
-        .child(ageRow)
-    : ageRow;
+        .child(rateRow)
+    : rateRow;
 
   return v_flex()
     .w_full()
@@ -290,6 +261,24 @@ export function renderPeerMetricsPlate(
             .child(opts.usage === 'off' ? 'Off' : 'Not reported')
         : contextMeter(t, planet.contextUsed, planet.contextCapacity, true, opts.usage),
     );
+}
+
+/** The state and how long it has lasted; the word alone where its start is not known. */
+export function renderStateBadge(
+  t: UiTokens,
+  { status, sinceMs, sinceSource }: Pick<Body, 'status' | 'sinceMs' | 'sinceSource'>,
+  opts: Pick<PeerColumnOptions, 'compactCard' | 'hostUnavailable' | 'nowMs'>,
+): NativeElement {
+  const lastKnown = opts.hostUnavailable;
+  if (sinceMs === null) return statusBadge(t, status, { compact: true, lastKnown });
+  const age = formatAgeLabel(sinceMs, opts.nowMs, sinceSource);
+  const short = opts.compactCard ? formatShortAge(sinceMs, opts.nowMs, sinceSource) : null;
+  return statusBadge(t, status, {
+    compact: true,
+    lastKnown,
+    suffix: short ?? age,
+    tooltip: `In this state: ${age}`,
+  });
 }
 
 /** Terminal opens a window; Focus shows the same terminal in the terminal area. */
@@ -338,11 +327,10 @@ export function renderTerminalActions(
 function renderPeerHeading(
   t: UiTokens,
   planet: Body,
-  heading: string,
-  subtitle: string,
-  compactCard: boolean,
-  lineStyle: LineStyle | undefined,
+  { heading, subtitle }: { readonly heading: string; readonly subtitle: string },
+  opts: Pick<PeerColumnOptions, 'compactCard' | 'lineStyle' | 'hostUnavailable' | 'nowMs'>,
 ): NativeElement {
+  const { compactCard, lineStyle } = opts;
   return v_flex()
     .w_full()
     .items_center()
@@ -376,6 +364,7 @@ function renderPeerHeading(
           ),
         ),
     )
+    .child(renderStateBadge(t, planet, opts))
     .child(
       div()
         .max_w_full()
@@ -386,8 +375,10 @@ function renderPeerHeading(
     );
 }
 
-function renderPeerTaskPreview(t: UiTokens, planet: Body): NativeElement {
+function renderPeerTaskPreview(t: UiTokens, planet: Body, width: number): NativeElement {
   const taskPreview = formatPlanetCardTask(planet);
+  const perLine = charsPerLine(width, TEXT_SIZE.lead);
+  const text = cutToLines(taskPreview.text, perLine, TASK_PREVIEW_LINES);
   return div()
     .id(`planet-task-${planet.id}`)
     .w_full()
@@ -396,52 +387,45 @@ function renderPeerTaskPreview(t: UiTokens, planet: Body): NativeElement {
     .font_family(HEADING_FONT)
     .text_size(TEXT_SIZE.lead)
     .text_color(taskPreview.quiet ? t.textDim : t.text)
-    .child(taskPreview.text);
+    .when(text !== taskPreview.text, (el) => el.tooltip(taskPreview.text))
+    .child(text);
 }
 
 function renderPeerFacts(
   t: UiTokens,
   planet: Body,
-  facts: readonly [string, string],
+  { day, place }: PlanetFacts,
+  width: number,
 ): NativeElement {
+  const chars = charsPerLine(width, TEXT_SIZE.caption);
   return v_flex()
     .id(`planet-facts-${planet.id}`)
     .w_full()
     .text_size(TEXT_SIZE.caption)
     .text_color(t.textMuted)
-    .tooltip(facts.join('. '))
-    .child(div().w_full().truncate().child(facts[0]))
-    .child(div().w_full().truncate().child(facts[1]));
+    .tooltip(`${day[0]}. ${place}`)
+    .child(
+      div()
+        .w_full()
+        .truncate()
+        .child(day.find((form) => form.length <= chars) ?? day.at(-1) ?? ''),
+    )
+    .child(div().w_full().truncate().child(place));
 }
 
-function renderPeerFooter(
+function renderZoomButton(
   t: UiTokens,
   planet: Body,
-  blockedSuffix: string | null,
-  hostUnavailable: boolean,
+  worded: boolean,
   handlers: UniverseViewHandlers,
 ): NativeElement {
-  return h_flex()
-    .w_full()
-    .items_center()
-    .justify_between()
-    .gap(SPACE.s4)
-    .child(
-      statusBadge(t, planet.status, {
-        compact: true,
-        lastKnown: hostUnavailable,
-        ...(blockedSuffix !== null ? { suffix: blockedSuffix } : {}),
-      }),
-    )
-    .child(
-      button(t, {
-        id: `zoom-planet-${planet.id}`,
-        icon: ICONS.zoom,
-        label: 'Zoom',
-        tone: 'ghost',
-        size: 'xs',
-        tooltip: 'Zoom to this planet',
-        onClick: (cx) => handlers.onZoomPlanet(planet.id, cx),
-      }).accessibility_label('Zoom to this planet'),
-    );
+  return button(t, {
+    id: `zoom-planet-${planet.id}`,
+    icon: ICONS.zoom,
+    ...(worded ? { label: 'Zoom' } : {}),
+    tone: 'ghost',
+    size: 'xs',
+    tooltip: 'Zoom to this planet',
+    onClick: (cx) => handlers.onZoomPlanet(planet.id, cx),
+  }).accessibility_label('Zoom to this planet');
 }

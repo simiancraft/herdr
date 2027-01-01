@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { DAY_MS } from '../../../../../src/mods/simian-space/model/system/day.ts';
 import {
+  type DayFigures,
+  dayFigures,
   formatDuration,
   formatMeasure,
   planetFacts,
@@ -18,27 +21,57 @@ describe('model/system/words', () => {
   test('says what is not known once', () => {
     expect(
       planetFacts({ day: undefined, sinceMs: null, nowMs: NOW, repository: null, branch: null }),
-    ).toEqual(['Day not recorded · start unknown', 'Repository not known']);
+    ).toEqual({
+      day: ['No record yet · start unknown', 'No record yet', 'No record yet'],
+      place: 'Repository not known',
+    });
   });
 
-  test('marks a lower bound and dates a start of another day', () => {
-    const [first, second] = planetFacts({
-      day: {
-        working: [],
-        turns: [],
-        waiting: [],
-        partial: new Set(),
-        known: true,
-        atLeast: true,
-        workedMs: 3_600_000,
-        turnCount: 1,
-      },
-      sinceMs: new Date(2026, 0, 13, 9).getTime(),
-      nowMs: NOW,
-      repository: 'example/repo',
-      branch: 'main',
+  test('says that a part of the day was recorded, and dates a start of another day', () => {
+    const facts = (atLeast: boolean, workedMs: number, turnCount: number) =>
+      planetFacts({
+        day: {
+          working: [],
+          turns: [],
+          waiting: [],
+          partial: new Set(),
+          missed: new Set(),
+          known: true,
+          atLeast,
+          workedMs,
+          turnCount,
+        },
+        sinceMs: new Date(2026, 0, 13, 9).getTime(),
+        nowMs: NOW,
+        repository: 'example/repo',
+        branch: 'main',
+      });
+    expect(facts(false, 3_600_000, 1)).toEqual({
+      day: [
+        '24h: 1h 0m worked · 1 turn · since 1/13',
+        '24h: 1h 0m worked · 1 turn',
+        '24h: 1h 0m · 1 turn',
+      ],
+      place: 'example/repo · main',
     });
-    expect(first).toBe('24h: ≥1h 0m · ≥1 turn · since 1/13');
-    expect(second).toBe('example/repo · main');
+    expect(facts(true, 3_600_000, 1).day[1]).toBe('Recorded: 1h 0m worked · 1 turn');
+    // A zero of the record is a zero, never "at least zero".
+    expect(facts(true, 0, 0).day.at(-1)).toBe('Recorded: 0m · 0 turns');
+  });
+
+  test('the period says how much was recorded, and where it cannot the numbers are lower bounds', () => {
+    const figures = (change: Partial<DayFigures>, chars = 80): string | undefined =>
+      dayFigures(
+        { recordedMs: 70 * 60_000, turns: 0, workedMs: 111 * 60_000, missed: false, ...change },
+        chars,
+      )?.join(' ');
+    expect(figures({ recordedMs: DAY_MS, turns: 1 })).toBe('Last 24h: 1 turn · 1h 51m worked');
+    expect(figures({})).toBe('Recorded 1h 10m of 24h: 0 turns · 1h 51m worked');
+    expect(figures({}, 42)).toBe('Recorded 1h 10m: 0 turns · 1h 51m worked');
+    expect(figures({}, 39)).toBe('Last 24h: ≥0 turns · ≥1h 51m worked');
+    expect(figures({}, 30)).toBeUndefined();
+    // What was missed of the record itself stays a lower bound in every form.
+    expect(figures({ missed: true })).toBe('Recorded 1h 10m of 24h: ≥0 turns · ≥1h 51m worked');
+    expect(figures({ recordedMs: DAY_MS, missed: true })).toContain('≥0 turns');
   });
 });
