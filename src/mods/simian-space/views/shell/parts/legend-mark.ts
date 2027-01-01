@@ -13,7 +13,8 @@ export interface LegendMark {
   readonly open: boolean;
   /** A press on the mark. */
   readonly onPress: (cx: Context) => void;
-  readonly setOpen: (open: boolean, cx: Context) => void;
+  /** A press outside the mark and its card; says whether the card was open. */
+  readonly onOutsidePress: () => boolean;
 }
 
 /** The longest line of the legend in one row. */
@@ -26,8 +27,6 @@ export function renderLegendMark(
   scale: UniverseScale,
   focused: boolean,
 ): NativeElement {
-  // A press on the mark counts as outside the card first, and its click would open it again.
-  let closedByThisPress = false;
   const mark = button(t, {
     id: LEGEND_MARK_ID,
     icon: ICONS.legend,
@@ -37,21 +36,13 @@ export function renderLegendMark(
     size: 'toolbar',
     layout: 'auto',
     onClick: legend.onPress,
-  })
-    .accessibility_label('Legend')
-    .on_mouse_down('left', (_e, cx) => {
-      if (closedByThisPress) legend.setOpen(true, cx);
-    });
+  }).accessibility_label('Legend');
   const card = () =>
     div()
       .id('universe-legend')
       .w(LEGEND_W)
       .ml(SPACE.s8)
       .bg(t.canvasBg)
-      .on_mouse_down_out((_e, cx) => {
-        closedByThisPress = true;
-        legend.setOpen(false, cx);
-      })
       .child(renderUniverseLegendCard(t, hasUnknownStatus, scale, 'dense'));
   return renderAnchoredPopup({
     id: `${LEGEND_MARK_ID}-popup`,
@@ -59,5 +50,6 @@ export function renderLegendMark(
     open: legend.open,
     surface: legend.open ? card() : null,
     anchor: 'left_center',
+    onOutsidePress: legend.onOutsidePress,
   });
 }

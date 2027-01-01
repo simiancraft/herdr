@@ -25,6 +25,7 @@ const {
   collectNodeText,
   findNodeById,
   gpuiRoleOfNode,
+  pressOutside,
   readLastCallArg,
   roleOfNode,
   tabStopInfoOf,
@@ -308,15 +309,12 @@ describe('components/trigger-menu', () => {
       expect(typeof outHandler).toBe('function');
 
       let notified = 0;
-      (outHandler as (ev: unknown, cx: unknown) => void)(
-        {},
-        {
-          ...makeFakeContext(),
-          notify: () => {
-            notified += 1;
-          },
+      pressOutside(outsideView.root(), {
+        ...makeFakeContext(),
+        notify: () => {
+          notified += 1;
         },
-      );
+      });
       expect(notified).toBe(1);
       outsideView.rerender();
 

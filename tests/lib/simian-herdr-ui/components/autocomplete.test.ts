@@ -34,6 +34,7 @@ const {
   findNodeById,
   findNodesByRole,
   gpuiRoleOfNode,
+  pressOutside,
   readLastCallArg,
   roleOfNode,
 } = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
@@ -286,7 +287,7 @@ describe('components/autocomplete', () => {
       const outHandler =
         surface !== null ? readLastCallArg(surface, 'on_mouse_down_out') : undefined;
       expect(typeof outHandler).toBe('function');
-      (outHandler as (ev: unknown, cx: unknown) => void)({}, makeFakeContext());
+      pressOutside(view.root(), makeFakeContext());
       view.rerender();
       expect(findNodeById(view.root(), 'ac-esc-surface')).toBeNull();
       expect(controller.call((api) => api.getValue())).toBe('orbit-sync');

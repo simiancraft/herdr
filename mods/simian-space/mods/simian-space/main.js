@@ -40891,8 +40891,7 @@ function enterOverlay({ owner, env }, id, surface2, kind) {
 
 // src/lib/simian-herdr-ui/adapter/popup-host.ts
 function renderAnchoredPopup(options) {
-  const anchor = options.anchor ?? "bottom_left";
-  const popup = Popup.new(options.id, options.trigger).anchor(anchor);
+  const popup = () => Popup.new(options.id, options.trigger).anchor(options.anchor ?? "bottom_left");
   const host = options.motion?.env.host;
   const escapeLayerId = `popup:${options.id}`;
   const anchorVisible = options.anchorVisible !== false && options.motion?.env.anchorVisible !== false;
@@ -40904,7 +40903,7 @@ function renderAnchoredPopup(options) {
       host.unregisterTabStops(collectZoneTabStops(options.surface));
     }
     host?.releaseEscapeLayer(escapeLayerId);
-    return popup;
+    return popup();
   }
   const surface2 = options.surface;
   if (host !== void 0) {
@@ -40922,14 +40921,9 @@ function renderAnchoredPopup(options) {
     }
   }
   if (options.dismissOnOutsidePress !== false && options.onOutsidePress !== void 0) {
-    const dismiss = options.onOutsidePress;
-    surface2.on_mouse_down_out((_ev, cx) => {
-      if (dismiss()) {
-        cx.notify();
-      }
-    });
+    dismissOnPressOutside(options.trigger, surface2, options.onOutsidePress);
   }
-  return popup.content(surface2);
+  return popup().content(surface2);
 }
 function restoreTriggerFocus(host, partAddress, cx) {
   if (host === void 0 || partAddress === null || partAddress.length === 0) {
@@ -40937,6 +40931,22 @@ function restoreTriggerFocus(host, partAddress, cx) {
   }
   host.focusPart(partAddress, cx);
   cx?.notify();
+}
+function dismissOnPressOutside(trigger, surface2, dismiss) {
+  let first = null;
+  const hear = (heardBy) => (event, cx) => {
+    if (first === null || first.heardBy === heardBy || !isSamePress(first.event, event)) {
+      first = { heardBy, event };
+      return;
+    }
+    first = null;
+    if (dismiss()) cx.notify();
+  };
+  trigger.on_mouse_down_out(hear(trigger));
+  surface2.on_mouse_down_out(hear(surface2));
+}
+function isSamePress(a, b) {
+  return a.button === b.button && a.position.x === b.position.x && a.position.y === b.position.y;
 }
 
 // src/lib/simian-herdr-ui/behaviors/popup.ts
@@ -77586,7 +77596,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "fa3652ccf990d69b" : "source";
+var BUILD_MARK = true ? "59d2a2cf2815f960" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -97091,7 +97101,6 @@ function legendRows(t, hasUnknownStatus) {
 // src/mods/simian-space/views/shell/parts/legend-mark.ts
 var LEGEND_W = 264;
 function renderLegendMark(t, legend, hasUnknownStatus, scale, focused) {
-  let closedByThisPress = false;
   const mark = button2(t, {
     id: LEGEND_MARK_ID,
     icon: ICONS.legend,
@@ -97101,19 +97110,15 @@ function renderLegendMark(t, legend, hasUnknownStatus, scale, focused) {
     size: "toolbar",
     layout: "auto",
     onClick: legend.onPress
-  }).accessibility_label("Legend").on_mouse_down("left", (_e, cx) => {
-    if (closedByThisPress) legend.setOpen(true, cx);
-  });
-  const card3 = () => div167().id("universe-legend").w(LEGEND_W).ml(SPACE.s8).bg(t.canvasBg).on_mouse_down_out((_e, cx) => {
-    closedByThisPress = true;
-    legend.setOpen(false, cx);
-  }).child(renderUniverseLegendCard(t, hasUnknownStatus, scale, "dense"));
+  }).accessibility_label("Legend");
+  const card3 = () => div167().id("universe-legend").w(LEGEND_W).ml(SPACE.s8).bg(t.canvasBg).child(renderUniverseLegendCard(t, hasUnknownStatus, scale, "dense"));
   return renderAnchoredPopup({
     id: `${LEGEND_MARK_ID}-popup`,
     trigger: mark,
     open: legend.open,
     surface: legend.open ? card3() : null,
-    anchor: "left_center"
+    anchor: "left_center",
+    onOutsidePress: legend.onOutsidePress
   });
 }
 
@@ -98123,7 +98128,11 @@ var SimianSpace = class extends View5 {
           stopId: "shell:rail-actions",
           memberId: LEGEND_MARK_ID
         }),
-        setOpen: (open, cx) => this.setLegend(open, cx)
+        onOutsidePress: () => {
+          const wasOpen = this.legendOpen;
+          this.legendOpen = false;
+          return wasOpen;
+        }
       }
     });
     if (!showsLegendMark(shellProps)) this.legendOpen = false;

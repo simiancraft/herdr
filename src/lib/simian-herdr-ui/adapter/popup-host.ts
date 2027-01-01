@@ -3,12 +3,12 @@
  *
  * Wraps `gpui-base` `Popup.new(id, trigger).anchor(anchor)` so open/close state
  * belongs strictly to our headless primitive (avoiding `Popover` Escape conflicts
- * and `HoverCard`'s missing `on_open_change`), wires `on_mouse_down_out` outside-press
- * dismissal on the open surface, and restores focus to the invoking trigger part.
+ * and `HoverCard`'s missing `on_open_change`), dismisses an open surface on a press outside
+ * both it and its trigger, and restores focus to the invoking trigger part.
  */
 
 import { Popup } from 'gpui-base';
-import type { Context, NativeElement } from 'gpui-kit';
+import type { Context, MouseButtonEvent, NativeElement } from 'gpui-kit';
 import type { PopupAnchor } from '../behaviors/popup.ts';
 import type { KitHost } from './host.ts';
 import { enterOverlay, type OverlayMotion } from './overlay-motion.ts';
@@ -32,8 +32,8 @@ export interface AnchoredPopupRenderOptions {
  * enclosing scroll viewport, and wiring outside-press dismissal.
  */
 export function renderAnchoredPopup(options: AnchoredPopupRenderOptions): NativeElement {
-  const anchor: PopupAnchor = options.anchor ?? 'bottom_left';
-  const popup = Popup.new(options.id, options.trigger).anchor(anchor);
+  const popup = () =>
+    Popup.new(options.id, options.trigger).anchor(options.anchor ?? 'bottom_left');
   const host = options.motion?.env.host;
   const escapeLayerId = `popup:${options.id}`;
   const anchorVisible =
@@ -47,7 +47,7 @@ export function renderAnchoredPopup(options: AnchoredPopupRenderOptions): Native
       host.unregisterTabStops(collectZoneTabStops(options.surface));
     }
     host?.releaseEscapeLayer(escapeLayerId);
-    return popup;
+    return popup();
   }
 
   const surface = options.surface;
@@ -66,15 +66,10 @@ export function renderAnchoredPopup(options: AnchoredPopupRenderOptions): Native
     }
   }
   if (options.dismissOnOutsidePress !== false && options.onOutsidePress !== undefined) {
-    const dismiss = options.onOutsidePress;
-    surface.on_mouse_down_out((_ev, cx: Context) => {
-      if (dismiss()) {
-        cx.notify();
-      }
-    });
+    dismissOnPressOutside(options.trigger, surface, options.onOutsidePress);
   }
 
-  return popup.content(surface);
+  return popup().content(surface);
 }
 
 /**
@@ -90,4 +85,33 @@ export function restoreTriggerFocus(
   }
   host.focusPart(partAddress, cx);
   cx?.notify();
+}
+
+/**
+ * Both elements hear of a press outside themselves before anything else hears of it. Only one
+ * that both report lies outside the popup: a press on the trigger is the trigger's own, or the
+ * popup would close here and its click would open it again. An element keeps only the last
+ * listener of this kind it was given.
+ */
+function dismissOnPressOutside(
+  trigger: NativeElement,
+  surface: NativeElement,
+  dismiss: () => boolean,
+): void {
+  let first: { readonly heardBy: NativeElement; readonly event: MouseButtonEvent } | null = null;
+  const hear = (heardBy: NativeElement) => (event: MouseButtonEvent, cx: Context) => {
+    if (first === null || first.heardBy === heardBy || !isSamePress(first.event, event)) {
+      first = { heardBy, event };
+      return;
+    }
+    first = null;
+    if (dismiss()) cx.notify();
+  };
+  trigger.on_mouse_down_out(hear(trigger));
+  surface.on_mouse_down_out(hear(surface));
+}
+
+/** A press inside one of the two was heard by the other alone; its place tells it from the next. */
+function isSamePress(a: MouseButtonEvent, b: MouseButtonEvent): boolean {
+  return a.button === b.button && a.position.x === b.position.x && a.position.y === b.position.y;
 }

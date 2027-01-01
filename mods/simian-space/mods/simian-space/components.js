@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "fa3652ccf990d69b" : "source";
+var BUILD_MARK = true ? "59d2a2cf2815f960" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -22845,8 +22845,7 @@ function enterOverlay({ owner, env }, id, surface, kind) {
 
 // src/lib/simian-herdr-ui/adapter/popup-host.ts
 function renderAnchoredPopup(options) {
-  const anchor = options.anchor ?? "bottom_left";
-  const popup = Popup.new(options.id, options.trigger).anchor(anchor);
+  const popup = () => Popup.new(options.id, options.trigger).anchor(options.anchor ?? "bottom_left");
   const host = options.motion?.env.host;
   const escapeLayerId = `popup:${options.id}`;
   const anchorVisible = options.anchorVisible !== false && options.motion?.env.anchorVisible !== false;
@@ -22858,7 +22857,7 @@ function renderAnchoredPopup(options) {
       host.unregisterTabStops(collectZoneTabStops(options.surface));
     }
     host?.releaseEscapeLayer(escapeLayerId);
-    return popup;
+    return popup();
   }
   const surface = options.surface;
   if (host !== void 0) {
@@ -22876,14 +22875,9 @@ function renderAnchoredPopup(options) {
     }
   }
   if (options.dismissOnOutsidePress !== false && options.onOutsidePress !== void 0) {
-    const dismiss = options.onOutsidePress;
-    surface.on_mouse_down_out((_ev, cx) => {
-      if (dismiss()) {
-        cx.notify();
-      }
-    });
+    dismissOnPressOutside(options.trigger, surface, options.onOutsidePress);
   }
-  return popup.content(surface);
+  return popup().content(surface);
 }
 function restoreTriggerFocus(host, partAddress, cx) {
   if (host === void 0 || partAddress === null || partAddress.length === 0) {
@@ -22891,6 +22885,22 @@ function restoreTriggerFocus(host, partAddress, cx) {
   }
   host.focusPart(partAddress, cx);
   cx?.notify();
+}
+function dismissOnPressOutside(trigger, surface, dismiss) {
+  let first = null;
+  const hear = (heardBy) => (event, cx) => {
+    if (first === null || first.heardBy === heardBy || !isSamePress(first.event, event)) {
+      first = { heardBy, event };
+      return;
+    }
+    first = null;
+    if (dismiss()) cx.notify();
+  };
+  trigger.on_mouse_down_out(hear(trigger));
+  surface.on_mouse_down_out(hear(surface));
+}
+function isSamePress(a, b) {
+  return a.button === b.button && a.position.x === b.position.x && a.position.y === b.position.y;
 }
 
 // src/lib/simian-herdr-ui/behaviors/popup.ts
@@ -26984,7 +26994,6 @@ var autocompletePrimitive = definePrimitive({
       if (handled && textEntry.getValue() !== prev) syncPopupAfterEdit("keyboard");
       return handled;
     };
-    let pendingOutsideRestore = null;
     return {
       ...textEntry,
       clear,
@@ -26992,21 +27001,9 @@ var autocompletePrimitive = definePrimitive({
       openPopup: popup.openPopup,
       closePopup: popup.closePopup,
       handleOutsidePress: () => {
-        const prevHighlight = context.store.get().highlightedId;
-        const wasOpen = popup.isOpen();
         const closed = popup.handleOutsidePress();
         if (closed) setHighlightedId(null);
-        pendingOutsideRestore = closed && wasOpen ? { highlightedId: prevHighlight } : null;
         return closed;
-      },
-      preservePopupOnTriggerPress: () => {
-        if (pendingOutsideRestore === null) return;
-        const saved = pendingOutsideRestore;
-        pendingOutsideRestore = null;
-        context.store.set({ open: true, highlightedId: saved.highlightedId });
-      },
-      clearPendingOutsidePress: () => {
-        pendingOutsideRestore = null;
       },
       getMatches,
       getHighlightedId: () => context.store.get().highlightedId,
@@ -27162,7 +27159,6 @@ function renderAutocomplete(context, opts) {
     env,
     opts.instance
   );
-  instance.api.clearPendingOutsidePress();
   const s = instance.getState();
   const matches = instance.api.getMatches();
   const showPopup = shouldShowPopup(s, matches.length);
@@ -27195,9 +27191,6 @@ function renderAutocomplete(context, opts) {
     onFocusChange: (next) => {
       instance.api.setFocused(next);
       opts.onFocusChange?.(next);
-    },
-    onPointerDown: () => {
-      instance.api.preservePopupOnTriggerPress();
     }
   });
   const controlEl = paint(instance.part("control"), {
@@ -34332,32 +34325,6 @@ var comboboxPrimitive = definePrimitive({
       }
       return handled;
     };
-    let pendingOutsideRestore = null;
-    const handleOutsidePress = () => {
-      const s = context.store.get();
-      const snapshot = popup.isOpen() ? {
-        inputValue: textEntry.getValue(),
-        highlightedKey: selection.getHighlightedKey(),
-        selectionStart: s.selectionStart,
-        selectionEnd: s.selectionEnd
-      } : null;
-      const closed = dismissAndRevert(popup.handleOutsidePress(), "pointer");
-      pendingOutsideRestore = closed ? snapshot : null;
-      return closed;
-    };
-    const preserveQueryOnTriggerPress = () => {
-      if (pendingOutsideRestore === null) return;
-      const saved = pendingOutsideRestore;
-      pendingOutsideRestore = null;
-      context.store.set({
-        open: true,
-        inputValue: saved.inputValue,
-        highlightedKey: saved.highlightedKey,
-        selectionStart: saved.selectionStart,
-        selectionEnd: saved.selectionEnd,
-        selectionRequestId: context.store.get().selectionRequestId + 1
-      });
-    };
     return {
       isOpen: popup.isOpen,
       setOpen: popup.setOpen,
@@ -34378,11 +34345,7 @@ var comboboxPrimitive = definePrimitive({
       clearQuery: revertQuery,
       toggleOpen,
       handleKeyDown,
-      handleOutsidePress,
-      preserveQueryOnTriggerPress,
-      clearPendingOutsidePress: () => {
-        pendingOutsideRestore = null;
-      },
+      handleOutsidePress: () => dismissAndRevert(popup.handleOutsidePress(), "pointer"),
       setFocused: textEntry.setFocused,
       syncNativeSelection: textEntry.syncNativeSelection
     };
@@ -34597,7 +34560,6 @@ function renderCombobox(context, options) {
     env,
     ext
   );
-  instance.api.clearPendingOutsidePress();
   const s = instance.getState();
   const isFocused = isHostedEditorFocused(env.host, editorAddr, s.disabled, s.focused, focused);
   const paint = (part, extra) => renderPart({ instance, context, tone, density, part, ...extra });
@@ -34635,7 +34597,6 @@ function renderCombobox(context, options) {
       onFocusChange?.(next);
     },
     onPointerDown: () => {
-      instance.api.preserveQueryOnTriggerPress();
       if (!instance.api.isOpen()) instance.api.toggleOpen("pointer");
     }
   });

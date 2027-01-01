@@ -34,6 +34,7 @@ const {
   collectNodeText,
   findNodeById,
   gpuiRoleOfNode,
+  pressOutside,
   readLastCallArg,
   roleOfNode,
   tabStopInfoOf,
@@ -342,7 +343,7 @@ describe('components/hover-card', () => {
               | undefined)
           : undefined;
       expect(typeof outsideHandler).toBe('function');
-      outsideHandler?.({}, makeFakeContext() as unknown as Context);
+      pressOutside(view.root(), makeFakeContext());
       view.rerender();
       expect(findNodeById(view.root(), 'hc-kbd-surface')).toBeNull();
     } finally {

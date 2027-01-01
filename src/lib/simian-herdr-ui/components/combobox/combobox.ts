@@ -154,8 +154,6 @@ interface ComboboxApi
   readonly toggleOpen: (source?: ChangeSource) => boolean;
   readonly handleKeyDown: (event: KitKeyEvent) => boolean;
   readonly handleOutsidePress: () => boolean;
-  readonly preserveQueryOnTriggerPress: () => void;
-  readonly clearPendingOutsidePress: () => void;
   readonly setFocused: (focused: boolean) => void;
   readonly syncNativeSelection: (start: number, end?: number) => readonly [number, number];
 }
@@ -462,42 +460,6 @@ export const comboboxPrimitive = definePrimitive({
       return handled;
     };
 
-    let pendingOutsideRestore: {
-      readonly inputValue: string;
-      readonly highlightedKey: string | null;
-      readonly selectionStart: number;
-      readonly selectionEnd: number;
-    } | null = null;
-
-    const handleOutsidePress = (): boolean => {
-      const s = context.store.get();
-      const snapshot = popup.isOpen()
-        ? {
-            inputValue: textEntry.getValue(),
-            highlightedKey: selection.getHighlightedKey(),
-            selectionStart: s.selectionStart,
-            selectionEnd: s.selectionEnd,
-          }
-        : null;
-      const closed = dismissAndRevert(popup.handleOutsidePress(), 'pointer');
-      pendingOutsideRestore = closed ? snapshot : null;
-      return closed;
-    };
-
-    const preserveQueryOnTriggerPress = (): void => {
-      if (pendingOutsideRestore === null) return;
-      const saved = pendingOutsideRestore;
-      pendingOutsideRestore = null;
-      context.store.set({
-        open: true,
-        inputValue: saved.inputValue,
-        highlightedKey: saved.highlightedKey,
-        selectionStart: saved.selectionStart,
-        selectionEnd: saved.selectionEnd,
-        selectionRequestId: context.store.get().selectionRequestId + 1,
-      });
-    };
-
     return {
       isOpen: popup.isOpen,
       setOpen: popup.setOpen,
@@ -520,11 +482,7 @@ export const comboboxPrimitive = definePrimitive({
       clearQuery: revertQuery,
       toggleOpen,
       handleKeyDown,
-      handleOutsidePress,
-      preserveQueryOnTriggerPress,
-      clearPendingOutsidePress: () => {
-        pendingOutsideRestore = null;
-      },
+      handleOutsidePress: () => dismissAndRevert(popup.handleOutsidePress(), 'pointer'),
       setFocused: textEntry.setFocused,
       syncNativeSelection: textEntry.syncNativeSelection,
     };
@@ -760,7 +718,6 @@ export function renderCombobox(
     env,
     ext,
   );
-  instance.api.clearPendingOutsidePress();
   const s = instance.getState();
   const isFocused = isHostedEditorFocused(env.host, editorAddr, s.disabled, s.focused, focused);
   const paint = (
@@ -807,7 +764,6 @@ export function renderCombobox(
       onFocusChange?.(next);
     },
     onPointerDown: () => {
-      instance.api.preserveQueryOnTriggerPress();
       if (!instance.api.isOpen()) instance.api.toggleOpen('pointer');
     },
   });

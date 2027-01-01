@@ -26,6 +26,7 @@ const {
   findNodesByRole,
   gpuiRoleOfNode,
   isNodeDisabled,
+  pressOutside,
   readLastCallArg,
   roleOfNode,
   tabStopInfoOf,
@@ -324,7 +325,7 @@ describe('components/menubar', () => {
           | undefined;
         expect(typeof outsideHandler).toBe('function');
         let notified = 0;
-        outsideHandler?.({}, {
+        pressOutside(view.root(), {
           ...makeFakeContext(),
           notify: () => {
             notified += 1;

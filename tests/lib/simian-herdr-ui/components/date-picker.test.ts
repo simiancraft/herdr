@@ -26,6 +26,7 @@ const {
   collectNodeText,
   findNodeById,
   gpuiRoleOfNode,
+  pressOutside,
   readLastCallArg,
   roleOfNode,
   tabStopInfoOf,
@@ -254,7 +255,7 @@ describe('components/date-picker', () => {
       const outHandler =
         surface !== null ? readLastCallArg(surface, 'on_mouse_down_out') : undefined;
       expect(typeof outHandler).toBe('function');
-      (outHandler as (ev: unknown, cx: unknown) => void)({}, makeFakeContext());
+      pressOutside(view.root(), makeFakeContext());
       view.rerender();
       expect(findNodeById(view.root(), 'dp-esc-surface')).toBeNull();
     } finally {

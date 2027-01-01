@@ -449,10 +449,11 @@ describe('SimianSpace main.ts integration behavior', () => {
       /** One press of the pointer: outside an open card first, then on the mark itself. */
       const pressMark = () => {
         const root = view.render();
+        const event = { button: 'left', position: { x: 0, y: 0 } };
         const card = findById(root, 'universe-legend');
         if (card)
-          (lastCallArg(card, 'on_mouse_down_out') as (e: unknown, c: unknown) => void)({}, cx);
-        findById(root, 'rail-legend')?.mouseDown.get('left')?.({ position: { x: 0, y: 0 } }, cx);
+          (lastCallArg(card, 'on_mouse_down_out') as (e: unknown, c: unknown) => void)(event, cx);
+        findById(root, 'rail-legend')?.mouseDown.get('left')?.(event, cx);
         click('rail-legend');
       };
       const shows = (...ids: string[]) => {
