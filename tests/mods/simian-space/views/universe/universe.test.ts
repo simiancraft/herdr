@@ -1759,7 +1759,7 @@ describe('Universe views', () => {
       `${peer1.label} -> ${peer0.label}: Direction pin handoff`,
     );
 
-    // 2. Inline variant (wide canvas): forward draws '· · ▷' and reverse (pointing at peer0) draws '◁ · ·'
+    // 2. Inline variant (wide canvas): forward draws an arrow to the right and reverse (pointing at peer0) one to the left
     const wideForward = renderSystemScale(
       makeUniverseProps(forwardSnap, {
         scale: 'system',
@@ -1771,8 +1771,8 @@ describe('Universe views', () => {
     );
     const forwardInline = findById(wideForward, 'shuttle-ex-dir');
     expect(forwardInline).not.toBeNull();
-    expect(collectText(forwardInline as RecordedNode)).toContain('· · ▷');
-    expect(collectText(forwardInline as RecordedNode)).not.toContain('◁ · ·');
+    expect(signsOf(forwardInline as RecordedNode)).toContain('[chevron-right]');
+    expect(signsOf(forwardInline as RecordedNode)).not.toContain('[chevron-left]');
 
     const wideReverse = renderSystemScale(
       makeUniverseProps(reverseSnap, {
@@ -1786,8 +1786,8 @@ describe('Universe views', () => {
     expect(findById(wideReverse, 'system-shuttle-strip')).toBeNull();
     const reverseInline = findById(wideReverse, 'shuttle-ex-dir');
     expect(reverseInline).not.toBeNull();
-    expect(collectText(reverseInline as RecordedNode)).toContain('◁ · ·');
-    expect(collectText(reverseInline as RecordedNode)).not.toContain('· · ▷');
+    expect(signsOf(reverseInline as RecordedNode)).toContain('[chevron-left]');
+    expect(signsOf(reverseInline as RecordedNode)).not.toContain('[chevron-right]');
 
     // 3. Galaxy machine card width follows canvasWidth (two widths inside [176, 350], two sizes)
     const twoMachSnap = buildLiveSnapshot(

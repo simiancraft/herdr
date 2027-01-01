@@ -6,7 +6,7 @@ import { utf8ByteLength } from '../model/utf8-length.ts';
  * `${appHome()}/data/simian-space/` (never inside the repository).
  */
 
-import { appHome, checking, readTextFile, writeTextFile } from 'herdr';
+import { appHome, checking } from 'herdr';
 import { BURNDOWN_BLUEPRINT } from '../model/blueprint.data.ts';
 import { formatBlueprintVersion } from '../model/factory/snapshot.ts';
 import { isNonNegativeSafeInt, isPositiveSafeInt, isRecord } from '../model/guards.ts';
@@ -24,6 +24,7 @@ import type {
   StationPresence,
   StationRole,
 } from '../model/types.ts';
+import { readWholeFile, writeWholeFile } from './whole-file.ts';
 
 export interface BoardConfig {
   url: string;
@@ -592,10 +593,9 @@ function cacheName(deps?: CacheDeps) {
 }
 
 async function readJsonFile(path: string, deps?: CacheDeps): Promise<unknown> {
-  const read = deps?.readTextFile ?? readTextFile;
   let text: string | null;
   try {
-    text = await read(path);
+    text = await readWholeFile(path, deps?.readTextFile);
   } catch {
     return null;
   }
@@ -622,12 +622,10 @@ async function writeCompactJsonFile(
     return { saved: false, reason: 'too-large', bytes, maxBytes };
   }
 
-  const read = deps?.readTextFile ?? readTextFile;
-  const write = deps?.writeTextFile ?? writeTextFile;
   let expected: string | null = null;
   let priorUnreadable = false;
   try {
-    expected = await read(path);
+    expected = await readWholeFile(path, deps?.readTextFile);
   } catch {
     // The prior file could not be read (for example > 1 MiB or invalid UTF-8).
     // Attempt writeTextFile with expected=null; on a compare-and-swap host with an
@@ -637,7 +635,7 @@ async function writeCompactJsonFile(
     expected = null;
   }
   try {
-    await write(path, serialized, expected);
+    await writeWholeFile(path, serialized, expected, deps?.writeTextFile);
     return { saved: true, bytes };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

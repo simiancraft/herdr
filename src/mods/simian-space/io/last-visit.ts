@@ -6,7 +6,7 @@
 
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr exposes the bare module.
 import { mkdir } from 'fs/promises';
-import { checking, readTextFile, writeTextFile } from 'herdr';
+import { checking } from 'herdr';
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr exposes the bare module.
 import { join } from 'path';
 import {
@@ -17,6 +17,7 @@ import {
 } from '../model/activity/last-visit.ts';
 import { type HistoryIoDeps, resolveHistoryDir } from './history.ts';
 import { setAside } from './set-aside.ts';
+import { readWholeFile, writeWholeFile } from './whole-file.ts';
 
 const VISIT_FILE = 'last-visit.json';
 const UNREADABLE_VISIT_FILE = 'last-visit.unreadable.json';
@@ -29,9 +30,10 @@ export type VisitIoDeps = Pick<
 
 /** The stored visit, or null when there is none that can be read. */
 export async function loadVisit(deps?: VisitIoDeps): Promise<VisitRecord | null> {
-  const read = deps?.readTextFile ?? readTextFile;
   try {
-    return parseVisitText(await read(join(resolveHistoryDir(deps), VISIT_FILE)));
+    return parseVisitText(
+      await readWholeFile(join(resolveHistoryDir(deps), VISIT_FILE), deps?.readTextFile),
+    );
   } catch {
     return null;
   }
@@ -40,24 +42,32 @@ export async function loadVisit(deps?: VisitIoDeps): Promise<VisitRecord | null>
 /** Stores `record`, joined with what another window stored since. False when nothing was written. */
 export async function saveVisit(record: VisitRecord, deps?: VisitIoDeps): Promise<boolean> {
   if ((deps?.checking ?? checking)()) return false;
-  const read = deps?.readTextFile ?? readTextFile;
-  const write = deps?.writeTextFile ?? writeTextFile;
   const dir = resolveHistoryDir(deps);
   const path = join(dir, VISIT_FILE);
   try {
     await (deps?.mkdir ?? mkdir)(dir, { recursive: true });
     for (let attempt = 1; attempt <= MAX_CAS_ATTEMPTS; attempt += 1) {
-      const raw = await read(path);
+      const raw = await readWholeFile(path, deps?.readTextFile);
       const stored = parseVisitText(raw);
       if (raw !== null && stored === null) {
-        const kept = await setAside(join(dir, UNREADABLE_VISIT_FILE), raw, read, write);
+        const kept = await setAside(
+          join(dir, UNREADABLE_VISIT_FILE),
+          raw,
+          (file) => readWholeFile(file, deps?.readTextFile),
+          (file, content, prior) => writeWholeFile(file, content, prior, deps?.writeTextFile),
+        );
         if (!kept) return false;
       }
       try {
-        await write(path, serializeVisit(joinVisits(record, stored) ?? record), raw);
+        await writeWholeFile(
+          path,
+          serializeVisit(joinVisits(record, stored) ?? record),
+          raw,
+          deps?.writeTextFile,
+        );
         return true;
       } catch {
-        if ((await read(path)) === raw) return false;
+        if ((await readWholeFile(path, deps?.readTextFile)) === raw) return false;
       }
     }
   } catch {

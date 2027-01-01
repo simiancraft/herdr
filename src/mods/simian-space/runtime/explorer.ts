@@ -48,6 +48,8 @@ const CARD_ROOM_H = 640;
 const TOOLBAR_H = 40;
 /** What the small map takes beside its plot: its border, the edge of the window, and a gap. */
 const MINI_ROOM_W = 36;
+/** Messages go along with the steps of the orbits; without any, they set out anew this often. */
+const MESSAGE_STEP_MS = 250;
 
 export class Explorer {
   private readonly machineSlots = new Map<string, number>();
@@ -161,7 +163,9 @@ export class Explorer {
     }
     if (this.mode === 'atlas') this.atlas.galaxies.flush(cx);
     const running = this.animated && (this.motion || this.orbits.moving) && !this.frozen;
-    const interval = this.motion ? 33 : this.orbits.stepMs;
+    const interval = this.motion
+      ? Math.min(MESSAGE_STEP_MS, this.orbits.stepMs)
+      : this.orbits.stepMs;
     if (this.tick && running && this.interval !== interval) {
       this.tick.cancel();
       this.tick = null;

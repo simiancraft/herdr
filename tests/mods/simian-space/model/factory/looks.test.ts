@@ -1101,7 +1101,7 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
     expect(globalMin).toBeGreaterThanOrEqual(0.099);
   });
 
-  test('closed-issue bars use one neutral light gray across band and rail, and band legend explains factory-color PRs', () => {
+  test('closed-issue bars use one neutral light gray, and band legend explains factory-color PRs', () => {
     const demo = buildDemoSnapshot(1_760_000_000_000);
     const t = uiTokens();
     const kitTokens = simianSpaceTokens();
@@ -1165,51 +1165,6 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
     );
     const factoriesWithHistory = demo.factories.filter((f) => Boolean(f.demoHistory));
     expect(bandGraySwatches.length).toBeGreaterThanOrEqual(factoriesWithHistory.length);
-
-    const firstFactory = demo.factories[0];
-    expect(firstFactory).toBeDefined();
-    if (!firstFactory) return;
-    const noop = () => {};
-    const railCard = renderFactoryRailCard(
-      t,
-      demo.factories,
-      firstFactory,
-      demo.capturedAtMs,
-      null,
-      {
-        onAddFactory: noop,
-        onSelectTab: noop,
-        onSelectScan: noop,
-        onBack: noop,
-        onCrumbUniverse: noop,
-        onCrumbMachine: noop,
-        onCrumbSystem: noop,
-        onOpenNeedsYou: noop,
-        onOpenFactoryDecisions: noop,
-        onToggleDemo: noop,
-        onCloseOverlay: noop,
-        onPeerPrev: noop,
-        onPeerNext: noop,
-        onSelectFactory: noop,
-        onSelectReplayEvent: noop,
-        onReturnToLive: noop,
-        onToggleReducedMotion: noop,
-        onOpenAbout: noop,
-      },
-      true,
-      false,
-      looks.get(firstFactory.id),
-    );
-    const railLilacNodes = findNodes(
-      railCard,
-      (n) =>
-        (typeof n.paintColor === 'string' && n.paintColor.toLowerCase() === lilac) ||
-        n.calls.some(
-          (c) =>
-            c.method === 'bg' && typeof c.args[0] === 'string' && c.args[0].toLowerCase() === lilac,
-        ),
-    );
-    expect(railLilacNodes).toHaveLength(0);
   });
 
   test('preview sky SVGs crop to the brightest quadrant and boost opacity while opened factory skies stay full-frame calm', async () => {
@@ -1396,7 +1351,6 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
         onToggleReducedMotion: noop,
         onOpenAbout: noop,
       },
-      false,
       false,
     );
     const railText = collectText(rail).join(' ');

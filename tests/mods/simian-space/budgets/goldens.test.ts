@@ -155,7 +155,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
-    '86b5dbac2fb0b2572c142da307b52e7cde5fced82f22b74a186626e59889fc91',
+    '75a5587391385f50a0cc654aaba3db9f47c780d7ab224fc460d2a4f878926487',
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',
@@ -184,7 +184,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Left rail Factory card (wide)',
-    'ee1fade96f6705c94446b4dc7ac3005c247a4f0c16fdba94ca5ddcea18995103',
+    'e3fe085afdaae7bbcbb52ac2bdbc2944efe5ec02342f8c55a4e36a9440e67490',
   ],
   [
     'Station inspector lane (172 cards)',

@@ -318,6 +318,58 @@ describe('Universe atlas', () => {
     expect(lastCallArg(label(expired, msg.toId), 'border_color')).not.toBe(ink.cyan);
   });
 
+  test('between two renders a message glides on, arrives at its receiver, and sets out at its sender', () => {
+    const h = harness();
+    const props = h.props as typeof h.props & { glideMs?: number };
+    const msg = props.snapshot.exchanges[0];
+    if (!msg) throw new Error('Missing message fixture');
+    props.snapshot.exchanges = [msg];
+    const at = (motionTime: number, glideMs = 250) => {
+      Object.assign(props, { motionTime, glideMs });
+      const node = findById(h.draw(), `traffic-${msg.id}`);
+      if (!node) throw new Error('Missing message');
+      const moves = node.calls.filter((call) => call.method === 'transition');
+      return {
+        x: Number(lastCallArg(node, 'left')),
+        y: Number(lastCallArg(node, 'top')),
+        properties: moves.map((call) => call.args[0]),
+        policies: moves.map((call) => call.args[1]),
+      };
+    };
+    const over = (from: { x: number; y: number }, to: { x: number; y: number }) =>
+      Math.hypot(to.x - from.x, to.y - from.y);
+    const linear = (duration: number) => [
+      { duration, easing: 'linear' },
+      { duration, easing: 'linear' },
+    ];
+
+    // The only message of a route is half way at 0, at its receiver at 2400, and back at 4800.
+    at(0);
+    const early = at(250);
+    const later = at(500);
+    expect(later.properties).toEqual(['left', 'top']);
+    expect(later.policies).toEqual(linear(250));
+    const perStep = over(early, later);
+    expect(perStep).toBeGreaterThan(0);
+
+    // Its last step is a little longer, and ends where the next trip would end, too.
+    const last = at(2_200);
+    expect(last.policies).toEqual(linear(250));
+    expect(over(at(2_399), last)).toBe(0);
+    expect(over(early, last)).toBeCloseTo((perStep * (2_400 - 250)) / 250, 6);
+
+    // No glide back over the whole way, and the next step starts from the sender.
+    const back = at(2_410);
+    expect(back.policies).toEqual(linear(1));
+    expect(over(back, last)).toBeCloseTo((perStep * 4_790) / 250, 6);
+    expect(at(2_660).policies).toEqual(linear(250));
+
+    // A map that is dragged takes its messages along at once.
+    props.camera.x += 40;
+    expect(at(2_700).policies).toEqual([]);
+    expect(at(2_900, 0).policies).toEqual([]);
+  });
+
   test('a failed moon stays distinct from a question at overview scale', () => {
     const h = harness();
     const moon = h.props.index.bodyById.get('moon-schema');

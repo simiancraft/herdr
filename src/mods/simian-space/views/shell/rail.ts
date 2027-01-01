@@ -139,9 +139,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
         focusedId,
         handlers,
         showsFactoryOverview(snapshot, tab, null),
-        narrowWindow,
         props.factoryLooks?.get(currentFactory.id),
-        props.factoryOpen === true,
       ),
     );
   }

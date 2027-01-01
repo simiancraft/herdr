@@ -50,7 +50,7 @@ function memory(options: { folder?: boolean } = {}) {
       if (!folder) return Promise.reject(new Error('No such folder'));
       if ((files.get(path) ?? null) !== expected) return Promise.reject(new Error('Stale'));
       files.set(path, text);
-      writes.push(path);
+      if (text !== '') writes.push(path);
       return Promise.resolve(null);
     },
     mkdir: () => {

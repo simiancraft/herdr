@@ -25,7 +25,7 @@ import { badge } from '../../../ui/badge.ts';
 import { button } from '../../../ui/button.ts';
 import { emptyState } from '../../../ui/empty.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { ICON_SIZE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { ICON_SIZE, RULE, SPACE, TEXT_SIZE, textWidth } from '../../../ui/tokens.ts';
 import type { FactoryViewHandlers } from '../types.ts';
 import { renderEmptyStationStrip, renderStationRow } from './station-card.ts';
 
@@ -271,10 +271,6 @@ function buildPhaseTrailingZones(
     );
   }
 
-  if (!allUnavailable) {
-    zones.push(renderPhaseFocusButton(props, hasShortCounts(props.box.width)));
-  }
-
   const difference = overviewDifference(props.factory, phase.id, phaseTotal);
   const people = props.stations.some((s) => s.role === 'decision' || s.role === 'parked');
   const deciding = openDecisions > 0;
@@ -283,12 +279,22 @@ function buildPhaseTrailingZones(
     people && hasShortCounts(props.box.width)
       ? formatPeoplePhase(phaseTotal, openDecisions, true)
       : words;
+  const countSize = deciding ? TEXT_SIZE.body : TEXT_SIZE.lead;
+  if (!allUnavailable) {
+    const besideExits =
+      textWidth(total, countSize) +
+      (difference ? SPACE.s4 + ICON_SIZE.sm : 0) +
+      (familyBadgeText === null ? 0 : FAMILY_BADGE_W + textWidth(familyBadgeText, TEXT_SIZE.tag));
+    const wordFits =
+      HEADER_W + textWidth(phase.label, TEXT_SIZE.compact) + besideExits <= props.box.width;
+    zones.push(renderPhaseFocusButton(props, !wordFits));
+  }
   const countColor = deciding ? t.decision : people ? t.text : colors.total;
   const count = h_flex()
     .items_center()
     .gap(SPACE.s4)
     .font_family(HEADING_FONT)
-    .text_size(deciding ? TEXT_SIZE.body : TEXT_SIZE.lead)
+    .text_size(countSize)
     .font_semibold()
     .text_color(countColor)
     .child(total);
@@ -306,6 +312,15 @@ function buildPhaseTrailingZones(
   return zones;
 }
 
+const EXITS_WORD = 'Exits';
+/** The button with its word, in the measures of a `mini` button with an icon. */
+const EXITS_W =
+  2 * (RULE.hairline + SPACE.s5) + ICON_SIZE.xs + SPACE.s4 + textWidth(EXITS_WORD, TEXT_SIZE.mini);
+/** What a phase header takes beside its heading and its count: edges, chevron, gaps, and the button. */
+const HEADER_W = 2 * (RULE.hairline + SPACE.s10) + ICON_SIZE.sm + 3 * SPACE.s6 + EXITS_W;
+/** What the family badge takes beside its text, with the gap behind it. */
+const FAMILY_BADGE_W = 2 * (RULE.hairline + SPACE.s5) + ICON_SIZE.sm + SPACE.s3 + SPACE.s6;
+
 function renderPhaseFocusButton(
   { t, phase, focusedPhase, handlers }: PhaseBlockProps,
   iconOnly: boolean,
@@ -315,7 +330,7 @@ function renderPhaseFocusButton(
     id: `phase-focus-${phase.id}`,
     icon: ICONS.exits,
     iconOnly,
-    label: 'Exits',
+    label: EXITS_WORD,
     tone: 'panel-dim',
     size: 'mini',
     layout: 'intrinsic',

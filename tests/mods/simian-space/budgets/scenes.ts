@@ -167,9 +167,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Demo dock open (System dock + Exchange & Workstation inspectors)',
     scene: 'Demo System canvas with dock & shuttles plus Exchange and Workstation inspectors',
-    measuredElements: 303,
+    measuredElements: 307,
     ceilingElements: 325,
-    measuredHostCalls: 1896,
+    measuredHostCalls: 1908,
     ceilingHostCalls: 2008,
     virtualViewport: null,
     render: () =>
@@ -378,10 +378,10 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Left rail Factory card (wide)',
     scene: 'Left navigation rail on Factories tab showing multi-board Factory Scope card',
-    measuredElements: 122,
-    ceilingElements: 129,
-    measuredHostCalls: 1017,
-    ceilingHostCalls: 1043,
+    measuredElements: 81,
+    ceilingElements: 88,
+    measuredHostCalls: 428,
+    ceilingHostCalls: 454,
     virtualViewport: null,
     render: () =>
       renderLeftRail({

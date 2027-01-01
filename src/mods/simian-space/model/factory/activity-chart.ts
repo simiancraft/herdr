@@ -1,11 +1,11 @@
-/** Fourteen local days, ending today. Only comparison plots share a maximum. */
+/** Fourteen local days, ending today. The charts of all factories share one maximum. */
 export function activityChartOptions(
   id: string,
   now: number,
   history: { merged: readonly number[]; closed: readonly number[] },
   width: number,
   height: number,
-  maximum?: number,
+  maximum: number,
 ) {
   const dates = Array.from({ length: 14 }, (_, i) => {
     const date = new Date(now);

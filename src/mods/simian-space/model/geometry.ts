@@ -304,7 +304,7 @@ export function isNarrowDiagram(diagramWidth: number): boolean {
   return diagramWidth < NARROW_DIAGRAM_BREAKPOINT_W;
 }
 
-/** Whether a phase box is so narrow that its counts and its button drop their words, to leave the names whole. */
+/** Whether a phase box is so narrow that its counts drop their words, to leave the names whole. */
 export function hasShortCounts(boxWidth: number): boolean {
   return boxWidth < COUNT_WORDS_MIN_BOX_W;
 }

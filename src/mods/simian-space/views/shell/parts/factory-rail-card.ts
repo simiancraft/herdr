@@ -1,7 +1,3 @@
-import { renderBarChart } from '../../../../../lib/simian-herdr-ui/components/bar-chart/bar-chart.ts';
-import { SIMIAN_SPACE_SKIN } from '../../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
-import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
-
 /** Contextual Factory left-rail card: board selector list, live board metrics, and card glyph key. */
 
 import { h_flex, v_flex } from 'gpui-base';
@@ -9,8 +5,6 @@ import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { kindMark } from '../../../marks/kind-mark.ts';
 import { ICONS } from '../../../model/assets.ts';
-import { factoryActivity } from '../../../model/factory/activity.ts';
-import { activityChartOptions } from '../../../model/factory/activity-chart.ts';
 import type { ResolvedFactoryLook } from '../../../model/factory/looks.ts';
 import { formatCountNoun, formatUnavailableLine } from '../../../model/format/grammar.ts';
 import { formatAgeAgo, formatFactoryRefreshAge } from '../../../model/format/time.ts';
@@ -39,39 +33,11 @@ export function renderFactoryRailCard(
   focusedId: string | null,
   handlers: ShellHandlers,
   hasOverview: boolean,
-  narrow = false,
   look?: ResolvedFactoryLook,
-  /** A factory is open: its score shows its history, so the 14-day bars go. */
-  opened = false,
 ): NativeElement {
-  const history = hasOverview && !opened ? factoryActivity(active, nowMs).history : null;
-  const baseTokens = simianSpaceTokens();
-  const chartTokens = {
-    ...baseTokens,
-    colors: {
-      ...baseTokens.colors,
-      ...(look ? { series1: look.hex as Color } : {}),
-      series2: baseTokens.colors.unknown,
-    },
-  };
-  const chart = history
-    ? v_flex()
-        .w_full()
-        .gap(SPACE.s5)
-        .child(sectionEyebrow(t, 'Last 14 days', 'own scale'))
-        .child(
-          railChart(
-            narrow,
-            renderBarChart(
-              { tokens: chartTokens, skin: SIMIAN_SPACE_SKIN, density: 'compact' },
-              activityChartOptions(`local-bars-${active.id}`, nowMs, history, 160, 118),
-            ),
-          ),
-        )
-    : null;
   return panel(t, {
     surface: 'panel',
-    padding: narrow && history ? 'xs' : 'md',
+    padding: 'md',
     gap: 'md',
     headerZone: sectionEyebrow(
       t,
@@ -80,7 +46,6 @@ export function renderFactoryRailCard(
     ),
     contentZone: renderCurrentBoard(t, active, focusedId, handlers, hasOverview, look),
     itemZones: [
-      ...(chart ? [chart] : []),
       separator(t),
       renderFactoryMetricsList(t, active, nowMs, focusedId, handlers),
       separator(t),
@@ -233,9 +198,4 @@ function renderFactoryGlyphKey(t: UiTokens): NativeElement {
       ),
     )
     .child(iconWord({ icon: ICONS.branch, word: 'parent', color: t.textDim, size: ICON_SIZE.xs }));
-}
-
-// At 196 px the rail fits the minimum plot with one layer of horizontal padding.
-function railChart(narrow: boolean, chart: NativeElement) {
-  return narrow ? chart.px(SPACE.s0) : chart;
 }
