@@ -16,7 +16,7 @@ import type { FamilySummary } from '../../../model/family.ts';
 import { formatFamilyBadgeText } from '../../../model/family.ts';
 import { formatPeoplePhase } from '../../../model/format/station.ts';
 import type { DiagramBox } from '../../../model/geometry.ts';
-import { stationGlyphLimit } from '../../../model/geometry.ts';
+import { hasShortCounts, stationGlyphLimit } from '../../../model/geometry.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Factory, Phase, SelectionTarget, Station } from '../../../model/types.ts';
 import type { AccordionTone } from '../../../ui/accordion.ts';
@@ -99,6 +99,7 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
     family !== null
       ? formatFamilyBadgeText(summary.phaseHasParent, summary.phaseFamilyTotal)
       : null;
+  const shortCounts = hasShortCounts(box.width);
   const showBody = !(collapsed || allUnavailable) && stations.length > 0;
 
   const trailingZones = buildPhaseTrailingZones(
@@ -125,6 +126,7 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
               family,
               familyCardIds,
               nowMs,
+              shortCounts,
               handlers,
             }),
           ),
@@ -144,7 +146,7 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
     indicator: allUnavailable ? 'none' : 'chevron',
     frame: box,
     headerHeight: PHASE_HEADER_H,
-    tooltip: deadLetter ? 'Dead letters' : undefined,
+    tooltip: deadLetter ? 'Dead letters' : shortCounts ? phase.label : undefined,
     headerZone: div()
       .text_size(TEXT_SIZE.compact)
       .font_semibold()
@@ -276,13 +278,18 @@ function buildPhaseTrailingZones(
   const difference = overviewDifference(props.factory, phase.id, phaseTotal);
   const people = props.stations.some((s) => s.role === 'decision' || s.role === 'parked');
   const deciding = openDecisions > 0;
-  const total = people ? formatPeoplePhase(phaseTotal, openDecisions) : String(phaseTotal);
+  const words = people ? formatPeoplePhase(phaseTotal, openDecisions) : String(phaseTotal);
+  const total =
+    people && hasShortCounts(props.box.width)
+      ? formatPeoplePhase(phaseTotal, openDecisions, true)
+      : words;
   const count = div()
     .font_family(HEADING_FONT)
     .text_size(deciding ? TEXT_SIZE.body : TEXT_SIZE.lead)
     .font_semibold()
     .text_color(deciding ? t.decision : people ? t.text : colors.total);
-  if (difference) count.tooltip(difference);
+  const notes = [total === words ? null : words, difference].filter((note) => note !== null);
+  if (notes.length > 0) count.tooltip(notes.join('. '));
   zones.push(
     allUnavailable
       ? emptyState(t, { variant: 'inline', size: 'sm', tone: 'dim', title: 'Unavailable' })

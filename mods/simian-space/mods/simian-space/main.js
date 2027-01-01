@@ -347,6 +347,7 @@ var FACTORY_DIAGRAM_PAD_X = 40;
 var NARROW_DIAGRAM_BREAKPOINT_W = 760;
 var STATION_LABEL_MIN_BUDGET_W = 220;
 var STATION_GLYPH_SLOT_W = 20;
+var COUNT_WORDS_MIN_BOX_W = 267;
 var MAX_STATION_GLYPHS = 7;
 var VIEWPORT_BUCKET_PX = 32;
 var EXACT_VIEWPORT_WIDTH_MAX = 1080;
@@ -496,10 +497,13 @@ function computeSystemRowLayout(opts) {
   };
 }
 function computeDiagramWidth(canvasWidth) {
-  return Math.max(300, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
+  return Math.max(0, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
 }
 function isNarrowDiagram(diagramWidth) {
   return diagramWidth < NARROW_DIAGRAM_BREAKPOINT_W;
+}
+function hasShortCounts(boxWidth) {
+  return boxWidth < COUNT_WORDS_MIN_BOX_W;
 }
 function stationGlyphLimit(boxWidth) {
   if (boxWidth < STATION_LABEL_MIN_BUDGET_W) {
@@ -3861,10 +3865,11 @@ function openDecisions(stations, cards) {
     if (c.stationId !== null && needsDecision(roles.get(c.stationId), c.trackerState)) count++;
   return count;
 }
-function stationCountLabel(station, cards) {
+function stationCountLabel(station, cards, short = false) {
   const count = station.cardIds.length;
   const open = cards.filter((c) => c.stationId === station.id && c.trackerState === "open").length;
-  return `${count} ${count === 1 ? "card" : "cards"}${count !== open ? ` · ${open} open` : ""}`;
+  const noun = short ? "" : count === 1 ? " card" : " cards";
+  return `${count}${noun}${count !== open ? ` · ${open} open` : ""}`;
 }
 function overviewRoles(stations) {
   const present = stations.filter((s) => s.presence !== "blueprint-only");
@@ -47875,7 +47880,8 @@ function formatExitConditionTooltip(condition) {
   return worded === condition ? condition : `${worded}
 ${condition}`;
 }
-function formatPeoplePhase(cards, toDecide) {
+function formatPeoplePhase(cards, toDecide, short = false) {
+  if (short) return toDecide === 0 || toDecide === cards ? `${cards}` : `${toDecide} of ${cards}`;
   if (toDecide === 0) return formatCountNoun(cards, "card", "cards");
   return toDecide === cards ? `${cards} to decide` : `${toDecide} of ${cards} to decide`;
 }
@@ -54543,7 +54549,9 @@ function renderStationMetrics(props2, isUnavailable) {
     ).child(
       div60().text_size(TEXT_SIZE.body).font_semibold().text_color(
         station.role === "decision" && !cards.some((c) => c.trackerState === "open") ? t.text : stationCountColor(t, station)
-      ).child(split ? stationCountLabel(station, cards) : String(cards.length))
+      ).child(
+        split ? stationCountLabel(station, cards, props2.shortCounts) : String(cards.length)
+      )
     )
   );
 }
@@ -54597,6 +54605,7 @@ function renderPhaseBlock(props2) {
     family !== null
   );
   const familyBadgeText = family !== null ? formatFamilyBadgeText(summary.phaseHasParent, summary.phaseFamilyTotal) : null;
+  const shortCounts = hasShortCounts(box.width);
   const showBody = !(collapsed || allUnavailable) && stations.length > 0;
   const trailingZones = buildPhaseTrailingZones(
     props2,
@@ -54618,6 +54627,7 @@ function renderPhaseBlock(props2) {
         family,
         familyCardIds,
         nowMs,
+        shortCounts,
         handlers
       })
     )
@@ -54635,7 +54645,7 @@ function renderPhaseBlock(props2) {
     indicator: allUnavailable ? "none" : "chevron",
     frame: box,
     headerHeight: PHASE_HEADER_H,
-    tooltip: deadLetter ? "Dead letters" : void 0,
+    tooltip: deadLetter ? "Dead letters" : shortCounts ? phase.label : void 0,
     headerZone: div61().text_size(TEXT_SIZE.compact).font_semibold().text_color(colors.title).truncate().child(phase.label.toUpperCase()),
     trailingZones,
     contentZone,
@@ -54716,9 +54726,11 @@ function buildPhaseTrailingZones(props2, colors, { phaseTotal, openDecisions: op
   const difference = overviewDifference(props2.factory, phase.id, phaseTotal);
   const people = props2.stations.some((s) => s.role === "decision" || s.role === "parked");
   const deciding = openDecisions2 > 0;
-  const total = people ? formatPeoplePhase(phaseTotal, openDecisions2) : String(phaseTotal);
+  const words = people ? formatPeoplePhase(phaseTotal, openDecisions2) : String(phaseTotal);
+  const total = people && hasShortCounts(props2.box.width) ? formatPeoplePhase(phaseTotal, openDecisions2, true) : words;
   const count = div61().font_family(HEADING_FONT).text_size(deciding ? TEXT_SIZE.body : TEXT_SIZE.lead).font_semibold().text_color(deciding ? t.decision : people ? t.text : colors.total);
-  if (difference) count.tooltip(difference);
+  const notes2 = [total === words ? null : words, difference].filter((note) => note !== null);
+  if (notes2.length > 0) count.tooltip(notes2.join(". "));
   zones.push(
     allUnavailable ? emptyState2(t, { variant: "inline", size: "sm", tone: "dim", title: "Unavailable" }) : count.child(difference ? `${total} ⓘ` : total)
   );
@@ -55188,7 +55200,9 @@ function previewPhase(t, phase, stations, box, collapsed, decisions) {
     overflowHidden: true
   }).p(SPACE.s0).gap(SPACE.s0).absolute().left(box.left).top(box.top).w(box.width).h(box.height).child(
     h_flex43().px(SPACE.s10).h(PHASE_HEADER_H).flex_none().items_center().justify_between().child(div65().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label)).child(
-      div65().flex_none().text_color(deciding ? t.decision : people ? t.text : t.link).when(deciding, (el) => el.text_size(TEXT_SIZE.body)).child(people ? formatPeoplePhase(total, deciding ? decisions : 0) : String(total))
+      div65().flex_none().text_color(deciding ? t.decision : people ? t.text : t.link).when(deciding, (el) => el.text_size(TEXT_SIZE.body)).child(
+        people ? formatPeoplePhase(total, deciding ? decisions : 0, hasShortCounts(box.width)) : String(total)
+      )
     )
   );
   if (collapsed) return panel3;
@@ -55513,7 +55527,7 @@ function unavailableStations(props2, factory, stations) {
     expanded,
     tone: "muted",
     onToggle: (cx) => props2.toggleUnavailable?.(factory.id, cx),
-    headerZone: div66().text_color(t.textMuted).child(`Unavailable stations (${stations.length})`),
+    headerZone: div66().min_w(SPACE.s0).whitespace_normal().text_color(t.textMuted).child(`Unavailable stations (${stations.length})`),
     contentZone: expanded ? rows3 : null
   });
 }
@@ -77940,7 +77954,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "c191e98454b9450d" : "source";
+var BUILD_MARK = true ? "22b696750e8f0f07" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

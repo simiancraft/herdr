@@ -13,6 +13,7 @@ import {
   FACTORY_DIAGRAM_PAD_X,
   HELPER_PILL_HEIGHT_PX,
   HELPER_PILL_RESERVED_WIDTH_PX,
+  hasShortCounts,
   isMoonClearOfPill,
   isNarrowDiagram,
   layoutFactoryDiagram,
@@ -189,6 +190,17 @@ describe('model/geometry layoutFactoryDiagram', () => {
       expect(diagramW).toBe(canvasW - FACTORY_DIAGRAM_PAD_X);
       expect(isNarrowDiagram(diagramW)).toBe(true);
     }
+  });
+
+  test('the diagram never takes more room than the page has, however narrow it is', () => {
+    for (let canvasWidth = 120; canvasWidth <= 1700; canvasWidth += 1) {
+      expect(computeDiagramWidth(canvasWidth)).toBe(canvasWidth - FACTORY_DIAGRAM_PAD_X);
+    }
+    expect(computeDiagramWidth(20)).toBe(0);
+  });
+
+  test('counts drop their words where the longest phase header does not fit on its line', () => {
+    expect([210, 266, 267, 400].map(hasShortCounts)).toEqual([true, true, false, false]);
   });
 
   test('stationGlyphLimit scales monotonically with box width and protects station labels at narrow 3-column widths', () => {

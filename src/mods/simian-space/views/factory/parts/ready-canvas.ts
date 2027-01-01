@@ -535,7 +535,11 @@ function unavailableStations(
     expanded,
     tone: 'muted',
     onToggle: (cx) => props.toggleUnavailable?.(factory.id, cx),
-    headerZone: div().text_color(t.textMuted).child(`Unavailable stations (${stations.length})`),
+    headerZone: div()
+      .min_w(SPACE.s0)
+      .whitespace_normal()
+      .text_color(t.textMuted)
+      .child(`Unavailable stations (${stations.length})`),
     contentZone: expanded ? rows : null,
   });
 }

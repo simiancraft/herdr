@@ -36,6 +36,8 @@ export const FACTORY_DIAGRAM_PAD_X = 40;
 export const NARROW_DIAGRAM_BREAKPOINT_W = 760;
 const STATION_LABEL_MIN_BUDGET_W = 220;
 const STATION_GLYPH_SLOT_W = 20;
+/** What `HUMAN DECISIONS`, its button, and `5 to decide` take on one line, measured in a window. */
+const COUNT_WORDS_MIN_BOX_W = 267;
 const MAX_STATION_GLYPHS = 7;
 
 const VIEWPORT_BUCKET_PX = 32;
@@ -295,11 +297,16 @@ export function computeSystemRowLayout(opts: {
 }
 
 export function computeDiagramWidth(canvasWidth: number): number {
-  return Math.max(300, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
+  return Math.max(0, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
 }
 
 export function isNarrowDiagram(diagramWidth: number): boolean {
   return diagramWidth < NARROW_DIAGRAM_BREAKPOINT_W;
+}
+
+/** Whether a phase box is so narrow that its counts drop their words, to leave the names whole. */
+export function hasShortCounts(boxWidth: number): boolean {
+  return boxWidth < COUNT_WORDS_MIN_BOX_W;
 }
 
 /**

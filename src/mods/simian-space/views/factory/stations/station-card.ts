@@ -35,6 +35,8 @@ export interface StationRowProps {
   family: FamilySummary | null;
   familyCardIds: ReadonlySet<string> | null;
   nowMs: number;
+  /** Counts without their words, for a narrow box. */
+  shortCounts: boolean;
   handlers: FactoryViewHandlers;
 }
 
@@ -197,7 +199,9 @@ function renderStationMetrics(props: StationRowProps, isUnavailable: boolean): N
                 ? t.text
                 : stationCountColor(t, station),
             )
-            .child(split ? stationCountLabel(station, cards) : String(cards.length)),
+            .child(
+              split ? stationCountLabel(station, cards, props.shortCounts) : String(cards.length),
+            ),
         ),
     );
 }

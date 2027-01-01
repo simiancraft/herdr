@@ -128,6 +128,20 @@ describe('Registered Factory load states and registration form', () => {
     expect(collectText(closed).join(' ')).not.toContain('to decide');
   });
 
+  test('a narrow page leaves the names whole: counts drop their words, and tooltips keep them', () => {
+    const root = renderFactoryCanvas(
+      makeCanvasProps(
+        { kind: 'ready', current: { factory: demoFac, fetchedAtMs: NOW } },
+        { canvasWidth: 286, narrowBranch: 'decisions' },
+      ),
+    );
+    const human = findById(root, 'phase-header-phase-human') as RecordedNode;
+    expect(collectText(human)).toEqual(['HUMAN DECISIONS', 'Exits', '5']);
+    expect(human.tooltipText).toBe('Human Decisions');
+    expect(findNodes(human, (n) => n.tooltipText === '5 to decide')).toHaveLength(1);
+    expect(collectText(findById(root, 'station-P1') as RecordedNode)).toContain('7 · 5 open');
+  });
+
   test('keep overview counts during the first read and failure, then leave without stale cards', () => {
     const { calls, handlers } = makeHandlers();
     const summaryFactory = {
