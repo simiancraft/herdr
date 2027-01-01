@@ -549,6 +549,56 @@ describe('components/trend-chart: a caller that answers itself', () => {
   });
 });
 
+describe('components/trend-chart: charts that stand on one axis', () => {
+  test('the room beside the plot is the one the caller gives, with names and without', () => {
+    for (const width of [640, 400]) {
+      const { view, api } = mountChart('tc-sides', { width, sides: { left: 70, right: 90 } });
+      try {
+        expect(api.getPlot().plot).toMatchObject({ x: 70, width: width - 160 });
+      } finally {
+        view.dispose();
+      }
+    }
+  });
+
+  test('more places can be read than the lines have points', () => {
+    const seen: (number | null)[] = [];
+    const { view } = mountChart('tc-stops', {
+      reading: 'none',
+      lines: [line('a', [10, 20, null, null])],
+      stops: [1.5, 3.5, 12],
+      onReadingChange: (x) => seen.push(x),
+    });
+    try {
+      view.focus('tc-stops-plotFrame');
+      for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'End']) view.pressKey(key);
+      expect(seen).toEqual([0, 1, 1.5, 3.5]);
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('a place held by the caller is shown at the nearest one, and only reported otherwise', () => {
+    const seen: (number | null)[] = [];
+    const { view, api } = mountChart('tc-held', {
+      reading: 'none',
+      activeX: 3.2,
+      onReadingChange: (x) => seen.push(x),
+    });
+    try {
+      expect(api.getActiveX()).toBe(3);
+      view.focus('tc-held-plotFrame');
+      view.pressKey('ArrowRight');
+      expect(seen).toEqual([4]);
+      // The caller did not take it over.
+      view.rerender();
+      expect(api.getActiveX()).toBe(3);
+    } finally {
+      view.dispose();
+    }
+  });
+});
+
 describe('components/trend-chart: layout', () => {
   test('names move to a legend below 520 px and when there are more names than room', () => {
     const wide = mountChart('tc-520', { width: 520 });
@@ -591,7 +641,7 @@ describe('components/trend-chart: layout', () => {
       view.dispose();
       return api.getPlot().width;
     };
-    expect([100, 280, 1400, 5000].map(widthOf)).toEqual([280, 280, 1400, 1400]);
+    expect([100, 200, 1400, 5000].map(widthOf)).toEqual([200, 200, 1400, 1400]);
     const boxFor = (strong: string) => {
       const { api, view } = mountChart(`tc-strong-${strong}`, {
         lines: BASE.lines.map((item) => ({

@@ -26,7 +26,7 @@ function segmentNodes(meter: RecordedNode): RecordedNode[] {
 }
 
 describe('marks/context-meter', () => {
-  test('renders Unknown when usage is missing or capacity is non-positive, and shows absolute tokens without filled segments when capacity is unreported', () => {
+  test('renders Unknown when usage is missing or capacity is non-positive, and shows absolute tokens without a bar when capacity is unreported', () => {
     const t = uiTokens();
     for (const [used, cap] of [
       [null, null],
@@ -42,10 +42,15 @@ describe('marks/context-meter', () => {
     }
 
     const absoluteOnly = contextMeter(t, 12_000, null);
-    expect(collectText(absoluteOnly)).toEqual(['CTX', '12k']);
-    const absSegments = segmentNodes(absoluteOnly);
-    expect(absSegments).toHaveLength(10);
-    expect(absSegments.every((seg) => lastCallArg(seg, 'bg') === undefined)).toBe(true);
+    expect(collectText(absoluteOnly)).toEqual(['CTX', '12k · size not known']);
+    expect(collectText(contextMeter(t, 12_000, null, true))).toEqual(['CTX', '12k']);
+    // An empty bar would read as zero; its place is kept, so that no card changes its height.
+    expect(segmentNodes(absoluteOnly)).toEqual([]);
+    const placeOf = (node: RecordedNode): unknown =>
+      lastCallArg(node.childNodes[1] as RecordedNode, 'h');
+    expect(placeOf(absoluteOnly)).toBe(
+      lastCallArg(segmentNodes(contextMeter(t, 12_000, 200_000))[0] as RecordedNode, 'h'),
+    );
 
     const switchedOff = contextMeter(t, null, null, false, 'off');
     expect(collectText(switchedOff)).toEqual(['CTX', 'Off']);

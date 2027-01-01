@@ -37,6 +37,7 @@ declare module 'gpui-kit' {
     h_full(): this;
     min_w(px: number): this;
     min_h(px: number): this;
+    max_w_full(): this;
     max_w(px: number): this;
     max_h(px: number): this;
     size(px: number): this;

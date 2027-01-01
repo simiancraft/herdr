@@ -10,7 +10,7 @@ export const RAIL_W = 232;
 export const RAIL_NARROW_W = 196;
 export const TOP_BAR_H = CONTROL.topBarH;
 export const BOTTOM_BAR_H = CONTROL.bottomBarH;
-export const NARROW_BREAKPOINT_W = 960;
+const NARROW_BREAKPOINT_W = 960;
 /** The least room of a page beside the full rail; with less, the rail folds to its marks. */
 const PAGE_MIN_W = 320;
 const CANVAS_MIN_W = 240;

@@ -35,6 +35,7 @@ import { listbox } from './listbox.ts';
 import { menu } from './menu.ts';
 import { menubar } from './menubar.ts';
 import { meter } from './meter.ts';
+import { momentRows } from './moment-rows.ts';
 import { navigationMenu } from './navigation-menu.ts';
 import { pagination } from './pagination.ts';
 import { panel } from './panel.ts';
@@ -45,6 +46,7 @@ import { progress } from './progress.ts';
 import { radarChart } from './radar-chart.ts';
 import { radialChart } from './radial-chart.ts';
 import { radio } from './radio.ts';
+import { rangeStrip } from './range-strip.ts';
 import { rating } from './rating.ts';
 import { resizable } from './resizable.ts';
 import { scrollArea } from './scroll-area.ts';
@@ -95,6 +97,8 @@ export const SIMIAN_SPACE_SKIN = defineSkin({
     sparkline,
     'trend-chart': trendChart,
     'tick-strip': tickStrip,
+    'moment-rows': momentRows,
+    'range-strip': rangeStrip,
     stat,
     viewport,
     'flow-graph': flowGraph,

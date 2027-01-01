@@ -32,6 +32,17 @@ describe('LiveData coordinator', () => {
     expect(live.agentTrail('t1')).toEqual({ kind: 'waiting' });
   });
 
+  test('reads the records of both screens, each until that screen lets go', () => {
+    const live = new LiveData({ isDemoMode: () => false, onSyncBoardUrl: () => {} });
+    live.wantTrails(['t1', 't2'], 'system');
+    live.wantTrails(['t2'], 'planet');
+    live.wantTrails([], 'system');
+    expect(live.agentTrail('t2')).toEqual({ kind: 'waiting' });
+    const gone = live.agentTrail('t1');
+    live.wantTrails([], 'planet');
+    expect(live.agentTrail('t2')).toEqual(gone);
+  });
+
   test('names a session’s pull requests by the boards, and stores no name of what it shows', async () => {
     const now = Date.now();
     const entry = {

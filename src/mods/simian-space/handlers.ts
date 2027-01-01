@@ -12,7 +12,7 @@ import { focusTerminal, openExternalUrl, openTerminalWindow, pinTerminal } from 
 import { ABOUT_TRIGGER_ID, type AboutTargetId } from './model/about.ts';
 import { bodyActions, externalUrlAction } from './model/actions.ts';
 import type { StationExitStepKind } from './model/factory/layout.ts';
-import type { FocusMemberId, FocusStopId, FocusTarget } from './model/focus/types.ts';
+import type { AgentAction, FocusMemberId, FocusStopId, FocusTarget } from './model/focus/types.ts';
 import type { RepeatClickKind } from './model/nav/click.ts';
 import type { NavAction, NavState } from './model/nav/state.ts';
 import {
@@ -78,13 +78,25 @@ export interface SurfaceHandlerHost {
 export function createSurfaceHandlers(host: SurfaceHandlerHost) {
   const universe = buildUniverseHandlers(host);
   const factory = buildFactoryHandlers(host);
+  const inspector = buildInspectorHandlers(host, universe, factory);
   return {
     universe,
     factory,
     shell: buildShellHandlers(host),
     settings: buildSettingsHandlers(host),
-    inspector: buildInspectorHandlers(host, universe, factory),
+    inspector,
     secondary: buildSecondaryHandlers(host),
+    /** The buttons beside a planet, from the keyboard. */
+    onAgentAction: (action: AgentAction, bodyId: string, cx: Context) => {
+      const body = host.currentData().index.bodyById.get(bodyId);
+      if (body === undefined) return;
+      const act = {
+        terminal: inspector.onOpenTerminal,
+        focus: inspector.onFocusAgent,
+        pin: inspector.onTogglePinAgent,
+      }[action];
+      act(body, cx);
+    },
   };
 }
 
@@ -100,6 +112,8 @@ function buildUniverseHandlers(host: SurfaceHandlerHost) {
         host.handleMapClick('system', target.systemId, clickCount, choose, cx);
       else if (target.kind === 'machine')
         host.handleMapClick('machine', target.machineId, clickCount, choose, cx);
+      else if (target.kind === 'body')
+        host.handleMapClick('body', target.bodyId, clickCount, choose, cx);
     },
     onEnterPlace: host.guardClick((way: WayIn, cx: Context) => host.dispatch(way.action, cx)),
     onClickMachine: (machineId: string, clickCount: number, cx: Context) =>
@@ -107,6 +121,7 @@ function buildUniverseHandlers(host: SurfaceHandlerHost) {
     onZoomMachine: host.guardClick((machineId: string, cx: Context) =>
       host.dispatch({ type: 'zoom-machine', machineId }, cx),
     ),
+    onZoomUniverse: host.guardClick((cx: Context) => host.dispatch({ type: 'crumb-universe' }, cx)),
     onClickSystem: (systemId: string, clickCount: number, cx: Context) =>
       host.handleEntityClick('system', systemId, clickCount, cx),
     onZoomSystem: host.guardClick((systemId: string, cx: Context, bodyId?: string) =>
@@ -247,13 +262,13 @@ function buildShellHandlers(host: SurfaceHandlerHost) {
       }),
     onPeerPrev: (cx: Context) =>
       host.activateFocusTarget({ kind: 'peer-step', delta: -1 }, 'pointer', cx, {
-        stopId: 'shell:rail-actions',
-        memberId: 'rail-peer-prev',
+        stopId: 'shell:back-crumbs',
+        memberId: 'planet-prev',
       }),
     onPeerNext: (cx: Context) =>
       host.activateFocusTarget({ kind: 'peer-step', delta: 1 }, 'pointer', cx, {
-        stopId: 'shell:rail-actions',
-        memberId: 'rail-peer-next',
+        stopId: 'shell:back-crumbs',
+        memberId: 'planet-next',
       }),
     onSelectFactory: (factoryId: string, cx: Context) =>
       host.activateFocusTarget(

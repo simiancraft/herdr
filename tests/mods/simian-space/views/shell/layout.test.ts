@@ -207,5 +207,7 @@ describe('ui/layout budget and sky cover', () => {
     expect(narrow.railWidth).toBe(RAIL_NARROW_W);
     expect(narrow.inspectorWidth).toBe(0);
     expect(narrow.canvasWidth).toBe(870 - RAIL_NARROW_W);
+    // A window of 360 px: what is drawn is no wider than the room it has.
+    expect(computeCanvasBudget(337, 700, false, INSPECTOR_W, true).canvasWidth).toBeLessThan(300);
   });
 });

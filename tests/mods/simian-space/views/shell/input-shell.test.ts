@@ -622,8 +622,6 @@ describe('Input and shell behavioral tests', () => {
     expect(workingPlanet).toBeDefined();
 
     const animated = planetVisual(uiTokens(), workingPlanet, {
-      scale: 'card',
-      selected: false,
       reducedMotion: false,
       blockedMoons: [],
       isMoonWaiting: () => false,
@@ -633,8 +631,6 @@ describe('Input and shell behavioral tests', () => {
     expect(loopNodesAnimated.length).toBeGreaterThan(0);
 
     const reduced = planetVisual(uiTokens(), workingPlanet, {
-      scale: 'card',
-      selected: false,
       reducedMotion: true,
       blockedMoons: [],
       isMoonWaiting: () => false,

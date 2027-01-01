@@ -1,21 +1,18 @@
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import type { factoryHome } from '../../../model/factory/activity.ts';
-/** Contextual Universe left-rail cards: cold-start jump, board setup, planet peer stepper, and legend. */
+/** Contextual Universe left-rail cards: cold-start jump, board setup, and legend. */
 
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { type Color, div, svg } from 'gpui-kit';
 import { ICONS } from '../../../model/assets.ts';
-import { formatRoleHeading, formatSoftwareLine } from '../../../model/format/agent.ts';
 import { DOORS } from '../../../model/nav/way-in.ts';
-import { ROLE_ICON, STATUS_PRESENTATION } from '../../../model/presentation.ts';
+import { STATUS_PRESENTATION } from '../../../model/presentation.ts';
 import type { resolveColdStartSystem } from '../../../model/select/selection.ts';
-import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
-import type { Body, UniverseScale } from '../../../model/types.ts';
+import type { UniverseScale } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
 import { iconDisc } from '../../../ui/icon-disc.ts';
-import { iconWord } from '../../../ui/icon-word.ts';
 import { panel } from '../../../ui/panel.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
@@ -92,27 +89,11 @@ export function renderBoardSetupCard(
   });
 }
 
-/** Selects the lower Universe rail card: zoomed planet peer controls or the status legend. */
-export function renderUniverseRailCard(
-  t: UiTokens,
-  index: SnapshotIndex,
-  scale: UniverseScale,
-  planetId: string | null,
-  hasUnknownStatus: boolean,
-  focusedId: string | null,
-  handlers: ShellHandlers,
-): NativeElement {
-  const activePlanet = planetId !== null ? (index.bodyById.get(planetId) ?? null) : null;
-  if (scale === 'planet' && activePlanet) {
-    return renderPlanetPeerCard(t, activePlanet, focusedId, handlers);
-  }
-  return renderUniverseLegendCard(t, hasUnknownStatus);
-}
-
 /** Renders the Universe status signal legend and interaction hint. */
 export function renderUniverseLegendCard(
   t: UiTokens,
   hasUnknownStatus: boolean,
+  scale: UniverseScale,
   surface: 'panel' | 'dense' = 'panel',
 ): NativeElement {
   return panel(t, {
@@ -124,71 +105,10 @@ export function renderUniverseLegendCard(
     footerZone: div()
       .text_size(TEXT_SIZE.compact)
       .text_color(t.textDim)
-      .child('Click to inspect or double-click to go closer.'),
-  });
-}
-
-/** Renders the zoomed planet identity card with previous/next peer step controls. */
-function renderPlanetPeerCard(
-  t: UiTokens,
-  activePlanet: Body,
-  focusedId: string | null,
-  handlers: ShellHandlers,
-): NativeElement {
-  return panel(t, {
-    surface: 'panel',
-    padding: 'md',
-    gap: 'md',
-    headerZone: sectionEyebrow(t, formatRoleHeading(activePlanet.role)),
-    contentZone: v_flex()
-      .gap(SPACE.s3)
       .child(
-        div()
-          .font_family(HEADING_FONT)
-          .text_size(TEXT_SIZE.subhead)
-          .font_semibold()
-          .text_color(t.text)
-          .truncate()
-          .child(
-            iconWord({ ...ROLE_ICON[activePlanet.role], word: activePlanet.label, color: t.text }),
-          ),
-      )
-      .child(
-        div()
-          .text_size(TEXT_SIZE.body)
-          .text_color(t.textMuted)
-          .truncate()
-          .child(formatSoftwareLine(activePlanet)),
-      ),
-    itemZones: [separator(t)],
-    footerZone: h_flex()
-      .w_full()
-      .gap(SPACE.s6)
-      .child(
-        button(t, {
-          id: 'rail-peer-prev',
-          icon: ICONS.chevronLeft,
-          label: 'Prev',
-          tooltip: 'Previous peer',
-          tone: 'ghost',
-          size: 'toolbar',
-          layout: 'fill',
-          focused: focusedId === 'rail-peer-prev',
-          onClick: (cx) => handlers.onPeerPrev(cx),
-        }),
-      )
-      .child(
-        button(t, {
-          id: 'rail-peer-next',
-          icon: ICONS.chevronRight,
-          label: 'Next',
-          tooltip: 'Next peer',
-          tone: 'ghost',
-          size: 'toolbar',
-          layout: 'fill',
-          focused: focusedId === 'rail-peer-next',
-          onClick: (cx) => handlers.onPeerNext(cx),
-        }),
+        scale === 'planet'
+          ? 'Click a moon to open it.'
+          : 'Click to inspect or double-click to go closer.',
       ),
   });
 }

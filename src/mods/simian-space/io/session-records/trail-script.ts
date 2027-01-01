@@ -43,7 +43,7 @@
  * budget runs out, the line says up to when a file left out was still written.
  */
 
-import { TRAIL_MAX_RESETS } from '../../model/session/trail.ts';
+import { TRAIL_MAX_COARSE, TRAIL_MAX_RESETS } from '../../model/session/trail.ts';
 import { RECORD_PYTHON } from './record-python.ts';
 import { REPOSITORIES_TAG } from './repository-digests.ts';
 import { POSIX_PREAMBLE, PYTHON_HEREDOC_CLOSE, PYTHON_HEREDOC_OPEN } from './shared-python.ts';
@@ -56,7 +56,7 @@ export const AGENT_TRAIL_COARSE_STRETCHES_MS = [15, 30, 60, 120, 240].map(
   (minutes) => minutes * 60_000,
 );
 /** At most so many stretches before the last day. */
-export const AGENT_TRAIL_MAX_COARSE = 650;
+export const AGENT_TRAIL_MAX_COARSE = TRAIL_MAX_COARSE;
 /** Two points for each stretch; the two sides of each reset come on top. */
 export const AGENT_TRAIL_MAX_CONTEXT = 2 * (AGENT_TRAIL_MAX_COARSE + 300);
 /** The newest pull requests of one record that are kept; `flags` says when some may be missing. */

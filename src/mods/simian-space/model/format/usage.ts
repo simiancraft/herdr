@@ -243,7 +243,7 @@ export function usageText(body: Body) {
       : null;
   const split = `New ${rateText(fresh, r?.rateCovered)} · From cache ${rateText(r?.readCachedPerMin ?? null, r?.rateCovered)}`;
   const helpers = r ? helperShareText(r) : null;
-  const missing = 'Read · Written not reported';
+  const missing = 'Tokens not reported';
   if (!hasTokenRate(body))
     return { context, summary: missing, compact: missing, tip: `${context}\n${missing}` };
   const lower =

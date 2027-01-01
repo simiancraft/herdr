@@ -27,10 +27,8 @@ const TO_DO: readonly string[] = [
   'views/inspector/subjects/issue-reading.ts',
   'views/settings/sections/data.ts',
   'views/settings/sections/guide.ts',
-  'views/shell/rail.ts',
   'views/shell/top-bar.ts',
   'views/universe/dock/shuttle.ts',
-  'views/universe/spatial-stage.ts',
 ];
 
 // Arrows, technical signs, shapes, and dingbats; then signs that stand alone or open a text.

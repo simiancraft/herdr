@@ -45,7 +45,7 @@ describe('model/actions bodyActions', () => {
       active: false,
       availability: {
         available: false,
-        reason: 'Pin state not reported by Herdr.',
+        reason: 'Herdr has no pin for a moon; pin its planet',
       },
     });
 

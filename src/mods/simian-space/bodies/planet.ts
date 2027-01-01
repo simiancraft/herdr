@@ -3,7 +3,7 @@ import { div, image } from 'gpui-kit';
 import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from '../ui/focus.ts';
 import { iconDisc } from '../ui/icon-disc.ts';
-import { CONTROL, OPACITY, RULE, SPACE, type UiTokens } from '../ui/tokens.ts';
+import { CONTROL, OPACITY, SPACE, type UiTokens } from '../ui/tokens.ts';
 import { type OrbitalRingProps, orbitalRing } from './orbital.ts';
 
 export type PlanetTone = 'working' | 'blocked' | 'done' | 'idle' | 'error' | 'muted';
@@ -23,10 +23,6 @@ export interface PlanetBodyProps {
   cloudSrc?: string | undefined;
   /** Optional planetary ring artwork drawn at `diameter * 1.8`. */
   ringSrc?: string | undefined;
-  /** Optional outer selection rim diameter in pixels, centered inside `frameSize`. */
-  selectionRimDiameter?: number | undefined;
-  /** Highlights the optional selection rim in cyan when true. */
-  selected?: boolean | undefined;
   /** Top-left disc with the icon of what calls the person; a quiet one is a little smaller. */
   alert?: { readonly icon: string; readonly quiet: boolean } | undefined;
   /** Status tone controlling the fill color of the alert disc. */
@@ -60,13 +56,11 @@ const PLANET_TONE_COLOR: Record<PlanetTone, (t: UiTokens) => Color> = {
 const RING_DIAMETER_MULTIPLIER = 1.8;
 
 /**
- * Planet body primitive: layered surface, optional clouds, optional rings, optional zoom
- * selection rim, top-left alert/unread mark, and optional orbital ring mounted directly
+ * Planet body primitive: layered surface, optional clouds, optional rings, top-left alert/unread mark, and optional orbital ring mounted directly
  * onto the single frame container with zero extra wrapper elements.
  */
 export function planetBody(t: UiTokens, props: PlanetBodyProps): NativeElement {
   const accent = PLANET_TONE_COLOR[props.tone](t);
-  const selected = props.selected === true;
   const disabled = props.disabled === true;
   const onClick = props.onClick;
   const interactive = !disabled && onClick !== undefined;
@@ -95,20 +89,6 @@ export function planetBody(t: UiTokens, props: PlanetBodyProps): NativeElement {
   if (props.ringSrc !== undefined) {
     frame.child(
       centeredArt(props.ringSrc, props.diameter * RING_DIAMETER_MULTIPLIER, props.frameSize),
-    );
-  }
-  if (props.selectionRimDiameter !== undefined) {
-    const rim = props.selectionRimDiameter;
-    const offset = (props.frameSize - rim) / 2;
-    frame.child(
-      div()
-        .absolute()
-        .left(offset)
-        .top(offset)
-        .size(rim)
-        .rounded(rim / 2)
-        .border(RULE.strong)
-        .border_color(selected ? t.cyan : t.transparent),
     );
   }
 

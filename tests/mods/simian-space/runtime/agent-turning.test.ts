@@ -220,6 +220,133 @@ test('a pressed planet is prepared at once, and the others rest meanwhile', asyn
   driver.close();
 });
 
+test('an opened planet and a resting moon never wait for each other', async () => {
+  let tick = () => {};
+  let sleeps = 0;
+  const begun: string[] = [];
+  const done: string[] = [];
+  const cx = {
+    timer: {
+      every: (_ms: number, fn: (context: unknown) => void) => {
+        tick = () => fn(cx);
+        return { cancel: () => {} };
+      },
+    },
+    notify: () => {},
+    spawn: (fn: (context: unknown) => Promise<unknown>) =>
+      fn({
+        sleep: () => {
+          sleeps++;
+          return Bun.sleep(0);
+        },
+      }),
+  };
+  const ready = { surface: 's', water: 'w', clouds: 'c' };
+  let free = () => {};
+  const smaller = new Promise<void>((resolve) => {
+    free = resolve;
+  });
+  const driver = new AgentTurning({
+    probeBakedTextures: async ({ label, bakeWidth }: { label: string; bakeWidth: number }) => {
+      const name = `${label} ${bakeWidth}`;
+      if (!begun.includes(name)) begun.push(name);
+      if (label === 'Moon') return null;
+      if (bakeWidth === 256) await smaller;
+      return ready;
+    },
+    saveBakedTextures: () => Promise.resolve(ready),
+    probeBakedSphere: ({ label, bakeWidth }: { label: string; bakeWidth: number }) => {
+      done.push(`${label} ${bakeWidth}`);
+      return Promise.resolve({ map: 'm' });
+    },
+    writeTurningFrame: () => Promise.resolve(null),
+    unlinkTurningFrame: () => {},
+  });
+  const moon = { key: 'moon', world: 'ocean', label: 'Moon' };
+  const planet = { key: 'planet', world: 'ice', label: 'Planet' };
+  const frame = (opened: boolean): void => {
+    driver.begin(true);
+    if (opened) driver.demand(planet, 512, true, 'planet', true);
+    driver.demand(moon, 32, true, 'moon');
+    tick();
+  };
+  driver.start(cx);
+  frame(false);
+  await until(() => sleeps > 2, 'the moon is being prepared');
+  // The moon rests for the small picture of the planet, and the large one waits for both.
+  frame(true);
+  const before = sleeps;
+  await until(() => sleeps > before + 50, 'the moon has rested');
+  frame(true);
+  expect(begun).toEqual(['Moon 128', 'Planet 256']);
+  free();
+  await until(() => {
+    frame(true);
+    return done.includes('Planet 512');
+  }, 'the large picture');
+  expect(done).toEqual(['Planet 256', 'Moon 128', 'Planet 512']);
+  driver.close();
+});
+
+test('a moon that comes while the large picture is being made goes before it', async () => {
+  let tick = () => {};
+  const cx = {
+    timer: {
+      every: (_ms: number, fn: (context: unknown) => void) => {
+        tick = () => fn(cx);
+        return { cancel: () => {} };
+      },
+    },
+    notify: () => {},
+    spawn: (fn: (context: unknown) => Promise<unknown>) =>
+      fn({
+        sleep: (ms: number) => {
+          if (ms > 0) rests += 1;
+          return Bun.sleep(0);
+        },
+      }),
+  };
+  let rests = 0;
+  const ready = { surface: 's', water: 'w', clouds: 'c' };
+  const texture = (bakeWidth: number) => (bakeWidth === 512 ? 'large' : 'small');
+  const saved: string[] = [];
+  const probed: string[] = [];
+  const driver = new AgentTurning({
+    probeBakedTextures: ({ label, bakeWidth }: { label: string; bakeWidth: number }) => {
+      probed.push(`${label} ${texture(bakeWidth)}`);
+      return Promise.resolve(label === 'Planet' && bakeWidth !== 512 ? ready : null);
+    },
+    saveBakedTextures: ({ label, bakeWidth }: { label: string; bakeWidth: number }) => {
+      saved.push(`${label} ${texture(bakeWidth)}`);
+      return Promise.resolve(ready);
+    },
+    probeBakedSphere: () => Promise.resolve({ map: 'm' }),
+    writeTurningFrame: () => Promise.resolve(null),
+    unlinkTurningFrame: () => {},
+  });
+  const moon = { key: 'moon', world: 'ocean', label: 'Moon' };
+  const planet = { key: 'planet', world: 'ice', label: 'Planet' };
+  const frame = (hasMoon: boolean): void => {
+    driver.begin(true);
+    driver.demand(planet, 512, true, 'planet', true);
+    if (hasMoon) driver.demand(moon, 32, true, 'moon');
+    tick();
+  };
+  driver.start(cx);
+  await until(() => {
+    frame(false);
+    return probed.includes('Planet large');
+  }, 'the large picture is being made');
+  expect([saved, rests]).toEqual([[], 0]);
+  await until(() => {
+    frame(true);
+    return saved.includes('Planet large');
+  }, 'the large picture is made');
+  expect(saved[0]).toBe('Moon small');
+  expect(rests, 'the large one pauses for the moon').toBeGreaterThan(0);
+  driver.close();
+}, 30_000);
+
 test('streams are capped and unrequested streams release pending pictures', async () => {
   let tick: (() => void) | undefined;
   let now = 1000;
@@ -352,4 +479,198 @@ test('a fixed clock carries phase and the shown frame across size classes and ba
   for (let i = 1; i < phases.length; i++)
     expect((phases[i] ?? 0) + 1 / (60 * 8)).toBeGreaterThanOrEqual(phases[i - 1] ?? 0);
   driver.close();
+});
+
+test('a large planet turns in the smaller size until its large texture is made', async () => {
+  let now = 1000;
+  let tick = () => {};
+  const tasks: Promise<unknown>[] = [];
+  let finishLarge = () => {};
+  const large = new Promise<void>((resolve) => {
+    finishLarge = resolve;
+  });
+  const cx = {
+    timer: {
+      every: (_ms: number, fn: (context: unknown) => void) => {
+        tick = () => fn(cx);
+        return { cancel: () => {} };
+      },
+    },
+    notify: () => {},
+    sleep: async () => {},
+    spawn: (fn: (context: unknown) => Promise<unknown>) => {
+      tasks.push(fn(cx));
+    },
+  };
+  let count = 0;
+  const driver = new AgentTurning(
+    {
+      probeBakedTextures: async (asked: { bakeWidth: number }) => {
+        if (asked.bakeWidth > 256) await large;
+        return { surface: 's', water: 'w', clouds: 'c' };
+      },
+      probeBakedSphere: async () => ({ map: 'm' }),
+      writeTurningFrame: (_def: unknown, _phase: number, size: number) => {
+        count += 1;
+        return Promise.resolve({ path: `p-${size}-${count}` });
+      },
+      unlinkTurningFrame: () => {},
+    },
+    () => now,
+  );
+  const def = { key: 'large', world: 'ocean', label: 'Large' };
+  const settle = async (done: (path: string) => boolean, what: string): Promise<string> => {
+    for (let i = 0; i < 200; i++) {
+      now += 100;
+      driver.begin(true);
+      const view = driver.demand(def, 512, true, 'body');
+      if (view.path && done(view.path)) return view.path;
+      for (const path of view.pending) view.loaded(path);
+      tick();
+      await Promise.resolve();
+    }
+    throw new Error(`never: ${what}`);
+  };
+  driver.start(cx);
+  // Come from a card, whose small picture is not blown up to this size.
+  const card = async (): Promise<void> => {
+    for (let i = 0; i < 20; i++) {
+      now += 100;
+      driver.begin(true);
+      const view = driver.demand(def, 96, true, 'body');
+      for (const path of view.pending) view.loaded(path);
+      tick();
+      await Promise.resolve();
+    }
+    expect(driver.demand(def, 96, true, 'body').path).toStartWith('p-96-');
+  };
+  await card();
+  const seen = new Set<string>();
+  const first = await settle((path) => {
+    seen.add(path.slice(0, 5));
+    return path.startsWith('p-256-');
+  }, 'the smaller size');
+  expect([...seen]).toEqual(['p-256']);
+  await settle((path) => path.startsWith('p-256-') && path !== first, 'the smaller size turning');
+  finishLarge();
+  await settle((path) => path.startsWith('p-512-'), 'the large size');
+  for (let i = 0; i < 5; i++) {
+    driver.begin(true);
+    expect(driver.demand(def, 512, true, 'body').path).toStartWith('p-512-');
+    now += 100;
+    tick();
+    await Promise.resolve();
+  }
+  driver.close();
+  await Promise.all(tasks);
+});
+
+test('a texture nobody waits for any more is not finished', async () => {
+  let tick: (() => void) | undefined;
+  let slices = 0;
+  let wake: (() => void) | undefined;
+  const tasks: Promise<unknown>[] = [];
+  const cx = {
+    timer: {
+      every: (_ms: number, fn: (cx: unknown) => void) => {
+        tick = () => fn(cx);
+        return { cancel: () => {} };
+      },
+    },
+    notify: () => {},
+    spawn: (fn: (cx: unknown) => Promise<unknown>) => {
+      tasks.push(fn(cx));
+    },
+    sleep: () => {
+      slices++;
+      return new Promise<void>((resolve) => {
+        wake = resolve;
+      });
+    },
+  };
+  const saved: unknown[] = [];
+  const driver = new AgentTurning({
+    probeBakedTextures: () => Promise.resolve(null),
+    saveBakedTextures: (def: unknown) => {
+      saved.push(def);
+      return Promise.resolve(null);
+    },
+    unlinkTurningFrame: () => {},
+  });
+  driver.start(cx);
+  driver.begin(true);
+  driver.demand({ key: 'left', world: 'ocean', label: 'Left', seed: 3 }, 96, true);
+  tick?.();
+  await until(() => slices > 0, 'the texture has begun');
+  // The next screen asks for no picture of this one.
+  driver.begin(true);
+  tick?.();
+  const before = slices;
+  wake?.();
+  await Promise.all(tasks);
+  expect(slices).toBe(before);
+  expect(saved).toEqual([]);
+  driver.close();
+});
+
+test('the large picture follows the smaller one without turning the planet back', async () => {
+  let now = 1000;
+  let tick = () => {};
+  const tasks: Promise<unknown>[] = [];
+  const cx = {
+    timer: {
+      every: (_ms: number, fn: (context: unknown) => void) => {
+        tick = () => fn(cx);
+        return { cancel: () => {} };
+      },
+    },
+    notify: () => {},
+    sleep: async () => {},
+    spawn: (fn: (context: unknown) => Promise<unknown>) => {
+      tasks.push(fn(cx));
+    },
+  };
+  const made = new Map<string, { phase: number; readyMs: number; size: number }>();
+  const driver = new AgentTurning(
+    {
+      probeBakedTextures: async () => ({ surface: 's', water: 'w', clouds: 'c' }),
+      probeBakedSphere: async () => ({ map: 'm' }),
+      writeTurningFrame: (_def: unknown, phase: number, size: number) => {
+        const path = `p-${size}-${made.size}`;
+        // The host needs longer to load the large picture.
+        made.set(path, { phase, size, readyMs: now + (size === 512 ? 340 : 80) });
+        return Promise.resolve({ path });
+      },
+      unlinkTurningFrame: () => {},
+    },
+    () => now,
+  );
+  const def = { key: 'follow', world: 'ocean', label: 'Follow' };
+  driver.start(cx);
+  const shown: { phase: number; size: number }[] = [];
+  let last: string | undefined;
+  for (let i = 0; i < 1200; i++) {
+    now += 16;
+    driver.begin(true);
+    const view = driver.demand(def, 512, true, 'body');
+    for (const path of view.pending)
+      if ((made.get(path)?.readyMs ?? Number.POSITIVE_INFINITY) <= now) view.loaded(path);
+    const picture = view.path === undefined ? undefined : made.get(view.path);
+    if (picture && view.path !== last) shown.push(picture);
+    last = view.path;
+    tick();
+    await Promise.resolve();
+  }
+  expect(shown[0]?.size).toBe(256);
+  const change = shown.findIndex(({ size }) => size === 512);
+  expect(change).toBeGreaterThan(0);
+  expect(shown.slice(change).every(({ size }) => size === 512)).toBe(true);
+  for (let i = 1; i < shown.length; i++) {
+    const step = (((shown[i]?.phase ?? 0) - (shown[i - 1]?.phase ?? 0) + 1.5) % 1) - 0.5;
+    expect(step).toBeGreaterThanOrEqual(0);
+    // Two degrees and a half; the usual step is less than one.
+    expect(step).toBeLessThan(0.007);
+  }
+  driver.close();
+  await Promise.all(tasks);
 });

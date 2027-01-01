@@ -176,7 +176,7 @@ describe('Universe atlas', () => {
     expect(homeOf(at('star/sys-nav'), atlas.sites)).toBe(at('star/sys-nav'));
     expect(homeOf(at('galaxy/mach-orbital'), atlas.sites)).toBe(at('galaxy/mach-orbital'));
   });
-  test('Center and a second click on a planet frame the same system as on its sun', () => {
+  test('Center frames the system of a helper, and a second click on a planet opens it', () => {
     const framed = (press: (h: ReturnType<typeof harness>) => void) => {
       const h = harness();
       h.props.selection = { kind: 'body', bodyId: 'moon-schema' };
@@ -190,8 +190,13 @@ describe('Universe atlas', () => {
       h.click('atlas-center');
     });
     expect(framed((h) => h.click('atlas-center'))).toEqual(sun);
-    expect(framed((h) => h.click('atlas-point-world/planet-arch', 2))).toEqual(sun);
-    expect(framed(() => undefined)).not.toEqual(sun);
+    const still = framed(() => undefined);
+    expect(still).not.toEqual(sun);
+    const twice = framed((h) => {
+      h.click('atlas-point-world/planet-arch', 2);
+      expect(h.presses).toEqual([2]);
+    });
+    expect(twice).toEqual(still);
   });
   test('helpers use the parent size scale, with clearance for a full revolution', () => {
     const s = buildDemoSnapshot(nowMs);
@@ -428,9 +433,34 @@ describe('the way into a chosen sun', () => {
     expect(h.entered).toHaveLength(2);
     h.click('atlas-close');
     expect(findById(h.draw(), 'atlas-door')).toBeNull();
+  });
+
+  test('a planet has both buttons, and the one beside it goes along without changing sides', () => {
+    const h = harness();
+    h.props.camera.dragged = false;
+    h.click('atlas-point-world/planet-arch');
+    expect(h.presses).toEqual([1]);
     h.props.selection = architect;
-    expect(findById(h.draw(), 'atlas-door')).toBeNull();
-    expect(findById(h.draw(), 'atlas-way-in')).toBeNull();
+    bringSun(h, 800, 300, 1);
+    const offset = () => {
+      const door = box(h, 'atlas-door');
+      const planet = findById(h.draw(), 'atlas-point-world/planet-arch');
+      if (!(door && planet)) throw new Error('Missing button or planet');
+      const half = Number(lastCallArg(planet, 'w')) / 2;
+      const at = (method: string) => Number(lastCallArg(planet, method)) + half;
+      return [door.x + door.w / 2 - at('left'), door.y + door.h / 2 - at('top')];
+    };
+    const [x = 0, y = 0] = offset();
+    expect(Math.hypot(x, y)).toBeLessThan(60);
+    for (let step = 1; step <= 36; step++) {
+      h.setPhase((step * 2 * Math.PI) / 36);
+      const [dx = 0, dy = 0] = offset();
+      expect(Math.hypot(dx - x, dy - y), `step ${step}`).toBeLessThan(2);
+    }
+    h.click('atlas-door');
+    h.click('atlas-way-in');
+    const open = { type: 'zoom-body', bodyId: 'planet-arch' } as const;
+    expect(h.entered).toEqual([open, open]);
   });
 
   test('the button stays on the map, beside the sun, and off its name at every edge and zoom', () => {

@@ -2,6 +2,8 @@ import type { AsyncContext, Context } from 'gpui-kit';
 import { readAgentRoster } from '../io/agent-roster.ts';
 import { SvgPlanetAssetStore } from '../io/svg-planet-assets.ts';
 import { type AgentIdentity, agentIdentity, agentWorldFor } from '../model/body/agent-worlds.ts';
+import { pictureSize, smallerPicture } from '../model/body/picture-size.ts';
+import type { SvgPlanetSizePx } from '../model/body/svg-planet-adapter.ts';
 import type { Body } from '../model/types.ts';
 
 import { AgentTurning } from './agent-turning.ts';
@@ -9,7 +11,7 @@ import { AgentTurning } from './agent-turning.ts';
 interface Request {
   identity: AgentIdentity;
   share: number | null;
-  size: 32 | 96 | 256;
+  size: SvgPlanetSizePx;
 }
 
 /** Queue only visible cards and their helpers. Generate outside the render callback. */
@@ -66,7 +68,7 @@ export class AgentWorlds {
   lookup(body: Body, visible = false, drawn = 96, selected = false, diameter = drawn) {
     const identity = this.identity(body);
     const share = contextShare(body);
-    const size = (body.role === 'moon' && !selected) || drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
+    const size = body.role === 'moon' && !selected ? 32 : pictureSize(drawn);
     const key = JSON.stringify([
       identity.provider,
       identity.model,
@@ -77,7 +79,7 @@ export class AgentWorlds {
       identity.provider,
       identity.model,
       share === null ? null : Math.round(8 * share),
-      size === 256 ? 96 : 32,
+      smallerPicture(size),
     ]);
     const path = this.paths.get(key) ?? this.paths.get(fallbackKey);
     if (!this.paths.has(key) && this.roster && !this.closed)

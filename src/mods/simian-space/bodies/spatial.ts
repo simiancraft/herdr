@@ -87,6 +87,9 @@ export interface WorldPictures {
   };
 }
 
+/** Above this a picture of 256 px looks soft; only a planet's own screen draws one so large. */
+const LARGE_FROM = 384;
+
 export function drawWorld(
   worlds: WorldPictures,
   body: Body,
@@ -104,12 +107,14 @@ export function drawWorld(
       ? 96
       : zone === 'detail' && size >= 96
         ? 256
-        : pictureTier(size);
+        : zone === 'planet' && size > LARGE_FROM
+          ? 512
+          : pictureTier(size);
   const picture = worlds.lookup(body, animated, tier, selected, size);
   const motion = picture.motion;
   const path = motion?.path ?? picture.path;
   const disk = div().relative().size(size).flex_none().accessibility_label(bodyWords(body));
-  if (body.moonIds.length > 0 && zone !== 'cards' && zone !== 'detail')
+  if (body.moonIds.length > 0 && zone !== 'cards' && zone !== 'detail' && zone !== 'planet')
     disk.child(orbitLayer(ART.orbit, size).text_color(t.cyanMuted));
   if (path) disk.child(image(path).size(size));
   else

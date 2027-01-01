@@ -39,9 +39,11 @@ export function createFlatWeatherBake(
       const pixels = job.result();
       if (source === 'wind') {
         // resvg passes its premultiplied turbulence pixmap to displacement.
-        for (let i = 0; i < pixels.length; i += 4)
+        for (let i = 0; i < pixels.length; i += 4) {
           for (let c = 0; c < 3; c++)
             pixels[i + c] = Math.round(((pixels[i + c] ?? 0) * (pixels[i + 3] ?? 0)) / 255);
+          if (i % 4096 === 4092) yield;
+        }
       }
       fields.set(source, pixels);
       yield;

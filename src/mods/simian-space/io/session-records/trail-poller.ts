@@ -4,8 +4,8 @@
  * stays in memory.
  */
 
-import { machineIdOf } from '../../model/live/draft.ts';
-import type { AgentTrail, AgentTrailState } from '../../model/session/trail.ts';
+import { machineIdOf, machineKeyFromAddress } from '../../model/live/draft.ts';
+import { type AgentTrail, type AgentTrailState, trailContext } from '../../model/session/trail.ts';
 import type { LiveInput } from '../../model/types.ts';
 import type { FactoryLoaderHost } from '../async-host.ts';
 import {
@@ -124,12 +124,24 @@ export class AgentTrailPoller {
     const due = [...this.wanted].filter((address) => this.isDue(address, nowMs));
     if (due.length === 0) return;
 
-    const targets = new Map(collectLiveAgentTargets(input()).map((t) => [t.address, t]));
+    const live = input();
+    const targets = new Map(collectLiveAgentTargets(live).map((t) => [t.address, t]));
     this.forgetGone(targets);
+    const loading = new Set(
+      live.machines.flatMap(({ name, layout }) => (layout === 'loading' ? [name] : [])),
+    );
+    let lost = false;
     const byMachine = new Map<string, LiveAgentTarget[]>();
     for (const address of due) {
       const target = targets.get(address);
-      if (target === undefined) continue;
+      if (target === undefined) {
+        // It ended, or its machine is away: nothing will be read, so nobody has to wait for it.
+        const state = this.trail(address);
+        if (state.kind !== 'not-reported' && !loading.has(machineKeyFromAddress(address))) {
+          lost = this.put(address, { kind: 'failed', last: lastTrail(state) }) || lost;
+        }
+        continue;
+      }
       const key = machineIdOf(target.machineKey);
       if (this.busy.has(key)) continue;
       const list = byMachine.get(key);
@@ -137,6 +149,7 @@ export class AgentTrailPoller {
       else list.push(target);
     }
 
+    if (lost) host.notify();
     if (byMachine.size === 0) this.lookAgainMs = nowMs + LOOK_AGAIN_MS;
     for (const [key, list] of byMachine) {
       // The longest unread first, so more than eight agents take turns.
@@ -316,11 +329,13 @@ export class AgentTrailPoller {
       return this.put(address, { kind: 'failed', last });
     }
     const files = mergeTrailFiles(memory.files, incoming);
-    const trail = buildAgentTrail(files, run.nowMs ?? this.deps.now());
+    const readAtMs = run.nowMs ?? this.deps.now();
+    // A record without a single time was read all the same: there is no value in it yet.
+    const trail = buildAgentTrail(files, readAtMs) ?? emptyTrail(readAtMs);
     this.memory.set(address, {
       pid,
       files,
-      state: trail === null ? WAITING : { kind: 'ready', trail, readAtMs: this.deps.now() },
+      state: { kind: 'ready', trail, readAtMs: this.deps.now() },
       repositories,
     });
     return true;
@@ -366,6 +381,19 @@ async function parseSlowly(
     step = steps.next();
   }
   return step.value;
+}
+
+function emptyTrail(atMs: number): AgentTrail {
+  return {
+    knownFromMs: atMs,
+    knownUntilMs: atMs,
+    sessionStartMs: null,
+    contextLimit: null,
+    context: trailContext([]),
+    resets: [],
+    buckets: [],
+    pullRequests: null,
+  };
 }
 
 function lastTrail(state: AgentTrailState): AgentTrail | null {

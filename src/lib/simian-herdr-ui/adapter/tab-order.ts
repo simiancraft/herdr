@@ -43,6 +43,8 @@ export interface TabOrderDependencies {
 
 export interface TabOrderCoordinator {
   readonly focusPart: (partAddress: string, cx?: Context | AsyncContext) => void;
+  /** For a press, which calls the part's `onFocus` itself. */
+  readonly focusPressedPart: (partAddress: string, cx: Context) => void;
   readonly requestFocus: (partAddress: string) => void;
   readonly focusEditorPart: (partAddress: string) => void;
   readonly blurPart: (partAddress: string) => void;
@@ -63,6 +65,14 @@ export interface TabOrderCoordinator {
   readonly registerPartEscapeHandler: (partAddress: string, onEscape: () => boolean) => void;
   readonly handleEscape: () => boolean;
   readonly requestFocusSync: () => void;
+  /** A pressed part has the focus, and no drawing has tied it to its handle yet. */
+  readonly isFocusSyncPending: () => boolean;
+  /**
+   * A drawing has tied the part to its focus handle. When a pressed part has the keys by then,
+   * nothing is pending any more: to focus it again later could take them back from something
+   * pressed since.
+   */
+  readonly settleFocusSync: (partAddress: string) => void;
   readonly consumePendingFocusSync: (cx: Context | AsyncContext) => boolean;
   readonly reassertActiveFocus: (cx: Context | AsyncContext) => void;
   readonly focusBoundary: (edge: 'first' | 'last', cx: Context | AsyncContext) => boolean;
@@ -213,6 +223,7 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
   let pendingFocusSync = false;
   let pendingBlurAddress: string | null = null;
   let activeFocusAddress: string | null = null;
+  let pressedAddress: string | null = null;
 
   const resolveActiveFocusAddress = (): string | null => {
     if (activeFocusAddress === null) {
@@ -249,6 +260,7 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
 
   const activateTabStop = (stop: KitTabStopRegistration, cx: Context | AsyncContext): void => {
     const prev = resolveActiveFocusAddress();
+    pressedAddress = null;
     activeFocusAddress = stop.address;
     if (prev !== null && prev !== stop.address) {
       deps.blurNativeEditors(prev);
@@ -269,6 +281,7 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     if (activeFocusAddress !== null && activeFocusAddress !== nextAddress) {
       pendingBlurAddress = activeFocusAddress;
     }
+    pressedAddress = null;
     activeFocusAddress = nextAddress;
     pendingFocusSync = true;
   };
@@ -325,26 +338,33 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     }
   };
 
+  const focusPart = (partAddress: string, cx?: Context | AsyncContext): void => {
+    pressedAddress = null;
+    if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
+      deps.blurNativeEditors(activeFocusAddress);
+    }
+    activeFocusAddress = partAddress;
+    const idx = tabStopIndices.get(partAddress);
+    if (idx !== undefined && tabStops[idx]?.isTextEditor === true) {
+      return;
+    }
+    if (cx !== undefined) {
+      const handle = deps.ensureFocusHandle(partAddress, cx);
+      handle.focus();
+    } else {
+      const existing = deps.getFocusHandle(partAddress);
+      if (existing !== undefined) {
+        existing.focus();
+      }
+      pendingFocusSync = true;
+    }
+  };
+
   return {
-    focusPart: (partAddress: string, cx?: Context | AsyncContext) => {
-      if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
-        deps.blurNativeEditors(activeFocusAddress);
-      }
-      activeFocusAddress = partAddress;
-      const idx = tabStopIndices.get(partAddress);
-      if (idx !== undefined && tabStops[idx]?.isTextEditor === true) {
-        return;
-      }
-      if (cx !== undefined) {
-        const handle = deps.ensureFocusHandle(partAddress, cx);
-        handle.focus();
-      } else {
-        const existing = deps.getFocusHandle(partAddress);
-        if (existing !== undefined) {
-          existing.focus();
-        }
-        pendingFocusSync = true;
-      }
+    focusPart,
+    focusPressedPart: (partAddress: string, cx: Context): void => {
+      focusPart(partAddress, cx);
+      pressedAddress = partAddress;
     },
     requestFocus,
     focusEditorPart: (partAddress: string) => {
@@ -528,6 +548,13 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     },
     requestFocusSync: () => {
       pendingFocusSync = true;
+    },
+    isFocusSyncPending: () =>
+      pendingFocusSync && pressedAddress !== null && pressedAddress === activeFocusAddress,
+    settleFocusSync: (partAddress: string): void => {
+      if (!pendingFocusSync || pendingBlurAddress !== null) return;
+      if (partAddress !== pressedAddress || partAddress !== activeFocusAddress) return;
+      if (deps.getFocusHandle(partAddress)?.is_focused() === true) pendingFocusSync = false;
     },
     consumePendingFocusSync: (cx: Context | AsyncContext): boolean => {
       if (!pendingFocusSync) {

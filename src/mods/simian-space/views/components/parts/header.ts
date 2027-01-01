@@ -5,8 +5,8 @@ import { displayTitle } from '../../../ui/display-title.ts';
 
 import { h_flex, v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
-import { hasVectorPaintSupport } from '../../../../../lib/simian-herdr-ui/adapter/apply-skin.ts';
 import type { KitHost } from '../../../../../lib/simian-herdr-ui/adapter/host.ts';
+import { hasPathSupport } from '../../../../../lib/simian-herdr-ui/adapter/path-trace.ts';
 import { detectKitchenSinkPlatform } from '../../../../../lib/simian-herdr-ui/kitchen-sink.ts';
 import type { KitDensity, KitSkin } from '../../../../../lib/simian-herdr-ui/skins/contract.ts';
 import { auditKitTokens, type KitTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
@@ -26,7 +26,7 @@ export interface ComponentsHeaderProps {
 export function renderComponentsHeader(props: ComponentsHeaderProps): NativeElement {
   const { tokens: t, skin, host, density, reducedMotion, componentCount, sceneCount } = props;
   const tokenAudit = auditKitTokens(t);
-  const vectorPaint = hasVectorPaintSupport();
+  const vectorPaint = hasPathSupport();
   const interactions = host?.interactions();
   const platform = props.platformLabel ?? detectKitchenSinkPlatform();
 

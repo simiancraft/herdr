@@ -6,7 +6,6 @@ import {
   computeSystemRowLayout,
   isMoonClearOfPill,
   MOON_DIAMETER_CARD,
-  MOON_DIAMETER_ZOOM,
 } from '../../../../../src/mods/simian-space/model/geometry.ts';
 import { buildLiveSnapshot } from '../../../../../src/mods/simian-space/model/live/snapshot.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
@@ -27,6 +26,7 @@ import {
   type RecordedNode,
   signsOf,
 } from '../../kit-standin.ts';
+import { planetStage } from './planet/stage.ts';
 
 /** A filled disc with this icon and nothing else. */
 function isDisc(icon: string): (node: RecordedNode) => boolean {
@@ -57,13 +57,14 @@ const { renderSystemScale } = await importMod<{
 }>('views/universe/system.ts');
 const { renderPlanetScale } = await importMod<{
   renderPlanetScale: (props: Record<string, unknown>) => RecordedNode;
-}>('views/universe/planet.ts');
+}>('views/universe/planet/screen.ts');
 
 const NOW = 1_760_000_000_000;
 
 const NOOP_HANDLERS = {
   onClickMachine: () => {},
   onZoomMachine: () => {},
+  onZoomUniverse: () => {},
   onClickSystem: () => {},
   onZoomSystem: () => {},
   onClickPlanet: () => {},
@@ -355,6 +356,7 @@ describe('Universe views', () => {
     const snap = buildLiveSnapshot(input, NOW);
     const root = renderPlanetScale(
       makeUniverseProps(snap, {
+        ...planetStage({ snapshot: snap, index: indexSnapshot(snap), nowMs: NOW }),
         scale: 'planet',
         machineId: 'local:',
         systemId: 'sys:sp-1',
@@ -363,35 +365,39 @@ describe('Universe views', () => {
     );
     const pill = findById(root, 'moon-request-planet:t1');
     expect(pill).not.toBeNull();
-    expect(collectText(pill as RecordedNode)).toContain('2 moons');
+    expect(collectText(pill as RecordedNode)).toContain('1 moon · 1 below');
     expect(signsOf(pill as RecordedNode)).toContain('[attention] 1');
     expect(pill?.tooltipText).toBe('2 moons total · 1 direct · 1 needs you');
   });
 
-  test('zoomed planet offers Terminal and Focus beside Inspect', () => {
+  test('a planet’s own screen has the actions of the detail column', () => {
     const snap = buildDemoSnapshot(NOW);
     const planet = snap.bodies.find((b) => b.parentId === null);
     const sys = snap.systems.find((s) => s.id === planet?.systemId);
     const calls: string[] = [];
     const root = renderPlanetScale(
       makeUniverseProps(snap, {
+        ...planetStage({
+          snapshot: snap,
+          index: indexSnapshot(snap),
+          nowMs: NOW,
+          focus: { available: false, reason: 'No pane' },
+          onAction: (action, bodyId) => calls.push(`${action}:${bodyId}`),
+        }),
         scale: 'planet',
         machineId: sys?.machineId ?? null,
         systemId: sys?.id ?? null,
         planetId: planet?.id ?? null,
-        openTerminal: (body: { id: string }) => calls.push(`terminal:${body.id}`),
-        terminalAction: () => ({ available: true, tooltip: 'Open' }),
-        focusAgent: (body: { id: string }) => calls.push(`focus:${body.id}`),
-        focusAction: () => ({ available: false, reason: 'No pane' }),
       }),
     );
     const click = { click_count: 1 };
-    findById(root, `system-terminal-${planet?.id}`)?.onClick?.(click, {
-      stop_propagation: () => {},
-    });
-    expect(calls).toEqual([`terminal:${planet?.id}`]);
-    expect(findById(root, `system-focus-${planet?.id}`)?.tooltipText).toBe('No pane');
-    expect(findById(root, 'planet-details')).not.toBeNull();
+    for (const action of ['terminal', 'focus', 'pin']) {
+      findById(root, `planet-${action}-${planet?.id}`)?.onClick?.(click, {
+        stop_propagation: () => {},
+      });
+    }
+    expect(calls).toEqual([`terminal:${planet?.id}`, `pin:${planet?.id}`]);
+    expect(findById(root, `planet-focus-${planet?.id}`)?.tooltipText).toBe('No pane');
   });
 
   test('zoomed planet header location uses placed system machine and separates differing host', () => {
@@ -413,15 +419,17 @@ describe('Universe views', () => {
     expect(runner).toBeDefined();
     const root = renderPlanetScale(
       makeUniverseProps(snap, {
+        ...planetStage({ snapshot: snap, index: indexSnapshot(snap), nowMs: NOW }),
         scale: 'planet',
         machineId: 'local:',
         systemId: 'sys:sp-1',
         planetId: runner?.id ?? null,
       }),
     );
-    const texts = collectText(root);
-    expect(texts).toContain('This computer / Alpha · host: vps · vps/t8');
-    expect(texts).not.toContain('vps / Alpha / vps/t8');
+    const place = findById(root, 'planet-place') as RecordedNode;
+    expect(place.tooltipText).toBe('This computer / Alpha · host: vps · vps/t8');
+    expect(collectText(place)).toContain('on vps · 1 of 1');
+    expect(collectText(findById(root, 'jump-parent-planet') as RecordedNode)).toContain('Lead');
   });
 
   test('system planet waiting mark and intermediate moon badge turn on for a blocked grandchild moon', () => {
@@ -528,6 +536,7 @@ describe('Universe views', () => {
     const snap = buildLiveSnapshot(input, NOW);
     const root = renderPlanetScale(
       makeUniverseProps(snap, {
+        ...planetStage({ snapshot: snap, index: indexSnapshot(snap), nowMs: NOW }),
         scale: 'planet',
         machineId: 'local:',
         systemId: 'sys:sp-1',
@@ -631,6 +640,7 @@ describe('Universe views', () => {
     const t = uiTokens();
     const root = renderPlanetScale(
       makeUniverseProps(snap, {
+        ...planetStage({ snapshot: snap, index: indexSnapshot(snap), nowMs: NOW }),
         scale: 'planet',
         machineId: 'local:',
         systemId: 'sys:sp-1',
@@ -640,14 +650,14 @@ describe('Universe views', () => {
 
     const orbitChip = findById(root, `orbit-moon-${relayId}`);
     expect(orbitChip).not.toBeNull();
-    expect(collectText(orbitChip as RecordedNode)).toContain('Last known');
-    expect(
-      lastCallArg((orbitChip as RecordedNode).childNodes[0] as RecordedNode, 'border_color'),
-    ).toBe(t.blocked);
+    expect(collectText(orbitChip as RecordedNode).join(' ')).toContain('Last known');
+    expect(signsOf(orbitChip as RecordedNode)).toContain('[attention] 1');
+    expect(lastCallArg(orbitChip as RecordedNode, 'border_color')).toBe(t.blocked);
 
-    const satellite = findById(root, `satellite-planet:t1-${relayId}`);
+    const satellite = findById(root, `planet-moon-${relayId}`);
     expect(satellite).not.toBeNull();
     expect(signsOf(satellite as RecordedNode)).toContain('[attention]');
+    expect(lastCallArg(satellite as RecordedNode, 'border_color')).toBe(t.blocked);
   });
 
   test('Universe machine card miniature systemRow renders "1 · Last known" for unavailable-only requests', () => {
@@ -937,7 +947,7 @@ describe('Universe views', () => {
     expect(signsOf(next)).toContain('[failed]');
   });
 
-  test('drawn orbital moons clear the helper pill at 650 on both system cards and zoom, and priority-cap 10 moons while keeping full counts and Direct moons list', () => {
+  test('drawn orbital moons clear the helper pill at 650 on system cards, and a planet’s own screen draws six rings at most and lists all of its moons', () => {
     // 1. System card at 650x535 (canvasWidth = 454, canvasHeight = 449, 2 planets -> frameSize = 140) with 3 direct moons
     const sysInput: LiveInput = {
       machines: [{ name: null, layout: 'ready' }],
@@ -992,8 +1002,8 @@ describe('Universe views', () => {
       }
     }
 
-    // 2. Zoomed planet at 650x535 (frameSize = 239) with 10 direct moons:
-    // caps orbital satellites to 8, preserves blocked (#9) and selected (#10), keeps full pill and Direct moons (10)
+    // 2. A planet's own screen at 650x535 with 10 direct moons: six rings with the one that waits
+    // among them, no two on one ring, and every moon in the list.
     const tenTerminals: RawTerminal[] = [
       makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-1' }),
     ];
@@ -1020,40 +1030,47 @@ describe('Universe views', () => {
       NOW,
     );
     const moon9 = tenSnap.bodies.find((b) => b.address === 't10');
-    const moon10 = tenSnap.bodies.find((b) => b.address === 't11');
     expect(moon9).toBeDefined();
-    expect(moon10).toBeDefined();
 
-    const zoomRoot = renderPlanetScale(
-      makeUniverseProps(tenSnap, {
-        scale: 'planet',
-        machineId: 'local:',
-        systemId: 'sys:sp-1',
-        planetId: 'planet:t1',
-        selection: { kind: 'body', bodyId: moon10?.id ?? '' },
-        canvasWidth: 454,
-        canvasHeight: 449,
-      }),
-    );
-    const zoomPill = computeHelperPillRect(239);
-    const drawnSats: Array<{ id: string; left: number; top: number }> = [];
-    for (let i = 1; i <= 10; i += 1) {
-      const m = tenSnap.bodies.find((b) => b.address === `t${i + 1}`);
-      const sat = findById(zoomRoot, `satellite-planet:t1-${m?.id ?? ''}`);
-      if (sat !== null) {
-        const left = lastCallArg(sat, 'left') as number;
-        const top = lastCallArg(sat, 'top') as number;
-        expect(isMoonClearOfPill({ left, top }, MOON_DIAMETER_ZOOM, zoomPill)).toBe(true);
-        drawnSats.push({ id: m?.id ?? '', left, top });
+    // Where the rings would run into each other, fewer are drawn; the list keeps all moons.
+    for (const [canvasWidth, canvasHeight, rings] of [
+      [454, 449, 2],
+      [1104, 998, 6],
+    ] as const) {
+      const zoomRoot = renderPlanetScale(
+        makeUniverseProps(tenSnap, {
+          ...planetStage({ snapshot: tenSnap, index: indexSnapshot(tenSnap), nowMs: NOW }),
+          scale: 'planet',
+          machineId: 'local:',
+          systemId: 'sys:sp-1',
+          planetId: 'planet:t1',
+          canvasWidth,
+          canvasHeight,
+        }),
+      );
+      const frame = lastCallArg(
+        findById(zoomRoot, 'planet-picture') as RecordedNode,
+        'size',
+      ) as number;
+      const radii: number[] = [];
+      for (let i = 1; i <= 10; i += 1) {
+        const id = tenSnap.bodies.find((b) => b.address === `t${i + 1}`)?.id ?? '';
+        expect(findById(zoomRoot, `orbit-moon-${id}`)).not.toBeNull();
+        const drawn = findById(zoomRoot, `planet-moon-${id}`);
+        if (drawn === null) continue;
+        const half = (lastCallArg(drawn, 'size') as number) / 2;
+        const x = (lastCallArg(drawn, 'left') as number) + half - frame / 2;
+        const y = (lastCallArg(drawn, 'top') as number) + half - frame / 2;
+        radii.push(Math.round(Math.hypot(x, y)));
       }
-    }
-    expect(drawnSats).toHaveLength(8);
-    expect(drawnSats.some((s) => s.id === moon9?.id)).toBe(true);
-    expect(drawnSats.some((s) => s.id === moon10?.id)).toBe(true);
+      expect(radii).toHaveLength(rings);
+      expect(new Set(radii).size).toBe(rings);
+      expect(Math.max(...radii)).toBeLessThan(frame / 2);
+      expect(findById(zoomRoot, `planet-moon-${moon9?.id}`)).not.toBeNull();
 
-    const pill = findById(zoomRoot, 'moon-request-planet:t1');
-    expect(collectText(pill as RecordedNode)).toContain('10 moons');
-    expect(collectText(zoomRoot)).toContain('Direct moons (10)');
+      const pill = findById(zoomRoot, 'moon-request-planet:t1');
+      expect(collectText(pill as RecordedNode)).toContain('10 moons');
+    }
 
     // 3. System card at 650x535 (2 planets -> frameSize = 140, cap = 7) with 10 working
     // direct moons keeps the selected moon (#10) among the 7 drawn orbital satellites.
@@ -1887,7 +1904,7 @@ describe('Universe views', () => {
     ).toBe(0.55);
   });
 
-  test('selected blocked and working moons keep their status ring inside an outer cyan selection rim at system and planet scale, and zoomed bodies show both without shifting', () => {
+  test('selected blocked and working moons keep their status ring inside an outer cyan selection rim at system scale, and a planet’s own screen marks a waiting moon and shows a waiting agent’s request', () => {
     const t = uiTokens();
     const snap = buildLiveSnapshot(
       {
@@ -2010,119 +2027,46 @@ describe('Universe views', () => {
       t.working,
     );
 
-    // 2. Planet scale (zoomed on parent): both satellite and direct moon chip keep status ring inside outer cyan rim
-    const planetBlockedSelRoot = renderPlanetScale(
+    // 2. A planet's own screen: the moon that waits has a ring and a sign, the working one neither.
+    const planetRoot = renderPlanetScale(
       makeUniverseProps(snap, {
+        ...planetStage({ snapshot: snap, index: indexSnapshot(snap), nowMs: NOW }),
         scale: 'planet',
         machineId: sys.machineId,
         systemId: sys.id,
         planetId: parent.id,
-        selection: { kind: 'body', bodyId: blockedMoon.id },
       }),
     );
-    const zoomBlockedSat = findById(
-      planetBlockedSelRoot,
-      `satellite-${parent.id}-${blockedMoon.id}`,
-    ) as RecordedNode;
-    expect(lastCallArg(zoomBlockedSat, 'border_color')).toBe(t.cyan);
-    expect(lastCallArg(zoomBlockedSat.childNodes[0] as RecordedNode, 'border_color')).toBe(
-      t.blocked,
-    );
-    const zoomSatBadge = findNodes(zoomBlockedSat, isDisc('attention'))[0];
-    expect(zoomSatBadge).toBeDefined();
-    expect(lastCallArg(zoomSatBadge as RecordedNode, 'bg')).toBe(t.blocked);
+    const waitingMoon = findById(planetRoot, `planet-moon-${blockedMoon.id}`) as RecordedNode;
+    expect(lastCallArg(waitingMoon, 'border_color')).toBe(t.blocked);
+    const waitingDisc = findNodes(waitingMoon, isDisc('attention'))[0];
+    expect(lastCallArg(waitingDisc as RecordedNode, 'bg')).toBe(t.blocked);
+    const busyMoon = findById(planetRoot, `planet-moon-${workingMoon.id}`) as RecordedNode;
+    expect(lastCallArg(busyMoon, 'border_color')).toBe(t.transparent);
+    expect(signsOf(busyMoon)).toBe('');
+    const waitingRow = findById(planetRoot, `orbit-moon-${blockedMoon.id}`) as RecordedNode;
+    expect(lastCallArg(waitingRow, 'border_color')).toBe(t.blocked);
+    expect(collectText(waitingRow).join(' ')).toContain('Needs you');
+    const busyRow = findById(planetRoot, `orbit-moon-${workingMoon.id}`) as RecordedNode;
+    expect(lastCallArg(busyRow, 'border_color')).toBe(t.transparent);
+    expect(collectText(busyRow).join(' ')).toContain('Working');
 
-    const blockedChip = findById(
-      planetBlockedSelRoot,
-      `orbit-moon-${blockedMoon.id}`,
-    ) as RecordedNode;
-    expect(lastCallArg(blockedChip, 'border_color')).toBe(t.cyan);
-    expect(lastCallArg(blockedChip.childNodes[0] as RecordedNode, 'border_color')).toBe(t.blocked);
-    expect(lastCallArg(blockedChip.childNodes[0] as RecordedNode, 'bg')).toBe(t.cyanFill);
-    expect(collectText(blockedChip).join(' ')).toContain('Needs you');
-
-    const planetWorkingSelRoot = renderPlanetScale(
+    // 3. An agent that waits shows what it asks for, with the way to answer it.
+    const waitingRoot = renderPlanetScale(
       makeUniverseProps(snap, {
-        scale: 'planet',
-        machineId: sys.machineId,
-        systemId: sys.id,
-        planetId: parent.id,
-        selection: { kind: 'body', bodyId: workingMoon.id },
-      }),
-    );
-    const zoomWorkingSat = findById(
-      planetWorkingSelRoot,
-      `satellite-${parent.id}-${workingMoon.id}`,
-    ) as RecordedNode;
-    expect(lastCallArg(zoomWorkingSat, 'border_color')).toBe(t.cyan);
-    expect(lastCallArg(zoomWorkingSat.childNodes[0] as RecordedNode, 'border_color')).toBe(
-      t.working,
-    );
-    const workingChip = findById(
-      planetWorkingSelRoot,
-      `orbit-moon-${workingMoon.id}`,
-    ) as RecordedNode;
-    expect(lastCallArg(workingChip, 'border_color')).toBe(t.cyan);
-    expect(lastCallArg(workingChip.childNodes[0] as RecordedNode, 'border_color')).toBe(t.working);
-    expect(collectText(workingChip).join(' ')).toContain('Working');
-
-    // 3. Planet scale zoomed directly on a blocked body AND a working body:
-    // status/alert orbit keeps its own color; outer cyan selection rim sits OUTSIDE it
-    const zoomedBlockedRoot = renderPlanetScale(
-      makeUniverseProps(snap, {
+        ...planetStage({ snapshot: snap, index: indexSnapshot(snap), nowMs: NOW }),
         scale: 'planet',
         machineId: sys.machineId,
         systemId: sys.id,
         planetId: blockedLead.id,
-        selection: { kind: 'body', bodyId: blockedLead.id },
       }),
     );
-    const blockedOrbitSvg = findNodes(
-      zoomedBlockedRoot,
-      // The orbit ring, not a button's icon.
-      (n) => n.kind === 'svg' && Number(lastCallArg(n, 'size') ?? 0) > 40,
-    )[0] as RecordedNode;
-    expect(blockedOrbitSvg).toBeDefined();
-    expect(lastCallArg(blockedOrbitSvg, 'text_color')).toBe(t.blocked);
-    const blockedOrbitSize = lastCallArg(blockedOrbitSvg, 'size') as number;
-    const blockedCyanRim = findNodes(
-      zoomedBlockedRoot,
-      (n) =>
-        lastCallArg(n, 'border_color') === t.cyan && typeof lastCallArg(n, 'size') === 'number',
-    )[0];
-    expect(blockedCyanRim).toBeDefined();
-    expect(lastCallArg(blockedCyanRim as RecordedNode, 'size') as number).toBeGreaterThan(
-      blockedOrbitSize,
+    expect(collectText(findById(waitingRoot, 'planet-state') as RecordedNode).join(' ')).toContain(
+      'Needs you',
     );
-    const zoomedAlertBadge = findNodes(zoomedBlockedRoot, isDisc('attention'))[0];
-    expect(zoomedAlertBadge).toBeDefined();
-    expect(lastCallArg(zoomedAlertBadge as RecordedNode, 'bg')).toBe(t.blocked);
-
-    const zoomedWorkingRoot = renderPlanetScale(
-      makeUniverseProps(snap, {
-        scale: 'planet',
-        machineId: sys.machineId,
-        systemId: sys.id,
-        planetId: parent.id,
-        selection: { kind: 'body', bodyId: parent.id },
-      }),
-    );
-    const workingOrbitSvg = findNodes(
-      zoomedWorkingRoot,
-      // The orbit ring, not a button's icon.
-      (n) => n.kind === 'svg' && Number(lastCallArg(n, 'size') ?? 0) > 40,
-    )[0] as RecordedNode;
-    expect(lastCallArg(workingOrbitSvg, 'text_color')).toBe(t.working);
-    const workingOrbitSize = lastCallArg(workingOrbitSvg, 'size') as number;
-    const workingCyanRim = findNodes(
-      zoomedWorkingRoot,
-      (n) =>
-        lastCallArg(n, 'border_color') === t.cyan && typeof lastCallArg(n, 'size') === 'number',
-    )[0];
-    expect(workingCyanRim).toBeDefined();
-    expect(lastCallArg(workingCyanRim as RecordedNode, 'size') as number).toBeGreaterThan(
-      workingOrbitSize,
-    );
+    const message = findById(waitingRoot, `planet-message-${blockedLead.id}`) as RecordedNode;
+    expect(collectText(message).join(' ')).toContain('Need decision');
+    expect(findById(waitingRoot, `planet-terminal-${blockedLead.id}`)?.onClick).toBeDefined();
   });
 
   test('mixed unavailable/live request marks explain the split on hover across Machine card, System row, and System card', () => {
@@ -2384,9 +2328,7 @@ describe('Universe views', () => {
 
     // 4. Small planetVisual (< 80px track): uses solid orbit.svg + failed disc
     const smallErr = planetVisual(t, failedLead as unknown as Record<string, unknown>, {
-      scale: 'card',
       frameSize: 60,
-      selected: false,
       reducedMotion: true,
       blockedMoons: [],
       isMoonWaiting: () => false,
@@ -2464,25 +2406,28 @@ describe('Universe views', () => {
     expect(pillSys).not.toBeNull();
     expect(signsOf(pillSys)).toContain('[attention] 1');
 
-    // Planet zoom scale: satellite tooltip + direct chip detail both name "Failed · 1 helper needs you",
-    // direct chip inner border stays error (not blocked), and ancestor pill keeps its count
+    // A planet's own screen: the moon's tooltip names both, its ring and the edge of its row stay
+    // in the color of the failure, and the heading of the moons keeps the count
     const planetView1 = renderPlanetScale(
       makeUniverseProps(singleSnap, {
+        ...planetStage({ snapshot: singleSnap, index: indexSnapshot(singleSnap), nowMs: NOW }),
         scale: 'planet',
         machineId: sys1.machineId,
         systemId: sys1.id,
         planetId: root1.id,
       }),
     );
-    const satZoom1 = findById(planetView1, `satellite-${root1.id}-${failed1.id}`) as RecordedNode;
+    const satZoom1 = findById(planetView1, `planet-moon-${failed1.id}`) as RecordedNode;
+    expect(lastCallArg(satZoom1, 'border_color')).toBe(t.error);
     expect(satZoom1.tooltipText).toBe('FailedMoon · Failed · 1 helper needs you');
     expect(signsOf(satZoom1)).toContain('[failed]');
 
     const chipZoom1 = findById(planetView1, `orbit-moon-${failed1.id}`) as RecordedNode;
     expect(chipZoom1).not.toBeNull();
-    expect(lastCallArg(chipZoom1.childNodes[0] as RecordedNode, 'border_color')).toBe(t.error);
-    expect(signsOf(chipZoom1)).toContain('[failed]');
-    expect(collectText(chipZoom1)).toContain('Failed · 1 helper needs you');
+    expect(lastCallArg(chipZoom1, 'border_color')).toBe(t.error);
+    expect(collectText(chipZoom1).join(' ')).toContain('Failed');
+    expect(signsOf(chipZoom1)).toContain('[attention] 1');
+    expect(chipZoom1.tooltipText).toContain('1 helper needs you');
 
     const pillZoom1 = findById(planetView1, `moon-request-${root1.id}`) as RecordedNode;
     expect(signsOf(pillZoom1)).toContain('[attention] 1');
@@ -2497,16 +2442,18 @@ describe('Universe views', () => {
 
     const planetView2 = renderPlanetScale(
       makeUniverseProps(multiSnap, {
+        ...planetStage({ snapshot: multiSnap, index: indexSnapshot(multiSnap), nowMs: NOW }),
         scale: 'planet',
         machineId: sys2.machineId,
         systemId: sys2.id,
         planetId: root2.id,
       }),
     );
-    const satZoom2 = findById(planetView2, `satellite-${root2.id}-${failed2.id}`) as RecordedNode;
+    const satZoom2 = findById(planetView2, `planet-moon-${failed2.id}`) as RecordedNode;
     expect(satZoom2.tooltipText).toBe('FailedMoon · Failed · 2 helpers need you');
     const chipZoom2 = findById(planetView2, `orbit-moon-${failed2.id}`) as RecordedNode;
-    expect(collectText(chipZoom2)).toContain('Failed · 2 helpers need you');
+    expect(signsOf(chipZoom2)).toContain('[attention] 2');
+    expect(chipZoom2.tooltipText).toContain('2 helpers need you');
     const pillZoom2 = findById(planetView2, `moon-request-${root2.id}`) as RecordedNode;
     expect(signsOf(pillZoom2)).toContain('[attention] 2');
   });

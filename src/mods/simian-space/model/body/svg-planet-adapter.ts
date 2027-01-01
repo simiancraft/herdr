@@ -16,7 +16,7 @@ import { nowPerfMs } from './spec.ts';
 
 export type { PlanetDefinition, RGB, SeedRole };
 
-export type SvgPlanetSizePx = 256 | 96 | 32;
+export type SvgPlanetSizePx = 512 | 256 | 96 | 32;
 export type SvgPlanetWorldId = 'ocean' | 'arid' | 'ice' | 'vesper';
 export type SvgWeatherSpeed = 1 | 2 | 4 | 8;
 export type SvgLoadTestMode = 'presets' | 'distinct';
@@ -32,6 +32,7 @@ const SVG_TURN_SECONDS = 60;
 const SVG_VIEWBOX_SIZE = 896;
 
 export const DEFAULT_SVG_WEATHER_RATES: Readonly<Record<SvgPlanetSizePx, number>> = {
+  512: 24,
   256: 24,
   96: 24,
   32: 24,
@@ -292,13 +293,13 @@ export function startPlanetSphereBake(
 export function generateHostTurningFrameSvg(
   def: SvgPlanetDefinition,
   phase: number,
-  size: SvgPlanetSizePx,
+  width: number,
   paths: BakedPlanetFramePaths,
 ): GeneratedSvgPlanetOutput {
   const definition = def.planet ?? planetPresets[def.world];
   const wrapped = Number.isFinite(phase) ? ((phase % 1) + 1) % 1 : 0;
   const t0 = nowPerfMs();
-  const svg = framePlanet(definition, wrapped, size, paths, 'host');
+  const svg = framePlanet(definition, wrapped, width, paths, 'host');
   const generateMs = nowPerfMs() - t0;
   return {
     svg,

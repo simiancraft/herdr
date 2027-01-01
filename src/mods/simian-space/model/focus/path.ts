@@ -21,9 +21,11 @@ import {
 import { railNavLayout } from '../geometry.ts';
 import type { ShellModePresentation } from '../mode.ts';
 import { destinationGridCell, destinationHint, NAV_DESTINATIONS } from '../nav/destinations.ts';
+import { showsSmallMap } from '../nav/minimap.ts';
 import { visibleSettingsSections } from '../nav/settings.ts';
 import type { NavAction } from '../nav/state.ts';
 import { needsYouHint } from '../next-need.ts';
+import { planetSteps } from '../select/planet-steps.ts';
 import {
   activeFactory,
   resolveColdStartSystem,
@@ -39,6 +41,7 @@ import type {
   UniverseScale,
 } from '../types.ts';
 import { buildAgentsRosterStop } from './lists-path.ts';
+import { planetStops } from './planet-path.ts';
 import { type AgentLayout, type AgentOrder, rosterToolbar } from './roster-controls.ts';
 import type { FocusMember, FocusPath, FocusStop, FocusTarget } from './types.ts';
 
@@ -124,6 +127,8 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
       return { type: 'select-factory', factoryId: target.factoryId };
     case 'body':
       return { type: 'select-body', bodyId: target.bodyId };
+    case 'open-body':
+      return { type: 'zoom-body', bodyId: target.bodyId };
     case 'return-to-live':
       return { type: 'return-to-live' };
     case 'replay-event':
@@ -140,6 +145,7 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
     case 'toggle-agent-usage':
     case 'retry-save-agent-usage':
     case 'measure-script-memory':
+    case 'agent-action':
       return null;
   }
 }
@@ -257,7 +263,7 @@ function appendTopBarStops(stops: FocusStop[], input: BuildFocusPathInput): void
 }
 
 function appendBackAndScanStops(stops: FocusStop[], input: BuildFocusPathInput): void {
-  const { tab, scale, scan, machineId, systemId, canGoBack, narrowWindow, index } = input;
+  const { tab, scale, scan, machineId, systemId, planetId, canGoBack, narrowWindow, index } = input;
   const backCrumbMembers: FocusMember[] = [
     {
       id: 'top-back',
@@ -303,6 +309,15 @@ function appendBackAndScanStops(stops: FocusStop[], input: BuildFocusPathInput):
         id,
         target: { kind: 'crumb-system', systemId: other.id },
         hint: `${word}: ${other.name}`,
+      });
+    }
+  }
+  if (tab === 'universe' && scale === 'planet' && planetId !== null) {
+    for (const step of planetSteps(index, planetId)) {
+      backCrumbMembers.push({
+        id: step.id,
+        target: { kind: 'peer-step', delta: step.delta },
+        hint: `${step.word}: ${step.body.label} (${step.key})`,
       });
     }
   }
@@ -363,7 +378,7 @@ function appendBackAndScanStops(stops: FocusStop[], input: BuildFocusPathInput):
 }
 
 function appendRailStops(stops: FocusStop[], input: BuildFocusPathInput): void {
-  const { snapshot, index, tab, scale, planetId, factoryId, narrowWindow, inspectorOpen } = input;
+  const { snapshot, index, tab, scale, factoryId, narrowWindow, inspectorOpen } = input;
   const railMembers: FocusMember[] = [];
   const showLowerCards = !(narrowWindow && inspectorOpen);
   const coldStartSystem =
@@ -388,23 +403,6 @@ function appendRailStops(stops: FocusStop[], input: BuildFocusPathInput): void {
         : { kind: 'tab', tab: 'factories' },
       hint: home.hint,
     });
-  }
-  if (showLowerCards && tab === 'universe' && scale === 'planet') {
-    const activePlanet = planetId !== null ? (index.bodyById.get(planetId) ?? null) : null;
-    if (activePlanet !== null) {
-      railMembers.push(
-        {
-          id: 'rail-peer-prev',
-          target: { kind: 'peer-step', delta: -1 },
-          hint: 'Previous peer ([)',
-        },
-        {
-          id: 'rail-peer-next',
-          target: { kind: 'peer-step', delta: 1 },
-          hint: 'Next peer (])',
-        },
-      );
-    }
   }
   if (showLowerCards && tab === 'factories' && !input.compactMap) {
     const currentFactory = activeFactory(snapshot, index, factoryId);
@@ -462,10 +460,11 @@ function minimapStop(snapshot: SimianSpaceSnapshot): FocusStop {
 }
 
 function appendCanvasStops(stops: FocusStop[], input: BuildFocusPathInput): void {
+  const onPlanet = input.tab === 'universe' && input.scale === 'planet';
+  if (onPlanet) stops.push(...planetStops(input));
   if (
     (input.tab === 'universe' || input.tab === 'tree') &&
-    input.snapshot.machines.length &&
-    input.canvasWidth >= 160
+    showsSmallMap(input.index, input.canvasWidth, onPlanet ? input.planetId : undefined)
   )
     stops.push(minimapStop(input.snapshot));
 

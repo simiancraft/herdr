@@ -28,11 +28,18 @@ const HOUR = 60 * MINUTE;
 /** The unobserved stretch, in hours before now. */
 const GAP = { from: 18, to: 16 };
 
+/** The agent whose context fills fast: the one that stands out beside the others. */
+const GUZZLER = { address: 'orbital-west/t1', hours: 60, pace: 8 };
+/** How far back the trail of the other agents reaches at least. */
+const TRAIL_HOURS = 26;
+
 type DemoAgent = Pick<Body, 'address' | 'createdMs' | 'status'>;
 
 /** When a demo agent without a start time is said to have started. */
 export function demoStartMs(address: string, nowMs: number): number {
-  return nowMs - (26 + (stableHash(address) % 20)) * HOUR;
+  const hours =
+    address === GUZZLER.address ? GUZZLER.hours : TRAIL_HOURS + (stableHash(address) % 20);
+  return nowMs - hours * HOUR;
 }
 
 /** History records for the last 26 hours, split by local day. */
@@ -89,21 +96,27 @@ export function demoTrail(
   capacity: number | null,
   nowMs: number,
   hasHelpers = false,
+  usedNow: number | null = null,
 ): AgentTrail {
   const next = random(stableHash(`${address}/trail`));
   const limit = capacity ?? 200_000;
   const context: TrailContextPoint[] = [];
   const resets: number[] = [];
   const buckets: TrailBucket[] = [];
+  const startMs = demoStartMs(address, nowMs);
+  const pace = address === GUZZLER.address ? GUZZLER.pace : 1;
+  const share = 0.5 + (stableHash(`${address}/share`) % 100) / 100;
   let used = limit * (0.15 + next() * 0.2);
-  for (let at = nowMs - 26 * HOUR; at < nowMs; at += 10 * MINUTE) {
-    used += limit * next() * 0.025;
+  for (let at = startMs; at < nowMs; at += 10 * MINUTE) {
+    used += limit * next() * 0.025 * pace;
     if (used > limit * 0.88) {
       resets.push(at);
       used = limit * 0.2;
     }
     context.push({ atMs: at, used: Math.round(used) });
-    const written = Math.round(next() * 6_000);
+    // Busy and quiet hours follow each other, in another order for each agent.
+    const busy = 0.55 + 0.45 * Math.sin((at - startMs) / (1.7 * HOUR * (1 + share)));
+    const written = Math.round(next() * 6_000 * share * busy);
     const byHelpers = Math.round(written * 0.3);
     buckets.push({
       fromMs: at,
@@ -124,12 +137,18 @@ export function demoTrail(
         : {}),
     });
   }
+  // The line ends at the value the agent shows now: the stretch since the last reset leads there.
+  const since = resets.at(-1) ?? 0;
+  const scale = usedNow === null ? 1 : usedNow / (context.at(-1)?.used || 1);
+  const ending = context.map((point) =>
+    point.atMs < since ? point : { ...point, used: Math.round(point.used * scale) },
+  );
   return {
-    knownFromMs: nowMs - 26 * HOUR,
+    knownFromMs: startMs,
     knownUntilMs: nowMs,
-    sessionStartMs: nowMs - 26 * HOUR,
+    sessionStartMs: startMs,
     contextLimit: limit,
-    context: trailContext(context),
+    context: trailContext(ending),
     resets,
     buckets,
     pullRequests: demoAgentWork(address, nowMs)?.pullRequests ?? null,

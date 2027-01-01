@@ -1,7 +1,7 @@
 /**
  * A way in leads from a thing chosen on the map to the view of its own. Its children are the
  * doors: the button beside the thing, the one in the side panel, the double click, and Enter.
- * Every door asks `wayInto`, so a planet gets all of them with one more case here.
+ * Every door asks `wayInto`.
  */
 
 import { ICONS } from '../assets.ts';
@@ -22,6 +22,8 @@ export interface WayIn extends Door {
 export const DOORS = {
   system: { icon: ICONS.solarSystem, label: 'Solar system', tooltip: 'Open solar system' },
   machine: { icon: ICONS.machine, label: 'Machine', tooltip: 'Open machine' },
+  planet: { icon: ICONS.planet, label: 'Planet', tooltip: 'Open planet' },
+  moon: { icon: ICONS.moon, label: 'Moon', tooltip: 'Open moon' },
 } as const satisfies Record<string, Door>;
 
 /** Null where no view of its own can be opened, also for a thing that is no longer listed. */
@@ -35,6 +37,12 @@ export function wayInto(target: SelectionTarget, index: SnapshotIndex): WayIn | 
       return index.machineById.get(target.machineId)?.connection === 'connected'
         ? { ...DOORS.machine, action: { type: 'zoom-machine', machineId: target.machineId } }
         : null;
+    case 'body': {
+      const body = index.bodyById.get(target.bodyId);
+      return body === undefined
+        ? null
+        : { ...DOORS[body.role], action: { type: 'zoom-body', bodyId: body.id } };
+    }
     default:
       return null;
   }

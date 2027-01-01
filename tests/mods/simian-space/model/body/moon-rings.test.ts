@@ -94,3 +94,21 @@ test('six rings shrink back to one only after returning to a system or planet', 
     expect(reopened.diameter).toBeGreaterThan(same.diameter);
   }
 });
+
+test('a planet’s own screen keeps the planet in place and every moon clear of it', () => {
+  for (const frame of [220, 265, 710, 866])
+    for (let n = 0; n <= 6; n++) {
+      const { diameter, rings } = new MoonRings().around(planet, helpers.slice(0, n), frame);
+      expect(diameter).toBe(new MoonRings().around(planet, [], frame).diameter);
+      expect(rings).toHaveLength(Math.min(frame === 220 ? 2 : frame === 265 ? 4 : 6, n));
+      let last = 0;
+      for (const ring of rings) {
+        // What is seen of a body is a little smaller than its picture.
+        expect(ring.size * 0.93).toBeGreaterThanOrEqual(frame >= 710 ? 28 : 20);
+        expect(ring.radius).toBeGreaterThanOrEqual((diameter + ring.size) / 2);
+        expect(ring.radius + ring.size / 2).toBeLessThanOrEqual(frame / 2);
+        if (last > 0) expect(ring.radius - last).toBeGreaterThanOrEqual(6);
+        last = ring.radius;
+      }
+    }
+});

@@ -1,14 +1,14 @@
 /**
- * GPUI vector path adapter (`PathBuilder` + `window.paint_path`) for
+ * GPUI vector path adapter (`PathTrace` + `window.paint_path`) for
  * canvas and chart primitives (`sparkline`, `line-chart`, `area-chart`,
  * `bar-chart`, `pie-chart`, `radar-chart`, `radial-chart`, `trend-chart`,
  * `tick-strip`, `lane-chart`, and `flow-graph`).
  *
- * Keeps `PathBuilder` tracing and host capability checks in one place while
- * avoiding bare numeric style literals outside `skins/`.
+ * Keeps the painting of shapes in one place while avoiding bare numeric style literals outside `skins/`.
  */
 
-import { Background, type Color, div, type NativeElement, type Path, PathBuilder } from 'gpui-kit';
+import { Background, type Color, div, type NativeElement, type Path } from 'gpui-kit';
+import { hasPathSupport, PathTrace } from './path-trace.ts';
 
 type VectorPoint = readonly [number, number];
 
@@ -41,20 +41,6 @@ export interface VectorSurfaceOptions {
   readonly overlayNodes?: readonly NativeElement[] | undefined;
 }
 
-interface AmbientVectorPaintWindow {
-  paint_path?: (path: Path, background: Background | Color) => NativeElement;
-}
-
-/** Reports whether the active GPUI runtime or stand-in exposes `PathBuilder` + `window.paint_path`. */
-export function hasVectorCanvasSupport(): boolean {
-  const win = (globalThis as { window?: AmbientVectorPaintWindow }).window;
-  return (
-    typeof win?.paint_path === 'function' &&
-    typeof PathBuilder?.fill === 'function' &&
-    typeof PathBuilder?.stroke === 'function'
-  );
-}
-
 /** Gradient angle in degrees that starts at the top edge. */
 const FROM_TOP = 180;
 const fills = new WeakMap<VectorShapeSpec, Path>();
@@ -69,7 +55,7 @@ export function paintVectorShape(
   reusePaths = false,
   idPrefix = '',
 ): NativeElement | null {
-  if (!hasVectorCanvasSupport() || spec.points.length < 2) {
+  if (!hasPathSupport() || spec.points.length < 2) {
     return null;
   }
 
@@ -80,10 +66,9 @@ export function paintVectorShape(
   if (spec.fill !== undefined && closed && spec.points.length >= 3) {
     let path = reusePaths ? fills.get(spec) : undefined;
     if (!path) {
-      const fillBuilder = PathBuilder.fill();
-      traceVectorPoints(fillBuilder, spec.points, true);
-      for (const line of spec.moreLines ?? []) traceVectorPoints(fillBuilder, line, true);
-      path = fillBuilder.build();
+      const trace = PathTrace.fill().polyline(spec.points, true);
+      for (const line of spec.moreLines ?? []) trace.polyline(line, true);
+      path = trace.build();
       if (reusePaths) fills.set(spec, path);
     }
     const fillBg =
@@ -100,13 +85,10 @@ export function paintVectorShape(
   if (spec.strokeColor !== undefined && (spec.strokeWidth ?? 0) > 0) {
     let path = reusePaths ? strokes.get(spec) : undefined;
     if (!path) {
-      const strokeBuilder = PathBuilder.stroke(spec.strokeWidth ?? 1);
-      if (spec.dashArray !== undefined && spec.dashArray.length > 0) {
-        strokeBuilder.dash_array(spec.dashArray);
-      }
-      traceVectorPoints(strokeBuilder, spec.points, closed);
-      for (const line of spec.moreLines ?? []) traceVectorPoints(strokeBuilder, line, closed);
-      path = strokeBuilder.build();
+      const trace = PathTrace.stroke(spec.strokeWidth ?? 1, spec.dashArray);
+      trace.polyline(spec.points, closed);
+      for (const line of spec.moreLines ?? []) trace.polyline(line, closed);
+      path = trace.build();
       if (reusePaths) strokes.set(spec, path);
     }
     const strokeBg = resolveFillBackground(spec.strokeColor, spec.strokeOpacity);
@@ -146,25 +128,6 @@ export function renderVectorSurface(options: VectorSurfaceOptions): NativeElemen
   return surface;
 }
 
-function traceVectorPoints(
-  builder: PathBuilder,
-  points: readonly VectorPoint[],
-  closed: boolean,
-): void {
-  const first = points[0];
-  if (first === undefined) return;
-  builder.move_to(first[0], first[1]);
-  for (let i = 1; i < points.length; i += 1) {
-    const pt = points[i];
-    if (pt !== undefined) {
-      builder.line_to(pt[0], pt[1]);
-    }
-  }
-  if (closed) {
-    builder.close();
-  }
-}
-
 function resolveFillBackground(
   fill: Color | Background,
   opacity: number | undefined,
@@ -189,7 +152,11 @@ function withOpacity(color: Color, opacity: number): Color {
 }
 
 function invokeHostPaintPath(path: Path, paint: Background | Color): NativeElement | null {
-  const win = (globalThis as { window?: AmbientVectorPaintWindow }).window;
+  const win = (
+    globalThis as {
+      window?: { paint_path?: (path: Path, background: Background | Color) => NativeElement };
+    }
+  ).window;
   if (typeof win?.paint_path !== 'function') return null;
   return win.paint_path(path, paint);
 }

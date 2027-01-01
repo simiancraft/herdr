@@ -6,7 +6,7 @@ import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select
 const snapshot = buildDemoSnapshot(1_760_000_000_000);
 const index = indexSnapshot(snapshot);
 
-test('a listed sun and a connected machine have a way in, and nothing else has', () => {
+test('a listed sun, agent, or connected machine has a way in, and nothing else has', () => {
   expect(wayInto({ kind: 'system', systemId: 'sys-nav' }, index)).toMatchObject({
     label: 'Solar system',
     tooltip: 'Open solar system',
@@ -20,6 +20,13 @@ test('a listed sun and a connected machine have a way in, and nothing else has',
     else expect(way).toBeNull();
   }
   expect(snapshot.machines.some(({ connection }) => connection !== 'connected')).toBe(true);
-  expect(wayInto({ kind: 'body', bodyId: 'planet-arch' }, index)).toBeNull();
+  const into = (bodyId: string) => wayInto({ kind: 'body', bodyId }, index);
+  expect(into('planet-arch')).toMatchObject({
+    label: 'Planet',
+    action: { type: 'zoom-body', bodyId: 'planet-arch' },
+  });
+  const moon = snapshot.bodies.find(({ role }) => role === 'moon');
+  expect(into(moon?.id ?? '')?.label).toBe('Moon');
+  expect(into('planet-gone')).toBeNull();
   expect(wayInto({ kind: 'none' }, index)).toBeNull();
 });

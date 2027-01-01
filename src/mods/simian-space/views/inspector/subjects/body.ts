@@ -1,10 +1,10 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
-import { div, svg } from 'gpui-kit';
+import { div } from 'gpui-kit';
 import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { contextMeter } from '../../../marks/context-meter.ts';
-import { requestKindBadge } from '../../../marks/request-kind-badge.ts';
+import { requestCallout } from '../../../marks/request-callout.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
 import { actionTooltip } from '../../../model/actions.ts';
 import { ICONS } from '../../../model/assets.ts';
@@ -15,8 +15,6 @@ import {
   summarizeBodyMeasurements,
   TERMINAL_AGE_TOOLTIP,
 } from '../../../model/format/agent.ts';
-import { formatRequestDirectory } from '../../../model/format/path.ts';
-import { formatReportedRequest } from '../../../model/format/request.ts';
 import {
   formatAge,
   formatAgeAgo,
@@ -24,17 +22,16 @@ import {
   formatClock,
 } from '../../../model/format/time.ts';
 import { AGENT_USAGE_OFF_TOOLTIP, usageText } from '../../../model/format/usage.ts';
+import { DOORS } from '../../../model/nav/way-in.ts';
 import { ROLE_ICON } from '../../../model/presentation.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { Body } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
-import { card } from '../../../ui/card.ts';
 import { emptyState } from '../../../ui/empty.ts';
 import { iconWord } from '../../../ui/icon-word.ts';
 import { labelValue } from '../../../ui/label-value.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
-import { tailLine } from '../../../ui/text.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { ICON_SIZE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { renderBodyRelatedSection } from '../parts/body-related.ts';
@@ -163,9 +160,7 @@ function renderStatusSection(props: InspectorProps, planet: Body): NativeElement
           el.child(
             button(t, {
               id: 'insp-zoom-planet',
-              icon: ICONS.zoom,
-              label: 'Zoom',
-              tooltip: 'Zoom to this planet',
+              ...DOORS[planet.role],
               tone: 'ghost',
               size: 'compact',
               layout: 'none',
@@ -175,7 +170,7 @@ function renderStatusSection(props: InspectorProps, planet: Body): NativeElement
           ),
         ),
     )
-    .when(planet.status === 'blocked', (el) => el.child(renderBlockedRequestCallout(t, planet)))
+    .when(planet.status === 'blocked', (el) => el.child(requestCallout(t, planet)))
     .when(
       planet.status !== 'blocked' ||
         (planet.currentTask !== null && planet.currentTask !== planet.blockedRequest),
@@ -187,63 +182,6 @@ function renderStatusSection(props: InspectorProps, planet: Body): NativeElement
     .when(planet.lastAction !== null, (el) =>
       el.child(div().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(lastActionLabel)),
     );
-}
-
-function renderBlockedRequestCallout(t: UiTokens, planet: Body): NativeElement {
-  const requestDir = formatRequestDirectory(planet.cwd);
-  const req = formatReportedRequest(planet.blockedRequest);
-
-  const itemZones: NativeElement[] = [
-    h_flex()
-      .w_full()
-      .items_center()
-      .justify_between()
-      .gap(SPACE.s8)
-      .child(
-        h_flex()
-          .items_center()
-          .gap(SPACE.s6)
-          .child(svg(ICONS.attention).size(ICON_SIZE.md).flex_none().text_color(t.blocked))
-          .child(
-            div()
-              .text_size(TEXT_SIZE.compact)
-              .font_semibold()
-              .text_color(t.blocked)
-              .child('NEEDS YOU'),
-          ),
-      )
-      .when(planet.blockedKind !== null, (badgeEl) =>
-        planet.blockedKind !== null
-          ? badgeEl.child(requestKindBadge(t, planet.blockedKind))
-          : badgeEl,
-      ),
-    div()
-      .font_family(HEADING_FONT)
-      .text_size(TEXT_SIZE.subhead)
-      .text_color(req.known ? t.text : t.textMuted)
-      .child(req.text),
-  ];
-
-  if (requestDir !== null) {
-    itemZones.push(
-      tailLine(t, requestDir, {
-        id: `body-req-dir-${planet.id}`,
-        tooltip: planet.cwd ?? '',
-        size: TEXT_SIZE.compact,
-        color: t.textDim,
-      }),
-    );
-  }
-
-  return card(t, {
-    surface: 'tinted',
-    tone: 'warning',
-    accentBar: true,
-    padding: 'compact',
-    gap: 'sm',
-    fullWidth: false,
-    itemZones,
-  });
 }
 
 function renderIdentitySection(

@@ -53,7 +53,8 @@ export function resolvePlanet(definition: PlanetDefinition) {
       fronts: 190 * scale,
       globeBlur: 0.62 * scale,
       lightBlur: 3.4 * scale,
-      glintBlur: 3.25 * scale,
+      // Directions come in 256 steps, which the sharp highlight turns into a grid; this hides it.
+      glintBlur: 9 * scale,
     },
     cloud: { onset, saturation: onset + softness, gain, bias },
     light: resolveLighting(definition.lighting.direction, scale),

@@ -19,6 +19,7 @@ import { navigate } from './model/nav/reduce.ts';
 import type { NavAction, NavState } from './model/nav/state.ts';
 import { cameraFields, createInitialNavState } from './model/nav/state.ts';
 import { showsFactoryOverview } from './model/select/selection.ts';
+import type { SelectionTarget } from './model/types.ts';
 import { ActivityController } from './runtime/activity-controller.ts';
 import { AgentWorlds } from './runtime/agent-worlds.ts';
 import { BackgroundSettings } from './runtime/backgrounds.ts';
@@ -36,7 +37,9 @@ import { FactoryLife } from './runtime/factory-life.ts';
 import { FocusController } from './runtime/focus-controller.ts';
 import { holdKeyboard } from './runtime/keyboard-hold.ts';
 import { LiveData } from './runtime/live-data.ts';
+import { OpenPlanet } from './runtime/open-planet.ts';
 import { PlaceSkies } from './runtime/place-skies.ts';
+import { PlanetRecords } from './runtime/planet-records.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
 import { renderProvisionConfirmDialog } from './runtime/registration-view.ts';
 import { ScriptLoads } from './runtime/script-loads.ts';
@@ -45,7 +48,6 @@ import { ViewHandles } from './runtime/view-handles.ts';
 import { AgentRosterView } from './views/agents/roster-view.ts';
 import { DATA_LOADS_ROW } from './views/settings/sections/data.ts';
 import { renderWorkspaceShell } from './views/shell/index.ts';
-import { NARROW_BREAKPOINT_W } from './views/shell/layout.ts';
 
 const FOCUS_WATCH_INTERVAL_MS = 100;
 
@@ -90,8 +92,18 @@ export default class SimianSpace extends View {
   private readonly systemDay = new SystemDayView({
     unsaved: () => this.live.unsavedHistory(),
     saveFailure: () => this.live.saveFailure,
-    trails: this.live,
+    trails: {
+      agentTrail: (address) => this.live.agentTrail(address),
+      wantTrails: (addresses) => this.live.wantTrails(addresses, 'system'),
+    },
     returnKeys: () => this.focus.takeFromPagePart(),
+  });
+  private readonly openPlanet = new OpenPlanet();
+  private readonly planetRecords = new PlanetRecords({
+    agentTrail: (address) => this.live.agentTrail(address),
+    wantTrails: (addresses) => this.live.wantTrails(addresses, 'planet'),
+    pullRequests: (found) => this.live.pullRequests(found),
+    demoWork: (address, atMs) => this.live.demoWork(address, atMs),
   });
   private readonly agentsView = new AgentRosterView((body, range, now) =>
     this.live.flowSummary(body, range, now),
@@ -156,6 +168,7 @@ export default class SimianSpace extends View {
         this.explorer.minimap.activate(key, cx);
     },
     onEnterChosen: (cx) => this.enterChosen(cx),
+    onAgentAction: (action, bodyId, cx) => this.handlers.onAgentAction(action, bodyId, cx),
     onShowActivity: () => {
       this.activity.state.screen = 'activity';
     },
@@ -166,7 +179,7 @@ export default class SimianSpace extends View {
     onToggleLegend: (cx) => this.setLegend(!this.legendOpen, cx),
     canvasFocus: {
       isActiveTab: () =>
-        this.kitScreen() === this.activity ||
+        this.kitScreen() !== this.components ||
         isSection(cameraFields(this.nav.camera), 'components'),
       hasFocus: () => this.kitScreen().hasFocus(),
       hasActiveModal: () => this.kitScreen().hasActiveModal(),
@@ -177,6 +190,8 @@ export default class SimianSpace extends View {
     },
     pageParts: [
       this.systemDay,
+      this.activity,
+      this.planetRecords,
       {
         hasFocus: () => this.components.leavesPageKeys(),
         clearFocus: () => this.components.clearFocus(),
@@ -238,7 +253,11 @@ export default class SimianSpace extends View {
     if (initialTab === 'tree') this.explorer.enter('tree');
     this.components.init(cx);
     if (isSection(cameraFields(this.nav.camera), 'components')) this.components.enter();
-    this.activity.init(cx, () => this.focus.focusRoot());
+    this.activity.init(cx, (by) => this.focus.recoverKeys(by));
+    this.planetRecords.init(cx, {
+      onLeave: () => this.focus.focusRoot(),
+      onGone: (by) => this.focus.recoverKeys(by),
+    });
     this.handles.init({
       onInputFocus: (kind) => this.focus.onInputFocus(kind),
       onInputBlur: (kind) => this.focus.onInputBlur(kind),
@@ -282,6 +301,7 @@ export default class SimianSpace extends View {
         if (this.showsWorlds()) this.worlds.flush(tickCx);
         this.explorer.flush(tickCx);
         this.systemDay.flush(tickCx);
+        this.planetRecords.flush(tickCx);
         if (cameraFields(this.nav.camera).settingsSection === 'components')
           this.components.syncScroll(tickCx);
         if (this.nav.camera.tab === 'events') this.activity.syncScroll(tickCx);
@@ -300,6 +320,7 @@ export default class SimianSpace extends View {
     this.focusWatchTask = null;
     this.live.close(cx);
     this.systemDay.close();
+    this.planetRecords.close();
     this.backgrounds.close();
     this.skies.close();
     this.explorer.close();
@@ -323,8 +344,10 @@ export default class SimianSpace extends View {
   }
 
   /** Who keeps the focus of the kit's parts on the current screen. */
-  private kitScreen(): ComponentsLoader | ActivityController {
-    return this.nav.camera.tab === 'events' ? this.activity : this.components;
+  private kitScreen(): ComponentsLoader | ActivityController | PlanetRecords {
+    const { tab, planetId } = cameraFields(this.nav.camera);
+    if (tab === 'events') return this.activity;
+    return tab === 'universe' && planetId !== null ? this.planetRecords : this.components;
   }
 
   private currentData() {
@@ -332,7 +355,10 @@ export default class SimianSpace extends View {
     this.agentsView.observe(data.snapshot.mode === 'demo', this.live.nowMs);
     if (this.nav.camera.tab !== 'agents') {
       this.agentsView.leave();
-      return data;
+      return {
+        ...data,
+        index: this.openPlanet.join(data.index, cameraFields(this.nav.camera).planetId),
+      };
     }
     return {
       ...data,
@@ -343,18 +369,15 @@ export default class SimianSpace extends View {
   private dispatch(action: NavAction, cx: Context): void {
     const { snapshot, index } = this.currentData();
     const prev = this.nav;
-    const request =
-      action.type === 'zoom-body' && this.viewportWidth < NARROW_BREAKPOINT_W
-        ? { ...action, deferInspector: true }
-        : action;
-    const next = navigate(prev, request, snapshot, index);
+    const next = navigate(prev, action, snapshot, index);
     if (next === prev) return;
     this.agentsView.sortCursor = null;
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
     this.nav = next;
+    const { planetId: leftPlanetId } = cameraFields(prev.camera);
     if (prev.camera !== next.camera) {
-      this.systemDay.comeFrom(cameraFields(prev.camera).planetId);
+      this.systemDay.comeFrom(leftPlanetId);
       this.focus.leaveScreen();
     }
     if (prev.reducedMotion !== next.reducedMotion && !isChecking())
@@ -377,10 +400,13 @@ export default class SimianSpace extends View {
         (action.type === 'switch-tab' && action.tab === 'universe')) &&
       (next.camera.tab === 'tree' || next.camera.tab === 'universe')
     ) {
-      this.explorer.enter(
-        next.camera.tab,
-        prev.camera.tab === 'tree' || prev.camera.tab === 'universe' ? prev.selection : undefined,
-      );
+      const from: SelectionTarget | undefined =
+        leftPlanetId !== null
+          ? { kind: 'body', bodyId: leftPlanetId }
+          : prev.camera.tab === 'tree' || prev.camera.tab === 'universe'
+            ? prev.selection
+            : undefined;
+      this.explorer.enter(next.camera.tab, from);
     }
     if (prev.camera.tab !== 'universe' && next.camera.tab === 'universe')
       this.explorer.returnToUniverse(snapshot);
@@ -395,6 +421,7 @@ export default class SimianSpace extends View {
     if (wasComponents && !isComponents) this.components.leave();
     if (isComponents && !wasComponents) this.components.enter();
     if (prevCam.tab === 'events' && nextCam.tab !== 'events') this.activity.clearFocus();
+    if (leftPlanetId !== nextCam.planetId) this.planetRecords.endFocus();
     if (prev.demoMode !== next.demoMode) this.activity.state.clearEvidence();
     if (isSection(prevCam, 'about') && !isSection(nextCam, 'about')) this.focus.clearAboutError();
     if (action.type === 'toggle-demo' && !next.demoMode) this.live.leaveDemo(cx);
@@ -486,6 +513,7 @@ export default class SimianSpace extends View {
     const activeTab = cameraFields(this.nav.camera).tab;
     this.explorer.begin(this.nav.reducedMotion);
     this.systemDay.begin();
+    this.planetRecords.begin();
     this.worlds.sync(index.bodyById);
     this.worlds.turning.begin(this.showsWorlds() && !this.nav.reducedMotion, this.showsWorlds());
     const focusPath = this.focus.buildPath(frame);
@@ -535,6 +563,7 @@ export default class SimianSpace extends View {
       readActivity: (range) => this.live.activity(snapshot, range),
       components: this.components,
       systemDay: this.systemDay,
+      planetRecords: this.planetRecords,
       handlers: this.handlers,
     });
     const canvasMs = hudEnabled ? Date.now() - canvasT0 : 0;

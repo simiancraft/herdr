@@ -39,7 +39,12 @@ import {
   topOfPathBetween,
 } from '../../behaviors/trend-geometry.ts';
 import type { PrimitiveBaseOptions } from '../../define-primitive.ts';
-import { chartPlotBox, createChartMemo, formatChartNumber } from '../chart-parts.ts';
+import {
+  type ChartSides,
+  chartPlotBox,
+  createChartMemo,
+  formatChartNumber,
+} from '../chart-parts.ts';
 
 export type TrendEmphasis = 'strong' | 'normal' | 'faint';
 
@@ -101,6 +106,11 @@ export interface TrendChartOptions extends PrimitiveBaseOptions {
   readonly includeZero?: boolean | undefined;
   readonly width?: number | undefined;
   readonly height?: number | undefined;
+  /**
+   * The room beside the plot, for charts that stand under each other and share one axis. Without
+   * it, the numbers and the names take what they need.
+   */
+  readonly sides?: ChartSides | undefined;
   /** Where a name goes that does not fit after its line: a column at the right, or above the line. */
   readonly names?: 'column' | 'inside' | undefined;
   /** `false` draws no legend where names do not fit; the caller names the lines beside the chart. */
@@ -127,12 +137,19 @@ export interface TrendChartOptions extends PrimitiveBaseOptions {
   /** A sentence below the lines of the panel that holds wherever it stands. */
   readonly footnote?: string | undefined;
   readonly defaultActiveX?: number | null | undefined;
+  /**
+   * The place being read, held by the caller, so that several charts read the same place. The
+   * nearest place of this chart is shown, and `onReadingChange` asks for another one.
+   */
+  readonly activeX?: number | null | undefined;
   /** The line to draw strong for now, such as the one pointed at in a list beside the chart. */
   readonly raisedLine?: string | null | undefined;
   /** Tells which line the pointer is on, where lines can be pressed. */
   readonly onLinePoint?: ((id: string | null) => void) | undefined;
   readonly onLinePress?: ((id: string, context?: unknown) => void) | undefined;
   readonly onReadingChange?: ((x: number | null) => void) | undefined;
+  /** More places to read than the points: a place without a value can be read as well. */
+  readonly stops?: readonly number[] | undefined;
 }
 
 interface TrendPlotLine {
@@ -257,14 +274,20 @@ export function createTrendPlotReader(): TrendPlotReader {
     });
     const crowded = width < NARROW_BELOW || lines.length * NAME_ROW_HEIGHT > height;
     const legend = crowded && options.legend !== false;
-    const column = crowded || options.names === 'inside' ? 0 : columnWidth(lines, values, width);
+    const { sides } = options;
+    const column =
+      crowded || options.names === 'inside'
+        ? 0
+        : sides === undefined
+          ? columnWidth(lines, values, width)
+          : Math.max(0, sides.right - COLUMN_GAP - FRAME_ROOM);
     const box = chartPlotBox(width, height, {
-      left: axisWidth(yLabels),
-      right: column > 0 ? COLUMN_GAP + column + FRAME_ROOM : MARGIN_RIGHT,
+      left: sides?.left ?? axisWidth(yLabels),
+      right: sides?.right ?? (column > 0 ? COLUMN_GAP + column + FRAME_ROOM : MARGIN_RIGHT),
       top: MARGIN_TOP,
       bottom: MARGIN_BOTTOM,
     });
-    const paths = keepPaths([ranges, box.x, box.width, box.height], () =>
+    const paths = keepPaths([ranges, options.stops, box.x, box.width, box.height], () =>
       readPaths(options, gaps, ranges, box),
     );
 
@@ -411,18 +434,19 @@ function readPaths(
   return {
     plot,
     paths,
-    stops: withEventStops(options, collectTrendStops(paths.map((path) => path.vertices))),
+    stops: withMoreStops(options, collectTrendStops(paths.map((path) => path.vertices))),
     gapBands: computeGapBands(gaps, options.domain, plot),
   };
 }
 
-/** Adds the place of each event whose line can be read there, so that both agree exactly. */
-function withEventStops(options: TrendChartOptions, stops: number[]): readonly number[] {
+/** Adds the caller's places, and that of each event whose line can be read there. */
+function withMoreStops(options: TrendChartOptions, stops: number[]): readonly number[] {
   const { domain, events = NO_EVENTS, lines } = options;
   const readable = new Set(lines.filter((line) => line.valueAt).map((line) => line.id));
-  const places = events
-    .filter(({ x, lineId }) => readable.has(lineId) && x >= domain.min && x <= domain.max)
-    .map(({ x }) => x);
+  const places = [
+    ...(options.stops ?? []),
+    ...events.filter(({ lineId }) => readable.has(lineId)).map(({ x }) => x),
+  ].filter((x) => x >= domain.min && x <= domain.max);
   return places.length === 0 ? stops : [...new Set([...stops, ...places])].sort((a, b) => a - b);
 }
 

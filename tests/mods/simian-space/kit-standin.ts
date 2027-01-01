@@ -94,6 +94,14 @@ const renderCounters = {
 
 let virtualListViewport: VirtualListViewport | null = null;
 
+/** As in Herdr, every method of a path builder holds the builder that holds it. */
+const builderOfPath = new WeakMap<object, object>();
+
+/** Whether something still holds itself through its own functions, and so waits for a clean-up. */
+export function holdsItself(builder: object): boolean {
+  return Object.values(builder).some((value) => typeof value === 'function');
+}
+
 function makeStandinWindow(): {
   paint_path: (...args: unknown[]) => RecordedNode;
   focus_next: () => void;
@@ -102,6 +110,9 @@ function makeStandinWindow(): {
   return {
     paint_path: (...args: unknown[]) => {
       renderCounters.hostCalls += 1;
+      const builder = builderOfPath.get(Object(args[0]));
+      if (builder && holdsItself(builder))
+        throw new Error('the builder of this path still holds itself; draw it with PathTrace');
       const node = createNode('paint_path');
       node.paintPathArg = (args[0] as { dashed: number[]; contours?: number } | undefined) ?? null;
       node.paintColor = args[1] ?? null;
@@ -708,7 +719,11 @@ export async function installKitStandin(): Promise<void> {
       build = () => {
         renderCounters.hostCalls += 1;
         // Hidden from the element-tree hashes, which predate it.
-        return Object.defineProperty({ dashed: this.dashed }, 'contours', { value: this.contours });
+        const path = Object.defineProperty({ dashed: this.dashed }, 'contours', {
+          value: this.contours,
+        });
+        builderOfPath.set(path, this);
+        return path;
       };
     }
     const makeMockBackground = (kind: string, meta: Record<string, unknown>) => {

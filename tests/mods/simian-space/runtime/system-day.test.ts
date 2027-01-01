@@ -213,6 +213,22 @@ describe('runtime/system-day', () => {
     view.close();
   });
 
+  test('a planet keeps its style on every screen, and one that is gone is forgotten', () => {
+    const view = new SystemDayView({ unsaved: () => [], trails });
+    const provider = () => '';
+    const both = view.stylesOf(system.planets, provider, system.index);
+    const [first, second] = system.planets;
+    if (first === undefined || second === undefined) throw new Error('the system has two planets');
+    const bodies = system.snapshot.bodies.filter(({ id }) => id !== first.id);
+    const index = indexSnapshot({ ...system.snapshot, bodies });
+    const former = { body: first, order: [first.id, second.id] };
+    const open = view.stylesOf([second], provider, { ...index, former });
+    expect(open.get(first.id)).toBe(both.get(first.id));
+    const left = view.stylesOf([second], provider, index);
+    expect([...left.keys()]).toEqual([second.id]);
+    expect(left.get(second.id)).toBe(both.get(second.id));
+  });
+
   test('the row keeps its order while it is shown, and brings waiting planets first on return', () => {
     const three = crowdedSystem(NOW, 3, 0);
     const withStates = (states: readonly string[]) => {
@@ -434,6 +450,7 @@ describe('runtime/system-day', () => {
             focus() {
               if (released) throw new Error('this focus handle has been released');
             },
+            is_focused: () => !released,
             release: () => true,
           }),
         } as unknown as Context;

@@ -53,6 +53,7 @@ import {
   resetHerdrMock,
   type VirtualListViewport,
 } from '../kit-standin.ts';
+import { planetStage } from '../views/universe/planet/stage.ts';
 
 await installKitStandin();
 resetHerdrMock();
@@ -720,6 +721,7 @@ export const SHELL_HANDLERS = {
 export const UNIVERSE_HANDLERS = {
   onClickMachine: noop,
   onZoomMachine: noop,
+  onZoomUniverse: noop,
   onClickSystem: noop,
   onZoomSystem: noop,
   onClickPlanet: noop,
@@ -829,6 +831,7 @@ export function renderLiveWorkspace(
     preferDirectoriesWhenEmpty: true,
     nowMs: LIVE_NOW_MS,
     handlers: UNIVERSE_HANDLERS,
+    ...(scale === 'planet' ? planetStage({ ...fleet, nowMs: LIVE_NOW_MS }) : {}),
   });
   return workspaceLayout({
     t,

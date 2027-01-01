@@ -11,6 +11,7 @@ import { ICONS } from '../../model/assets.ts';
 import { bodyWords, formatNarrowPlanetContext } from '../../model/format/agent.ts';
 import { needsYouHint } from '../../model/next-need.ts';
 import { SCAN_MODES, viewTitleFor } from '../../model/presentation.ts';
+import { openBody, planetSteps } from '../../model/select/planet-steps.ts';
 import type { Body, Machine, ScanMode, System } from '../../model/types.ts';
 import { type BreadcrumbItem, breadcrumb } from '../../ui/breadcrumb.ts';
 import { button } from '../../ui/button.ts';
@@ -32,7 +33,7 @@ export function renderTopBar(props: ShellProps): NativeElement {
   const focusedId = props.focusedMemberId ?? null;
   const machine = machineId !== null ? (index.machineById.get(machineId) ?? null) : null;
   const sys = systemId !== null ? (index.systemById.get(systemId) ?? null) : null;
-  const planet = planetId !== null ? (index.bodyById.get(planetId) ?? null) : null;
+  const planet = planetId !== null ? openBody(index, planetId) : null;
 
   const openedFactory =
     tab === 'factories' &&
@@ -122,8 +123,9 @@ function renderLeftCluster(
     .child(renderBackButton(props, focusedId));
   // What has no room beside Back goes to a second line, which is never seen, instead of being cut.
   if (tight) cluster.h(CONTROL.buttonH).flex_wrap();
-  // A system's header with every scan beside it keeps the room for the name and the machine.
-  const crowded = scale === 'system' && tab === 'universe' && isCrowded(props);
+  // The header of a system or a planet keeps its room for the name and the steps to the next one.
+  const crowded =
+    (scale === 'system' || scale === 'planet') && tab === 'universe' && isCrowded(props);
   const title = (
     factory
       ? div()
@@ -173,6 +175,9 @@ function renderLeftCluster(
   if (tab === 'universe' && scale === 'system' && sys !== null && machine !== null) {
     cluster.child(renderSystemSteps(props, machine, sys, focusedId));
   }
+  if (tab === 'universe' && scale === 'planet' && planet !== null) {
+    cluster.child(renderPlanetSteps(props, planet, focusedId));
+  }
   if (factory && !props.narrowWindow)
     cluster.child(
       div()
@@ -183,23 +188,30 @@ function renderLeftCluster(
     );
   return cluster
     .when(narrowUniverseContext !== null, (el) =>
-      el.child(renderNarrowContext(t, narrowUniverseContext ?? '', crowded ? sys : null)),
+      el.child(
+        renderNarrowContext(
+          t,
+          narrowUniverseContext ?? '',
+          // A planet's own screen names its system; the header has room for one name.
+          scale === 'planet' ? (planet?.label ?? null) : crowded ? (sys?.name ?? null) : null,
+        ),
+      ),
     )
     .when(tab === 'universe' && !props.narrowWindow, (el) =>
       el.child(renderBreadcrumbTrail(props, machine, sys, planet, focusedId)),
     );
 }
 
-// In a crowded header the system's own name is what must be read.
+// The short name is what must be read; the whole context stands in its tooltip.
 function renderNarrowContext(
   t: ShellProps['t'],
   context: string,
-  crowdedSystem: System | null,
+  shortName: string | null,
 ): NativeElement {
   const node = div().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate();
-  return crowdedSystem === null
+  return shortName === null
     ? node.child(context)
-    : node.id('top-context').tooltip(context).child(crowdedSystem.name);
+    : node.id('top-context').tooltip(context).child(shortName);
 }
 
 function isCrowded(props: ShellProps): boolean {
@@ -241,6 +253,30 @@ function renderSystemSteps(
     step('system-next', 1, ICONS.chevronRight, 'Next'),
   ]) {
     if (stepButton !== null) row.child(stepButton);
+  }
+  return row;
+}
+
+// Previous and next planet of the system, or sister moon of the same planet.
+function renderPlanetSteps(
+  props: ShellProps,
+  planet: Body,
+  focusedId: string | null,
+): NativeElement {
+  const { t, index, handlers } = props;
+  const row = h_flex().flex_none().items_center().gap(SPACE.s4);
+  for (const { id, delta, word, key, body } of planetSteps(index, planet.id)) {
+    row.child(
+      button(t, {
+        id,
+        icon: delta < 0 ? ICONS.chevronLeft : ICONS.chevronRight,
+        tone: 'quiet',
+        size: 'icon',
+        focused: focusedId === id,
+        tooltip: `${word}: ${bodyWords(body)} (${key})`,
+        onClick: (cx) => (delta < 0 ? handlers.onPeerPrev(cx) : handlers.onPeerNext(cx)),
+      }).accessibility_label(`${word} ${body.role}`),
+    );
   }
   return row;
 }

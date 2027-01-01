@@ -58,7 +58,13 @@ export function bodyActions(
     : isReplay
       ? { available: false, reason: 'Return to Live before pinning an agent' }
       : body.pinned === null
-        ? { available: false, reason: 'Pin state not reported by Herdr.' }
+        ? {
+            available: false,
+            reason:
+              body.role === 'moon'
+                ? 'Herdr has no pin for a moon; pin its planet'
+                : 'Pin state not reported by Herdr.',
+          }
         : { available: true, tooltip: 'Pin agent to top of agent lists' };
 
   return {

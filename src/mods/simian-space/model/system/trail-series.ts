@@ -3,13 +3,16 @@
  * knows there is no value, never a zero. Imports ONLY from `model/` (and pure chart types).
  */
 
-import type { AgentTrail, TrailBucket } from '../session/trail.ts';
+import { type AgentTrail, TRAIL_MAX_COARSE, type TrailBucket } from '../session/trail.ts';
 import type { SystemHour } from './day.ts';
 import type { SeriesPoint } from './series.ts';
 
 /** About two pixels of a wide chart, so that a reading is never older than it looks. */
 const SLOT_MS = 3 * 60_000;
 const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+/** In the last day the values of an agent at work lie closer together than this. */
+const PAUSE_MS = 30 * MINUTE_MS;
 
 export interface TokenHours {
   /** Tokens written in each hour. */
@@ -49,21 +52,29 @@ export function contextLimitOf(trail: AgentTrail, capacity: number | null): numb
   return limit !== null && limit > 0 ? limit : null;
 }
 
+/** One value of the context in percent of `limit`, or in tokens without one. */
+export function contextFill(used: number, limit: number | null): number {
+  return limit === null ? used : Math.min(100, Math.round((used / limit) * 100));
+}
+
 /**
- * Context fill in percent of `limit`, or in tokens without one: the last point of each three
- * minutes, and the first one after each reset, where the fill is lowest.
+ * Context fill in percent of `limit`, or in tokens without one: the last point of each slot, three
+ * minutes long, and the first one after each reset, where the fill is lowest. A pause between two
+ * values interrupts the line with a point without a value.
  */
 export function contextPoints(
   trail: AgentTrail,
   limit: number | null,
   fromMs: number,
   toMs: number,
+  slotMs = SLOT_MS,
 ): readonly SeriesPoint[] {
-  const fill = (used: number): number =>
-    limit === null ? used : Math.min(100, Math.round((used / limit) * 100));
-  const kept = new Map<string, SeriesPoint>();
+  const points: SeriesPoint[] = [];
+  // The slot of the newest point, which a later one in it replaces.
+  let open: number | null = null;
   let before: number | null = null;
   let reset = 0;
+  const isPause = pauseTest(trail, slotMs);
   for (let at = 0; at < trail.context.atMs.length; at += 1) {
     const atMs = trail.context.atMs[at] ?? 0;
     const used = trail.context.used[at] ?? 0;
@@ -74,17 +85,35 @@ export function contextPoints(
       continue;
     }
     if (atMs > toMs) break;
-    const slot = reset > resetsBefore ? 'first' : Math.floor(atMs / SLOT_MS);
-    kept.set(`${reset}/${slot}`, { x: atMs, y: fill(used) });
+    const paused = isPause(at);
+    if (before !== null && points.length === 0 && !paused && trail.knownFromMs <= fromMs) {
+      points.push({ x: fromMs, y: contextFill(before, limit) });
+    }
+    const slot = reset > resetsBefore ? null : Math.floor(atMs / slotMs);
+    if (slot !== null && slot === open) points.pop();
+    const held = points.at(-1);
+    if (held !== undefined && paused) points.push({ x: held.x + 1, y: null });
+    points.push({ x: atMs, y: contextFill(used, limit) });
+    open = slot;
   }
-  const points = [...kept.values()];
-  if (before !== null && trail.knownFromMs <= fromMs) {
-    points.unshift({ x: fromMs, y: fill(before) });
+  if (before !== null && points.length === 0 && trail.knownFromMs <= fromMs) {
+    points.push({ x: fromMs, y: contextFill(before, limit) });
   }
   const last = points[points.length - 1];
   const until = Math.min(toMs, trail.knownUntilMs);
   if (last !== undefined && last.x < until) points.push({ x: until, y: last.y });
   return points;
+}
+
+/** The pauses that interrupt a line, each from the value before it to the one after it. */
+export function pausesOf(
+  points: readonly SeriesPoint[],
+): readonly { readonly from: number; readonly to: number }[] {
+  return points.flatMap(({ y }, at) => {
+    const from = points[at - 1]?.x;
+    const to = points[at + 1]?.x;
+    return y !== null || from === undefined || to === undefined ? [] : [{ from, to }];
+  });
 }
 
 /** Tokens per hour. An hour outside what the trail knows has no value. */
@@ -123,4 +152,24 @@ export function tokenHours(trail: AgentTrail, hours: readonly SystemHour[]): Tok
 function isIn(bucket: TrailBucket, hour: SystemHour): boolean {
   const middle = (bucket.fromMs + bucket.toMs) / 2;
   return middle >= hour.fromMs && middle < hour.toMs;
+}
+
+/**
+ * Whether nothing was read between the value at a place and the one before it. Older than a day,
+ * the values of a long session lie up to two stretches apart also while the agent worked; the
+ * length of a stretch is at most twice the time before the last day by the number of stretches.
+ */
+function pauseTest(
+  { context: { atMs }, knownFromMs }: AgentTrail,
+  slotMs: number,
+): (at: number) => boolean {
+  const first = atMs[0] ?? 0;
+  const last = atMs[atMs.length - 1] ?? 0;
+  const lately = Math.max(PAUSE_MS, slotMs);
+  const older = Math.max(lately, (4 * (last - Math.min(first, knownFromMs))) / TRAIL_MAX_COARSE);
+  return (at) => {
+    const previous = atMs[at - 1];
+    if (previous === undefined) return false;
+    return (atMs[at] ?? 0) - previous > (previous < last - DAY_MS ? older : lately);
+  };
 }

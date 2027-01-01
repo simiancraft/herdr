@@ -1,16 +1,21 @@
 import type { AsyncContext, Context, Task } from 'gpui-kit';
 import { isWindowVisible } from '../io/herdr.ts';
 import type { SvgPlanetAssetStore } from '../io/svg-planet-assets.ts';
+import { pictureSize, smallerPicture, textureWidth } from '../model/body/picture-size.ts';
 import { PlanetClock } from '../model/body/planet-clock.ts';
 import { planetUpdateRate } from '../model/body/planet-update-rate.ts';
 import type {
   BakedPlanetFramePaths,
   SvgPlanetDefinition,
+  SvgPlanetSizePx,
 } from '../model/body/svg-planet-adapter.ts';
 import { type PendingPlanetPicture, PlanetPicturePipeline } from './planet-picture-pipeline.ts';
 
 const MAX_STREAMS = 32;
 const MAX_FRAMES = 64;
+/** In turns: how far a picture of the next size may be ahead of the one it replaces. */
+const HANDOFF_STEP = 1 / 200;
+const HANDOFF_TRIES = 12;
 
 interface HeldFrame {
   key: string;
@@ -20,13 +25,23 @@ interface HeldFrame {
   paths: BakedPlanetFramePaths | undefined;
 }
 
+/** What to show now, and the pictures to load behind it. */
+interface TurningPicture {
+  path: string | undefined;
+  pending: string[];
+  loaded: (path: string) => void;
+}
+
 interface Stream {
   def: SvgPlanetDefinition;
-  size: 32 | 96 | 256;
+  size: SvgPlanetSizePx;
   seen: boolean;
   selected: boolean;
   admitted: boolean;
   previous?: Stream | undefined;
+  /** The size on the screen until the first picture of this one. */
+  replaces?: Stream | undefined;
+  tries: number;
   drawn: number;
   wanted: boolean;
   running: boolean;
@@ -51,7 +66,7 @@ export class AgentTurning {
   private enabled = false;
   private screenOpen = false;
   private closed = false;
-  /** Prepares one picture at a time, and the selected planet beside it while the other rests. */
+  /** The pictures being prepared; those that wait for another one rest meanwhile. */
   private preparing: Stream[] = [];
   private dirty = false;
   private repaintMs = 0;
@@ -75,7 +90,7 @@ export class AgentTurning {
   still(id: string, drawn: number) {
     const frame = this.bodies.get(id);
     // The turning planet shows the largest picture at any size, so its still twin may, too.
-    return frame && (frame.size === 256 || drawn <= (frame.size * 4) / 3) ? frame.path : undefined;
+    return frame && (frame.size >= 256 || drawn <= (frame.size * 4) / 3) ? frame.path : undefined;
   }
   prune(keep: (id: string) => boolean) {
     for (const id of this.bodies.keys()) if (!keep(id)) this.bodies.delete(id);
@@ -87,14 +102,26 @@ export class AgentTurning {
     id = input.key,
     selected = false,
     diameter = drawn,
-  ) {
-    const size = drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
-    const def = { ...input, bakeWidth: size === 256 ? 256 : 128 };
+  ): TurningPicture {
+    const size = pictureSize(drawn);
+    const def = { ...input, bakeWidth: textureWidth(size) };
     const bodyId = id;
+    // The largest texture takes long to make for the first time. The planet turns in the size
+    // below it from the start and grows sharp when the texture is there.
+    const below =
+      size === 512 &&
+      working &&
+      this.bodies.get(bodyId)?.size !== 512 &&
+      !this.streams.get(`${def.key}:${size}`)?.displayed
+        ? this.demand(input, smallerPicture(size), working, id, selected, diameter)
+        : undefined;
     const held = this.bodies.get(bodyId);
     if (held && held.key !== def.key) this.bodies.delete(bodyId);
-    const previous =
-      held && held.key === def.key ? this.streams.get(`${held.key}:${held.size}`) : undefined;
+    const previous = below
+      ? this.streams.get(`${def.key}:${smallerPicture(size)}`)
+      : held && held.key === def.key
+        ? this.streams.get(`${held.key}:${held.size}`)
+        : undefined;
     const key = `${def.key}:${size}`;
     let stream = this.streams.get(key);
     if (!stream) {
@@ -105,6 +132,7 @@ export class AgentTurning {
         selected,
         admitted: false,
         previous,
+        tries: 0,
         drawn,
         wanted: false,
         running: false,
@@ -117,6 +145,7 @@ export class AgentTurning {
       };
       this.streams.set(key, stream);
     }
+    if (below && !stream.running) stream.previous = previous;
     // A redraw can still be showing the previous size. Retain the new
     // stream and its loading frames until the first one is promoted.
     stream.drawn = Math.max(stream.drawn, drawn);
@@ -144,14 +173,23 @@ export class AgentTurning {
         if (!first.done) this.bodies.delete(first.value);
       }
     }
+    const shownFrame = this.bodies.get(bodyId);
+    // Drawn this large, the pictures of the small sizes are a blur; a sharp still one stands in.
+    const tooSmall = size === 512 && (shownFrame?.size ?? 0) < smallerPicture(size);
     return {
-      path: working && this.enabled ? this.bodies.get(bodyId)?.path : this.still(bodyId, diameter),
+      path: working && this.enabled && !tooSmall ? shownFrame?.path : this.still(bodyId, diameter),
       pending: working
-        ? [...new Set([...stream.pending, ...shown.pending].map((p) => p.path))]
+        ? [
+            ...new Set([
+              ...[...stream.pending, ...shown.pending].map((p) => p.path),
+              ...(below?.pending ?? []),
+            ]),
+          ]
         : [],
       loaded: (path: string) => {
         if (stream) this.pipeline.loaded(stream.pending, path);
         if (shown !== stream) this.pipeline.loaded(shown.pending, path);
+        below?.loaded(path);
       },
     };
   }
@@ -168,6 +206,22 @@ export class AgentTurning {
   }
   private allowed(s: Stream): boolean {
     return !this.closed && this.enabled && s.wanted && s.admitted && isWindowVisible();
+  }
+  // The largest picture takes a minute, so it goes on only while no smaller one is missing, and a
+  // smaller one never waits for it. Of the smaller ones the selected planet's comes first. So each
+  // waits only for those before it, and no two wait for each other.
+  private waits(s: Stream): boolean {
+    if (isLargest(s))
+      return [...this.streams.values()].some(
+        (other) => !isLargest(other) && this.allowed(other) && !(other.failed || other.paths),
+      );
+    return !s.selected && this.preparing.some((other) => other.selected && !isLargest(other));
+  }
+  /** One at a time, and beside it the selected planet; the largest counts for itself. */
+  private isBusyFor(s: Stream): boolean {
+    return this.preparing.some(
+      (other) => isLargest(other) === isLargest(s) && (other.selected || !s.selected),
+    );
   }
   private tick(cx: Context): void {
     for (const [key, stream] of this.streams)
@@ -198,15 +252,15 @@ export class AgentTurning {
         continue;
       }
       if (!s.paths) {
-        const busy = s.selected
-          ? this.preparing.some((p) => p.selected)
-          : this.preparing.length > 0;
-        if (!(busy || this.preparing.includes(s))) this.prepare(s, cx);
+        if (!(this.preparing.includes(s) || this.isBusyFor(s) || this.waits(s)))
+          this.prepare(s, cx);
         continue;
       }
       if (!s.running) {
         if (s.previous) {
           s.phase = s.previous.running ? s.previous.clock.phase(now) : s.previous.phase;
+          s.replaces = s.previous;
+          s.tries = 0;
           s.previous = undefined;
         }
         s.running = true;
@@ -215,7 +269,7 @@ export class AgentTurning {
       }
       this.pipeline.expire(s.pending, 5000);
       const promoted = this.pipeline.promote(s.pending);
-      if (promoted) {
+      if (promoted && this.follows(s, promoted, now)) {
         if (s.displayed) this.retired.add(s.displayed);
         s.displayed = promoted.path;
         s.phase = promoted.phase;
@@ -257,9 +311,32 @@ export class AgentTurning {
       cx.notify();
     }
   }
+  /**
+   * Larger pictures take longer to load, so the first one would turn the planet back. It is shown
+   * only when it is the next step of the turn; else the stream moves its lead and tries again.
+   */
+  private follows(s: Stream, picture: PendingPlanetPicture, now: number): boolean {
+    const before = s.replaces;
+    const ahead = before ? signedTurn(picture.phase - before.phase) : 0;
+    if (
+      !(before?.displayed && before.running) ||
+      s.tries >= HANDOFF_TRIES ||
+      (ahead >= 0 && ahead <= HANDOFF_STEP)
+    ) {
+      s.replaces = undefined;
+      return true;
+    }
+    const lead = signedTurn(picture.phase - before.clock.phase(picture.requestedMs));
+    const needed = lead - ahead + HANDOFF_STEP / 2;
+    s.clock.reset(now, 60, (before.clock.phase(now) + needed + 1) % 1);
+    s.last = -1;
+    s.tries += 1;
+    this.pipeline.store.unlinkTurningFrame(picture.path);
+    this.pipeline.discard(s.pending);
+    return false;
+  }
   private prepare(s: Stream, cx: Context): void {
     this.preparing.push(s);
-    const rests = () => !s.selected && this.preparing.some((p) => p.selected);
     cx.spawn(async (task) => {
       try {
         s.paths =
@@ -269,7 +346,7 @@ export class AgentTurning {
             () => this.allowed(s),
             async () => {
               await task.sleep(0);
-              while (rests() && this.allowed(s)) await task.sleep(50);
+              while (this.waits(s) && this.allowed(s)) await task.sleep(50);
             },
           )) ?? undefined;
         if (!s.paths && this.allowed(s)) s.failed = true;
@@ -296,4 +373,13 @@ export class AgentTurning {
     this.bodies.clear();
     this.streams.clear();
   }
+}
+
+function isLargest(s: Stream): boolean {
+  return s.size === 512;
+}
+
+/** A difference of two longitudes, the short way round: from -0.5 to 0.5. */
+function signedTurn(difference: number): number {
+  return ((((difference + 0.5) % 1) + 1) % 1) - 0.5;
 }

@@ -16,6 +16,8 @@ export interface SegmentedProgressOptions {
   label?: string | undefined;
   valueLabel?: string | undefined;
   known?: boolean | undefined;
+  /** False keeps the place of the bar and draws none: an empty one would read as zero. */
+  hasBar?: boolean | undefined;
   tooltip?: string | undefined;
   id?: string | undefined;
 }
@@ -83,5 +85,6 @@ export function segmentedProgress(t: UiTokens, options: SegmentedProgressOptions
     root = root.child(header);
   }
 
+  if (options.hasBar === false) return root.child(div().w_full().h(segmentHeight));
   return root.child(h_flex().w_full().gap(SPACE.s2).children(segNodes));
 }

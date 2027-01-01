@@ -1,6 +1,6 @@
 import type { NativeElement } from 'gpui-kit';
 import { renderGalaxyScale, renderUniverseScale } from './galaxy.ts';
-import { renderPlanetScale } from './planet.ts';
+import { renderPlanetScale } from './planet/screen.ts';
 import { renderSystemScale } from './system.ts';
 import type { UniverseCanvasProps } from './types.ts';
 

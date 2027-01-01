@@ -1,5 +1,6 @@
-import { div, type NativeElement, PathBuilder } from 'gpui-kit';
+import { div, type NativeElement } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { PathTrace } from '../../../../lib/simian-herdr-ui/adapter/path-trace.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { recentRoutes } from '../../model/traffic.ts';
 import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
@@ -34,7 +35,7 @@ export function traffic(p: SpatialProps, marks: ReadonlyMap<string, Mark>): Nati
       b.hoveredEndpoint = true;
     }
     const opacity = Math.min(1, strength * 5);
-    const path = PathBuilder.stroke((active ? 3 : 1) + strength * 4)
+    const path = PathTrace.stroke((active ? 3 : 1) + strength * 4)
       .move_to(a.x, a.y)
       .line_to(b.x, b.y);
     layer.child(

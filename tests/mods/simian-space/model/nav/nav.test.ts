@@ -687,19 +687,21 @@ describe('universe navigation, crumbs, and step-peer', () => {
     });
   });
 
-  test('a narrow zoom keeps the planet visible until the inspector is requested', () => {
+  test('the detail column stays closed on an agent’s own screen, and another agent opens its own', () => {
     const { snapshot, index } = makeFixture();
     const start = createInitialNavState({ demo: true, initialTab: 'universe', initialScale: null });
-    const zoom = navigate(
-      start,
-      { type: 'zoom-body', bodyId: 'p1', deferInspector: true },
-      snapshot,
-      index,
-    );
+    const zoom = navigate(start, { type: 'zoom-body', bodyId: 'p1' }, snapshot, index);
     expect(zoom.camera).toMatchObject({ scale: 'planet', bodyId: 'p1' });
     expect(zoom.selection.kind).toBe('none');
+    expect(navigate(zoom, { type: 'select-body', bodyId: 'p1' }, snapshot, index)).toBe(zoom);
+    const other = navigate(zoom, { type: 'select-body', bodyId: 'm1' }, snapshot, index);
+    expect(other.camera).toMatchObject({ scale: 'planet', bodyId: 'm1' });
+    expect(other.selection.kind).toBe('none');
+    const back = navigate(other, { type: 'back' }, snapshot, index);
+    expect(back.camera).toMatchObject({ scale: 'planet', bodyId: 'p1' });
+    // Elsewhere the same action opens the column.
     expect(
-      navigate(zoom, { type: 'select-body', bodyId: 'p1' }, snapshot, index).selection,
+      navigate(start, { type: 'select-body', bodyId: 'p1' }, snapshot, index).selection,
     ).toEqual({ kind: 'body', bodyId: 'p1' });
   });
   test('step-peer wraps through planets in system and sibling moons under parent without pushing history', () => {
@@ -723,7 +725,7 @@ describe('universe navigation, crumbs, and step-peer', () => {
     // Wrap backwards p1 -> p3
     state = navigate(state, { type: 'step-peer', delta: -1 }, snapshot, index);
     expect(state.camera).toMatchObject({ scale: 'planet', bodyId: 'p3' });
-    expect(state.selection).toEqual({ kind: 'body', bodyId: 'p3' });
+    expect(state.selection).toEqual({ kind: 'none' });
     expect(state.history).toHaveLength(historyLen);
 
     // Wrap forwards p3 -> p1 -> p2
@@ -739,7 +741,7 @@ describe('universe navigation, crumbs, and step-peer', () => {
 
     state = navigate(state, { type: 'step-peer', delta: 1 }, snapshot, index);
     expect(state.camera).toMatchObject({ scale: 'planet', bodyId: 'm2' });
-    expect(state.selection).toEqual({ kind: 'body', bodyId: 'm2' });
+    expect(state.selection).toEqual({ kind: 'none' });
 
     state = navigate(state, { type: 'step-peer', delta: 1 }, snapshot, index);
     expect(state.camera).toMatchObject({ scale: 'planet', bodyId: 'm1' });
@@ -1897,7 +1899,8 @@ describe('Needs you scroll anchor and unified list Back rule', () => {
       snap15,
       idx15,
     );
-    expect(state.selection).toEqual({ kind: 'body', bodyId: 'b-t14' });
+    expect(state.camera).toMatchObject({ scale: 'planet', bodyId: 'b-t14' });
+    expect(state.selection).toEqual({ kind: 'none' });
 
     // t14 cleared, t15 survives at index 13 (>= MAX_ATTENTION_ITEMS = 12) -> child index 14 and 'attention' re-expanded
     const snapAfterClear: SimianSpaceSnapshot = {

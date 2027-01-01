@@ -4,6 +4,7 @@ import type { AboutOpenError } from '../model/about.ts';
 import { attentionTerminalAction, bodyActions, externalUrlAction } from '../model/actions.ts';
 import type { ActivityRange } from '../model/activity/types.ts';
 import { placesOf } from '../model/agent-places.ts';
+import { orderedMoons } from '../model/body/moon-rings.ts';
 import type { FactoryLoadState } from '../model/factory/load.ts';
 import type { ResolvedFactoryLook } from '../model/factory/looks.ts';
 import type { AgentUsageStatusInput } from '../model/format/usage.ts';
@@ -18,6 +19,7 @@ import {
   systemFromTree,
 } from '../model/nav/state.ts';
 import { isHostUnavailable } from '../model/select/availability.ts';
+import { peersOf } from '../model/select/planet-steps.ts';
 import { activeFactory, showsFactoryOverview } from '../model/select/selection.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { Body, Factory, SimianSpaceSnapshot } from '../model/types.ts';
@@ -39,6 +41,7 @@ import { renderSettingsDataSection } from '../views/settings/sections/data.ts';
 import type { renderWorkspaceShell } from '../views/shell/index.ts';
 import { computeCanvasBudget, MAP_RAIL_W } from '../views/shell/layout.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
+import type { PlanetScreen } from '../views/universe/planet/types.ts';
 import type { ActivityController } from './activity-controller.ts';
 import type { ActivityReading } from './activity-record.ts';
 import type { AgentWorlds } from './agent-worlds.ts';
@@ -49,6 +52,7 @@ import type { FactoryLife } from './factory-life.ts';
 import type { FactoryLooksController } from './factory-looks.ts';
 import { createFactoryLooksRegistrationAdapter } from './factory-looks-view.ts';
 import type { FactorySettings } from './factory-settings.ts';
+import type { PlanetRecords } from './planet-records.ts';
 import { renderRegistration } from './registration-view.ts';
 import type { ScriptLoads } from './script-loads.ts';
 import type { SnapshotStore } from './snapshot-store.ts';
@@ -210,6 +214,7 @@ export function renderActiveCanvasZone(
     readActivity: (range: ActivityRange) => ActivityReading;
     components: ComponentsLoader;
     systemDay?: SystemDayView;
+    planetRecords?: PlanetRecords;
     handlers: ActiveZoneHandlers;
   },
 ): NativeElement {
@@ -250,6 +255,10 @@ export function renderActiveCanvasZone(
       return show({
         systemScene,
         band,
+        planetScreen:
+          cam.tab === 'universe' && cam.scale === 'planet'
+            ? planetScreenOf(frame, deps)
+            : undefined,
         terminalAction: (b: Body) =>
           bodyActions(b, snapshot.mode, nav.replayEventId !== null, isHostUnavailable(b, index))
             .terminal,
@@ -619,6 +628,59 @@ export function renderActiveInspectorZone(
     family: deps.snapshots.resolveFamily(inspectorFactory, nav.familyKey),
     handlers: deps.inspectorHandlers,
   });
+}
+
+// What a planet's own screen takes besides the snapshot; its facts carry the same actions as the
+// detail column, which stays closed there.
+function planetScreenOf(
+  frame: FrameContext,
+  deps: Pick<
+    Parameters<typeof renderActiveCanvasZone>[1],
+    'handlers' | 'planetRecords' | 'systemDay' | 'agentWorlds' | 'focusedMemberId'
+  >,
+): PlanetScreen {
+  const { nav, snapshot, index, nowMs } = frame;
+  const { inspector, universe } = deps.handlers;
+  const { planetId } = cameraFields(nav.camera);
+  const focusedId = deps.focusedMemberId ?? deps.planetRecords?.reachedPart ?? null;
+  return {
+    focusedId,
+    scroll:
+      planetId === null
+        ? null
+        : deps.planetRecords?.scroll.frame(planetId, focusedId, () =>
+            orderedMoons(index.moonsByParent.get(planetId) ?? []).map(({ id }) => id),
+          ),
+    actions: (planet) =>
+      bodyActions(
+        planet,
+        snapshot.mode,
+        nav.replayEventId !== null,
+        isHostUnavailable(planet, index),
+      ),
+    onTerminal: inspector.onOpenTerminal,
+    onFocus: inspector.onFocusAgent,
+    onPin: inspector.onTogglePinAgent,
+    sections: (planet, width) => {
+      const peers = peersOf(index, planet.id);
+      const provider = (body: Body): string => deps.agentWorlds?.identity(body).provider ?? '';
+      const styles = deps.systemDay?.stylesOf(peers, provider, index);
+      if (deps.planetRecords === undefined || styles === undefined) return [];
+      return deps.planetRecords.sections({
+        planet,
+        ended: !index.bodyById.has(planet.id),
+        snapshot,
+        index,
+        demo: nav.demoMode,
+        nowMs,
+        width,
+        peers,
+        styles,
+        reducedMotion: nav.reducedMotion,
+        onOpenData: universe.onOpenDataSettings,
+      });
+    },
+  };
 }
 
 /** The row of factories, and below it the opened one with its score above the stations. */

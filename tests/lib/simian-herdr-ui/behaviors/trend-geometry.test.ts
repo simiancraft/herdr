@@ -273,7 +273,9 @@ describe('behaviors/trend-geometry: fewer points', () => {
     expect(simplifyPolyline(steps.slice(0, 2), 0.1)).toEqual(steps.slice(0, 2));
     const random = randomNumbers(31);
     for (let round = 0; round < 100; round += 1) {
-      const full = Array.from({ length: 60 }, (_unused, x) => [x * 4, random() * 3] as const);
+      // Also longer than one stretch.
+      const length = round % 2 === 0 ? 60 : 200;
+      const full = Array.from({ length }, (_unused, x) => [x * 4, random() * 3] as const);
       const less = simplifyPolyline(full, 0.5);
       expect([less[0], less[less.length - 1]]).toEqual([full[0], full[full.length - 1]]);
       for (const [x, y] of full) {

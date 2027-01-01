@@ -3,7 +3,8 @@
  * color group paints in one native `paint_path` layer rather than one element per edge.
  */
 
-import { type Color, type NativeElement, PathBuilder } from 'gpui-kit';
+import type { Color, NativeElement } from 'gpui-kit';
+import { PathTrace } from '../../../../../lib/simian-herdr-ui/adapter/path-trace.ts';
 import type { DiagramEdge } from '../../../model/factory/routes.ts';
 import type { DiagramRoute } from '../../../model/geometry.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
@@ -68,14 +69,11 @@ function paintSolidGroups(
 ): NativeElement[] {
   const layers: NativeElement[] = [];
   for (const [color, group] of solidByColor.entries()) {
-    const path = PathBuilder.stroke(CONNECTOR_STROKE_W);
-    let hasSegment = false;
+    const path = PathTrace.stroke(CONNECTOR_STROKE_W);
     for (const route of group) {
-      if (appendRouteSegment(path, path, route)) {
-        hasSegment = true;
-      }
+      appendRouteSegment(path, path, route);
     }
-    if (hasSegment) {
+    if (!path.empty) {
       layers.push(globalThis.window.paint_path(path.build(), color).absolute().inset_0());
     }
   }
@@ -87,15 +85,12 @@ function paintDashedGroups(
 ): NativeElement[] {
   const layers: NativeElement[] = [];
   for (const [color, group] of dashedByColor.entries()) {
-    const dashedPath = PathBuilder.stroke(CONNECTOR_STROKE_W).dash_array([...REWORK_DASH_PATTERN]);
-    const arrowPath = PathBuilder.stroke(CONNECTOR_STROKE_W);
-    let hasSegment = false;
+    const dashedPath = PathTrace.stroke(CONNECTOR_STROKE_W, REWORK_DASH_PATTERN);
+    const arrowPath = PathTrace.stroke(CONNECTOR_STROKE_W);
     for (const route of group) {
-      if (appendRouteSegment(dashedPath, arrowPath, route)) {
-        hasSegment = true;
-      }
+      appendRouteSegment(dashedPath, arrowPath, route);
     }
-    if (hasSegment) {
+    if (!dashedPath.empty) {
       layers.push(globalThis.window.paint_path(dashedPath.build(), color).absolute().inset_0());
       layers.push(globalThis.window.paint_path(arrowPath.build(), color).absolute().inset_0());
     }
@@ -103,15 +98,11 @@ function paintDashedGroups(
   return layers;
 }
 
-function appendRouteSegment(
-  linePath: ReturnType<typeof PathBuilder.stroke>,
-  arrowPath: ReturnType<typeof PathBuilder.stroke>,
-  route: DiagramRoute,
-): boolean {
+function appendRouteSegment(linePath: PathTrace, arrowPath: PathTrace, route: DiagramRoute): void {
   const first = route.points[0];
   const end = route.points.at(-1);
   const prior = route.points.at(-2);
-  if (!(first && end && prior)) return false;
+  if (!(first && end && prior)) return;
 
   linePath.move_to(first[0], first[1]);
   for (const [x, y] of route.points.slice(1)) {
@@ -124,5 +115,4 @@ function appendRouteSegment(
     .move_to(x - dx * ARROW_LEN + dy * ARROW_HALF_W, y - dy * ARROW_LEN + dx * ARROW_HALF_W)
     .line_to(x, y)
     .line_to(x - dx * ARROW_LEN - dy * ARROW_HALF_W, y - dy * ARROW_LEN - dx * ARROW_HALF_W);
-  return true;
 }

@@ -406,6 +406,7 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
     const existingHandle = env.host.getFocusHandle(partAddress);
     if (existingHandle !== undefined) {
       el.track_focus(existingHandle);
+      env.host.settleFocusSync(partAddress);
     }
   }
 
@@ -782,7 +783,7 @@ function wirePartEvents(
       (clickEv: ClickEvent, cx: Context) => {
         if (part.focusMode !== undefined) {
           markHostFocusActivity(host);
-          host?.focusPart(partAddress, cx);
+          host?.focusPressedPart(partAddress, cx);
           part.onFocus?.();
         }
         host?.recordInteraction(partAddress, 'pointer');
@@ -898,6 +899,15 @@ function wirePartEvents(
     el.on_mouse_down('left', (ev: MouseButtonEvent, cx: Context) => {
       clearSuppressedKeyboardClicks(partAddress);
       if (ptrDownFn !== undefined) {
+        // A part that answers keys takes them after a press, also when the press becomes a drag.
+        // What stands around it does not hear the press, or it would take the keys back.
+        if (canTakeKeyboard && part.focusMode === 'tab-stop' && part.onKeyDown !== undefined) {
+          markHostFocusActivity(host);
+          host?.focusPressedPart(partAddress, cx);
+          host?.recordInteraction(partAddress, 'pointer');
+          part.onFocus?.();
+          cx.stop_propagation();
+        }
         const revBefore = instance.store.version();
         ptrDownFn(toKitPointerButtonEvent(ev, cx));
         notifyIfChangedOrPending(instance, revBefore, cx, false, host);
@@ -1023,7 +1033,10 @@ function notifyIfChangedOrPending(
       });
     });
   }
-  if ((changedNow || activated) && typeof cx.notify === 'function') {
+  // Herdr takes the keys from a focus handle that the next drawing does not tie to an element, so a
+  // part that has just got them is drawn again even when nothing else about it changes.
+  const gotKeys = host?.isFocusSyncPending() === true;
+  if ((changedNow || activated || gotKeys) && typeof cx.notify === 'function') {
     host?.scheduleFocusSync(cx);
     cx.notify();
   }

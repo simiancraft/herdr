@@ -7,6 +7,7 @@ import { HOUR_MS } from '../../../../../src/mods/simian-space/model/system/day.t
 import {
   contextLimitOf,
   contextPoints,
+  pausesOf,
   tokenHours,
   whyNoContext,
   whyNoTokens,
@@ -58,6 +59,96 @@ describe('model/system/trail-series', () => {
     };
     const drawn = contextPoints(busy, 100, 0, 2 * HOUR_MS).map((point) => point.y);
     expect(drawn).toEqual([60, 90, 10, 40, 50, 50]);
+  });
+
+  test('a pause of some hours interrupts the line, whether a reset lies in it or not', () => {
+    const drawn = (used: readonly (readonly [hour: number, used: number])[], from = 0) =>
+      contextPoints(
+        {
+          ...trail,
+          knownFromMs: 0,
+          knownUntilMs: 9 * HOUR_MS,
+          context: trailContext(used.map(([hour, of]) => ({ atMs: hour * HOUR_MS, used: of }))),
+          resets: [6 * HOUR_MS],
+        },
+        100,
+        from * HOUR_MS,
+        9 * HOUR_MS,
+      );
+    const shown = (points: ReturnType<typeof drawn>) =>
+      points.map(({ x, y }) => [Math.round((x / HOUR_MS) * 1000) / 1000, y]);
+    const day = drawn([
+      [1, 20],
+      [1.2, 80],
+      [6, 25],
+      [6.2, 30],
+    ]);
+    expect(shown(day)).toEqual([
+      [1, 20],
+      [1.2, 80],
+      [1.2, null],
+      [6, 25],
+      [6.2, 30],
+      [9, 30],
+    ]);
+    expect(pausesOf(day)).toEqual([{ from: 1.2 * HOUR_MS, to: 6 * HOUR_MS }]);
+    const rising = drawn([
+      [1, 20],
+      [5, 40],
+    ]);
+    expect(pausesOf(rising)).toEqual([{ from: HOUR_MS, to: 5 * HOUR_MS }]);
+    // Values of an agent at work are joined as before.
+    const working = drawn([
+      [1, 20],
+      [1.4, 40],
+    ]);
+    expect(pausesOf(working)).toEqual([]);
+    // Hours that begin inside a pause begin without a line; the same without one begin with it.
+    const late = (hour: number) =>
+      shown(
+        drawn(
+          [
+            [1, 20],
+            [1.2, 80],
+            [6, 25],
+            [6.2, 30],
+          ],
+          hour,
+        ),
+      )[0];
+    expect(late(3)).toEqual([6, 25]);
+    expect(late(6.1)).toEqual([6.1, 25]);
+  });
+
+  test('older than a day, values that lie apart because the record is long are no pause', () => {
+    const DAY = 24 * HOUR_MS;
+    const pauses = (days: number, gapHours: number, agoHours: number) => {
+      const end = days * DAY;
+      const at = end - agoHours * HOUR_MS;
+      const points = contextPoints(
+        {
+          ...trail,
+          knownFromMs: 0,
+          knownUntilMs: end,
+          context: trailContext([
+            { atMs: at - gapHours * HOUR_MS, used: 20 },
+            { atMs: at, used: 40 },
+            { atMs: end, used: 40 },
+          ]),
+          resets: [],
+        },
+        100,
+        at - 12 * HOUR_MS,
+        at,
+      );
+      return pausesOf(points).length;
+    };
+    // 30 days: values are kept for stretches of two hours, so two may lie almost four apart.
+    expect(pauses(30, 3.9, 72)).toBe(0);
+    expect(pauses(30, 5, 72)).toBe(1);
+    // In the last day they are kept closely.
+    expect(pauses(30, 3.9, 2)).toBe(1);
+    expect(pauses(3, 1, 48)).toBe(1);
   });
 
   test('without a limit the tokens used stand, not a percentage', () => {

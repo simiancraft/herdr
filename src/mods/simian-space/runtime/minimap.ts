@@ -1,4 +1,5 @@
-import { type Context, type Path, PathBuilder } from 'gpui-kit';
+import type { Context, Path } from 'gpui-kit';
+import { PathTrace } from '../../../lib/simian-herdr-ui/adapter/path-trace.ts';
 import { destination, footprint, miniSize, projection } from '../model/nav/minimap.ts';
 import { border } from '../views/atlas/hulls.ts';
 import { type AtlasPositions, homeOf, keyFor, type Site } from '../views/atlas/positions.ts';
@@ -35,6 +36,8 @@ export class Minimap {
     fit: (tab: Tab, cx: Context) => void,
     /** Drawn only while it is open or holds the keyboard's place. */
     folded = false,
+    /** Its distance from the right and lower edge of a place made for it. */
+    inset?: { readonly right: number; readonly bottom: number },
   ) {
     const { t, camera, canvasHeight: h, index } = p;
     const w = p.canvasWidth - (p.overlayWidth ?? 0);
@@ -55,7 +58,9 @@ export class Minimap {
             : p.machineId
               ? `galaxy/${p.machineId}`
               : '';
-    const pin = dots.get(selected) || dots.get(place);
+    // On a planet's own screen the map marks that planet, whatever was selected before.
+    const pin =
+      (p.scale === 'planet' ? dots.get(place) : undefined) || dots.get(selected) || dots.get(place);
     let anchor = pin ?? { x: width / 2, y: height / 2 };
     if (mode === 'tree') {
       let distance = Infinity;
@@ -114,9 +119,9 @@ export class Minimap {
       t,
       width,
       height,
-      bottom,
+      bottom: inset?.bottom ?? bottom,
       mode,
-      right: (p.overlayWidth ?? 0) + 12,
+      right: inset?.right ?? (p.overlayWidth ?? 0) + 12,
       box,
       dots: dots.values(),
       regions,
@@ -151,14 +156,13 @@ function chart(atlas: Readonly<AtlasPositions>, width: number, height: number) {
         : map.point(site);
     dots.set(site.key, { ...pos, site, parent: parent?.site, host });
     if (site.target.kind !== 'machine') continue;
-    const shape = PathBuilder.fill();
+    const shape = PathTrace.fill();
     for (const [i, pt] of border(site).entries()) {
       const { x, y } = map.point(pt);
       if (i === 0) shape.move_to(x, y);
       else shape.line_to(x, y);
     }
-    shape.close();
-    regions.push({ host, path: shape.build() });
+    regions.push({ host, path: shape.close().build() });
   }
   return { map, dots, regions, sites: atlas.sites };
 }

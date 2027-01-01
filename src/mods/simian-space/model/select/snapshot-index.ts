@@ -182,6 +182,14 @@ export interface SnapshotIndex {
   /** On Agents, when its order is held: every place, also of agents that ended. */
   places?: readonly AgentPlace[];
   eventsDesc: readonly TimelineEvent[];
+  /** The agent whose own screen is open although it is no longer there, as it was last. */
+  former?: FormerPlanet;
+}
+
+export interface FormerPlanet {
+  readonly body: Body;
+  /** The ids it stood among, itself included, in the order of its steps. */
+  readonly order: readonly string[];
 }
 
 /** Builds all lookup maps, groupings, and sorted lists in single linear passes (zero quadratic scans). */

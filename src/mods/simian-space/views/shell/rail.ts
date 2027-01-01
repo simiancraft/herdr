@@ -22,7 +22,7 @@ import { renderLegendMark } from './parts/legend-mark.ts';
 import {
   renderBoardSetupCard,
   renderColdStartCard,
-  renderUniverseRailCard,
+  renderUniverseLegendCard,
 } from './parts/universe-rail-cards.ts';
 import type { ShellProps } from './types.ts';
 
@@ -38,8 +38,7 @@ const NAV_ITEMS: readonly (RailNavItem & { id: TopTab })[] = NAV_DESTINATIONS.ma
  * On narrow windows when the inspector is open, keeps global nav accessible and folds lower cards.
  */
 export function renderLeftRail(props: ShellProps): NativeElement {
-  const { t, snapshot, index, tab, scale, planetId, factoryId, narrowWindow, nowMs, handlers } =
-    props;
+  const { t, snapshot, index, tab, scale, factoryId, narrowWindow, nowMs, handlers } = props;
   const activeTab = props.systemFromTree ? 'tree' : tab;
   const currentFactory = activeFactory(snapshot, index, factoryId);
   const focusedId = props.focusedMemberId ?? null;
@@ -88,25 +87,15 @@ export function renderLeftRail(props: ShellProps): NativeElement {
         }),
       );
     }
-    if (showLowerCards && scale === 'planet' && planetId !== null && index.bodyById.has(planetId)) {
-      for (const prev of [true, false]) {
-        const id = prev ? 'rail-peer-prev' : 'rail-peer-next';
-        items.push(
-          button(t, {
-            id,
-            label: prev ? '‹' : '›',
-            tooltip: prev ? 'Previous peer ([)' : 'Next peer (])',
-            focused: focusedId === id,
-            size: 'toolbar',
-            layout: 'auto',
-            onClick: (cx) => (prev ? handlers.onPeerPrev(cx) : handlers.onPeerNext(cx)),
-          }),
-        );
-      }
-    }
     if (props.legend && showsLegendMark(props))
       items.push(
-        renderLegendMark(t, props.legend, index.hasUnknownStatus, focusedId === LEGEND_MARK_ID),
+        renderLegendMark(
+          t,
+          props.legend,
+          index.hasUnknownStatus,
+          scale,
+          focusedId === LEGEND_MARK_ID,
+        ),
       );
     return scrollArea({
       width: MAP_RAIL_W,
@@ -134,17 +123,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
     );
   }
   if (showLowerCards && tab === 'universe') {
-    items.push(
-      renderUniverseRailCard(
-        t,
-        index,
-        scale,
-        planetId,
-        index.hasUnknownStatus,
-        focusedId,
-        handlers,
-      ),
-    );
+    items.push(renderUniverseLegendCard(t, index.hasUnknownStatus, scale));
   }
   if (showLowerCards && tab === 'factories' && currentFactory !== null) {
     items.push(

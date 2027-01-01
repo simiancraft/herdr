@@ -194,8 +194,6 @@ const { planetVisual } = (await import(
     tokens: GalleryTokens,
     planet: Body,
     options: {
-      scale: 'card' | 'zoom';
-      selected: boolean;
       reducedMotion: boolean;
       blockedMoons: readonly Body[];
       blockedMoonsLastKnown?: boolean;
@@ -238,6 +236,19 @@ const { issueGlyphChip } = (await import(
       selected: boolean;
       ambiguousNumbers?: ReadonlySet<number>;
       onClick: (cx: unknown) => void;
+    },
+  ) => RecordedNode;
+};
+const { requestCallout } = (await import(
+  '../../../../src/mods/simian-space/marks/request-callout.ts'
+)) as unknown as {
+  requestCallout: (
+    tokens: GalleryTokens,
+    body: {
+      id: string;
+      cwd: string | null;
+      blockedKind: BlockedKind | null;
+      blockedRequest: string | null;
     },
   ) => RecordedNode;
 };
@@ -1703,15 +1714,13 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
           }),
       },
       {
-        label: 'blocked selected with alert mark and focus',
+        label: 'blocked with alert mark and focus',
         render: (tokens) =>
           planetBody(tokens, {
             id: 'gal-planet-blocked',
             frameSize: 220,
             diameter: 148,
             surfaceSrc: planetArtPath('planet-beta'),
-            selectionRimDiameter: 178,
-            selected: true,
             alert: { icon: ICONS.attention, quiet: false },
             tone: 'blocked',
             focused: true,
@@ -1740,8 +1749,6 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
         label: 'card working',
         render: (tokens) =>
           planetVisual(tokens, workingPlanet, {
-            scale: 'card',
-            selected: false,
             reducedMotion: false,
             blockedMoons: [],
             isMoonWaiting: () => false,
@@ -1752,8 +1759,6 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
         label: 'card blocked with moons',
         render: (tokens) =>
           planetVisual(tokens, blockedPlanet, {
-            scale: 'card',
-            selected: false,
             reducedMotion: false,
             moons: [workingMoon, blockedMoon],
             blockedMoons: [blockedMoon],
@@ -1767,28 +1772,10 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
         label: 'card error reduced motion',
         render: (tokens) =>
           planetVisual(tokens, errorPlanet, {
-            scale: 'card',
-            selected: false,
             reducedMotion: true,
             blockedMoons: [],
             isMoonWaiting: () => false,
             totalMoons: 0,
-          }),
-      },
-      {
-        label: 'zoom selected with orbiting moons',
-        render: (tokens) =>
-          planetVisual(tokens, blockedPlanet, {
-            scale: 'zoom',
-            selected: true,
-            reducedMotion: false,
-            moons: [workingMoon, blockedMoon, errorMoon],
-            blockedMoons: [blockedMoon],
-            isMoonWaiting: (moon) => moon.status === 'blocked',
-            moonWaitingCount: (moon) => (moon.status === 'blocked' ? 1 : 0),
-            totalMoons: 3,
-            selectedMoonId: blockedMoon.id,
-            onSelectMoon: noop,
           }),
       },
     ],
@@ -1893,6 +1880,33 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
             dimmed: false,
             selected: false,
             onClick: noop,
+          }),
+      },
+    ],
+  },
+  {
+    file: 'marks/request-callout.ts',
+    tier: 'marks',
+    name: 'requestCallout',
+    variants: [
+      {
+        label: 'with its words and directory',
+        render: (tokens) =>
+          requestCallout(tokens, {
+            id: 'planet:t1',
+            cwd: '/work/aurora',
+            blockedKind: 'question',
+            blockedRequest: 'Keep the old column for one more release?',
+          }),
+      },
+      {
+        label: 'without words',
+        render: (tokens) =>
+          requestCallout(tokens, {
+            id: 'planet:t2',
+            cwd: null,
+            blockedKind: null,
+            blockedRequest: null,
           }),
       },
     ],

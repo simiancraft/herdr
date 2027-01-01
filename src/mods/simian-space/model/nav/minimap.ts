@@ -1,3 +1,5 @@
+import type { SnapshotIndex } from '../select/snapshot-index.ts';
+
 interface Point {
   x: number;
   y: number;
@@ -10,6 +12,19 @@ interface Lens extends Point {
   zoom: number;
   fitZoom: number;
 }
+/**
+ * Whether the small map is there to be seen and to be reached with the keys: it needs room, places
+ * to show, and, on an agent's own screen, that agent. `openId` is left out on other screens.
+ */
+export function showsSmallMap(
+  index: SnapshotIndex,
+  availableWidth: number,
+  openId?: string | null,
+): boolean {
+  if (availableWidth < 160 || index.machineById.size === 0) return false;
+  return openId === undefined || (openId !== null && index.bodyById.has(openId));
+}
+
 export function projection(bounds: Box, width: number, height: number) {
   const scale = Math.min((width - 16) / bounds.width, (height - 16) / bounds.height);
   const x = width / 2 - (bounds.x + bounds.width / 2) * scale;

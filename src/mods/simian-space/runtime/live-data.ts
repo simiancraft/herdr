@@ -72,6 +72,10 @@ export class LiveData {
   private tasks: SeenTasks = NO_TASKS;
   private tasksOf: LiveInput | null = null;
   private readonly agentTrails: ReturnType<typeof createSimianAgentTrailPoller>;
+  private readonly wantedTrails: Record<'system' | 'planet', readonly string[]> = {
+    system: [],
+    planet: [],
+  };
 
   constructor(options: LiveDataOptions) {
     this.activityRecord = new ActivityRecord(options.prepareActivity);
@@ -91,9 +95,10 @@ export class LiveData {
     });
   }
 
-  /** Names the agents whose past a view shows; an empty list when it shows none. */
-  wantTrails(addresses: readonly string[]): void {
-    this.agentTrails.want(addresses);
+  /** Names the agents whose past one screen shows; an empty list when it shows none. */
+  wantTrails(addresses: readonly string[], screen: 'system' | 'planet' = 'system'): void {
+    this.wantedTrails[screen] = addresses;
+    this.agentTrails.want([...new Set([...this.wantedTrails.system, ...this.wantedTrails.planet])]);
   }
 
   agentTrail(address: string): AgentTrailState {

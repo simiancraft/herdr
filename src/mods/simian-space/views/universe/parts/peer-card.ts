@@ -5,12 +5,10 @@ import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts
 import { closeOrbit } from '../../../bodies/close-orbit.ts';
 import { planetVisual } from '../../../bodies/planet-visual.ts';
 import { contextMeter } from '../../../marks/context-meter.ts';
-import { statusBadge } from '../../../marks/status-badge.ts';
 import { actionTooltip } from '../../../model/actions.ts';
 import { ICONS } from '../../../model/assets.ts';
 import { formatPlanetCardTask, planetCardPresentation } from '../../../model/format/agent.ts';
 import { charsPerLine, cutToLines } from '../../../model/format/lines.ts';
-import { formatAgeLabel, formatShortAge } from '../../../model/format/time.ts';
 import { AGENT_USAGE_OFF_TOOLTIP, rateLine, usageText } from '../../../model/format/usage.ts';
 import type { ScanEmphasisLevel } from '../../../model/select/scan.ts';
 import { scanEmphasis } from '../../../model/select/scan.ts';
@@ -22,6 +20,7 @@ import { type CardTone, card } from '../../../ui/card.ts';
 import { ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import type { UniverseViewHandlers } from '../types.ts';
 import { seriesMark } from './series-mark.ts';
+import { renderStateBadge } from './state-badge.ts';
 
 const PLATE_HEADER_COMPACT_H = 42;
 const PLATE_HEADER_WIDE_H = 44;
@@ -133,9 +132,7 @@ export function renderPeerColumn(
             opts.selectedMoonId,
           )
         : planetVisual(t, planet, {
-            scale: 'card',
             frameSize: opts.frameSize,
-            selected: opts.selected,
             reducedMotion: opts.reducedMotion,
             moons: opts.moons,
             blockedMoons: opts.blockedMoons,
@@ -169,7 +166,7 @@ export function renderPeerColumn(
   });
 }
 
-export function helperLinks(
+function helperLinks(
   t: UiTokens,
   parent: Body,
   requests: readonly Body[],
@@ -200,7 +197,7 @@ export function helperLinks(
   return items;
 }
 
-export function renderPeerMetricsPlate(
+function renderPeerMetricsPlate(
   t: UiTokens,
   planet: Body,
   modelLine: string | null,
@@ -263,26 +260,8 @@ export function renderPeerMetricsPlate(
     );
 }
 
-/** The state and how long it has lasted; the word alone where its start is not known. */
-export function renderStateBadge(
-  t: UiTokens,
-  { status, sinceMs, sinceSource }: Pick<Body, 'status' | 'sinceMs' | 'sinceSource'>,
-  opts: Pick<PeerColumnOptions, 'compactCard' | 'hostUnavailable' | 'nowMs'>,
-): NativeElement {
-  const lastKnown = opts.hostUnavailable;
-  if (sinceMs === null) return statusBadge(t, status, { compact: true, lastKnown });
-  const age = formatAgeLabel(sinceMs, opts.nowMs, sinceSource);
-  const short = opts.compactCard ? formatShortAge(sinceMs, opts.nowMs, sinceSource) : null;
-  return statusBadge(t, status, {
-    compact: true,
-    lastKnown,
-    suffix: short ?? age,
-    tooltip: `In this state: ${age}`,
-  });
-}
-
 /** Terminal opens a window; Focus shows the same terminal in the terminal area. */
-export function renderTerminalActions(
+function renderTerminalActions(
   t: UiTokens,
   planet: Body,
   opts: Pick<PeerColumnOptions, 'openTerminal' | 'terminalAction' | 'focusAgent' | 'focusAction'>,
