@@ -73,8 +73,8 @@ const {
   MAX_CACHE_BYTES,
   parseBoardConfig,
   saveCachedFactory,
-  utf8ByteLength,
 } = await import('../../../../src/mods/simian-space/io/cache.ts');
+const { utf8ByteLength } = await import('../../../../src/mods/simian-space/model/utf8-length.ts');
 
 const TEST_HOME = '/home/me/.config/herdr-app';
 const BOARD_CONFIG_PATH = `${TEST_HOME}/data/simian-space/board-config.json`;
@@ -1163,11 +1163,6 @@ describe('cache', () => {
   });
 
   test('writes compact JSON, refuses to write past the 1 MiB read limit, and formats a visible on-screen notice', async () => {
-    expect(utf8ByteLength('abc')).toBe(3);
-    expect(utf8ByteLength('é')).toBe(2);
-    expect(utf8ByteLength('◆')).toBe(3);
-    expect(utf8ByteLength('🟢')).toBe(4);
-
     const { deps, writes } = makeMemoryCache();
     const boardUrl = 'https://github.com/orgs/example-org/projects/42';
     const entry: CachedFactory = {

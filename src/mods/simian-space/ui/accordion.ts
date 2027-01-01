@@ -1,7 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { onPressClick, stopEvent } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
@@ -133,8 +133,8 @@ export function accordion(t: UiTokens, options: AccordionOptions): NativeElement
         .flex_none()
         .items_center()
         .gap(SPACE.s6)
-        .on_mouse_down('left', stopPropagation)
-        .on_click(stopPropagation)
+        .on_mouse_down('left', stopEvent)
+        .on_click(stopEvent)
         .child(trailingZone),
     );
   }
@@ -170,7 +170,3 @@ const ACCORDION_CHEVRON: Record<ExpandState, string> = {
   expanded: '▾',
   collapsed: '▸',
 };
-
-function stopPropagation(_event: unknown, cx: Context): void {
-  cx.stop_propagation();
-}

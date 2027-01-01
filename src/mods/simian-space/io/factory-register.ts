@@ -1,6 +1,7 @@
 import { checking, readTextFile, writeTextFile } from 'herdr';
 import { parseBoardUrl } from '../model/board-url.ts';
 import { isRecord } from '../model/guards.ts';
+import { utf8ByteLength } from '../model/utf8-length.ts';
 import {
   type BoardConfig,
   type CacheDeps,
@@ -9,7 +10,6 @@ import {
   parseBoardConfig,
   resolveDataFile,
   saveCachedFactory,
-  utf8ByteLength,
 } from './cache.ts';
 
 export interface Registration extends BoardConfig {

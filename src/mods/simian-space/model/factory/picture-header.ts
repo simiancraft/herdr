@@ -7,6 +7,8 @@
  * (<= 4096 px on the longer side) read directly from the image header.
  */
 
+import { readUint32BE } from '../body/zlib-codec.ts';
+
 type FactoryPictureFormat = 'png' | 'jpeg' | 'webp' | 'svg';
 
 type FactoryPictureExtension = 'png' | 'jpg' | 'webp' | 'svg';
@@ -89,8 +91,8 @@ function inspectPng(bytes: Uint8Array): FactoryPictureInspection | null {
   ) {
     return { ok: false, message: 'The PNG picture header is incomplete or damaged.' };
   }
-  const width = readU32BE(bytes, 16);
-  const height = readU32BE(bytes, 20);
+  const width = readUint32BE(bytes, 16);
+  const height = readUint32BE(bytes, 20);
   return { ok: true, format: 'png', ext: 'png', width, height };
 }
 
@@ -281,16 +283,6 @@ function readU16LE(bytes: Uint8Array, offset: number): number {
 function readU24LE(bytes: Uint8Array, offset: number): number {
   return (
     ((bytes[offset] ?? 0) | ((bytes[offset + 1] ?? 0) << 8) | ((bytes[offset + 2] ?? 0) << 16)) >>>
-    0
-  );
-}
-
-function readU32BE(bytes: Uint8Array, offset: number): number {
-  return (
-    (((bytes[offset] ?? 0) << 24) |
-      ((bytes[offset + 1] ?? 0) << 16) |
-      ((bytes[offset + 2] ?? 0) << 8) |
-      (bytes[offset + 3] ?? 0)) >>>
     0
   );
 }

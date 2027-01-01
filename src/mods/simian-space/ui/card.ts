@@ -1,7 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { ClickEvent, Color, Context, NativeElement, Role } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { onPressClick, stopEvent } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { OPACITY, RULE, SPACE } from './tokens.ts';
@@ -409,6 +409,5 @@ function pairWithAction(zone: NativeElement, action: NativeElement): NativeEleme
 function wrapActionZone(actionZone: NativeElement, guardBubble: boolean): NativeElement {
   const wrapper = h_flex().flex_none().items_center().gap(SPACE.s6);
   if (!guardBubble) return wrapper.child(actionZone);
-  const stop = (_event: unknown, cx: Context): void => cx.stop_propagation();
-  return wrapper.on_mouse_down('left', stop).on_click(stop).child(actionZone);
+  return wrapper.on_mouse_down('left', stopEvent).on_click(stopEvent).child(actionZone);
 }

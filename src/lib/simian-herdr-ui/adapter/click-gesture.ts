@@ -36,6 +36,11 @@ export function clearClickGesture(): void {
   DEFAULT_TRACKER.clear();
 }
 
+/** Keeps a press on an inner control away from the pressable surface around it. */
+export function stopEvent(_event: unknown, cx: Context): void {
+  cx.stop_propagation();
+}
+
 /**
  * Binds a redraw-safe click gesture onto `el`: activates on native `on_click`
  * or on a matching `on_mouse_up` on `id` after moving less than 4 px, whichever

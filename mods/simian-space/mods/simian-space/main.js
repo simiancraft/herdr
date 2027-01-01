@@ -115,9 +115,12 @@ var DEFAULT_TRACKER = createClickGestureTracker();
 function clearClickGesture() {
   DEFAULT_TRACKER.clear();
 }
+function stopEvent(_event, cx) {
+  cx.stop_propagation();
+}
 function onPressClick(el, id, onActivate, options) {
   const button4 = options?.button ?? "left";
-  const stopPropagation3 = options?.stopPropagation !== false;
+  const stopPropagation = options?.stopPropagation !== false;
   const stopMouseDown = options?.stopMouseDown === true;
   const tracker = options?.tracker ?? DEFAULT_TRACKER;
   el.on_mouse_down(button4, (downEv, cx) => {
@@ -143,7 +146,7 @@ function onPressClick(el, id, onActivate, options) {
     if (!decision.shouldActivate) {
       return;
     }
-    if (stopPropagation3) {
+    if (stopPropagation) {
       cx.stop_propagation();
     }
     onActivate(
@@ -156,7 +159,7 @@ function onPressClick(el, id, onActivate, options) {
   });
   el.on_click((clickEv, cx) => {
     if (options?.suppressNativeClick?.(clickEv, cx) === true) {
-      if (stopPropagation3) {
+      if (stopPropagation) {
         cx.stop_propagation();
       }
       return;
@@ -166,12 +169,12 @@ function onPressClick(el, id, onActivate, options) {
       clickCount: clickEv?.click_count ?? 1
     });
     if (!decision.shouldActivate) {
-      if (stopPropagation3) {
+      if (stopPropagation) {
         cx.stop_propagation();
       }
       return;
     }
-    if (stopPropagation3) {
+    if (stopPropagation) {
       cx.stop_propagation();
     }
     onActivate(
@@ -1017,6 +1020,30 @@ import { mkdir, readdir, unlink } from "fs/promises";
 import { appHome, checking, readTextFile, writeTextFile } from "herdr";
 import { join } from "path";
 
+// src/mods/simian-space/model/utf8-length.ts
+function utf8ByteLength(text3) {
+  let bytes = 0;
+  for (let i = 0; i < text3.length; i += 1) {
+    const code = text3.charCodeAt(i);
+    if (code < 128) {
+      bytes += 1;
+    } else if (code < 2048) {
+      bytes += 2;
+    } else if (code >= 55296 && code <= 56319 && i + 1 < text3.length) {
+      const next = text3.charCodeAt(i + 1);
+      if (next >= 56320 && next <= 57343) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
 // src/mods/simian-space/model/history/types.ts
 var HISTORY_LEGACY_SCHEMA_VERSION = 1;
 var HISTORY_SCHEMA_VERSION = 2;
@@ -1763,28 +1790,6 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
   text3 = stringifyWireRecord(createEmptyDayRecord(record.date));
   bytes = utf8ByteLength(text3);
   return { text: text3, bytes, trimmed: true };
-}
-function utf8ByteLength(text3) {
-  let bytes = 0;
-  for (let i = 0; i < text3.length; i += 1) {
-    const code = text3.charCodeAt(i);
-    if (code < 128) {
-      bytes += 1;
-    } else if (code < 2048) {
-      bytes += 2;
-    } else if (code >= 55296 && code <= 56319 && i + 1 < text3.length) {
-      const next = text3.charCodeAt(i + 1);
-      if (next >= 56320 && next <= 57343) {
-        bytes += 4;
-        i += 1;
-      } else {
-        bytes += 3;
-      }
-    } else {
-      bytes += 3;
-    }
-  }
-  return bytes;
 }
 function cutLegacyFullFileAtNextSpan(coalescedSpans, dedupedChanges) {
   const firstKept = dedupedChanges[0];
@@ -41097,12 +41102,9 @@ function resolveAccentBarColor(t, tone, palette2, accentBar, selected) {
   };
   return unselected[mode];
 }
-function stopProp(_event, cx) {
-  cx.stop_propagation();
-}
 function isolateZoneClick(zone, isolate) {
   const wrapper = h_flex8().flex_none().items_center().child(zone);
-  return isolate ? wrapper.on_click(stopProp) : wrapper;
+  return isolate ? wrapper.on_click(stopEvent) : wrapper;
 }
 function inlineRow(headerGap) {
   return (root, opts, isolate) => {
@@ -41157,7 +41159,7 @@ function mountCardRow(root, opts, isolate) {
   if (subtitle !== null) next = next.child(subtitle);
   if (action !== null) {
     const actionRow = h_flex8().w_full().items_center().pt(SPACE.s2).child(action);
-    next = next.child(isolate ? actionRow.on_click(stopProp) : actionRow);
+    next = next.child(isolate ? actionRow.on_click(stopEvent) : actionRow);
   }
   return next;
 }
@@ -46585,14 +46587,11 @@ function buildAlertBody(titleZone, contentZone) {
   }
   return body;
 }
-function stopPropagation(_event, cx) {
-  cx.stop_propagation();
-}
 function wrapAlertAction(actionZone, guardBubble) {
   if (!guardBubble) {
     return actionZone;
   }
-  return h_flex25().flex_none().items_center().gap(SPACE.s6).on_mouse_down("left", stopPropagation).on_click(stopPropagation).child(actionZone);
+  return h_flex25().flex_none().items_center().gap(SPACE.s6).on_mouse_down("left", stopEvent).on_click(stopEvent).child(actionZone);
 }
 
 // src/mods/simian-space/model/format/card.ts
@@ -47070,7 +47069,7 @@ function accordion2(t, options) {
     );
   } else if (trailingZone !== null) {
     header = header.child(
-      h_flex26().flex_none().items_center().gap(SPACE.s6).on_mouse_down("left", stopPropagation2).on_click(stopPropagation2).child(trailingZone)
+      h_flex26().flex_none().items_center().gap(SPACE.s6).on_mouse_down("left", stopEvent).on_click(stopEvent).child(trailingZone)
     );
   }
   root = root.child(applyKeyboardFocusMark(header, t, focused, "button"));
@@ -47097,9 +47096,6 @@ var ACCORDION_CHEVRON = {
   expanded: "▾",
   collapsed: "▸"
 };
-function stopPropagation2(_event, cx) {
-  cx.stop_propagation();
-}
 
 // src/mods/simian-space/views/factory/layout.ts
 import { div as div41 } from "gpui-kit";
@@ -54095,8 +54091,7 @@ function pairWithAction(zone, action) {
 function wrapActionZone(actionZone, guardBubble) {
   const wrapper = h_flex36().flex_none().items_center().gap(SPACE.s6);
   if (!guardBubble) return wrapper.child(actionZone);
-  const stop = (_event, cx) => cx.stop_propagation();
-  return wrapper.on_mouse_down("left", stop).on_click(stop).child(actionZone);
+  return wrapper.on_mouse_down("left", stopEvent).on_click(stopEvent).child(actionZone);
 }
 
 // src/mods/simian-space/views/factory/stations/inline-glyphs.ts
@@ -64766,7 +64761,7 @@ var alertDialogPrimitive = definePrimitive({
       };
       const opts = context.options();
       const result = kind === "cancel" ? opts.onCancel?.(details) : opts.onConfirm?.(details);
-      if (kind === "confirm" && isPromiseLike2(result)) {
+      if (kind === "confirm" && isPromiseLike(result)) {
         activeRun += 1;
         const runId = activeRun;
         context.store.set({ confirmPending: true });
@@ -65106,9 +65101,6 @@ function projectState2(s) {
     showCloseButton: s.showCloseButton,
     tone: s.tone
   };
-}
-function isPromiseLike2(value) {
-  return typeof value === "object" && value !== null && "then" in value && typeof value.then === "function";
 }
 
 // src/lib/simian-herdr-ui/components/card/card.ts
@@ -66024,28 +66016,6 @@ var FACTORY_CACHE_FILE = "factory-cache.json";
 var BOARD_CONFIG_VERSION = 1;
 var FACTORY_CACHE_VERSION = 5;
 var MAX_CACHE_BYTES = 1048576;
-function utf8ByteLength3(text3) {
-  let bytes = 0;
-  for (let i = 0; i < text3.length; i += 1) {
-    const code = text3.charCodeAt(i);
-    if (code < 128) {
-      bytes += 1;
-    } else if (code < 2048) {
-      bytes += 2;
-    } else if (code >= 55296 && code <= 56319 && i + 1 < text3.length) {
-      const next = text3.charCodeAt(i + 1);
-      if (next >= 56320 && next <= 57343) {
-        bytes += 4;
-        i += 1;
-      } else {
-        bytes += 3;
-      }
-    } else {
-      bytes += 3;
-    }
-  }
-  return bytes;
-}
 var CARD_ITEM_TYPES = /* @__PURE__ */ new Set(["issue", "pull-request", "draft", "redacted"]);
 var CARD_FLAGS = /* @__PURE__ */ new Set(["discrepancy", "decision", "dead-letter"]);
 var ISSUE_KINDS = /* @__PURE__ */ new Set(["feature", "fix", "test", "refactor", "docs", "unknown"]);
@@ -66419,7 +66389,7 @@ async function writeCompactJsonFile(path, payload, deps) {
   const isChecking2 = deps?.checking ?? checking5;
   if (isChecking2()) return { saved: false, reason: "checking" };
   const serialized = JSON.stringify(payload);
-  const bytes = utf8ByteLength3(serialized);
+  const bytes = utf8ByteLength(serialized);
   const maxBytes = deps?.maxBytes ?? MAX_CACHE_BYTES;
   if (bytes > maxBytes) {
     return { saved: false, reason: "too-large", bytes, maxBytes };
@@ -66577,7 +66547,7 @@ async function persistRegister(skillDirs, entries, expected, deps) {
     skillDirs: normalized.skillDirs,
     entries: normalized.entries
   });
-  if (utf8ByteLength3(revision) > (deps?.maxBytes ?? MAX_CACHE_BYTES)) {
+  if (utf8ByteLength(revision) > (deps?.maxBytes ?? MAX_CACHE_BYTES)) {
     throw new Error("Repository register exceeds the local file limit.");
   }
   if ((deps?.checking ?? checking6)()) throw new Error("Cannot edit repositories during checks.");
@@ -85480,11 +85450,11 @@ function nudgeCropRect(rect, deltaX, deltaY, imageSize, options) {
     y: Math.round(nextY)
   };
 }
-function clampNumber2(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
 function resolvePositive(value, fallback) {
   return value !== void 0 && Number.isFinite(value) && value > 0 ? value : fallback;
+}
+function clampNumber2(value, min, max) {
+  return Math.min(max, Math.max(min, value));
 }
 
 // src/lib/simian-herdr-ui/components/flow-graph/flow-graph.ts
@@ -86100,12 +86070,12 @@ function resolveInitialState(opts) {
   return {
     nodes: nodes2,
     edges,
-    width: resolvePositive2(opts.width, DEFAULT_WIDTH3),
-    height: resolvePositive2(opts.height, DEFAULT_HEIGHT3),
+    width: resolvePositive(opts.width, DEFAULT_WIDTH3),
+    height: resolvePositive(opts.height, DEFAULT_HEIGHT3),
     transform,
     selectedNodeId,
     selectedEdgeId: opts.selectedEdgeId ?? null,
-    snapStep: resolvePositive2(opts.snapStep, DEFAULT_SNAP_STEP),
+    snapStep: resolvePositive(opts.snapStep, DEFAULT_SNAP_STEP),
     readOnly: opts.readOnly === true,
     disabled: opts.disabled === true,
     ariaLabel: opts.ariaLabel ?? "Flow graph",
@@ -86124,12 +86094,12 @@ function syncGraphState(opts, prev) {
   return {
     nodes: opts.nodes !== void 0 ? opts.nodes : prev.nodes,
     edges: opts.edges !== void 0 ? opts.edges : prev.edges,
-    width: resolvePositive2(opts.width, prev.width),
-    height: resolvePositive2(opts.height, prev.height),
+    width: resolvePositive(opts.width, prev.width),
+    height: resolvePositive(opts.height, prev.height),
     transform: opts.transform !== void 0 ? opts.transform : prev.transform,
     selectedNodeId: opts.selectedNodeId !== void 0 ? opts.selectedNodeId : prev.selectedNodeId,
     selectedEdgeId: opts.selectedEdgeId !== void 0 ? opts.selectedEdgeId : prev.selectedEdgeId,
-    snapStep: resolvePositive2(opts.snapStep, prev.snapStep),
+    snapStep: resolvePositive(opts.snapStep, prev.snapStep),
     readOnly,
     disabled,
     ariaLabel: opts.ariaLabel ?? prev.ariaLabel,
@@ -86139,9 +86109,6 @@ function syncGraphState(opts, prev) {
     stageOrigin: prev.stageOrigin,
     activeDrag: nextDrag
   };
-}
-function resolvePositive2(value, fallback) {
-  return value !== void 0 && Number.isFinite(value) && value > 0 ? value : fallback;
 }
 function formatToolbarSummary(state) {
   const zoomPct = Math.round(state.transform.zoom * 100);
@@ -111123,11 +111090,11 @@ function projectViewportPartState(s) {
   };
 }
 function buildViewportSlice(options) {
-  const minZoom = resolvePositive3(options.minZoom, DEFAULT_MIN_ZOOM2);
-  const maxZoom = Math.max(minZoom, resolvePositive3(options.maxZoom, DEFAULT_MAX_ZOOM2));
+  const minZoom = resolvePositive(options.minZoom, DEFAULT_MIN_ZOOM2);
+  const maxZoom = Math.max(minZoom, resolvePositive(options.maxZoom, DEFAULT_MAX_ZOOM2));
   return {
-    width: Math.round(resolvePositive3(options.width, DEFAULT_WIDTH4)),
-    height: Math.round(resolvePositive3(options.height, DEFAULT_HEIGHT4)),
+    width: Math.round(resolvePositive(options.width, DEFAULT_WIDTH4)),
+    height: Math.round(resolvePositive(options.height, DEFAULT_HEIGHT4)),
     minZoom,
     maxZoom,
     showToolbar: options.showToolbar ?? true,
@@ -111161,8 +111128,8 @@ function resolveContentBounds(options) {
   let maxX = Number.NEGATIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
   for (const item of items) {
-    const w = resolvePositive3(item.width, DEFAULT_ITEM_WIDTH);
-    const h = resolvePositive3(item.height, DEFAULT_ITEM_HEIGHT);
+    const w = resolvePositive(item.width, DEFAULT_ITEM_WIDTH);
+    const h = resolvePositive(item.height, DEFAULT_ITEM_HEIGHT);
     if (item.x < minX) minX = item.x;
     if (item.y < minY) minY = item.y;
     if (item.x + w > maxX) maxX = item.x + w;
@@ -111183,9 +111150,6 @@ function formatViewportHud(transform) {
   const panY = Math.round(transform.panY);
   const zoomPct = Math.round(transform.zoom * 100);
   return `pan (${panX}, ${panY}) · ${zoomPct}%`;
-}
-function resolvePositive3(value, fallback) {
-  return value !== void 0 && Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 // src/lib/simian-herdr-ui/components/viewport/scene.ts
@@ -120224,8 +120188,8 @@ function inspectPng(bytes) {
   if (bytes.byteLength < 24 || bytes[12] !== 73 || bytes[13] !== 72 || bytes[14] !== 68 || bytes[15] !== 82) {
     return { ok: false, message: "The PNG picture header is incomplete or damaged." };
   }
-  const width = readU32BE(bytes, 16);
-  const height = readU32BE(bytes, 20);
+  const width = readUint32BE(bytes, 16);
+  const height = readUint32BE(bytes, 20);
   return { ok: true, format: "png", ext: "png", width, height };
 }
 function inspectJpeg(bytes) {
@@ -120385,9 +120349,6 @@ function readU16LE(bytes, offset) {
 }
 function readU24LE(bytes, offset) {
   return ((bytes[offset] ?? 0) | (bytes[offset + 1] ?? 0) << 8 | (bytes[offset + 2] ?? 0) << 16) >>> 0;
-}
-function readU32BE(bytes, offset) {
-  return ((bytes[offset] ?? 0) << 24 | (bytes[offset + 1] ?? 0) << 16 | (bytes[offset + 2] ?? 0) << 8 | (bytes[offset + 3] ?? 0)) >>> 0;
 }
 function decodeUtf8Prefix(bytes, limit) {
   let end = Math.min(bytes.byteLength, limit);
@@ -121202,7 +121163,7 @@ async function readRegister(deps) {
 async function persist(entries, expected, deps) {
   const normalized = validate({ version: 1, entries });
   const revision = JSON.stringify({ version: 1, entries: normalized });
-  if (utf8ByteLength3(revision) > (deps?.maxBytes ?? MAX_CACHE_BYTES))
+  if (utf8ByteLength(revision) > (deps?.maxBytes ?? MAX_CACHE_BYTES))
     throw new Error("Factory register exceeds the local file limit.");
   if ((deps?.checking ?? checking9)()) throw new Error("Cannot edit factories during checks.");
   await (deps?.writeTextFile ?? writeTextFile7)(resolveDataFile(file, deps), revision, expected);
@@ -124972,7 +124933,7 @@ async function loadRecordFile(factoryId, deps = {}) {
 async function saveRecordFile(record, expected, deps = {}) {
   if ((deps.checking ?? checking20)()) return { saved: false, reason: "checking" };
   const text3 = serializeStoredRecord(record);
-  const bytes = utf8ByteLength3(text3);
+  const bytes = utf8ByteLength(text3);
   if (bytes > (deps.maxBytes ?? MAX_CACHE_BYTES)) return { saved: false, reason: "too-large" };
   const path = recordPath(record.factoryId, deps);
   const write = deps.writeTextFile ?? writeTextFile9;

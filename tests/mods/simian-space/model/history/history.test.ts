@@ -13,7 +13,6 @@ import {
   parseDayJsonText,
   parseDayRecord,
   serializeDayRecordBounded,
-  utf8ByteLength,
 } from '../../../../../src/mods/simian-space/model/history/record.ts';
 import {
   dateKeyFromHistoryFileName,
@@ -35,6 +34,7 @@ import {
   type HistoryDayRecord,
   historyBoardKey,
 } from '../../../../../src/mods/simian-space/model/history/types.ts';
+import { utf8ByteLength } from '../../../../../src/mods/simian-space/model/utf8-length.ts';
 
 function localMs(year: number, month: number, day: number, hour = 0, min = 0, sec = 0): number {
   return new Date(year, month - 1, day, hour, min, sec, 0).getTime();
