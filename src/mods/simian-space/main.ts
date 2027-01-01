@@ -37,9 +37,11 @@ import { LiveData } from './runtime/live-data.ts';
 import { PlaceSkies } from './runtime/place-skies.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
 import { renderProvisionConfirmDialog } from './runtime/registration-view.ts';
+import { ScriptLoads } from './runtime/script-loads.ts';
 import { SystemDayView } from './runtime/system-day.ts';
 import { ViewHandles } from './runtime/view-handles.ts';
 import { AgentRosterView } from './views/agents/roster-view.ts';
+import { DATA_LOADS_ROW } from './views/settings/sections/data.ts';
 import { renderWorkspaceShell } from './views/shell/index.ts';
 import { NARROW_BREAKPOINT_W } from './views/shell/layout.ts';
 
@@ -108,6 +110,7 @@ export default class SimianSpace extends View {
     () => import('./components.ts'),
   );
   private readonly activity = new ActivityController();
+  private readonly loads = new ScriptLoads();
   private clockTask: Task | null = null;
   private focusWatchTask: Task | null = null;
   private actionNotice: string | null = null;
@@ -153,6 +156,7 @@ export default class SimianSpace extends View {
     onToggleAgentUsage: (cx) => this.live.toggleUsage(cx),
     onRetrySaveAgentUsage: (cx) => this.live.retryUsageSave(cx),
     hasAgentUsageSaveFailure: () => this.live.hasUsageSaveFailure(),
+    onMeasureMemory: (cx) => this.measureMemory(cx),
     canvasFocus: {
       isActiveTab: () =>
         this.kitScreen() === this.activity ||
@@ -389,6 +393,12 @@ export default class SimianSpace extends View {
     return true;
   }
 
+  /** The reading can take more lines than the words before it, and Measure may stand below it. */
+  private measureMemory(cx: Context): void {
+    this.loads.measure(cx);
+    this.handles.settingsScroll?.scroll_to_item(DATA_LOADS_ROW);
+  }
+
   private onRootMouseDown(event: MouseButtonEvent, cx: Context): void {
     this.pointer.handleRootMouseDown(
       event,
@@ -489,6 +499,8 @@ export default class SimianSpace extends View {
       agentUsageStatus: this.live.usageStatus(),
       onToggleAgentUsage: (next) => this.live.setUsageEnabled(next),
       onRetrySaveAgentUsage: (cx) => this.live.retryUsageSave(cx),
+      loads: this.loads,
+      onMeasureMemory: (cx) => this.measureMemory(cx),
       handles: this.handles,
       snapshots: this.snapshots,
       explorer: this.explorer,

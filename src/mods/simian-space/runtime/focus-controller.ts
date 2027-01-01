@@ -95,6 +95,7 @@ export interface FocusControllerDeps {
   onToggleAgentUsage?: (cx: Context) => void;
   onRetrySaveAgentUsage?: (cx: Context) => void;
   hasAgentUsageSaveFailure?: () => boolean;
+  onMeasureMemory?: (cx: Context) => void;
   canvasFocus?: CanvasTabFocusBridge;
   pageParts?: PagePartFocus;
 }
@@ -362,6 +363,10 @@ export class FocusController {
     }
     if (target.kind === 'retry-save-agent-usage') {
       this.deps.onRetrySaveAgentUsage?.(cx);
+      return;
+    }
+    if (target.kind === 'measure-script-memory') {
+      this.deps.onMeasureMemory?.(cx);
       return;
     }
     const navAction = focusTargetToNavAction(target);

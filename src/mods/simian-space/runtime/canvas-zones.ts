@@ -50,6 +50,7 @@ import type { FactoryLooksController } from './factory-looks.ts';
 import { createFactoryLooksRegistrationAdapter } from './factory-looks-view.ts';
 import type { FactorySettings } from './factory-settings.ts';
 import { renderRegistration } from './registration-view.ts';
+import type { ScriptLoads } from './script-loads.ts';
 import type { SnapshotStore } from './snapshot-store.ts';
 import type { SystemDayView } from './system-day.ts';
 import type { ViewHandles } from './view-handles.ts';
@@ -195,6 +196,8 @@ export function renderActiveCanvasZone(
     agentUsageStatus?: AgentUsageStatusInput;
     onToggleAgentUsage?: (next: boolean) => void;
     onRetrySaveAgentUsage?: (cx: import('gpui-kit').Context) => void;
+    loads: ScriptLoads;
+    onMeasureMemory: (cx: import('gpui-kit').Context) => void;
     handles: ViewHandles;
     snapshots: SnapshotStore;
     explorer?: Explorer;
@@ -439,6 +442,11 @@ export function renderActiveCanvasZone(
               ...(deps.onRetrySaveAgentUsage !== undefined
                 ? { onRetrySave: deps.onRetrySaveAgentUsage }
                 : {}),
+              loads: deps.loads.record,
+              memory: deps.loads.memory,
+              nowMs,
+              onMeasureMemory: deps.onMeasureMemory,
+              reveal: (focus, row) => deps.handles.revealInSettings(focus, row),
             })
           : null;
       return renderSettingsScreen({
@@ -453,7 +461,7 @@ export function renderActiveCanvasZone(
                 width: budget.canvasWidth,
                 focus: deps.focusedMemberId,
                 scroll: deps.handles.settingsScroll,
-                reveal: (focus, row) => deps.handles.revealGuide(focus, row),
+                reveal: (focus, row) => deps.handles.revealInSettings(focus, row),
                 registered: deps.factorySettings?.guideCount,
                 sky: deps.backgrounds?.value.universe,
                 enabled: deps.agentUsageStatus?.enabled ?? snapshot.usage === 'on',

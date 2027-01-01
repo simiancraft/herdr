@@ -2,8 +2,8 @@
  * Data section inside Settings (`views/settings/sections/data.ts`).
  *
  * Domain entity: `data` (live agent session record reading); children: `sections`
- * (the opt-in token-and-context kit switch, plain-words privacy rules, and live
- * reporting coverage by reason).
+ * (the opt-in token-and-context kit switch, plain-words privacy rules, live
+ * reporting coverage by reason, and the loads of Simian Space with the script memory left).
  */
 
 import { h_flex, v_flex } from 'gpui-base';
@@ -12,6 +12,15 @@ import { div } from 'gpui-kit';
 import type { KitRenderContext } from '../../../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import { renderSwitch } from '../../../../../lib/simian-herdr-ui/components/switch/switch.ts';
 import { ICONS } from '../../../model/assets.ts';
+import {
+  type LoadRecord,
+  lastLoadText,
+  loadCountText,
+  MEASURE_MEMORY_ID,
+  MEASURE_MEMORY_LABEL,
+  type MemoryReading,
+  memoryLeftText,
+} from '../../../model/format/loads.ts';
 import {
   AGENT_USAGE_RETRY_SAVE_ID,
   AGENT_USAGE_SAVE_ERROR_MESSAGE,
@@ -31,6 +40,12 @@ import { separator } from '../../../ui/separator.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
 const DATA_PAGE_MAX_W = 720;
+
+/** Below this width beside the button, the text takes the line and the button stands under it. */
+const MEMORY_TEXT_MIN_W = 200;
+
+const CARD_OF_CONTROL: readonly (string | null)[] = [AGENT_USAGE_SWITCH_ID, MEASURE_MEMORY_ID];
+export const DATA_LOADS_ROW = CARD_OF_CONTROL.indexOf(MEASURE_MEMORY_ID);
 
 const PRIVACY_FACTS: readonly { readonly heading: string; readonly detail: string }[] = [
   {
@@ -66,12 +81,19 @@ export interface SettingsDataSectionProps {
   readonly usageStatus: AgentUsageStatusInput;
   readonly onToggleEnabled: (next: boolean) => void;
   readonly onRetrySave?: (cx: Context) => void;
+  readonly loads: LoadRecord;
+  readonly memory: MemoryReading | null;
+  readonly nowMs: number;
+  readonly onMeasureMemory: (cx: Context) => void;
+  /** Scrolls the card with the focused control into view: 0 holds the switch, 1 the loads. */
+  readonly reveal: (focusedMemberId: string | null, row: number) => void;
 }
 
 /** Renders the Settings > Data section with the opt-in usage switch, privacy summary, and coverage counts. */
 export function renderSettingsDataSection(props: SettingsDataSectionProps): NativeElement {
   const { t, narrowWindow, focusedMemberId, kitContext, snapshot, index, usageStatus } = props;
   const coverage = summarizeAgentUsageCoverage(snapshot, index, usageStatus);
+  props.reveal(focusedMemberId, CARD_OF_CONTROL.indexOf(focusedMemberId));
 
   const switchRow = h_flex()
     .w_full()
@@ -229,7 +251,60 @@ export function renderSettingsDataSection(props: SettingsDataSectionProps): Nati
     id: 'settings-data-scroll',
     fullHeight: true,
     padding: narrowWindow ? SPACE.s12 : SPACE.s24,
-    itemZones: [v_flex().w_full().items_center().child(column)],
+    gap: SPACE.s12,
+    itemZones: [
+      v_flex().w_full().flex_none().items_center().child(column),
+      v_flex()
+        .w_full()
+        .flex_none()
+        .items_center()
+        .child(v_flex().w_full().max_w(DATA_PAGE_MAX_W).child(renderLoadsCard(props))),
+    ],
+  });
+}
+
+/** About this window and not about the agents, so the numbers are the real ones in Demo too. */
+function renderLoadsCard(props: SettingsDataSectionProps): NativeElement {
+  const { t, loads, memory, nowMs } = props;
+  const line = (id: string, text: string) =>
+    div()
+      .id(id)
+      .min_w(SPACE.s0)
+      .whitespace_normal()
+      .text_size(TEXT_SIZE.body)
+      .text_color(t.textMuted)
+      .child(text);
+  return panel(t, {
+    surface: 'dense',
+    id: 'settings-data-loads',
+    fullWidth: true,
+    padding: props.narrowWindow ? 'md' : 'lg',
+    gap: 'sm',
+    itemZones: [
+      line('settings-data-load-count', loadCountText(loads, nowMs))
+        .text_size(TEXT_SIZE.titleSm)
+        .text_color(t.text),
+      line('settings-data-last-load', lastLoadText(loads, nowMs)),
+      h_flex()
+        .w_full()
+        .flex_wrap()
+        .items_center()
+        .gap(SPACE.s12)
+        .child(
+          line('settings-data-memory-left', memoryLeftText(memory, nowMs))
+            .flex_1()
+            .flex_basis(MEMORY_TEXT_MIN_W),
+        )
+        .child(
+          button(t, {
+            id: MEASURE_MEMORY_ID,
+            label: MEASURE_MEMORY_LABEL,
+            size: 'sm',
+            focused: props.focusedMemberId === MEASURE_MEMORY_ID,
+            onClick: props.onMeasureMemory,
+          }).flex_none(),
+        ),
+    ],
   });
 }
 

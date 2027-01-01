@@ -27,6 +27,7 @@ export type FocusStopId =
   | 'settings:sections'
   | 'settings:guide'
   | 'settings:data-usage'
+  | 'settings:data-memory'
   | 'settings:about-links'
   | 'shell:notice'
   | 'shell:return-to-live'
@@ -51,6 +52,7 @@ export type FocusTarget =
   | { readonly kind: 'settings-section'; readonly section: SettingsSection }
   | { readonly kind: 'toggle-agent-usage' }
   | { readonly kind: 'retry-save-agent-usage' }
+  | { readonly kind: 'measure-script-memory' }
   | { readonly kind: 'needs-you' }
   | { readonly kind: 'decisions' }
   | { readonly kind: 'toggle-demo' }

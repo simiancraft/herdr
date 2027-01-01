@@ -11,6 +11,7 @@ import { ABOUT_LINKS, ABOUT_TITLE, ABOUT_TRIGGER_ID } from '../about.ts';
 import { factoryHome } from '../factory/activity.ts';
 import { decisionBadge } from '../factory/totals.ts';
 import { formatEventTitle } from '../format/event.ts';
+import { MEASURE_MEMORY_ID } from '../format/loads.ts';
 import { formatClock } from '../format/time.ts';
 import {
   AGENT_USAGE_RETRY_SAVE_ID,
@@ -137,6 +138,7 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
     case 'about-open-link':
     case 'toggle-agent-usage':
     case 'retry-save-agent-usage':
+    case 'measure-script-memory':
       return null;
   }
 }
@@ -498,6 +500,17 @@ function appendCanvasStops(stops: FocusStop[], input: BuildFocusPathInput): void
         id: 'settings:data-usage',
         orientation: dataMembers.length > 1 ? 'horizontal' : 'single',
         members: dataMembers,
+      });
+      stops.push({
+        id: 'settings:data-memory',
+        orientation: 'single',
+        members: [
+          {
+            id: MEASURE_MEMORY_ID,
+            target: { kind: 'measure-script-memory' },
+            hint: 'Measure the script memory left',
+          },
+        ],
       });
     }
     if (input.settingsSection === 'about') {

@@ -59951,8 +59951,38 @@ function projectSwitchPartState(s) {
   };
 }
 
+// src/mods/simian-space/model/format/loads.ts
+var MEASURE_MEMORY_ID = "settings-data-measure-memory";
+var MEASURE_MEMORY_LABEL = "Measure";
+function loadCountText(record, nowMs) {
+  const first = momentText(record.firstAtMs, nowMs);
+  return record.count === 1 ? `Loaded once since Herdr started its mods, ${first}` : `Loaded ${record.count} times since Herdr started its mods, first ${first}`;
+}
+function lastLoadText(record, nowMs) {
+  const ago = formatAgeAgo(record.lastAtMs, nowMs);
+  const last = `Last loaded ${momentText(record.lastAtMs, nowMs)}`;
+  return ago === null ? last : `${last}, ${ago}`;
+}
+function memoryLeftText(reading, nowMs) {
+  if (reading === null) return "Script memory left: not measured";
+  return `Script memory left: ${amountText(reading)} for all mods of this window, measured ${momentText(reading.atMs, nowMs)}`;
+}
+function amountText(reading) {
+  if (reading.megabytes === 0) return "less than 1 MB";
+  return `${reading.atLeast ? "at least " : ""}${reading.megabytes} MB`;
+}
+function momentText(atMs, nowMs) {
+  const day = formatActivityDay(atMs, nowMs);
+  const clock2 = `at ${formatClock(atMs)}`;
+  if (day === "Today") return clock2;
+  return day === "Yesterday" ? `yesterday ${clock2}` : `on ${day} ${clock2}`;
+}
+
 // src/mods/simian-space/views/settings/sections/data.ts
 var DATA_PAGE_MAX_W = 720;
+var MEMORY_TEXT_MIN_W = 200;
+var CARD_OF_CONTROL = [AGENT_USAGE_SWITCH_ID, MEASURE_MEMORY_ID];
+var DATA_LOADS_ROW = CARD_OF_CONTROL.indexOf(MEASURE_MEMORY_ID);
 var PRIVACY_FACTS = [
   {
     heading: "What is read",
@@ -59974,6 +60004,7 @@ var PRIVACY_FACTS = [
 function renderSettingsDataSection(props2) {
   const { t, narrowWindow, focusedMemberId, kitContext: kitContext2, snapshot, index, usageStatus } = props2;
   const coverage = summarizeAgentUsageCoverage(snapshot, index, usageStatus);
+  props2.reveal(focusedMemberId, CARD_OF_CONTROL.indexOf(focusedMemberId));
   const switchRow = h_flex71().w_full().items_center().justify_between().gap(SPACE.s12).child(
     renderSwitch(kitContext2, {
       id: AGENT_USAGE_SWITCH_ID,
@@ -60060,7 +60091,37 @@ function renderSettingsDataSection(props2) {
     id: "settings-data-scroll",
     fullHeight: true,
     padding: narrowWindow ? SPACE.s12 : SPACE.s24,
-    itemZones: [v_flex66().w_full().items_center().child(column)]
+    gap: SPACE.s12,
+    itemZones: [
+      v_flex66().w_full().flex_none().items_center().child(column),
+      v_flex66().w_full().flex_none().items_center().child(v_flex66().w_full().max_w(DATA_PAGE_MAX_W).child(renderLoadsCard(props2)))
+    ]
+  });
+}
+function renderLoadsCard(props2) {
+  const { t, loads, memory, nowMs } = props2;
+  const line = (id, text3) => div103().id(id).min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(text3);
+  return panel2(t, {
+    surface: "dense",
+    id: "settings-data-loads",
+    fullWidth: true,
+    padding: props2.narrowWindow ? "md" : "lg",
+    gap: "sm",
+    itemZones: [
+      line("settings-data-load-count", loadCountText(loads, nowMs)).text_size(TEXT_SIZE.titleSm).text_color(t.text),
+      line("settings-data-last-load", lastLoadText(loads, nowMs)),
+      h_flex71().w_full().flex_wrap().items_center().gap(SPACE.s12).child(
+        line("settings-data-memory-left", memoryLeftText(memory, nowMs)).flex_1().flex_basis(MEMORY_TEXT_MIN_W)
+      ).child(
+        button2(t, {
+          id: MEASURE_MEMORY_ID,
+          label: MEASURE_MEMORY_LABEL,
+          size: "sm",
+          focused: props2.focusedMemberId === MEASURE_MEMORY_ID,
+          onClick: props2.onMeasureMemory
+        }).flex_none()
+      )
+    ]
   });
 }
 function renderPrivacyFactRow(t, fact) {
@@ -74341,7 +74402,12 @@ function renderActiveCanvasZone(frame3, deps) {
           windowsMachineIds: /* @__PURE__ */ new Set()
         },
         onToggleEnabled: (next) => deps.onToggleAgentUsage?.(next),
-        ...deps.onRetrySaveAgentUsage !== void 0 ? { onRetrySave: deps.onRetrySaveAgentUsage } : {}
+        ...deps.onRetrySaveAgentUsage !== void 0 ? { onRetrySave: deps.onRetrySaveAgentUsage } : {},
+        loads: deps.loads.record,
+        memory: deps.loads.memory,
+        nowMs,
+        onMeasureMemory: deps.onMeasureMemory,
+        reveal: (focus2, row) => deps.handles.revealInSettings(focus2, row)
       }) : null;
       return renderSettingsScreen({
         scroll: deps.handles.settingsScroll,
@@ -74353,7 +74419,7 @@ function renderActiveCanvasZone(frame3, deps) {
           width: budget.canvasWidth,
           focus: deps.focusedMemberId,
           scroll: deps.handles.settingsScroll,
-          reveal: (focus2, row) => deps.handles.revealGuide(focus2, row),
+          reveal: (focus2, row) => deps.handles.revealInSettings(focus2, row),
           registered: deps.factorySettings?.guideCount,
           sky: deps.backgrounds?.value.universe,
           enabled: deps.agentUsageStatus?.enabled ?? snapshot.usage === "on",
@@ -74610,7 +74676,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "fcbe6010deb42df1" : "source";
+var BUILD_MARK = true ? "f587b83c1403bb6f" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -78824,6 +78890,7 @@ function focusTargetToNavAction(target) {
     case "about-open-link":
     case "toggle-agent-usage":
     case "retry-save-agent-usage":
+    case "measure-script-memory":
       return null;
   }
 }
@@ -79133,6 +79200,17 @@ function appendCanvasStops(stops, input) {
         id: "settings:data-usage",
         orientation: dataMembers.length > 1 ? "horizontal" : "single",
         members: dataMembers
+      });
+      stops.push({
+        id: "settings:data-memory",
+        orientation: "single",
+        members: [
+          {
+            id: MEASURE_MEMORY_ID,
+            target: { kind: "measure-script-memory" },
+            hint: "Measure the script memory left"
+          }
+        ]
       });
     }
     if (input.settingsSection === "about") {
@@ -79955,6 +80033,10 @@ var FocusController = class {
     }
     if (target.kind === "retry-save-agent-usage") {
       this.deps.onRetrySaveAgentUsage?.(cx);
+      return;
+    }
+    if (target.kind === "measure-script-memory") {
+      this.deps.onMeasureMemory?.(cx);
       return;
     }
     const navAction = focusTargetToNavAction(target);
@@ -91191,6 +91273,60 @@ function resolveEntityZoomAction(kind, targetId, index, tree2) {
   return kind === "system" ? { type: "zoom-system", systemId: targetId } : { type: "zoom-body", bodyId: targetId };
 }
 
+// src/mods/simian-space/runtime/script-loads.ts
+var LOADS_KEY = "simianSpaceLoads";
+var MEGABYTE = 1024 * 1024;
+var MOST_MEGABYTES = 512;
+var loadOfThisBuild = null;
+var ScriptLoads = class {
+  record;
+  memory = null;
+  constructor() {
+    loadOfThisBuild ??= countLoad(globalThis, Date.now());
+    this.record = loadOfThisBuild;
+  }
+  /** Only on a press: the large buffers it asks for must never come from a timer or a render. */
+  measure(cx) {
+    this.memory = { ...memoryLeft(engineGrants), atMs: Date.now() };
+    cx.notify();
+  }
+};
+function countLoad(engine, nowMs) {
+  const before = readRecord(Reflect.get(engine, LOADS_KEY));
+  const record = {
+    count: (before?.count ?? 0) + 1,
+    firstAtMs: before?.firstAtMs ?? nowMs,
+    lastAtMs: nowMs
+  };
+  Reflect.set(engine, LOADS_KEY, record);
+  return record;
+}
+function memoryLeft(grants) {
+  if (grants(MOST_MEGABYTES)) return { megabytes: MOST_MEGABYTES, atLeast: true };
+  let granted = 0;
+  let refused = MOST_MEGABYTES;
+  while (refused - granted > 1) {
+    const middle = (granted + refused) / 2;
+    if (grants(middle)) granted = middle;
+    else refused = middle;
+  }
+  return { megabytes: granted, atLeast: false };
+}
+function engineGrants(megabytes) {
+  try {
+    return new ArrayBuffer(megabytes * MEGABYTE).byteLength > 0;
+  } catch {
+    return false;
+  }
+}
+function readRecord(value) {
+  if (!isRecord(value)) return null;
+  const { count, firstAtMs, lastAtMs } = value;
+  if (!(typeof count === "number" && Number.isSafeInteger(count)) || count < 1) return null;
+  if (!(isValidEpochMs(firstAtMs) && isValidEpochMs(lastAtMs))) return null;
+  return { count, firstAtMs, lastAtMs };
+}
+
 // src/mods/simian-space/runtime/system-day.ts
 import { div as div150 } from "gpui-kit";
 
@@ -92730,7 +92866,7 @@ var ViewHandles = class {
       const saved = this.savedScroll.get(next.camera);
       this.savedScroll.delete(next.camera);
       this.settingsScroll = saved ?? this.settingsScroll ?? ScrollHandle3.new();
-      this.guideFocus = null;
+      this.revealedFocus = null;
     }
     for (const [camera, handle] of this.savedScroll) {
       if (!next.history.some((entry) => entry.camera === camera)) {
@@ -92739,10 +92875,10 @@ var ViewHandles = class {
       }
     }
   }
-  guideFocus = null;
-  revealGuide(focus2, row) {
-    if (focus2 !== this.guideFocus && row >= 0) this.settingsScroll?.scroll_to_item(row);
-    this.guideFocus = focus2;
+  revealedFocus = null;
+  revealInSettings(focus2, row) {
+    if (focus2 !== this.revealedFocus && row >= 0) this.settingsScroll?.scroll_to_item(row);
+    this.revealedFocus = focus2;
   }
   factoryScroll = null;
   bandScroll = null;
@@ -94997,6 +95133,7 @@ var SimianSpace = class extends View5 {
     () => import("./components.js")
   );
   activity = new ActivityController();
+  loads = new ScriptLoads();
   clockTask = null;
   focusWatchTask = null;
   actionNotice = null;
@@ -95038,6 +95175,7 @@ var SimianSpace = class extends View5 {
     onToggleAgentUsage: (cx) => this.live.toggleUsage(cx),
     onRetrySaveAgentUsage: (cx) => this.live.retryUsageSave(cx),
     hasAgentUsageSaveFailure: () => this.live.hasUsageSaveFailure(),
+    onMeasureMemory: (cx) => this.measureMemory(cx),
     canvasFocus: {
       isActiveTab: () => this.kitScreen() === this.activity || isSection(cameraFields(this.nav.camera), "components"),
       hasFocus: () => this.kitScreen().hasFocus(),
@@ -95231,6 +95369,11 @@ var SimianSpace = class extends View5 {
     this.dispatch(way.action, cx);
     return true;
   }
+  /** The reading can take more lines than the words before it, and Measure may stand below it. */
+  measureMemory(cx) {
+    this.loads.measure(cx);
+    this.handles.settingsScroll?.scroll_to_item(DATA_LOADS_ROW);
+  }
   onRootMouseDown(event, cx) {
     this.pointer.handleRootMouseDown(
       event,
@@ -95317,6 +95460,8 @@ var SimianSpace = class extends View5 {
       agentUsageStatus: this.live.usageStatus(),
       onToggleAgentUsage: (next) => this.live.setUsageEnabled(next),
       onRetrySaveAgentUsage: (cx) => this.live.retryUsageSave(cx),
+      loads: this.loads,
+      onMeasureMemory: (cx) => this.measureMemory(cx),
       handles: this.handles,
       snapshots: this.snapshots,
       explorer: this.explorer,
