@@ -2,6 +2,13 @@ import { element, type Field, type FilterGraph } from './graph.ts';
 import { project } from './projection.ts';
 import type { ResolvedPlanet } from './resolve.ts';
 
+/** Colour and sharpness of the sun's reflection on water. */
+export const HIGHLIGHT = {
+  color: ['.95', '.94', '.88'],
+  amplitude: '.52',
+  exponent: '51',
+} as const;
+
 export function buildReflection(
   graph: FilterGraph,
   height: Field<'flat', 'scalar'>,
@@ -26,7 +33,7 @@ export function buildReflection(
 }
 
 /** Shared screen stage; callers supply already projected exposed water. */
-export function buildScreenReflection(
+function buildScreenReflection(
   graph: FilterGraph,
   water: Field<'screen', 'opacity'>,
   globe: Field<'screen', 'color'>,
@@ -36,7 +43,7 @@ export function buildScreenReflection(
     'feColorMatrix',
     {
       values: resolved
-        ? `0 0 0 0 .95 0 0 0 0 .94 0 0 0 0 .88 ${resolved.light.specular}`
+        ? `${HIGHLIGHT.color.map((v) => `0 0 0 0 ${v}`).join(' ')} ${resolved.light.specular}`
         : '0 0 0 0 .95 0 0 0 0 .94 0 0 0 0 .88 .89 .538 .855 0 -.714',
     },
     'screen',
@@ -49,7 +56,14 @@ export function buildScreenReflection(
     'screen',
     'color',
     { in: halfwayCosine },
-    [element('feFuncA', { type: 'gamma', amplitude: '.52', exponent: '51', offset: '0' })],
+    [
+      element('feFuncA', {
+        type: 'gamma',
+        amplitude: HIGHLIGHT.amplitude,
+        exponent: HIGHLIGHT.exponent,
+        offset: '0',
+      }),
+    ],
   );
   const softLobe = graph.add(
     'feGaussianBlur',

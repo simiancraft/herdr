@@ -2,7 +2,8 @@ import { element } from './graph.ts';
 import { pelagosGeometry } from './profile.ts';
 import type { ResolvedPlanet } from './resolve.ts';
 
-const depthOffsets = [
+/** Where the gradient of the depth has its stops, as a share of the radius. */
+export const depthOffsets = [
   '0',
   '.15',
   '.3',

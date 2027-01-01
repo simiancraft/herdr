@@ -30,7 +30,7 @@ test('every phase uses one image per flat field with hemisphere margin', () => {
   };
   for (let i = 0; i <= 100; i++) {
     const svg = framePlanet(planetPresets.ice, i / 100, 256, paths);
-    const images = [...svg.matchAll(/<image\b[^>]*>/g)];
+    const images = [...svg.matchAll(/<image href="[swch]"[^>]*>/g)];
     expect(images).toHaveLength(4);
     for (const [tag] of images) {
       const x = Number(/\bx="([^"]+)"/.exec(tag)?.[1]);

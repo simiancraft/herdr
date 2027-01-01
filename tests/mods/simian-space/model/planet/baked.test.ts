@@ -78,24 +78,40 @@ test('sphere slices match synchronous output and stop at synthetic deadlines', (
   expect(job.result()).toEqual(bakePlanetSphere(definition, 32));
 });
 
-test('turning screen graph uses shared lighting instead of cached light pictures', () => {
-  const svg = framePlanet(definition, 0, 256, paths);
-  expect(svg).toContain('result="softLight"');
-  expect(svg).toContain('result="reflective"');
-  expect(svg).toContain('result="air"');
-  expect(svg).not.toContain('exponent=".72"');
-  expect(svg).not.toContain('href="/light.png"');
-  expect(svg).not.toContain('href="/glint.png"');
+test('a turning picture takes finished light and keeps every filter short', () => {
+  const svg = framePlanet(definition, 0, 256, paths, 'host');
+  const body = svg.slice(svg.indexOf('</defs>'));
+  const order = ['#terrain', '#weather', '#highlight', '/light.png', '/air.png'];
+  const places = order.map((name) => body.indexOf(name));
+  expect(places).not.toContain(-1);
+  expect(places).toEqual([...places].sort((a, b) => a - b));
+  expect(svg).toContain('href="/glint.png"');
+  // A renderer may keep every step until the filter ends, so the longest filter sets the memory.
+  const filters = [...svg.matchAll(/<filter\b.*?<\/filter>/g)].map(([text]) => text);
+  expect(filters).toHaveLength(3);
+  for (const text of filters)
+    expect([...text.matchAll(/<fe(?!MergeNode)/g)].length).toBeLessThanOrEqual(8);
+  expect(svg).not.toContain('feGaussianBlur');
+  expect(svg).not.toContain('feComponentTransfer');
 });
 
 test('only larger turning surfaces smooth the projected terrain before lighting', () => {
-  for (const [size, deviation] of [
-    [96, '4.4'],
-    [256, '2.2'],
-  ] as const) {
+  const terrain = (size: number) => {
     const svg = framePlanet(definition, 0, size, paths, 'host');
-    expect(svg).toContain(`in="projectedTerrain" stdDeviation="${deviation}" result="globe"`);
-    expect(svg.indexOf('result="globe"')).toBeLessThan(svg.indexOf('result="reflective"'));
+    expect(svg.indexOf('url(#terrain)')).toBeLessThan(
+      svg.indexOf('/light.png"', svg.indexOf('</defs>')),
+    );
+    return /<filter id="terrain".*?<\/filter>/.exec(svg)?.[0] ?? '';
+  };
+  for (const [size, deviation] of [
+    [96, 4.4],
+    [256, 2.2],
+  ] as const) {
+    const kernel = /kernelMatrix="([^"]+)"/.exec(terrain(size))?.[1]?.split(' ').map(Number) ?? [];
+    expect(kernel).toHaveLength(9);
+    // The left and the right column carry the spread: one pixel squared each.
+    const spread = kernel.reduce((sum, v, i) => sum + (i % 3 === 1 ? 0 : v), 0);
+    expect(spread).toBeCloseTo(((deviation * size) / 896) ** 2, 3);
   }
-  expect(framePlanet(definition, 0, 32, paths, 'host')).not.toContain('projectedTerrain');
+  expect(terrain(32)).not.toContain('kernelMatrix');
 });

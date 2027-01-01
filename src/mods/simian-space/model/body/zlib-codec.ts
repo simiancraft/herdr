@@ -249,9 +249,8 @@ export function compressVerified(
   diag: PngEncoderDiagnostics,
   deps: Required<PngCompressorDeps>,
   recordRuntimeFallback: () => void,
+  expectedAdler = adler32(raw),
 ): Uint8Array {
-  const expectedAdler = adler32(raw);
-
   if (diag.mode === 'host deflate' && deps.deflate !== null) {
     try {
       const out = asUint8Array(deps.deflate(raw));

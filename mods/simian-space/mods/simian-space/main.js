@@ -436,11 +436,11 @@ function computeSystemRowLayout(opts) {
   };
   let frameSize = Math.max(SYSTEM_MIN_FRAME_SIZE, frameFor2(columns, room));
   const stride = frameSize + SYSTEM_CARD_CHROME_W + gap2;
-  const whole = Math.max(1, Math.floor((room + gap2 - connectors2(columns)) / stride));
-  if (whole < opts.peerCount) {
+  const whole2 = Math.max(1, Math.floor((room + gap2 - connectors2(columns)) / stride));
+  if (whole2 < opts.peerCount) {
     const frameBeside = (cards) => frameFor2(cards, room - 2 * (gap2 + SYSTEM_PEEK_W));
-    const fits = whole === 1 || frameBeside(whole) >= SYSTEM_MIN_FRAME_SIZE;
-    const wanted = fits ? Math.min(frameSize, frameBeside(whole)) : frameBeside(whole - 1);
+    const fits = whole2 === 1 || frameBeside(whole2) >= SYSTEM_MIN_FRAME_SIZE;
+    const wanted = fits ? Math.min(frameSize, frameBeside(whole2)) : frameBeside(whole2 - 1);
     frameSize = Math.max(SYSTEM_MIN_FRAME_SIZE, wanted);
   }
   return {
@@ -1659,8 +1659,8 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
     ...fullReadAfterwards.length > 0 ? { readAfterwards: fullReadAfterwards } : {},
     ...dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}
   };
-  const whole = writeDay(normalized);
-  if (whole.bytes <= maxBytes) return { ...whole, trimmed: false };
+  const whole2 = writeDay(normalized);
+  if (whole2.bytes <= maxBytes) return { ...whole2, trimmed: false };
   const spans = dedupedChanges.length > 0 ? [] : coalescedSpans;
   const readAfterwards = filterAfterwardsAgainstObserved(mergedAfterwards, spans, []);
   const withoutChanges = { ...normalized, spans, changes: [], readAfterwards };
@@ -1708,7 +1708,7 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
       keepNewest: (keep2) => ({ ...withoutAfterwards, boardHours: [], spans: newest(spans, keep2) })
     }
   ];
-  let { bytes } = whole;
+  let { bytes } = whole2;
   for (const part2 of parts) {
     if (part2.count === 0) continue;
     const without = writeDay(part2.keepNewest(0));
@@ -29268,7 +29268,7 @@ function pushUniqueState(list, key) {
 }
 function deriveSkinStates(part2, stateRecord, isFocused, extraStates) {
   let states = extraStates !== void 0 && extraStates.length > 0 ? [...extraStates] : null;
-  const add = (key) => {
+  const add2 = (key) => {
     if (states === null) {
       states = [key];
     } else if (extraStates !== void 0 && extraStates.length > 0) {
@@ -29279,46 +29279,46 @@ function deriveSkinStates(part2, stateRecord, isFocused, extraStates) {
   };
   const attrs = part2.attrs;
   if (stateRecord.iconOnly === true || attrs["data-icon-only"] !== void 0) {
-    add("icon-only");
+    add2("icon-only");
   }
   if (stateRecord.open === true || attrs["aria-expanded"] === "true") {
-    add("open");
+    add2("open");
   } else if (stateRecord.open === false || attrs["aria-expanded"] === "false") {
-    add("closed");
+    add2("closed");
   }
   if (attrs["aria-checked"] === "mixed" || stateRecord.indeterminate === true) {
-    add("indeterminate");
+    add2("indeterminate");
   } else if (stateRecord.checked === true || attrs["aria-checked"] === "true") {
-    add("checked");
+    add2("checked");
   } else if (stateRecord.checked === false || attrs["aria-checked"] === "false") {
-    add("unchecked");
+    add2("unchecked");
   }
   if (stateRecord.selected === true || attrs["aria-selected"] === "true" || attrs["data-selected"] !== void 0) {
-    add("selected");
+    add2("selected");
   }
   if (stateRecord.pressed === true || attrs["aria-pressed"] === "true") {
-    add("pressed");
+    add2("pressed");
   }
   if (stateRecord.active === true) {
-    add("active");
+    add2("active");
   }
   if (stateRecord.highlighted === true) {
-    add("highlighted");
+    add2("highlighted");
   }
   if (stateRecord.readOnly === true || attrs["aria-readonly"] === "true") {
-    add("readonly");
+    add2("readonly");
   }
   if (stateRecord.invalid === true || attrs["aria-invalid"] === "true") {
-    add("invalid");
+    add2("invalid");
   }
   if (stateRecord.pending === true || stateRecord.busy === true || attrs["aria-busy"] === "true") {
-    add("busy");
+    add2("busy");
   }
   if (isFocused) {
-    add("focused");
+    add2("focused");
   }
   if (stateRecord.disabled === true || attrs["aria-disabled"] === "true") {
-    add("disabled");
+    add2("disabled");
   }
   return states ?? EMPTY_SKIN_STATES;
 }
@@ -31807,14 +31807,14 @@ function eventBadgePresentation(ev, bodyStatus, presentation) {
     tone: ev.kind
   };
 }
-function matchesEventFilter(ev, bodyStatus, filter, presentation) {
-  if (filter === "all" || !presentation.filters.some((f) => f.id === filter)) {
+function matchesEventFilter(ev, bodyStatus, filter2, presentation) {
+  if (filter2 === "all" || !presentation.filters.some((f) => f.id === filter2)) {
     return true;
   }
   if (presentation.entryDisplay === "status") {
-    return bodyStatus === filter;
+    return bodyStatus === filter2;
   }
-  return ev.kind === filter;
+  return ev.kind === filter2;
 }
 function formatEventsCountLabel(shown, total, isFiltered, presentation) {
   return isFiltered ? `${shown} of ${total} shown` : `${total} ${presentation.countUnit}`;
@@ -34472,8 +34472,8 @@ var cachedDiagnostics = null;
 function crc32(bytes) {
   let c = 4294967295;
   for (let i = 0; i < bytes.length; i += 1) {
-    const byte = bytes[i] ?? 0;
-    const entry = CRC_TABLE[(c ^ byte) & 255] ?? 0;
+    const byte2 = bytes[i] ?? 0;
+    const entry = CRC_TABLE[(c ^ byte2) & 255] ?? 0;
     c = c >>> 8 ^ entry;
   }
   return (c ^ 4294967295) >>> 0;
@@ -34600,8 +34600,7 @@ function recordCachedFallback() {
     };
   }
 }
-function compressVerified(raw, diag, deps, recordRuntimeFallback) {
-  const expectedAdler = adler32(raw);
+function compressVerified(raw, diag, deps, recordRuntimeFallback, expectedAdler = adler32(raw)) {
   if (diag.mode === "host deflate" && deps.deflate !== null) {
     try {
       const out = asUint8Array(deps.deflate(raw));
@@ -34782,33 +34781,36 @@ function* encodePngRows(width, height, pixels) {
   view.setUint32(4, height);
   header[8] = 8;
   header[9] = 6;
-  const chunks = [
-    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk("IHDR", header),
-    chunk("IDAT", new Uint8Array([120, 1]))
-  ];
-  let a = 1, b = 0;
   const stride = width * 4;
+  const raw = new Uint8Array((stride + 1) * height);
+  let a = 1, b = 0;
   for (let y = 0; y < height; y++) {
-    const length = stride + 1;
-    const block = new Uint8Array(length + 5);
-    block[0] = y === height - 1 ? 1 : 0;
-    const v = new DataView(block.buffer);
-    v.setUint16(1, length, true);
-    v.setUint16(3, 65535 - length, true);
-    block.set(pixels.subarray(y * stride, (y + 1) * stride), 6);
-    for (let i = 5; i < block.length; i++) {
-      a += block[i] ?? 0;
+    const start = y * (stride + 1);
+    const end = start + stride + 1;
+    raw.set(pixels.subarray(y * stride, (y + 1) * stride), start + 1);
+    for (let i = start; i < end; i++) {
+      a += raw[i] ?? 0;
       b += a;
     }
     a %= 65521;
     b %= 65521;
-    chunks.push(chunk("IDAT", block));
     yield;
   }
-  const checksum = new Uint8Array(4);
-  new DataView(checksum.buffer).setUint32(0, (b << 16 | a) >>> 0);
-  chunks.push(chunk("IDAT", checksum), chunk("IEND", new Uint8Array()));
+  yield "rest";
+  const data = compressVerified(
+    raw,
+    getPngEncoderDiagnostics(),
+    resolveCompressorDeps(),
+    recordCachedFallback,
+    (b << 16 | a) >>> 0
+  );
+  yield "rest";
+  const chunks = [
+    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", header),
+    chunk("IDAT", data),
+    chunk("IEND", new Uint8Array())
+  ];
   const output = new Uint8Array(chunks.reduce((sum, bytes) => sum + bytes.length, 0));
   let offset = 0;
   for (const bytes of chunks) {
@@ -34828,7 +34830,7 @@ function chunk(type, data) {
 }
 
 // src/mods/simian-space/model/planet/bake.ts
-var PLANET_BAKE_VERSION = "relief-2";
+var PLANET_BAKE_VERSION = "light-1";
 function createPlanetBake(definition, width = 256, clock2 = Date.now, options = {}) {
   range(width, 32, 2048, "Texture width");
   if (width % 2 !== 0) throw new RangeError("Texture width must be an even integer");
@@ -34902,7 +34904,7 @@ function createPlanetBake(definition, width = 256, clock2 = Date.now, options = 
     step(budgetMs) {
       range(budgetMs, 0.01, 1e3, "Slice budget");
       const start = clock2();
-      while (!output && clock2() - start < budgetMs) iterator.next();
+      while (!output && clock2() - start < budgetMs) if (iterator.next().value === "rest") break;
       return {
         done: output !== void 0,
         progress: output ? 1 : completed / (width * height + 1)
@@ -34915,190 +34917,8 @@ function createPlanetBake(definition, width = 256, clock2 = Date.now, options = 
   };
 }
 
-// src/mods/simian-space/model/body/png.ts
-var PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
-function encodeRgbaPng(width, height, rgba, overrides) {
-  if (width <= 0 || height <= 0 || rgba.length !== width * height * 4) {
-    throw new Error(`Invalid RGBA buffer for ${width}x${height} PNG (got ${rgba.length} bytes)`);
-  }
-  const deps = resolveCompressorDeps(overrides);
-  const diag = overrides !== void 0 ? probePngEncoder(overrides) : getPngEncoderDiagnostics();
-  const raw = encodeScanlines(width, height, rgba, diag.mode !== "stored");
-  const ihdr = buildIhdrData(width, height);
-  const idatBytes = compressVerified(raw, diag, deps, () => {
-    if (overrides === void 0) {
-      recordCachedFallback();
-    }
-  });
-  const ihdrChunk = makeChunk("IHDR", ihdr);
-  const idatChunk = makeChunk("IDAT", idatBytes);
-  const iendChunk = makeChunk("IEND", new Uint8Array(0));
-  const out = new Uint8Array(
-    PNG_SIGNATURE.length + ihdrChunk.length + idatChunk.length + iendChunk.length
-  );
-  let offset = 0;
-  for (const part2 of [PNG_SIGNATURE, ihdrChunk, idatChunk, iendChunk]) {
-    out.set(part2, offset);
-    offset += part2.length;
-  }
-  const check = verifyPngBytes(out, width, height);
-  if (!check.ok) {
-    throw new Error(`Encoded PNG failed verification: ${check.reason ?? "unknown error"}`);
-  }
-  return out;
-}
-function verifyPngBytes(png, expectedWidth, expectedHeight) {
-  if (png.length < 57) {
-    return { ok: false, reason: `PNG too small (${png.length} bytes)` };
-  }
-  for (let i = 0; i < PNG_SIGNATURE.length; i += 1) {
-    if (png[i] !== PNG_SIGNATURE[i]) {
-      return { ok: false, reason: "invalid PNG signature" };
-    }
-  }
-  let offset = 8;
-  let sawIhdr = false;
-  let idatBytes = 0;
-  let firstIdatChunk = null;
-  let sawIend = false;
-  while (offset + 12 <= png.length) {
-    const length = readUint32BE(png, offset);
-    const end = offset + 12 + length;
-    if (end > png.length) {
-      return { ok: false, reason: "truncated PNG chunk" };
-    }
-    const type = String.fromCharCode(
-      png[offset + 4] ?? 0,
-      png[offset + 5] ?? 0,
-      png[offset + 6] ?? 0,
-      png[offset + 7] ?? 0
-    );
-    const data = png.subarray(offset + 8, offset + 8 + length);
-    if (type === "IHDR") {
-      if (length !== 13) return { ok: false, reason: "invalid IHDR length" };
-      const w = readUint32BE(data, 0);
-      const h = readUint32BE(data, 4);
-      if (w !== expectedWidth || h !== expectedHeight) {
-        return {
-          ok: false,
-          reason: `IHDR ${w}x${h} does not match ${expectedWidth}x${expectedHeight}`
-        };
-      }
-      sawIhdr = true;
-    } else if (type === "IDAT") {
-      idatBytes += length;
-      if (firstIdatChunk === null) firstIdatChunk = data;
-    } else if (type === "IEND") {
-      sawIend = true;
-      break;
-    }
-    offset = end;
-  }
-  if (!sawIhdr) return { ok: false, reason: "missing IHDR" };
-  if (!sawIend) return { ok: false, reason: "missing IEND" };
-  if (idatBytes <= 8 && firstIdatChunk !== null && isEmptyZlibStream(firstIdatChunk)) {
-    return { ok: false, reason: "IDAT contains empty zlib stream" };
-  }
-  if (idatBytes < 10) {
-    return { ok: false, reason: `IDAT payload too small (${idatBytes} bytes)` };
-  }
-  return { ok: true, reason: null };
-}
-function encodeScanlines(width, height, rgba, useSubFilter) {
-  const stride = width * 4;
-  const raw = new Uint8Array((stride + 1) * height);
-  for (let y = 0; y < height; y += 1) {
-    const dstRow = y * (stride + 1);
-    const srcRow = y * stride;
-    if (useSubFilter) {
-      raw[dstRow] = 1;
-      for (let i = 0; i < stride; i += 1) {
-        const cur = rgba[srcRow + i] ?? 0;
-        const left = i >= 4 ? rgba[srcRow + i - 4] ?? 0 : 0;
-        raw[dstRow + 1 + i] = cur - left & 255;
-      }
-    } else {
-      raw[dstRow] = 0;
-      raw.set(rgba.subarray(srcRow, srcRow + stride), dstRow + 1);
-    }
-  }
-  return raw;
-}
-function buildIhdrData(width, height) {
-  const ihdr = new Uint8Array(13);
-  const ihdrView = new DataView(ihdr.buffer);
-  ihdrView.setUint32(0, width, false);
-  ihdrView.setUint32(4, height, false);
-  ihdr[8] = 8;
-  ihdr[9] = 6;
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-  return ihdr;
-}
-function makeChunk(type, data) {
-  const chunk2 = new Uint8Array(12 + data.length);
-  const view = new DataView(chunk2.buffer);
-  view.setUint32(0, data.length, false);
-  for (let i = 0; i < 4; i += 1) {
-    chunk2[4 + i] = type.charCodeAt(i);
-  }
-  chunk2.set(data, 8);
-  const crc = crc32(chunk2.subarray(4, 8 + data.length));
-  view.setUint32(8 + data.length, crc, false);
-  return chunk2;
-}
-
-// src/mods/simian-space/model/planet/bake-sphere.ts
-function createPlanetSphereBake(definition, size2, clock2 = Date.now) {
-  const { geometry } = resolvePlanet(definition);
-  range(size2, 8, 2048, "Raster size");
-  if (!Number.isInteger(size2)) throw new RangeError("Raster size must be an integer");
-  const map = new Uint8Array(size2 * size2 * 4);
-  const scale = geometry.radius * 2.08;
-  let completed = 0;
-  let output;
-  function* work() {
-    for (let row = 0; row < size2; row++) {
-      for (let column = 0; column < size2; column++) {
-        const px = (column + 0.5) * 896 / size2;
-        const py = (row + 0.5) * 896 / size2;
-        const x = (px - 448) / geometry.radius;
-        const y = (py - 448) / geometry.radius;
-        const z = Math.sqrt(Math.max(0, 1 - x * x - y * y));
-        const inside = x * x + y * y < 1;
-        const dx = inside ? 448 + Math.atan2(x, z) / Math.PI * 2 * geometry.radius - px : 0;
-        const dy = inside ? 448 + Math.asin(y) / Math.PI * 2 * geometry.radius - py : 0;
-        const i = (row * size2 + column) * 4;
-        map[i] = Math.round(255 * (0.5 + dx / scale));
-        map[i + 1] = Math.round(255 * (0.5 + dy / scale));
-        map[i + 2] = 128;
-        map[i + 3] = 255;
-        completed++;
-        if (column % 16 === 15) yield;
-      }
-    }
-    yield;
-    const mapPng = yield* encodePngRows(size2, size2, map);
-    const placeholder = encodeRgbaPng(1, 1, new Uint8Array(4));
-    output = { size: size2, map: mapPng, light: placeholder, air: placeholder, glint: placeholder };
-  }
-  const iterator = work();
-  return {
-    step(budgetMs) {
-      range(budgetMs, 0.01, 1e3, "Slice budget");
-      const start = clock2();
-      while (!output && clock2() - start < budgetMs) iterator.next();
-      return { done: output !== void 0, progress: output ? 1 : completed / (size2 * size2 + 1) };
-    },
-    result() {
-      if (!output) throw new Error("Sphere bake is not complete");
-      return output;
-    }
-  };
-}
-
 // src/mods/simian-space/model/planet/atmosphere.ts
+var HAZE_EXPONENTS = ["5.5", "3.8", "2.2"];
 function buildAtmosphere(graph, softLight, lit, resolved) {
   const limbFactor = graph.add(
     "feColorMatrix",
@@ -35111,19 +34931,19 @@ function buildAtmosphere(graph, softLight, lit, resolved) {
     element("feFuncR", {
       type: "gamma",
       amplitude: resolved ? String(resolved.atmosphere.amplitude[0]) : ".63",
-      exponent: "5.5",
+      exponent: HAZE_EXPONENTS[0],
       offset: resolved ? String(resolved.atmosphere.offset[0]) : ".018"
     }),
     element("feFuncG", {
       type: "gamma",
       amplitude: resolved ? String(resolved.atmosphere.amplitude[1]) : ".98",
-      exponent: "3.8",
+      exponent: HAZE_EXPONENTS[1],
       offset: resolved ? String(resolved.atmosphere.offset[1]) : ".05"
     }),
     element("feFuncB", {
       type: "gamma",
       amplitude: resolved ? String(resolved.atmosphere.amplitude[2]) : "1.2",
-      exponent: "2.2",
+      exponent: HAZE_EXPONENTS[2],
       offset: resolved ? String(resolved.atmosphere.offset[2]) : ".135"
     })
   ]);
@@ -35139,6 +34959,11 @@ function buildAtmosphere(graph, softLight, lit, resolved) {
 }
 
 // src/mods/simian-space/model/planet/daylight.ts
+var DAYLIGHT = [
+  [".99", ".56", ".01"],
+  [".98", ".53", ".02"],
+  [".96", ".50", ".04"]
+];
 function buildDaylight(graph, reflective, resolved) {
   const sun = graph.add(
     "feColorMatrix",
@@ -35156,11 +34981,9 @@ function buildDaylight(graph, reflective, resolved) {
     "screen",
     "color",
     { in: sun },
-    [
-      element("feFuncR", { type: "gamma", amplitude: ".99", exponent: ".56", offset: ".01" }),
-      element("feFuncG", { type: "gamma", amplitude: ".98", exponent: ".53", offset: ".02" }),
-      element("feFuncB", { type: "gamma", amplitude: ".96", exponent: ".50", offset: ".04" })
-    ]
+    DAYLIGHT.map(
+      ([amplitude, exponent, offset], i) => element(`feFunc${"RGB"[i]}`, { type: "gamma", amplitude, exponent, offset })
+    )
   );
   const softLight = graph.add(
     "feGaussianBlur",
@@ -35294,7 +35117,7 @@ function buildProjection(graph, flat, resolved) {
   );
   return { uv, globe };
 }
-function project(graph, source, offsets, result, geometry = pelagosGeometry) {
+function project(graph, source, offsets2, result, geometry = pelagosGeometry) {
   return graph.add(
     "feDisplacementMap",
     {
@@ -35305,11 +35128,16 @@ function project(graph, source, offsets, result, geometry = pelagosGeometry) {
     },
     "screen",
     source.channels,
-    { in: source, in2: offsets }
+    { in: source, in2: offsets2 }
   );
 }
 
 // src/mods/simian-space/model/planet/reflection.ts
+var HIGHLIGHT = {
+  color: [".95", ".94", ".88"],
+  amplitude: ".52",
+  exponent: "51"
+};
 function buildReflection(graph, height, clouds2, uv, globe, resolved) {
   const ocean2 = graph.add(
     "feColorMatrix",
@@ -35329,7 +35157,7 @@ function buildScreenReflection(graph, water, globe, resolved) {
   const halfwayCosine = graph.add(
     "feColorMatrix",
     {
-      values: resolved ? `0 0 0 0 .95 0 0 0 0 .94 0 0 0 0 .88 ${resolved.light.specular}` : "0 0 0 0 .95 0 0 0 0 .94 0 0 0 0 .88 .89 .538 .855 0 -.714"
+      values: resolved ? `${HIGHLIGHT.color.map((v) => `0 0 0 0 ${v}`).join(" ")} ${resolved.light.specular}` : "0 0 0 0 .95 0 0 0 0 .94 0 0 0 0 .88 .89 .538 .855 0 -.714"
     },
     "screen",
     "color",
@@ -35341,7 +35169,14 @@ function buildScreenReflection(graph, water, globe, resolved) {
     "screen",
     "color",
     { in: halfwayCosine },
-    [element("feFuncA", { type: "gamma", amplitude: ".52", exponent: "51", offset: "0" })]
+    [
+      element("feFuncA", {
+        type: "gamma",
+        amplitude: HIGHLIGHT.amplitude,
+        exponent: HIGHLIGHT.exponent,
+        offset: "0"
+      })
+    ]
   );
   const softLobe = graph.add(
     "feGaussianBlur",
@@ -35364,6 +35199,233 @@ function buildScreenReflection(graph, water, globe, resolved) {
     { in2: globe, in: maskedGlint }
   );
   return reflective;
+}
+
+// src/mods/simian-space/model/planet/still-light.ts
+function* stillLightPixels(planet2, size2) {
+  const pixelCount = size2 * size2;
+  const unit = size2 / 896;
+  const sun = new Uint8Array(pixelCount);
+  const rim = new Uint8Array(pixelCount);
+  const shine = new Uint8Array(pixelCount);
+  yield* facing(planet2, size2, sun, rim, shine);
+  const light = new Uint8Array(pixelCount * 4).fill(255);
+  const air = new Uint8Array(pixelCount * 4).fill(255);
+  for (const [channel, [amplitude, exponent, offset]] of DAYLIGHT.entries()) {
+    const day = gamma(Number(amplitude), Number(exponent), Number(offset));
+    const haze = gamma(
+      planet2.atmosphere.amplitude[channel] ?? 0,
+      Number(HAZE_EXPONENTS[channel]),
+      planet2.atmosphere.offset[channel] ?? 0
+    );
+    const soft2 = yield* blur(sun.map(through(day)), size2, planet2.lengths.lightBlur * unit);
+    for (let i = 0; i < pixelCount; i++) {
+      const value = soft2[i] ?? 0;
+      light[i * 4 + channel] = value;
+      air[i * 4 + channel] = Math.round((haze[rim[i] ?? 0] ?? 0) * value / 255);
+      if (i % 1024 === 1023) yield;
+    }
+  }
+  const color2 = HIGHLIGHT.color.map((v) => Math.round(Number(v) * 255));
+  const glint = new Uint8Array(pixelCount * 4);
+  const soft = yield* blur(shine, size2, planet2.lengths.glintBlur * unit);
+  for (let i = 0; i < pixelCount; i++) {
+    glint.set(color2, i * 4);
+    glint[i * 4 + 3] = soft[i] ?? 0;
+    if (i % 1024 === 1023) yield;
+  }
+  return { light, air, glint };
+}
+function* facing(planet2, size2, sun, rim, shine) {
+  const { near, radius: radius2, center: center2 } = planet2.geometry;
+  const [sunX = 0, sunY = 0, sunZ = 0, , sunOffset = 0] = numbers(planet2.light.diffuse);
+  const [shineX = 0, shineY = 0, shineZ = 0, , shineOffset = 0] = numbers(planet2.light.specular);
+  const lobe = gamma(Number(HIGHLIGHT.amplitude), Number(HIGHLIGHT.exponent), 0);
+  const at = (i) => (i + 0.5) * 896 / size2;
+  const across = Array.from({ length: size2 }, (_, i) => round(1 - (at(i) - near) / (2 * radius2)));
+  const away = Array.from({ length: size2 }, (_, i) => ((at(i) - center2) / radius2) ** 2);
+  const edge = 1 + 4 * Math.max(planet2.lengths.lightBlur, planet2.lengths.glintBlur) / radius2;
+  const limit = (edge + 3 * 896 / size2 / radius2) ** 2;
+  for (let row = 0; row < size2; row++) {
+    const y = across[row] ?? 0;
+    const down = away[row] ?? 0;
+    for (let column = 0; column < size2; column++) {
+      const distance2 = down + (away[column] ?? 0);
+      if (distance2 < limit) {
+        const x = across[column] ?? 0;
+        const z = depth(Math.sqrt(distance2));
+        const i = row * size2 + column;
+        sun[i] = byte(x * sunX + y * sunY + z * sunZ + sunOffset);
+        rim[i] = byte(1 - z);
+        shine[i] = lobe[byte(x * shineX + y * shineY + z * shineZ + shineOffset)] ?? 0;
+      }
+      if (column % 32 === 31) yield;
+    }
+  }
+}
+var offsets = depthOffsets.map(Number);
+var depths = offsets.map((r) => Math.round(255 * Math.sqrt(1 - r * r)));
+function depth(share) {
+  const r = Math.min(1, share);
+  let next = 1;
+  while ((offsets[next] ?? 1) < r) next++;
+  const from = offsets[next - 1] ?? 0;
+  const to = offsets[next] ?? 1;
+  const a = depths[next - 1] ?? 0;
+  const b = depths[next] ?? 0;
+  return Math.round(a + (b - a) * (r - from) / (to - from)) / 255;
+}
+function* blur(source, size2, deviation) {
+  const reach = Math.max(1, Math.ceil(4 * deviation));
+  const bell = Array.from({ length: reach + 1 }, (_, i) => Math.exp(-0.5 * (i / deviation) ** 2));
+  const sum = bell.reduce((total, v) => total + 2 * v, -1);
+  const weights = Float64Array.from(bell, (v) => v / sum);
+  const sideways = yield* blurRows(source, size2, weights);
+  const both = yield* blurRows(sideways, size2, weights);
+  return Uint8Array.from(both, (value) => Math.floor(value + 1e-4));
+}
+function* blurRows(source, size2, weights) {
+  const reach = weights.length - 1;
+  const line = new Float32Array(size2 + 2 * reach);
+  const result = new Float32Array(size2 * size2);
+  const middle = weights[0] ?? 0;
+  for (let row = 0; row < size2; row++) {
+    const start = row * size2;
+    for (let i = 0; i < line.length; i++)
+      line[i] = source[start + Math.min(size2 - 1, Math.max(0, i - reach))] ?? 0;
+    let equal = 0;
+    let last = -1;
+    for (let i = 0; i < 2 * reach; i++) {
+      const next = line[i] ?? 0;
+      equal = next === last ? equal + 1 : 1;
+      last = next;
+    }
+    for (let column = 0; column < size2; column++) {
+      const next = line[column + 2 * reach] ?? 0;
+      equal = next === last ? equal + 1 : 1;
+      last = next;
+      let value = next;
+      if (equal <= 2 * reach) {
+        const center2 = column + reach;
+        value = middle * (line[center2] ?? 0);
+        for (let j = 1; j <= reach; j++)
+          value += (weights[j] ?? 0) * ((line[center2 - j] ?? 0) + (line[center2 + j] ?? 0));
+      }
+      result[column * size2 + row] = value;
+    }
+    yield;
+  }
+  return result;
+}
+function gamma(amplitude, exponent, offset) {
+  return Uint8Array.from(
+    { length: 256 },
+    (_, i) => byte(amplitude * (i / 255) ** exponent + offset)
+  );
+}
+function through(table2) {
+  return (value) => table2[value] ?? 0;
+}
+function numbers(matrix2) {
+  return matrix2.split(" ").map(Number);
+}
+function byte(value) {
+  return Math.floor(Math.min(1, Math.max(0, value)) * 255 + 1e-4);
+}
+function round(value) {
+  return Math.round(Math.min(1, Math.max(0, value)) * 255) / 255;
+}
+
+// src/mods/simian-space/model/planet/bake-sphere.ts
+function createPlanetSphereBake(definition, size2, clock2 = Date.now) {
+  const planet2 = resolvePlanet(definition);
+  const { geometry } = planet2;
+  range(size2, 8, 2048, "Raster size");
+  if (!Number.isInteger(size2)) throw new RangeError("Raster size must be an integer");
+  const map = new Uint8Array(size2 * size2 * 4);
+  const scale = geometry.radius * 2.08;
+  let completed = 0;
+  let output;
+  function* work() {
+    for (let row = 0; row < size2; row++) {
+      for (let column = 0; column < size2; column++) {
+        const px = (column + 0.5) * 896 / size2;
+        const py = (row + 0.5) * 896 / size2;
+        const x = (px - 448) / geometry.radius;
+        const y = (py - 448) / geometry.radius;
+        const z = Math.sqrt(Math.max(0, 1 - x * x - y * y));
+        const inside = x * x + y * y < 1;
+        const dx = inside ? 448 + Math.atan2(x, z) / Math.PI * 2 * geometry.radius - px : 0;
+        const dy = inside ? 448 + Math.asin(y) / Math.PI * 2 * geometry.radius - py : 0;
+        const i = (row * size2 + column) * 4;
+        map[i] = Math.round(255 * (0.5 + dx / scale));
+        map[i + 1] = Math.round(255 * (0.5 + dy / scale));
+        map[i + 2] = 128;
+        map[i + 3] = 255;
+        completed++;
+        if (column % 16 === 15) yield;
+      }
+    }
+    yield;
+    const mapPng = yield* encodePngRows(size2, size2, map);
+    const still = yield* stillLightPixels(planet2, size2);
+    const light = yield* encodePngRows(size2, size2, still.light);
+    const air = yield* encodePngRows(size2, size2, still.air);
+    const glint = yield* encodePngRows(size2, size2, still.glint);
+    output = { size: size2, map: mapPng, light, air, glint };
+  }
+  const iterator = work();
+  return {
+    step(budgetMs) {
+      range(budgetMs, 0.01, 1e3, "Slice budget");
+      const start = clock2();
+      while (!output && clock2() - start < budgetMs) if (iterator.next().value === "rest") break;
+      return { done: output !== void 0, progress: output ? 1 : completed / (size2 * size2 + 1) };
+    },
+    result() {
+      if (!output) throw new Error("Sphere bake is not complete");
+      return output;
+    }
+  };
+}
+
+// src/mods/simian-space/model/planet/highlight-region.ts
+function highlightRegion(planet2, size2) {
+  const { radius: radius2, center: center2 } = planet2.geometry;
+  const [a = 0, b = 0, z = 0] = planet2.light.specular.split(" ").map(Number);
+  const x = -a / 2;
+  const y = -b / 2;
+  const reach = Math.acos(
+    (1 / (255 * Number(HIGHLIGHT.amplitude))) ** (1 / Number(HIGHLIGHT.exponent))
+  );
+  const latitude = Math.asin(Math.max(-1, Math.min(1, y)));
+  const halfTurn = Math.sin(reach) / Math.cos(latitude);
+  const simple = z > 0 && Math.abs(latitude) + reach < Math.PI / 2 && halfTurn < 1;
+  if (!simple) return { x: 0, y: 0, width: 896, height: 896 };
+  const longitude = Math.atan2(x, z);
+  const width = Math.asin(halfTurn);
+  const margin = 4 * planet2.lengths.glintBlur + 3 * planet2.scale;
+  const flat = (angle) => angle / Math.PI * 2;
+  const [left, right] = outline(
+    [Math.asin(Math.max(-1, Math.min(1, x))) - reach, longitude - width],
+    [Math.asin(Math.max(-1, Math.min(1, x))) + reach, longitude + width],
+    flat
+  );
+  const [top, bottom] = outline([latitude - reach], [latitude + reach], flat);
+  const pixel = 896 / size2;
+  const start = (share) => Math.max(0, Math.floor((center2 + share * radius2 - margin) / pixel) * pixel);
+  const end = (share) => Math.min(896, Math.ceil((center2 + share * radius2 + margin) / pixel) * pixel);
+  return {
+    x: start(left),
+    y: start(top),
+    width: end(right) - start(left),
+    height: end(bottom) - start(top)
+  };
+}
+function outline(from, to, flat) {
+  const onBall = (angle) => Math.sin(Math.max(-Math.PI / 2, Math.min(Math.PI / 2, angle)));
+  const places2 = (angles) => [onBall(angles[0] ?? 0), flat(angles.at(-1) ?? 0)];
+  return [Math.min(...places2(from)), Math.max(...places2(to))];
 }
 
 // src/mods/simian-space/model/planet/renderer.ts
@@ -35429,32 +35491,65 @@ function escapeXml(value) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
 
+// src/mods/simian-space/model/planet/soften.ts
+function soften(input, result, deviation, pixelsPerUnit) {
+  const weights = spread(deviation * pixelsPerUnit);
+  const count = weights.length;
+  const kernel = (name, output, order, values) => element("feConvolveMatrix", {
+    in: name,
+    order,
+    kernelMatrix: values.map((v) => v.toFixed(6)).join(" "),
+    divisor: "1",
+    edgeMode: "none",
+    result: output
+  });
+  return count === 3 ? [kernel(input, result, "3", whole(weights.flatMap((a) => weights.map((b) => a * b))))] : [
+    kernel(input, `${result}Row`, `${count} 1`, whole(weights)),
+    kernel(`${result}Row`, result, `1 ${count}`, whole(weights))
+  ];
+}
+function spread(deviation) {
+  const reach = Math.max(1, Math.ceil(2 * deviation - 0.5));
+  const steps = Array.from({ length: 2 * reach + 1 }, (_, i) => i - reach);
+  const bell = (width) => {
+    const values = steps.map((i) => Math.exp(-0.5 * (i / width) ** 2));
+    const sum = values.reduce((total, v) => total + v, 0);
+    return values.map((v) => v / sum);
+  };
+  let low = 0.05, high = 6 + deviation;
+  for (let i = 0; i < 40; i++) {
+    const middle = (low + high) / 2;
+    const variance = bell(middle).reduce((sum, v, j) => sum + v * (steps[j] ?? 0) ** 2, 0);
+    if (variance < deviation * deviation) low = middle;
+    else high = middle;
+  }
+  return bell(low);
+}
+function whole(weights) {
+  const rounded = weights.map((v) => Number(v.toFixed(6)));
+  const middle = (rounded.length - 1) / 2;
+  const missing = 1.00002 - rounded.reduce((sum, v) => sum + v, 0);
+  return rounded.map((v, i) => i === middle ? v + missing : v);
+}
+
 // src/mods/simian-space/model/planet/baked-frame.ts
+var WHOLE = { x: 0, y: 0, width: 896, height: 896 };
+var FULL = { x: "0", y: "0", width: "896", height: "896", preserveAspectRatio: "none" };
 function framePlanet(definition, phase, size2, paths, renderer = "plain") {
   range(phase, 0, 1, "Phase");
   const p = phase === 1 ? 0 : phase;
   const resolved = resolvePlanet(definition);
-  const { geometry } = resolved;
-  const radius2 = geometry.radius;
-  const tile2 = (id, href, offset) => element("g", { id }, [
-    element("image", {
-      href,
-      x: String(448 - 4 * radius2 + ((offset + 0.5) % 1 - 0.5) * 4 * radius2),
-      y: String(448 - radius2),
-      width: String(8 * radius2),
-      height: String(2 * radius2),
-      preserveAspectRatio: "none"
-    })
-  ]);
-  const input = (href, result) => element("feImage", {
+  const { radius: radius2 } = resolved.geometry;
+  const unit = size2 / 896;
+  const tile2 = (href, offset) => element("image", {
     href,
-    x: "0",
-    y: "0",
-    width: "896",
-    height: "896",
-    result,
+    x: String(448 - 4 * radius2 + ((offset + 0.5) % 1 - 0.5) * 4 * radius2),
+    y: String(448 - radius2),
+    width: String(8 * radius2),
+    height: String(2 * radius2),
     preserveAspectRatio: "none"
   });
+  const map = element("feImage", { href: paths.map, ...FULL, result: "map" });
   const project4 = (source, result) => element("feDisplacementMap", {
     in: source,
     in2: "map",
@@ -35463,79 +35558,76 @@ function framePlanet(definition, phase, size2, paths, renderer = "plain") {
     yChannelSelector: "G",
     result
   });
-  const nodes2 = [
-    input(paths.map, "map"),
-    input("#surface", "surface"),
-    // Smooth the projected texel edges before shading. The lower texture tier
-    // has twice the texel pitch. Keep the limb, reflections, and weather sharp.
-    project4("surface", size2 <= 32 ? "globe" : "projectedTerrain"),
-    ...size2 <= 32 ? [] : [
-      element("feGaussianBlur", {
-        in: "projectedTerrain",
-        stdDeviation: size2 <= 96 ? "4.4" : "2.2",
-        result: "globe"
-      })
-    ],
-    input("#clouds", "clouds"),
-    project4("clouds", "lowWeather"),
-    input("#high-clouds", "highClouds"),
-    project4("highClouds", "highWeather"),
-    element(
-      "feMerge",
-      { result: "combinedWeather" },
-      ["lowWeather", "highWeather"].map((name) => element("feMergeNode", { in: name }))
-    ),
-    element("feGaussianBlur", { in: "combinedWeather", stdDeviation: "1.5", result: "weather" }),
-    element(
-      "feMerge",
-      { result: "composite" },
-      ["globe", "shadows", "weather"].map((name) => element("feMergeNode", { in: name }))
-    ),
-    input("#water", "water"),
-    project4("water", "ocean"),
-    element("feComposite", { in: "ocean", in2: "weather", operator: "out", result: "exposed" })
+  const weather = [
+    project4("SourceGraphic", "projectedWeather"),
+    ...soften("projectedWeather", "weather", 1.5, unit)
   ];
+  const terrain = filter("terrain", WHOLE, [
+    map,
+    project4("SourceGraphic", "globe"),
+    ...size2 <= 32 ? [] : soften("globe", "smoothGlobe", size2 <= 96 ? 4.4 : 2.2, unit)
+  ]);
   const graph = new FilterGraph();
-  let globe = graph.source;
-  for (const node of nodes2.slice(0, -1)) {
-    const field = graph.add(node.kind, node.attributes, "screen", "color", {}, node.children);
-    if (node.attributes.result === "composite") globe = field;
-    if (node.attributes.result === "weather") buildCloudShadow(graph, field, resolved);
-  }
-  const water = graph.add(
-    "feComposite",
-    { in: "ocean", in2: "weather", operator: "out", result: "exposed" },
-    "screen",
-    "opacity"
-  );
-  const reflective = buildScreenReflection(graph, water, globe, resolved);
-  const { softLight, lit } = buildDaylight(graph, reflective, resolved);
-  buildAtmosphere(graph, softLight, lit, resolved);
-  const normals = buildNormals(geometry);
+  const clouds2 = add(graph, [map, ...weather]);
+  const shadows = buildCloudShadow(graph, clouds2, resolved);
+  graph.add("feMerge", {}, "screen", "color", {}, [
+    graph.mergeNode(shadows),
+    graph.mergeNode(clouds2)
+  ]);
+  const highlight = filter("highlight", highlightRegion(resolved, size2), [
+    map,
+    project4("SourceGraphic", "ocean"),
+    element("feImage", { href: "#sky", ...FULL, result: "sky" }),
+    project4("sky", "projectedWeather"),
+    ...soften("projectedWeather", "weather", 1.5, unit),
+    element("feComposite", { in: "ocean", in2: "weather", operator: "out", result: "exposed" }),
+    element("feImage", { href: paths.glint, ...FULL, result: "glint" }),
+    element("feComposite", { in: "glint", in2: "exposed", operator: "in" })
+  ]);
+  const still = (href, mode) => element("image", { href, ...FULL, style: `mix-blend-mode:${mode}` });
   const root = element("svg", { xmlns: "http://www.w3.org/2000/svg", viewBox: "0 0 896 896" }, [
     element("defs", {}, [
-      tile2("surface", paths.surface, p),
-      tile2("water", paths.water, p),
-      tile2("clouds", paths.clouds, 2 * p % 1),
-      tile2("high-clouds", paths.highClouds ?? paths.clouds, 3 * p % 1),
-      ...normals.definitions,
-      element(
-        "filter",
-        {
-          id: "planet",
-          x: "0",
-          y: "0",
-          width: "896",
-          height: "896",
-          filterUnits: "userSpaceOnUse",
-          "color-interpolation-filters": "sRGB"
-        },
-        graph.primitives
-      )
+      ...buildNormals(resolved.geometry).definitions.filter((node) => node.kind === "clipPath"),
+      terrain,
+      filter("weather", WHOLE, graph.primitives),
+      element("g", { id: "sky" }, [
+        tile2(paths.clouds, 2 * p % 1),
+        tile2(paths.highClouds ?? paths.clouds, 3 * p % 1)
+      ]),
+      highlight
     ]),
-    normals.content
+    element("g", { "clip-path": "url(#disc)" }, [
+      element("g", { filter: "url(#terrain)" }, [tile2(paths.surface, p)]),
+      element("g", { filter: "url(#weather)" }, [element("use", { href: "#sky" })]),
+      element("g", { filter: "url(#highlight)", style: "mix-blend-mode:screen" }, [
+        tile2(paths.water, p)
+      ]),
+      still(paths.light, "multiply"),
+      still(paths.air, "screen")
+    ])
   ]);
   return serialize(adaptRenderer(root, renderer, size2));
+}
+function add(graph, nodes2) {
+  let field = graph.source;
+  for (const node of nodes2)
+    field = graph.add(node.kind, node.attributes, "screen", "color", {}, node.children);
+  return field;
+}
+function filter(id, region, steps) {
+  return element(
+    "filter",
+    {
+      id,
+      x: String(region.x),
+      y: String(region.y),
+      width: String(region.width),
+      height: String(region.height),
+      filterUnits: "userSpaceOnUse",
+      "color-interpolation-filters": "sRGB"
+    },
+    steps
+  );
 }
 
 // src/mods/simian-space/model/planet/glow.ts
@@ -36777,7 +36869,8 @@ var AgentTurning = class {
   enabled = false;
   screenOpen = false;
   closed = false;
-  baking = false;
+  /** Prepares one picture at a time, and the selected planet beside it while the other rests. */
+  preparing = [];
   dirty = false;
   repaintMs = 0;
   constructor(store, clock2) {
@@ -36902,7 +36995,8 @@ var AgentTurning = class {
         continue;
       }
       if (!s.paths) {
-        if (!(this.baking || s.failed)) this.prepare(s, cx);
+        const busy = s.selected ? this.preparing.some((p) => p.selected) : this.preparing.length > 0;
+        if (!(busy || this.preparing.includes(s))) this.prepare(s, cx);
         continue;
       }
       if (!s.running) {
@@ -36959,14 +37053,18 @@ var AgentTurning = class {
     }
   }
   prepare(s, cx) {
-    this.baking = true;
+    this.preparing.push(s);
+    const rests = () => !s.selected && this.preparing.some((p) => p.selected);
     cx.spawn(async (task) => {
       try {
         s.paths = await this.pipeline.prepare(
           s.def,
           s.size,
           () => this.allowed(s),
-          () => task.sleep(0)
+          async () => {
+            await task.sleep(0);
+            while (rests() && this.allowed(s)) await task.sleep(50);
+          }
         ) ?? void 0;
         if (!s.paths && this.allowed(s)) s.failed = true;
         const protectedPaths = [...this.streams.values(), ...this.bodies.values()].flatMap(
@@ -36976,7 +37074,7 @@ var AgentTurning = class {
       } catch {
         if (this.allowed(s)) s.failed = true;
       } finally {
-        this.baking = false;
+        this.preparing = this.preparing.filter((p) => p !== s);
       }
     });
   }
@@ -37975,8 +38073,8 @@ function helperShareText(rates) {
     parts.push(`${sharePercent(helpers.writtenPerMin, rates.writtenPerMin)} of written`);
   return parts.length ? `Of which helpers ${parts.join(" · ")}` : null;
 }
-function sharePercent(part2, whole) {
-  const percent = part2 / whole * 100;
+function sharePercent(part2, whole2) {
+  const percent = part2 / whole2 * 100;
   if (percent > 0 && percent < 1) return "<1%";
   if (percent > 99 && percent < 100) return ">99%";
   return `${Math.round(percent)}%`;
@@ -41486,14 +41584,14 @@ function renderUsageLine(t, props2) {
   const share = width >= shareWidth ? totals2.helpers : null;
   const hidden = share === null && totals2.helpers !== null ? `${totals2.helpers}
 ` : "";
-  const numbers = h_flex14().items_center().min_w(SPACE.s0).gap(SPACE.s6).child(
+  const numbers2 = h_flex14().items_center().min_w(SPACE.s0).gap(SPACE.s6).child(
     width >= totalsWidth ? text(totalsText(totals2).join(" · ")) : v_flex12().min_w(SPACE.s0).children(totalsText(totals2).map(text))
   );
-  if (share !== null) numbers.child(text(share).text_color(t.textMuted));
+  if (share !== null) numbers2.child(text(share).text_color(t.textMuted));
   return (width >= rowWidth ? h_flex14().items_center() : v_flex12()).id("agents-usage-line").w_full().gap(SPACE.s6).text_color(t.text).text_size(TEXT_SIZE.body).tooltip(
     `${hidden}Tokens per minute over five minutes, including helpers.
 ${totals2.reported} of ${props2.agents} agents reported. Read includes cached input.`
-  ).child(numbers).child(buttons(t, props2));
+  ).child(numbers2).child(buttons(t, props2));
 }
 function totalsText(totals2) {
   return totals2.reported ? [`Read ${totals2.read}`, `Written ${totals2.written} / min`] : ["Tokens/min", "Not reported"];
@@ -42144,8 +42242,8 @@ var carouselPrimitive = definePrimitive({
     const goTo = (nextIdx, d) => {
       const s = ctx.store.get();
       if (s.disabled || s.count <= 0 || !Number.isFinite(nextIdx)) return false;
-      const whole = Math.trunc(nextIdx);
-      const target = whole >= 0 && whole < s.count ? whole : s.loop ? (whole % s.count + s.count) % s.count : clamp(whole, s.count);
+      const whole2 = Math.trunc(nextIdx);
+      const target = whole2 >= 0 && whole2 < s.count ? whole2 : s.loop ? (whole2 % s.count + s.count) % s.count : clamp(whole2, s.count);
       return change("index", target, { reason: d?.reason ?? "imperative", source: d?.source });
     };
     const roving = createRovingFocus(ctx, {
@@ -44660,11 +44758,11 @@ function renderEventsTab(props2) {
   const noteZone = div40().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.textDim).child(presentation.uncollectedNote);
   const filterZone = h_flex25().gap(SPACE.s6).flex_wrap().children(
     presentation.filters.map(
-      (filter) => toggleChip(t, {
-        id: `ev-filter-${filter.id}`,
-        label: filter.label,
-        active: effectiveFilter === filter.id,
-        onClick: (cx) => handlers.onFilterEventKind(filter.id, cx)
+      (filter2) => toggleChip(t, {
+        id: `ev-filter-${filter2.id}`,
+        label: filter2.label,
+        active: effectiveFilter === filter2.id,
+        onClick: (cx) => handlers.onFilterEventKind(filter2.id, cx)
       })
     )
   );
@@ -49771,17 +49869,17 @@ function markShapes(id, mark, centres, radius2, color2, tokens4, setOff = false)
   const shapes = [];
   if (setOff) shapes.push(...groundShapes(id, centres, radius2, tokens4));
   const others = rest.map(([x, y]) => markOutlines(mark, x, y, radius2));
-  markOutlines(mark, first[0], first[1], radius2).forEach((outline, index) => {
+  markOutlines(mark, first[0], first[1], radius2).forEach((outline2, index) => {
     shapes.push({
       id: `${id}-${index}`,
-      points: outline.points,
+      points: outline2.points,
       moreLines: others.flatMap((outlines) => {
         const same = outlines[index];
         return same === void 0 ? [] : [same.points];
       }),
       closed: true,
-      fill: outline.solid ? color2 : tokens4.colors.well,
-      ...outline.solid ? {} : { strokeColor: color2, strokeWidth: outline.border * radius2 }
+      fill: outline2.solid ? color2 : tokens4.colors.well,
+      ...outline2.solid ? {} : { strokeColor: color2, strokeWidth: outline2.border * radius2 }
     });
   });
   return shapes;
@@ -54980,7 +55078,7 @@ var CARD_NAME_SIZES = [
   TEXT_SIZE.body
 ];
 var BAND_NAME_SIZES = [TEXT_SIZE.subhead, TEXT_SIZE.lead, TEXT_SIZE.body, TEXT_SIZE.compact, TEXT_SIZE.caption];
-function renderFactoryOverview(t, factories, now, width, height, focus2, open, retry, add, skies, handle, looks2) {
+function renderFactoryOverview(t, factories, now, width, height, focus2, open, retry, add2, skies, handle, looks2) {
   const resolvedLooks = looks2 ?? resolveFactoryLooksMap(
     EMPTY_FACTORY_LOOKS,
     factories.map((f) => f.id)
@@ -55075,7 +55173,7 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
       icon: ICONS.plus,
       label: "Factory",
       tooltip: "Add factory",
-      onClick: add
+      onClick: add2
     })
   );
   const items = [heading];
@@ -60731,12 +60829,12 @@ function markShapes2(options) {
   const key = `${mark}/${color2}/${behind}/${size2}/${radius2}`;
   let shapes = shapesOf.get(key);
   if (shapes === void 0) {
-    shapes = markOutlines(mark, size2 / 2, size2 / 2, radius2).map((outline, index) => ({
+    shapes = markOutlines(mark, size2 / 2, size2 / 2, radius2).map((outline2, index) => ({
       id: `series-mark-${index}`,
-      points: outline.points,
+      points: outline2.points,
       closed: true,
-      fill: outline.solid ? color2 : behind,
-      ...outline.solid ? {} : { strokeColor: color2, strokeWidth: outline.border * radius2 }
+      fill: outline2.solid ? color2 : behind,
+      ...outline2.solid ? {} : { strokeColor: color2, strokeWidth: outline2.border * radius2 }
     }));
     shapesOf.set(key, shapes);
   }
@@ -73598,18 +73696,18 @@ var SnapshotStore = class {
 };
 
 // src/mods/simian-space/runtime/registration-view.ts
-function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add, width = 0, scroll, looks2) {
+function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2, width = 0, scroll, looks2) {
   const { label: label3, row, panel: panel3, action, notice } = registrationParts(t, state.busy);
-  if (add || snapshot.mode !== "demo") {
+  if (add2 || snapshot.mode !== "demo") {
     const failed = state.registerState === "failed" && !state.busy;
     if (failed)
       return panel3().id("registration-error").child(label3(state.registerNotice ?? "Cannot read the factory register.", true)).child(
         label3("Check data/simian-space/factories.json in this Herdr home, then read it again.")
       ).child(action("retry", "Read again", (cx) => state.readAgain(cx)));
-    if (add ? state.registerState === "pending" : !state.register)
+    if (add2 ? state.registerState === "pending" : !state.register)
       return panel3().id("registration-pending").child(label3("Reading registered factories…"));
   }
-  if (add) {
+  if (add2) {
     const paused = state.allPaused;
     const card3 = renderCard(
       { skin: SIMIAN_SPACE_SKIN, tokens: simianSpaceTokens() },
@@ -73620,7 +73718,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
         bodyZone: label3(
           paused ? "In Settings, choose More › Resume on a paused factory." : "A factory reads a GitHub Projects board; Simian Space only writes when you press Create board in Settings."
         ),
-        footerZone: action("open", paused ? "Resume a factory" : "+ Add factory", add)
+        footerZone: action("open", paused ? "Resume a factory" : "+ Add factory", add2)
       }
     );
     return scrollArea2({
@@ -74434,7 +74532,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "88a5a6183f7529e6" : "source";
+var BUILD_MARK = true ? "e622fce9ad9613c3" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -75180,17 +75278,17 @@ var AtlasPositions = class _AtlasPositions {
     const previous = this.sites;
     const sites = /* @__PURE__ */ new Map();
     let changed = false;
-    const add = (source, parent) => {
+    const add2 = (source, parent) => {
       const site = describe(source, parent);
       const old = previous.get(site.key);
       if (!old || old.parent?.key !== parent?.key || old.radius !== site.radius) changed = true;
       parent?.children.push(site);
       sites.set(site.key, site);
     };
-    for (const machine of snapshot.machines) add(machine, null);
+    for (const machine of snapshot.machines) add2(machine, null);
     for (const system of snapshot.systems) {
       const parent = sites.get(`galaxy/${system.machineId}`);
-      if (parent) add(system, parent);
+      if (parent) add2(system, parent);
     }
     const children = /* @__PURE__ */ new Map();
     const queue = [];
@@ -75205,7 +75303,7 @@ var AtlasPositions = class _AtlasPositions {
     for (const body of queue) {
       if (sites.has(`world/${body.id}`)) continue;
       const parent = (body.parentId ? sites.get(`world/${body.parentId}`) : void 0) ?? sites.get(`star/${body.systemId}`);
-      if (parent) add(body, parent);
+      if (parent) add2(body, parent);
       for (const child of children.get(body.id) ?? []) queue.push(child);
     }
     const nodes2 = Array.from(sites.values());
@@ -75561,9 +75659,9 @@ function spiral(id, density) {
       const dx = Math.cos(theta), dy = Math.sin(theta) * lift;
       const ax = dx * roll2 - dy * pitch, ay = dy * roll2 + dx * pitch;
       const strength = (1 - u * 0.75) * (1.3 + density * 0.4);
-      const spread = (random2() + random2() + random2() - 1.5) * strength * 2.7;
-      const x = 50 + ax * (radius2 + spread) - ay * (random2() - 0.5) * strength * 2;
-      const y = 50 + ay * (radius2 + spread) + ax * (random2() - 0.5) * strength * 2;
+      const spread2 = (random2() + random2() + random2() - 1.5) * strength * 2.7;
+      const x = 50 + ax * (radius2 + spread2) - ay * (random2() - 0.5) * strength * 2;
+      const y = 50 + ay * (radius2 + spread2) + ax * (random2() - 0.5) * strength * 2;
       if (i % 3 === 0) {
         const length = 1.4 + random2() * 3.4;
         const layer2 = i % 9 === 0 ? filaments : haze;
@@ -81832,10 +81930,10 @@ function unescaped(value) {
   if (!value.includes("&")) return value;
   return value.replace(
     /&(?:#x([0-9a-f]{1,6})|#([0-9]{1,7})|(amp|lt|gt|quot|apos));/gi,
-    (whole, hex, decimal, name) => {
-      if (name !== void 0) return NAMED.get(name) ?? whole;
+    (whole2, hex, decimal, name) => {
+      if (name !== void 0) return NAMED.get(name) ?? whole2;
       const code = hex !== void 0 ? Number.parseInt(hex, 16) : Number(decimal);
-      return code <= 1114111 ? String.fromCodePoint(code) : whole;
+      return code <= 1114111 ? String.fromCodePoint(code) : whole2;
     }
   );
 }
@@ -86472,8 +86570,8 @@ async function readRepositoryActivity(repositories, source) {
   for (const kind of ["merged", "closed"]) {
     const seen = /* @__PURE__ */ new Set();
     for (const scope of scopes) {
-      const filter = kind === "merged" ? "is:pr is:merged merged" : "is:issue is:closed closed";
-      const query = `${scope} ${filter}:>=${since2}`;
+      const filter2 = kind === "merged" ? "is:pr is:merged merged" : "is:issue is:closed closed";
+      const query = `${scope} ${filter2}:>=${since2}`;
       let cursor = null;
       const initial = seen.size;
       let expected;
@@ -86959,22 +87057,22 @@ function recordState(record, names, notes2, nowMs) {
   }
   if (keys.length === 0) return { kind: "not-started" };
   const repos = keys.map((key) => repositoryOf(record, key));
-  const whole = wholeRecord(record, keys, repos);
+  const whole2 = wholeRecord(record, keys, repos);
   const pausedUntilMs = laterOf(notes2.pausedUntilMs, record?.pausedUntilMs ?? null);
   if (pausedUntilMs !== null && pausedUntilMs > nowMs) {
     const paused = { kind: "paused", untilMs: pausedUntilMs, reason: "rate-limit" };
-    return whole === null ? { ...paused, record: null } : { ...paused, ...whole.kept };
+    return whole2 === null ? { ...paused, record: null } : { ...paused, ...whole2.kept };
   }
   if (notes2.failure !== null) {
-    if (whole !== null) {
+    if (whole2 !== null) {
       const reason = notes2.failure === "read-failed" ? "update-failed" : "not-saved";
-      return { kind: "stale", ...whole.kept, readAtMs: whole.readAtMs, reason };
+      return { kind: "stale", ...whole2.kept, readAtMs: whole2.readAtMs, reason };
     }
     const unfinished = repos.filter((repo) => !firstReadingComplete(repo)).map((r) => r.name);
     return { kind: "failed", reason: notes2.failure, repositories: unfinished };
   }
-  if (whole === null) return unfinishedState(repos);
-  const { kept: kept2, readAtMs } = whole;
+  if (whole2 === null) return unfinishedState(repos);
+  const { kept: kept2, readAtMs } = whole2;
   const readHereMs = Math.min(...repos.map((repo) => repo.updatedMs ?? record?.writtenMs ?? nowMs));
   if (nowMs - readHereMs > RECORD_STALE_MS) {
     return { kind: "stale", ...kept2, readAtMs, reason: "out-of-date" };
@@ -86988,9 +87086,9 @@ function pausedFactoryState(record, notes2) {
   const keys = record?.listed ?? [];
   if (keys.length === 0) return { kind: "not-started" };
   const repos = keys.map((key) => repositoryOf(record, key));
-  const whole = wholeRecord(record, keys, repos);
-  if (whole === null) return unfinishedState(repos);
-  return { kind: "stale", ...whole.kept, readAtMs: whole.readAtMs, reason: "factory-paused" };
+  const whole2 = wholeRecord(record, keys, repos);
+  if (whole2 === null) return unfinishedState(repos);
+  return { kind: "stale", ...whole2.kept, readAtMs: whole2.readAtMs, reason: "factory-paused" };
 }
 function wholeRecord(record, keys, repos) {
   const readAtMs = repos.every(firstReadingComplete) ? readAtOf(repos) : null;
@@ -89576,9 +89674,9 @@ function strands() {
   const rng = randomSource(19061);
   const normal = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
   const lines = [];
-  for (const [x, y, a, b, c, d, u, v, spread, strength, count] of CINDER_STRAND_BONES) {
+  for (const [x, y, a, b, c, d, u, v, spread2, strength, count] of CINDER_STRAND_BONES) {
     for (let i = 0; i < count; i += 1) {
-      const j = (n, amount = 1) => Math.round(n + spread * normal() * amount);
+      const j = (n, amount = 1) => Math.round(n + spread2 * normal() * amount);
       const pts = [
         j(x, 1.4),
         j(y, 1.4),
@@ -89589,7 +89687,7 @@ function strands() {
         j(u),
         j(v)
       ];
-      const palette2 = spread < 10 ? COPPER_HOT : COPPER_WARM;
+      const palette2 = spread2 < 10 ? COPPER_HOT : COPPER_WARM;
       const color2 = palette2[i % 4];
       lines.push(
         `<path stroke="${color2}" stroke-width="${fmt2(0.29 + 1.05 * rng() ** 3)}" opacity="${fmt2(strength * (0.42 + rng()))}" d="M${pts[0]} ${pts[1]}C${pts.slice(2).join(" ")}"/>`
@@ -90311,11 +90409,11 @@ function allocate(place2, choices2, group2, slots, key) {
   const retired = /* @__PURE__ */ new Map();
   const used = /* @__PURE__ */ new Set();
   const departed = /* @__PURE__ */ new Map();
-  const numbers = /* @__PURE__ */ new Set();
+  const numbers2 = /* @__PURE__ */ new Set();
   for (const [id, value] of choices2) {
     if (!id.startsWith(group2)) continue;
     if (value >= slots) {
-      if (present.has(id)) numbers.add(Math.floor(value / slots));
+      if (present.has(id)) numbers2.add(Math.floor(value / slots));
       else departed.set(Math.floor(value / slots), id);
     } else {
       used.add(value);
@@ -90350,7 +90448,7 @@ function allocate(place2, choices2, group2, slots, key) {
       retired.delete(slot);
     }
     if (best < 0) {
-      while (numbers.has(nextNumber)) nextNumber++;
+      while (numbers2.has(nextNumber)) nextNumber++;
       const former = departed.get(nextNumber);
       if (former !== void 0) choices2.delete(former);
       choices2.set(id, slots * nextNumber + slot);

@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -252,6 +261,33 @@ describe('SvgPlanetAssetStore', () => {
     expect(remaining.filter((n) => n.startsWith('bake-'))).toHaveLength(4);
     expect(remaining.filter((n) => n.startsWith('sphere-'))).toHaveLength(4);
   });
+});
+
+test('files of an earlier version leave a full folder first', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'simian-bake-old-'));
+  tempDirs.push(home);
+  herdrMock.checking = () => false;
+  herdrMock.appHome = () => home;
+  const dir = join(home, 'data', 'simian-space', 'planets');
+  mkdirSync(dir, { recursive: true });
+  herdrMock.readTextFile = async (path) => readFileSync(path, 'utf8');
+  const old = Array.from({ length: 512 }, (_, i) => `bake-earlier-${i}-surface.png`);
+  for (const name of old) writeFileSync(join(dir, name), '0');
+  writeFileSync(join(dir, 'baked-index.json'), JSON.stringify(old));
+  const store = new SvgPlanetAssetStore();
+  const byte = new Uint8Array([0]);
+  const textures = { surface: byte, water: byte, clouds: byte, highClouds: byte };
+  const made: string[] = [];
+  for (const def of buildDistinctLoadTestDefinitions(3)) {
+    expect(await store.probeBakedTextures(def)).toBeNull();
+    const paths = await store.saveBakedTextures(def, { width: 32, height: 16, ...textures });
+    made.push(...Object.values(paths ?? {}));
+    await store.trimBakes([]);
+  }
+  expect(made).toHaveLength(12);
+  expect(made.every((path) => existsSync(path))).toBe(true);
+  const left = readdirSync(dir).filter((name) => name.startsWith('bake-earlier-'));
+  expect(left.toSorted()).toEqual(old.slice(12).toSorted());
 });
 
 test('bake LRU protects referenced files and bounds disk PNGs', async () => {

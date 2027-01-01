@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "88a5a6183f7529e6" : "source";
+var BUILD_MARK = true ? "e622fce9ad9613c3" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -53441,9 +53441,9 @@ function hitTestPieSlice(slices, localX, localY, cx, cy, innerRadius, outerRadiu
   return bestIndex;
 }
 function circularIntervalDistance(angle, start, end) {
-  const offsets = [0, -FULL_TURN_RAD, FULL_TURN_RAD];
+  const offsets2 = [0, -FULL_TURN_RAD, FULL_TURN_RAD];
   let best = Number.POSITIVE_INFINITY;
-  for (const offset of offsets) {
+  for (const offset of offsets2) {
     const candidate = angle + offset;
     if (candidate >= start && candidate <= end) return 0;
     const dist = Math.min(Math.abs(candidate - start), Math.abs(candidate - end));
@@ -72194,10 +72194,35 @@ var CRC_TABLE = (() => {
 })();
 
 // src/mods/simian-space/model/planet/bake.ts
-var PLANET_BAKE_VERSION = "relief-2";
+var PLANET_BAKE_VERSION = "light-1";
 
-// src/mods/simian-space/model/body/png.ts
-var PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+// src/mods/simian-space/model/planet/normals.ts
+var depthOffsets = [
+  "0",
+  ".15",
+  ".3",
+  ".4",
+  ".5",
+  ".6",
+  ".7",
+  ".75",
+  ".8",
+  ".85",
+  ".9",
+  ".93",
+  ".95",
+  ".97",
+  ".98",
+  ".99",
+  ".995",
+  ".998",
+  ".9995",
+  "1"
+];
+
+// src/mods/simian-space/model/planet/still-light.ts
+var offsets = depthOffsets.map(Number);
+var depths = offsets.map((r) => Math.round(255 * Math.sqrt(1 - r * r)));
 
 // src/mods/simian-space/model/planet/presets.ts
 var ocean = {

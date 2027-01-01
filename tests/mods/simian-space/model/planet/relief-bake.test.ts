@@ -4,13 +4,17 @@ import { createFlatTerrainBake } from '../../../../../src/mods/simian-space/mode
 import { encodePngRows } from '../../../../../src/mods/simian-space/model/planet/png-rows.ts';
 import { planetPresets } from '../../../../../src/mods/simian-space/model/planet/presets.ts';
 
-test('row encoder yields exactly once per row and preserves pixels', () => {
+test('row encoder compresses in a slice of its own and preserves pixels', () => {
   const pixels = Uint8Array.from({ length: 32 * 16 * 4 }, (_, i) => i % 251);
   const job = encodePngRows(32, 16, pixels);
-  for (let y = 0; y < 16; y++) expect(job.next().done).toBe(false);
+  for (let y = 0; y < 16; y++) expect(job.next()).toEqual({ done: false, value: undefined });
+  // One rest before the host compresses and one after it.
+  expect(job.next()).toEqual({ done: false, value: 'rest' });
+  expect(job.next()).toEqual({ done: false, value: 'rest' });
   const result = job.next();
   expect(result.done).toBe(true);
   if (!result.done) throw new Error('Incomplete');
+  expect(result.value.length).toBeLessThan(pixels.length);
   const png = Buffer.from(result.value);
   const parts: Uint8Array[] = [];
   for (let o = 8; o < png.length; ) {

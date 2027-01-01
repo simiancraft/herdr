@@ -2,12 +2,12 @@ import { type PlanetDefinition, range } from './definition.ts';
 import { createFlatTerrainBake } from './flat-terrain.ts';
 import { createFlatWeatherBake } from './flat-weather.ts';
 import { periodicBorder } from './periodic-border.ts';
-import { encodePngRows } from './png-rows.ts';
+import { encodePngRows, type Rest } from './png-rows.ts';
 
 /** Include in disk cache keys. Bump when texture or sphere bytes can change.
  * The matching versioned digest fixture covers both bake outputs.
  */
-export const PLANET_BAKE_VERSION = 'relief-2';
+export const PLANET_BAKE_VERSION = 'light-1';
 
 /** Periodic terrain and weather from the shared flat graph. */
 export function createPlanetBake(
@@ -34,7 +34,7 @@ export function createPlanetBake(
       }
     | undefined;
   const highClouds = new Uint8Array(clouds.length);
-  function* work() {
+  function* work(): Generator<Rest | undefined> {
     const weatherJob = createFlatWeatherBake(definition, width, height, Date.now, {
       sourceWidth: options.weatherSourceWidth,
     });
@@ -103,7 +103,7 @@ export function createPlanetBake(
     step(budgetMs: number) {
       range(budgetMs, 0.01, 1000, 'Slice budget');
       const start = clock();
-      while (!output && clock() - start < budgetMs) iterator.next();
+      while (!output && clock() - start < budgetMs) if (iterator.next().value === 'rest') break;
       return {
         done: output !== undefined,
         progress: output ? 1 : completed / (width * height + 1),
