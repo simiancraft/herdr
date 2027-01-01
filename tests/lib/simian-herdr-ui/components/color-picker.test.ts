@@ -365,6 +365,24 @@ describe('components/color-picker', () => {
     }
   });
 
+  test('the compact picker fits a card of 212 px, with its presets in as many rows as they need', () => {
+    const presets = Array.from({ length: 10 }, (_unused, at) => ({
+      value: `#38bd${10 + at}`,
+      label: `Color ${at}`,
+    }));
+    const view = mountKit((ctx) =>
+      renderColorPicker(ctx, { id: 'cp-narrow', density: 'compact', presets }),
+    );
+    try {
+      const callsOf = (id: string) => findNodeById(view.root(), id)?.calls ?? [];
+      const least = callsOf('cp-narrow').find(({ method }) => method === 'min_w')?.args[0];
+      expect(Number(least)).toBeLessThanOrEqual(212);
+      expect(callsOf('cp-narrow-presets').map(({ method }) => method)).toContain('flex_wrap');
+    } finally {
+      view.dispose();
+    }
+  });
+
   test('is listed in the catalogue', () => {
     expect(COLOR_PICKER_CATALOGUE_ENTRY.id).toBe('color-picker');
     expect(COLOR_PICKER_CATALOGUE_ENTRY.title).toBe('Color Picker');

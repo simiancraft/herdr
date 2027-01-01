@@ -27,7 +27,7 @@ export function buildNeutralColorPickerSkin(t: KitTokens): ComponentSkinParts {
       },
       densities: {
         compact: {
-          minWidth: t.space.s32 * 7,
+          minWidth: t.space.s32 * 6,
           padding: t.space.s8,
           gap: t.space.s6,
         },

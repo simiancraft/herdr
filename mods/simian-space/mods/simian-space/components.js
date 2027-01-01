@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "d616bf44ebdf4197" : "source";
+var BUILD_MARK = true ? "59b885919e266271" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -3873,7 +3873,7 @@ function buildNeutralColorPickerSkin(t) {
       },
       densities: {
         compact: {
-          minWidth: t.space.s32 * 7,
+          minWidth: t.space.s32 * 6,
           padding: t.space.s8,
           gap: t.space.s6
         },
@@ -33394,6 +33394,7 @@ function renderColorPicker(context, options) {
       })
     )
   });
+  presetsEl?.flex_wrap();
   return partEl(instance.part("root"), {
     container: "column",
     tooltip: tooltip2,
