@@ -1,11 +1,12 @@
 import { h_flex, v_flex } from 'gpui-base';
-import { type Color, type Context, div, type Path } from 'gpui-kit';
+import { type Color, type Context, div, type Path, svg } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { ICONS } from '../../model/assets.ts';
 import { button } from '../../ui/button.ts';
+import { iconWord } from '../../ui/icon-word.ts';
 import { scrollArea } from '../../ui/scroll-area.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
-import { OPACITY, RADIUS, RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
+import { ICON_SIZE, OPACITY, RADIUS, RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 
 const HIDDEN = 0;
 interface Dot {
@@ -181,7 +182,12 @@ export function drawMinimap({
     .hover((s) => s.bg(t.hoverBg))
     .tooltip('Choose a place')
     .child(div().flex_1().min_w(0).truncate().child(caption))
-    .child(open ? '▾' : '▴');
+    .child(
+      svg(open ? ICONS.chevronDown : ICONS.chevronUp)
+        .size(ICON_SIZE.sm)
+        .flex_none()
+        .text_color(t.text),
+    );
   bar.child(onPressClick(trigger, choose, (_, cx) => toggle(cx), { stopMouseDown: true }));
   const panel = v_flex()
     .absolute()
@@ -205,6 +211,7 @@ export function drawMinimap({
     const rows = options.map(({ site }) => {
       const label = site.name + (site.parent ? ` · ${site.parent.name}` : '');
       const id = `choose-${site.key}`;
+      const chosen = pin?.site.key === site.key;
       return onPressClick(
         div()
           .id(id)
@@ -217,9 +224,13 @@ export function drawMinimap({
           .text_size(TEXT_SIZE.caption)
           .truncate()
           .tooltip(label)
-          .text_color(pin?.site.key === site.key ? t.cyan : t.text)
+          .text_color(chosen ? t.cyan : t.text)
           .hover((s) => s.bg(t.hoverBg))
-          .child((pin?.site.key === site.key ? '✓ ' : '') + label),
+          .child(
+            chosen
+              ? iconWord({ icon: ICONS.finished, spoken: 'Chosen', word: label, color: t.cyan })
+              : label,
+          ),
         id,
         (_, cx) => jump(site.key, cx),
         { stopMouseDown: true },

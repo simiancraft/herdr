@@ -131,27 +131,27 @@ function hashRecordedTree(root: unknown): string {
 const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   [
     'Live narrow Universe workspace (870x535)',
-    '1261e9626790ea7bcfbc376422de0fe68214845dfe356081177a6feb07012d54',
+    '8731ab7ed31522864dd16ff6d1ab3bc1b35c3f9837725c58c45e23e8dcae5bd4',
   ],
   [
     'Live narrow Galaxy workspace (870x535)',
-    'd0702fb5eb30e35eeace8070a0e08c9ee6c4698181367e5f3a777c7a1f7e254d',
+    '340b247b08b0a8999a4ec9964344a48e2f989e2e518bf6d81ed9216022929f6b',
   ],
   [
     'Live narrow System workspace (870x535)',
-    'ff713797ae79b91e384adb64ab325b8b4b74dc71a1b596def2ae36b5a03b7f27',
+    '6a0a8f93511d39b67f829a841d56af915fbdcd7660b0d3f9598c648dc686f61b',
   ],
   [
     'System workspace under Context scan (870x535)',
-    '7f04747e1057ccf24ca20de9a3d4974b7fdbee0930710d8080dd4ad0c56bff2a',
+    '631eb312821034b3e14be71d641503018809225591f2690614ed605785b8c825',
   ],
   [
     'Zoomed Planet workspace (870x535)',
-    'fd5052735ce8d381a13f7d5eda92983efa24918862bc2f2fbefa1a8532ca331e',
+    'b2471a14ff895f23a67fe86a5351c2a77cdbf4605ba59af4103aa13b42e52e3b',
   ],
   [
     'Zoomed Moon workspace (870x535, jump to parent)',
-    '9d4df9adb7018f767f6cbf72aeb5f5910aca2c0b695598a882a978b251d0ef4b',
+    '6897b02b06a07bac63919c38e164d844d244bae8f7ada24364a4279414d33a03',
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
@@ -184,7 +184,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Left rail Factory card (wide)',
-    'c836606406150ecee5d4a624f008c2cf00e4d3c7b18297fa843d64899687d8a8',
+    'e2449c6d5bb76c47c482b4a9ddbc8e4a7705cc3ff53d1ba6d57d4339118478c4',
   ],
   [
     'Station inspector lane (172 cards)',
@@ -196,7 +196,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Needs you inspector (30 queued requests)',
-    'b6ac243d1d1f605a8b18ce6d9aea63e2146c86cebc3ef6660676373087e07d01',
+    'b07ff4bb84e876d71ead3a1f42cb644d77c65d3e1f696ce130d6e231dec1b334',
   ],
   [
     'Agent inspector (blocked planet with 3 moons)',
@@ -236,19 +236,19 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Agents tab wide (1280px, 48 rows)',
-    '8162c4746a2b146795dd0aa7b20f8aff565f95df569ec2cf854ebee0b5e5a206',
+    'f8da71aa87288dd3e7e78a9673a7776884e0ff4e0864b8a49c20928149324e35',
   ],
   [
     'Agents tab compact (760px, 48 rows)',
-    '46b4d65a225bef6f516c45e823c70576aebd8b6c1487393283dc915d0af9e78a',
+    '58cda0411183d954684f0750459d54be49d09e6cb6c4bea5f44ff884087fc1dc',
   ],
   [
     'Agents tab tiles (1280px, 48 rows)',
-    '722513e00e3d8f25646ce65d63cc429efd7dfce775d83f32b402eabf304b765b',
+    '91db6b7135ebebd48ef9f85871647e7fd63d733fce3f79c0e823d3fdcec124bc',
   ],
   [
     'Agents tab combined (1280px, 48 rows)',
-    '9775ed37a6b5047119048cf838a1dff2e4f9f2837cb8234b18734f423ac774ff',
+    '355410317641c792216662fc6aa13c6ba4e439bc23308c3e8e2cf45eb6946f20',
   ],
   [
     'Events tab wide (1280px, 50 rows)',

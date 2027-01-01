@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   bodyLabel,
+  bodyWords,
   describeBodyLocation,
   formatAgentCompactLocation,
   formatBodyLocationRows,
@@ -36,6 +37,11 @@ describe('bodyLabel and formatRoleHeading', () => {
   test('prefixes moons with crescent glyph and keeps planets bare', () => {
     expect(bodyLabel({ label: 'Helios', role: 'planet' })).toBe('Helios');
     expect(bodyLabel({ label: 'Relay', role: 'moon' })).toBe('☾ Relay');
+  });
+
+  test('says in words that a name is a moon where no icon can be drawn', () => {
+    expect(bodyWords({ label: 'Helios', role: 'planet' })).toBe('Helios');
+    expect(bodyWords({ label: 'Relay', role: 'moon' })).toBe('Moon Relay');
   });
 
   test('uses glossary selection headings', () => {

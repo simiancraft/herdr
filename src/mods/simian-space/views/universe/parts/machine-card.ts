@@ -3,7 +3,7 @@ import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { galaxyBody } from '../../../bodies/galaxy.ts';
-import { ART } from '../../../model/assets.ts';
+import { ART, ICONS } from '../../../model/assets.ts';
 import {
   formatAttentionBadge,
   formatConnection,
@@ -173,7 +173,7 @@ function renderMachineMetricsRow(
     .child(
       labelValue(t, {
         variant: 'metric',
-        glyph: '◎',
+        icon: ICONS.solarSystem,
         value: String(systemCount),
         label: systemCount === 1 ? 'system' : 'systems',
         accent: t.textMuted,
@@ -182,7 +182,7 @@ function renderMachineMetricsRow(
     .child(
       labelValue(t, {
         variant: 'metric',
-        glyph: '●',
+        icon: ICONS.agents,
         value: String(machine.totalAgents),
         label: machine.totalAgents === 1 ? 'agent' : 'agents',
         accent: t.text,
@@ -192,7 +192,7 @@ function renderMachineMetricsRow(
       el.child(
         labelValue(t, {
           variant: 'metric',
-          glyph: '◈',
+          icon: ICONS.working,
           value: String(machine.liveWorkingCount),
           label: 'working',
           accent: t.working,

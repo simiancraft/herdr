@@ -350,6 +350,13 @@ describe('Inspector and Factory views', () => {
     expect(localCard).not.toBeNull();
     expect(collectText(unavailableCard as RecordedNode)).toContain(UNAVAILABLE_LAST_KNOWN_LABEL);
     expect(collectText(localCard as RecordedNode)).not.toContain(UNAVAILABLE_LAST_KNOWN_LABEL);
+
+    const names = (card: RecordedNode | null) => card?.childNodes[0]?.childNodes[0]?.childNodes[0];
+    const moonMark = names(unavailableCard)?.childNodes[0];
+    expect(moonMark?.kind).toBe('svg');
+    expect(lastCallArg(moonMark as RecordedNode, 'accessibility_label')).toBe('Moon');
+    expect(collectText(unavailableCard as RecordedNode)).toContain('UnavailableHelper');
+    expect(names(localCard)?.childNodes).toHaveLength(0);
   });
 
   test('Factory canvas renders #factory-config-notice in every load state', () => {

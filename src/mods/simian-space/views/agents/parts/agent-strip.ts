@@ -20,11 +20,11 @@ import {
   tileHeight,
   tileInfoHeight,
 } from '../../../model/agent-tiles.ts';
-import { ART } from '../../../model/assets.ts';
+import { ART, ICONS } from '../../../model/assets.ts';
 import { agentIdentity } from '../../../model/body/agent-worlds.ts';
 import { modelScale } from '../../../model/body/orbit-rate.ts';
 import {
-  bodyLabel,
+  bodyWords,
   formatSoftwareLine,
   TERMINAL_AGE_TOOLTIP,
 } from '../../../model/format/agent.ts';
@@ -35,8 +35,9 @@ import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
-import { FLOW_SLOT, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { FLOW_SLOT, ICON_SIZE, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import { agentUsage } from './agent-usage.ts';
 
 import { endedTile } from './ended-place.ts';
@@ -138,7 +139,7 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
     return button(p.t, {
       id: `agent-strip-${direction}`,
       size: 'icon',
-      label: previous ? '←' : '→',
+      icon: previous ? ICONS.chevronLeft : ICONS.chevronRight,
       tooltip: label,
       disabled: !planet,
       onClick: (cx) => {
@@ -230,7 +231,7 @@ export function renderTile(
         ?.blocked.find((m) => !isHostUnavailable(m, p.index))
     : undefined;
   const waitAge = waiting ? formatShortAge(waiting.sinceMs, p.nowMs, waiting.sinceSource) : null;
-  const name = bodyLabel(planet);
+  const name = planet.label;
   const software = formatSoftwareLine(planet);
   const world = p.worlds?.lookup(
     planet,
@@ -265,9 +266,11 @@ export function renderTile(
   )
     .gap(SPACE.s5)
     .children([
-      ...(off ? [metric(t, visible, '◔', 'Off', t.textDim, AGENT_USAGE_OFF_TOOLTIP)] : []),
-      metric(t, visible, '◷', age, t.text, ageTip),
-      metric(t, visible, '◌', String(moons.length), t.textMuted, 'Direct helpers'),
+      ...(off
+        ? [metric(t, visible, ICONS.context, 'Off', t.textDim, AGENT_USAGE_OFF_TOOLTIP)]
+        : []),
+      metric(t, visible, ICONS.time, age, t.text, ageTip),
+      metric(t, visible, ICONS.moon, String(moons.length), t.textMuted, 'Direct helpers'),
     ]);
   let stackHeight = -SPACE.s2;
   const satellites = (visible ? moons : moons.slice(0, MAX_ORBITS)).map((moon) => {
@@ -282,7 +285,7 @@ export function renderTile(
         moon.status === 'blocked' ? 'attention' : moon.status === 'error' ? 'error' : 'none',
       selected: p.selection.kind === 'body' && p.selection.bodyId === moon.id,
       tooltip: visible
-        ? `${bodyLabel(moon)} · ${STATUS_PRESENTATION[moon.status].label}\n${formatSoftwareLine(moon)}${off ? '' : `\n${usageText(moon).tip}`}`
+        ? `${bodyWords(moon)} · ${STATUS_PRESENTATION[moon.status].label}\n${formatSoftwareLine(moon)}${off ? '' : `\n${usageText(moon).tip}`}`
         : undefined,
       onClick: visible ? (cx) => p.navigate(moon.id, true, cx) : undefined,
     });
@@ -309,7 +312,7 @@ export function renderTile(
       .gap(SPACE.s8)
       .text_size(TEXT_SIZE.caption)
       .text_color(status)
-      .child(div().flex_none().child(`${state.glyph} ${state.label}`))
+      .child(iconWord({ icon: state.icon, word: state.label, color: status }).flex_none())
       .child(
         waiting
           ? button(t, {
@@ -317,8 +320,9 @@ export function renderTile(
                 waiting.parentId === planet.id
                   ? `agent-request-${waiting.id}`
                   : `agent-request-via-${planet.id}-${waiting.id}`,
-              label: `! ${bodyLabel(waiting).slice(0, 14)}${waitAge ? ` · ${waitAge}` : ''}`,
-              tooltip: `${bodyLabel(waiting)} needs you`,
+              icon: ICONS.attention,
+              label: `${waiting.label.slice(0, 14)}${waitAge ? ` · ${waitAge}` : ''}`,
+              tooltip: `${bodyWords(waiting)} needs you`,
               size: 'xs',
               tone: 'attention',
               onClick: (cx) => p.navigate(waiting.id, true, cx),
@@ -487,7 +491,7 @@ function usageKey(body: Body): string {
 function metric(
   t: UiTokens,
   visible: boolean,
-  glyph: string,
+  icon: string,
   value: string | null,
   color: Color,
   label: string,
@@ -500,7 +504,12 @@ function metric(
     .when(visible, (el) => el.tooltip(`${label}: ${value ?? 'Not reported'}`))
     .text_color(value === null ? t.textDim : color)
     .child(value ?? '–')
-    .child(div().w(SPACE.s14).text_center().child(glyph));
+    .child(
+      svg(icon)
+        .size(ICON_SIZE.sm)
+        .flex_none()
+        .text_color(value === null ? t.textDim : color),
+    );
 }
 
 function renderOrbit(
@@ -535,7 +544,7 @@ function renderOrbit(
       path
         ? image(path)
             .size(size)
-            .when(visible, (el) => el.accessibility_label(bodyLabel(planet)))
+            .when(visible, (el) => el.accessibility_label(bodyWords(planet)))
         : image(agentIdentity(planet).icon)
             .size(size)
             .when(visible, (el) => el.accessibility_label('Planet unavailable')),

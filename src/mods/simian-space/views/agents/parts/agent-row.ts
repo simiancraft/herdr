@@ -6,7 +6,6 @@ import { statusBadge } from '../../../marks/status-badge.ts';
 import { ICONS } from '../../../model/assets.ts';
 import { agentIdentity } from '../../../model/body/agent-worlds.ts';
 import {
-  bodyLabel,
   describeBodyLocation,
   formatAgentCompactLocation,
   formatAgentNowCell,
@@ -15,7 +14,9 @@ import {
 } from '../../../model/format/agent.ts';
 import { formatAgeLabel, formatShortAge } from '../../../model/format/time.ts';
 import type { usageSummary } from '../../../model/format/usage.ts';
+import { ROLE_ICON } from '../../../model/presentation.ts';
 import type { Body, SelectionTarget, System } from '../../../model/types.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import { listItem } from '../../../ui/list-item.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { ICON_SIZE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
@@ -205,13 +206,14 @@ function renderAgentNameCell(
           el.child(svg(ICONS.pin).size(ICON_SIZE.xs).flex_none().text_color(t.cyan)),
         )
         .child(
-          div()
+          iconWord({
+            ...ROLE_ICON[body.role],
+            word: body.label,
+            color: selected ? t.cyan : t.text,
+          })
             .font_family(HEADING_FONT)
             .text_size(TEXT_SIZE.leadLg)
-            .font_semibold()
-            .text_color(selected ? t.cyan : t.text)
-            .truncate()
-            .child(bodyLabel(body)),
+            .font_semibold(),
         ),
     )
     .child(

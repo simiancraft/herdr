@@ -8,6 +8,7 @@ import {
 import { indexSnapshot } from '../../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type { Body } from '../../../../../../src/mods/simian-space/model/types.ts';
 import {
+  collectText,
   findById,
   importMod,
   installKitStandin,
@@ -97,7 +98,9 @@ test('line, chart, and footer keep one height whatever a tile holds', () => {
     navigate() {},
     flow: (body: Body) => readout(t, data[body.id] ?? none, `flow-${body.id}`, 'card', () => {}),
   });
-  expect(findById(strip, 'agent-request-helper')).not.toBeNull();
+  const request = findById(strip, 'agent-request-helper') as RecordedNode;
+  expect(request.childNodes[0]?.kind).toBe('svg');
+  expect(collectText(request).join('')).not.toContain('!');
   const expected = slots(strip, 'recorded');
   expect(expected.slice(-2)).toEqual([FLOW_SLOT.card, 28]);
   for (const id of ['silent', 'failed', 'parent']) expect(slots(strip, id)).toEqual(expected);

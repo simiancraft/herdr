@@ -4,6 +4,7 @@ import {
   findById,
   importMod,
   installKitStandin,
+  lastCallArg,
   makeFakeContext,
   type RecordedNode,
 } from '../../kit-standin.ts';
@@ -58,4 +59,12 @@ test('map icons always fit and focused moon and current system have distinct mar
   }
   expect(actions).toEqual(['universe', 'tree', 'world/helper', 'world/helper']);
   expect(collectText(view)).toContain('Beacon');
+
+  const chosen = findById(view, 'choose-star/port') as RecordedNode;
+  const other = findById(view, 'choose-world/helper') as RecordedNode;
+  const mark = chosen.childNodes[0]?.childNodes[0];
+  expect(mark?.kind).toBe('svg');
+  expect(lastCallArg(mark as RecordedNode, 'accessibility_label')).toBe('Chosen');
+  expect(collectText(chosen)).toHaveLength(1);
+  expect(other.childNodes).toHaveLength(0);
 });

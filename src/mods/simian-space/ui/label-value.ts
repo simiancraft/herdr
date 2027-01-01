@@ -1,12 +1,12 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
+import { div, svg } from 'gpui-kit';
 import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 
 import { applyKeyboardFocusMark } from './focus.ts';
 import { tailLine } from './text.ts';
 import type { UiTokens } from './tokens.ts';
-import { SPACE, TEXT_SIZE } from './tokens.ts';
+import { ICON_SIZE, SPACE, TEXT_SIZE } from './tokens.ts';
 
 export type LabelValueVariant = 'row' | 'metric';
 export type LabelValueDensity = 'default' | 'compact' | 'plain';
@@ -23,6 +23,8 @@ export interface LabelValueOptions {
   label: string;
   value?: string | undefined;
   valueZone?: NativeElement | undefined;
+  /** Stands before the value of a metric, in the same color; takes the place of `glyph`. */
+  icon?: string | undefined;
   glyph?: string | undefined;
   accent?: Color | undefined;
   secondary?: string | null | undefined;
@@ -154,10 +156,12 @@ function renderMetricReadout(t: UiTokens, options: LabelValueOptions): NativeEle
     .gap(options.alignMetric ? SPACE.s6 : SPACE.s4)
     .text_size(TEXT_SIZE.body)
     .child(
-      div()
-        .when(options.alignMetric === true, (el) => el.w(SPACE.s14).text_center())
-        .text_color(glyphColor)
-        .child(options.glyph ?? ''),
+      options.icon !== undefined
+        ? svg(options.icon).size(ICON_SIZE.sm).flex_none().text_color(glyphColor)
+        : div()
+            .when(options.alignMetric === true, (el) => el.w(SPACE.s14).text_center())
+            .text_color(glyphColor)
+            .child(options.glyph ?? ''),
     )
     .child(
       div()
