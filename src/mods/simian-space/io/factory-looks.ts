@@ -5,6 +5,7 @@ import { appHome, checking, pickFiles, readTextFile, writeTextFile } from 'herdr
 import { join } from 'path';
 import {
   EMPTY_FACTORY_LOOKS,
+  FACTORY_BROKEN_PICTURE_NOTICE,
   FACTORY_LOOKS_DIR,
   type FactoryLooksDoc,
   isOwnedFactoryPictureFile,
@@ -89,32 +90,28 @@ export async function updateFactoryLooks(
   return loadFactoryLooks();
 }
 
-/** Checks every user-imported picture referenced in `doc` and returns missing or damaged filenames. */
-export async function findBrokenFactoryPictureFiles(doc: FactoryLooksDoc): Promise<Set<string>> {
-  const broken = new Set<string>();
+/** Reads each own picture `doc` names: null when it may be drawn, otherwise what to tell the person. */
+export async function checkFactoryPictureFiles(
+  doc: FactoryLooksDoc,
+): Promise<Map<string, string | null>> {
+  const checks = new Map<string, string | null>();
   const referenced = referencedFactoryPictureFiles(doc);
-  if (referenced.size === 0) return broken;
+  if (referenced.size === 0) return checks;
   const dir = join(appHome(), FACTORY_LOOKS_DIR);
   for (const file of referenced) {
-    if (!isOwnedFactoryPictureFile(file)) {
-      broken.add(file);
-      continue;
-    }
+    checks.set(file, FACTORY_BROKEN_PICTURE_NOTICE);
+    if (!isOwnedFactoryPictureFile(file)) continue;
     const fullPath = join(dir, file);
     try {
-      if (!(await exists(fullPath))) {
-        broken.add(file);
-        continue;
-      }
-      const bytes = await readFile(fullPath);
-      if (!inspectFactoryPictureBytes(bytes).ok) {
-        broken.add(file);
-      }
+      if (!(await exists(fullPath))) continue;
+      const inspection = inspectFactoryPictureBytes(await readFile(fullPath));
+      if (inspection.ok) checks.set(file, null);
+      else if (inspection.closesApp) checks.set(file, inspection.message);
     } catch {
-      broken.add(file);
+      // The notice above stands.
     }
   }
-  return broken;
+  return checks;
 }
 
 /**

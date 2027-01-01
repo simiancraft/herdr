@@ -139,8 +139,8 @@ export class PlaceSkyStore {
 
 /**
  * Brightens a generated `makePlaceGas` SVG for card strips and Settings thumbnails
- * while keeping `viewBox="0 0 1456 816"` intact (avoiding `resvg` `feDisplacementMap`
- * subregion mismatch panics) and leaving `forFactorySlot` untouched.
+ * while keeping `viewBox="0 0 1456 816"` intact (see `svgRisk` for why) and leaving
+ * `forFactorySlot` untouched.
  */
 function makeFactoryPreviewSvg(fullSvg: string): string {
   return fullSvg

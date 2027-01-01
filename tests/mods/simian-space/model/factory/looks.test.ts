@@ -65,12 +65,23 @@ const {
   serializeFactoryLooks,
 } = await import('../../../../../src/mods/simian-space/model/factory/looks.ts');
 
+const { SVG_EFFECT_NOTICE } = await import(
+  '../../../../../src/mods/simian-space/model/factory/svg-risk.ts'
+);
+
+const PLAIN_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="36"><rect width="64" height="36"/></svg>';
+const CLOSING_SVG = PLAIN_SVG.replace(
+  '<rect',
+  '<filter id="f"><feDisplacementMap in="SourceGraphic" in2="SourceGraphic" scale="9"/></filter><rect filter="url(#f)"',
+);
+
 const { inspectFactoryPictureBytes, MAX_FACTORY_PICTURE_BYTES, MAX_FACTORY_PICTURE_SIDE_PX } =
   await import('../../../../../src/mods/simian-space/model/factory/picture-header.ts');
 
 const {
   cleanupUnreferencedOwnedPictures,
-  findBrokenFactoryPictureFiles,
+  checkFactoryPictureFiles,
   loadFactoryLooks,
   pickAndCopyFactoryPicture,
   updateFactoryLooks,
@@ -79,7 +90,7 @@ const {
     doc: FactoryLooksDoc,
     candidates?: readonly string[],
   ) => Promise<void>;
-  findBrokenFactoryPictureFiles: (doc: FactoryLooksDoc) => Promise<Set<string>>;
+  checkFactoryPictureFiles: (doc: FactoryLooksDoc) => Promise<Map<string, string | null>>;
   loadFactoryLooks: () => Promise<FactoryLooksDoc>;
   pickAndCopyFactoryPicture: (
     factoryId: string,
@@ -696,6 +707,78 @@ describe('IO persistence, Undo retention, safe file cleanup, and broken-picture 
     controller.close();
   });
 
+  test('an SVG that can close the app is refused when it is chosen, and nothing is copied', async () => {
+    const source = join(homeDir, 'chosen.svg');
+    writeFileSync(source, CLOSING_SVG, 'utf8');
+    expect(await pickAndCopyFactoryPicture('f-1', () => Promise.resolve([source]))).toEqual({
+      kind: 'rejected',
+      message: SVG_EFFECT_NOTICE,
+    });
+    expect(existsSync(join(homeDir, 'data/simian-space/looks'))).toBe(false);
+    expect(readFileSync(source, 'utf8')).toBe(CLOSING_SVG);
+  });
+
+  test('a saved SVG that can close the app is never drawn; its factory shows the assigned sky, and file and entry stay', async () => {
+    const closing = 'own-f-1-11111111.svg';
+    const fine = 'own-f-2-22222222.svg';
+    const looksDir = join(homeDir, 'data/simian-space/looks');
+    mkdirSync(looksDir, { recursive: true });
+    writeFileSync(join(looksDir, closing), CLOSING_SVG, 'utf8');
+    writeFileSync(join(looksDir, fine), PLAIN_SVG, 'utf8');
+    const ids = ['f-1', 'f-2', 'f-3'];
+    await updateFactoryLooks((doc) =>
+      chooseFactoryPicture(
+        chooseFactoryPicture(assignFactoryLooks(doc, ids.slice(0, 2)).doc, 'f-1', {
+          kind: 'file',
+          file: closing,
+        }),
+        'f-2',
+        { kind: 'file', file: fine },
+      ),
+    );
+
+    // Looks at every moment the app could draw: after each task, and while the files are read.
+    const controller = new FactoryLooksController({
+      checkPictures: async (doc) => {
+        look();
+        const checks = await checkFactoryPictureFiles(doc);
+        look();
+        return checks;
+      },
+    });
+    const drawn = new Set<string>();
+    const look = () => {
+      for (const { picture } of controller.resolveMap('live', ids).values())
+        if (picture.kind === 'file') drawn.add(picture.file);
+    };
+    const tasks = taskTracker();
+    const host: FactoryLoaderHost = {
+      notify: look,
+      spawn: (run) => {
+        tasks.track(run(host));
+        return { cancel: () => {} };
+      },
+    };
+    // The third factory is new, so the looks are also written once on the way.
+    controller.observeLiveFactories(ids, null, true, host);
+    look();
+    expect(drawn.size).toBe(0);
+    await tasks.settled();
+    look();
+
+    expect([...drawn]).toEqual([fine]);
+    const refused = controller.resolveMap('live', ids).get('f-1');
+    expect(refused?.picture).toEqual({ kind: 'sky', slot: refused?.assignedSky ?? -1 });
+    expect(refused?.brokenPictureNotice).toBe(SVG_EFFECT_NOTICE);
+    expect(controller.resolveMap('live', ids).get('f-2')?.brokenPictureNotice).toBeNull();
+    expect(readFileSync(join(looksDir, closing), 'utf8')).toBe(CLOSING_SVG);
+    expect((await loadFactoryLooks()).entries.get('f-1')?.chosenPicture).toEqual({
+      kind: 'file',
+      file: closing,
+    });
+    controller.close();
+  });
+
   test('missing or damaged saved own picture falls back to assigned sky with one sentence in Settings, and damaged looks.json is set aside', async () => {
     const looksJsonPath = join(homeDir, 'data/simian-space/looks.json');
     mkdirSync(join(homeDir, 'data/simian-space/looks'), { recursive: true });
@@ -712,10 +795,10 @@ describe('IO persistence, Undo retention, safe file cleanup, and broken-picture 
       kind: 'file',
       file: missingFile,
     });
-    const broken = await findBrokenFactoryPictureFiles(doc);
-    expect(broken.has(missingFile)).toBe(true);
+    const checks = await checkFactoryPictureFiles(doc);
+    expect(checks.get(missingFile)).toBe(FACTORY_BROKEN_PICTURE_NOTICE);
 
-    const resolved = resolveFactoryLook(doc, 'f-1', broken);
+    const resolved = resolveFactoryLook(doc, 'f-1', checks);
     expect(resolved.picture).toEqual({ kind: 'sky', slot: resolved.assignedSky });
     expect(resolved.brokenPictureNotice).toBe(FACTORY_BROKEN_PICTURE_NOTICE);
 
@@ -1406,7 +1489,7 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
     expect(staleText).not.toContain('20818d');
   });
 
-  test('Demo disables Own picture with tooltip, sky thumbnail says Default, Live failed save deletes copy and targets changed factory, and color change skips findBroken', async () => {
+  test('Demo disables Own picture with tooltip, sky thumbnail says Default, Live failed save deletes copy and targets changed factory, and color change skips checkPictures', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'simian-looks-safety-'));
     try {
       herdrMock.appHome = () => dir;
@@ -1466,13 +1549,13 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
       expect(collectText(assignedThumb)).not.toContain('def');
       demoController.close();
 
-      // Live: selectColor skips findBroken; failed save records notice on changed factory even when openEditorId moved; failed save after copy deletes the copied file
+      // Live: selectColor skips checkPictures; failed save records notice on changed factory even when openEditorId moved; failed save after copy deletes the copied file
       const looksDir = join(dir, 'data/simian-space/looks');
       mkdirSync(looksDir, { recursive: true });
       const copiedFile = 'own-f-1-a1b2c3d4.png';
       const copiedAbs = join(looksDir, copiedFile);
 
-      let findBrokenCalls = 0;
+      let checkCalls = 0;
       let shouldFailSave = false;
       let storedDoc = assignFactoryLooks(EMPTY_FACTORY_LOOKS, ['f-1', 'f-2']).doc;
 
@@ -1483,9 +1566,9 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
           storedDoc = transform(storedDoc);
           return Promise.resolve(storedDoc);
         },
-        findBroken: () => {
-          findBrokenCalls += 1;
-          return Promise.resolve(new Set());
+        checkPictures: () => {
+          checkCalls += 1;
+          return Promise.resolve(new Map());
         },
         pickPicture: () => {
           writeFileSync(copiedAbs, makePngBytes(64, 64));
@@ -1507,16 +1590,16 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
           return work;
         });
 
-      // Color change saves without calling findBroken
+      // Color change saves without calling checkPictures
       liveController.selectColor('live', 'f-1', 'citron', cx as never);
       await tasks.settled();
-      expect(findBrokenCalls).toBe(0);
+      expect(checkCalls).toBe(0);
       expect(storedDoc.entries.get('f-1')?.chosenColor).toBe('citron');
 
-      // Sky picture change DOES check findBroken
+      // Sky picture change DOES check checkPictures
       liveController.selectSkySlot('live', 'f-1', 3, cx as never);
       await tasks.settled();
-      expect(findBrokenCalls).toBe(1);
+      expect(checkCalls).toBe(1);
 
       // Failed color save while f-2 editor is open records notice on f-1, not f-2
       shouldFailSave = true;
@@ -1577,7 +1660,7 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
           updateCalls += 1;
           return updateFactoryLooks(fn);
         },
-        findBroken: (doc) => findBrokenFactoryPictureFiles(doc),
+        checkPictures: (doc) => checkFactoryPictureFiles(doc),
         cleanupFiles: (doc, files) => cleanupUnreferencedOwnedPictures(doc, files),
       });
 
@@ -1610,7 +1693,7 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
       const controller2 = new FactoryLooksController({
         load: () => loadFactoryLooks(),
         update: (fn) => updateFactoryLooks(fn),
-        findBroken: (doc) => findBrokenFactoryPictureFiles(doc),
+        checkPictures: (doc) => checkFactoryPictureFiles(doc),
         cleanupFiles: (doc, files) => cleanupUnreferencedOwnedPictures(doc, files),
       });
       controller2.prime(host);
@@ -1644,7 +1727,7 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
           slowUpdates += 1;
           return updateFactoryLooks(fn);
         },
-        findBroken: (doc) => findBrokenFactoryPictureFiles(doc),
+        checkPictures: (doc) => checkFactoryPictureFiles(doc),
         cleanupFiles: (doc, files) => cleanupUnreferencedOwnedPictures(doc, files),
       });
       controller3.prime(host);

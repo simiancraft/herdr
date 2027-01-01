@@ -8,6 +8,8 @@
  */
 
 import { readUint32BE } from '../body/zlib-codec.ts';
+import { decodeUtf8Strict } from '../utf8-decode.ts';
+import { svgRisk } from './svg-risk.ts';
 
 type FactoryPictureFormat = 'png' | 'jpeg' | 'webp' | 'svg';
 
@@ -24,6 +26,8 @@ export type FactoryPictureInspection =
   | {
       readonly ok: false;
       readonly message: string;
+      /** Set when the renderer may stop the whole app on this picture. */
+      readonly closesApp?: true;
     };
 
 export const MAX_FACTORY_PICTURE_BYTES = 8 * 1024 * 1024;
@@ -207,6 +211,8 @@ function inspectSvg(bytes: Uint8Array): FactoryPictureInspection | null {
   if (fullText === null) {
     return { ok: false, message: 'The SVG picture is not valid UTF-8 text.' };
   }
+  const risk = svgRisk(fullText);
+  if (risk !== null) return { ok: false, message: risk, closesApp: true };
   const openTagMatch = /<svg\b([^>]*)>/i.exec(fullText);
   const hasClose = Boolean(
     openTagMatch && (/<\/svg\s*>/i.test(fullText) || openTagMatch[0].endsWith('/>')),
@@ -296,55 +302,4 @@ function decodeUtf8Prefix(bytes: Uint8Array, limit: number): string | null {
     }
   }
   return decodeUtf8Strict(bytes.subarray(0, end));
-}
-
-/** Pure strict UTF-8 decoder compatible with QuickJS (no `TextDecoder` global needed). */
-function decodeUtf8Strict(bytes: Uint8Array): string | null {
-  const chunks: string[] = [];
-  let codePoints: number[] = [];
-  let i = 0;
-  const len = bytes.byteLength;
-  while (i < len) {
-    const b0 = bytes[i] ?? 0;
-    let cp = 0;
-    if (b0 < 0x80) {
-      cp = b0;
-      i += 1;
-    } else if ((b0 & 0xe0) === 0xc0) {
-      if (i + 1 >= len) return null;
-      const b1 = bytes[i + 1] ?? 0;
-      if ((b1 & 0xc0) !== 0x80) return null;
-      cp = ((b0 & 0x1f) << 6) | (b1 & 0x3f);
-      if (cp < 0x80) return null;
-      i += 2;
-    } else if ((b0 & 0xf0) === 0xe0) {
-      if (i + 2 >= len) return null;
-      const b1 = bytes[i + 1] ?? 0;
-      const b2 = bytes[i + 2] ?? 0;
-      if ((b1 & 0xc0) !== 0x80 || (b2 & 0xc0) !== 0x80) return null;
-      cp = ((b0 & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f);
-      if (cp < 0x800 || (cp >= 0xd800 && cp <= 0xdfff)) return null;
-      i += 3;
-    } else if ((b0 & 0xf8) === 0xf0) {
-      if (i + 3 >= len) return null;
-      const b1 = bytes[i + 1] ?? 0;
-      const b2 = bytes[i + 2] ?? 0;
-      const b3 = bytes[i + 3] ?? 0;
-      if ((b1 & 0xc0) !== 0x80 || (b2 & 0xc0) !== 0x80 || (b3 & 0xc0) !== 0x80) return null;
-      cp = ((b0 & 0x07) << 18) | ((b1 & 0x3f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f);
-      if (cp < 0x10000 || cp > 0x10ffff) return null;
-      i += 4;
-    } else {
-      return null;
-    }
-    codePoints.push(cp);
-    if (codePoints.length >= 2048) {
-      chunks.push(String.fromCodePoint(...codePoints));
-      codePoints = [];
-    }
-  }
-  if (codePoints.length > 0) {
-    chunks.push(String.fromCodePoint(...codePoints));
-  }
-  return chunks.join('');
 }
