@@ -48390,6 +48390,8 @@ var CHART_EMPTY_SLOT = {
   })
 };
 var LABELS_BELOW_GAP = 6;
+var TICK_CHAR = 6.7;
+var TICK_LABEL_SPACE = 6;
 var READING_DASH = [3, 3];
 var HATCH_SPACING = 6;
 var GAP_EDGE_DASH = [3, 3];
@@ -48636,6 +48638,23 @@ function renderChartAxisLabel(label3, tokens4) {
   else if (label3.align === "end") el.justify_end();
   else el.justify_center();
   return el.child(label3.text);
+}
+function renderTickLabels(id, ticks2, { placeOf: placeOf3, plotWidth: plotWidth2, surfaceWidth, top }, tokens4) {
+  const longest = ticks2.reduce((most, { label: label3 }) => Math.max(most, label3.length), 1);
+  const width = Math.ceil(longest * TICK_CHAR) + TICK_LABEL_SPACE;
+  const placed = pickEvenly(ticks2, Math.floor(plotWidth2 / width)).map((tick) => ({
+    ...tick,
+    left: Math.max(0, Math.min(surfaceWidth - width, placeOf3(tick.value) - width / 2))
+  }));
+  const end = placed.at(-1);
+  return placed.filter(
+    (tick) => end === void 0 || tick === end || end.left - tick.left >= (tick.label.length + end.label.length) / 2 * TICK_CHAR + TICK_LABEL_SPACE
+  ).map(
+    ({ value, label: label3, left }) => renderChartAxisLabel(
+      { id: `${id}-tick-label-${value}`, text: label3, left, top, width, align: "center" },
+      tokens4
+    )
+  );
 }
 function renderLabelsBelow(labels2, { plotBox, surfaceWidth, width, ends, tokens: tokens4 }) {
   const top = plotBox.y + plotBox.height + LABELS_BELOW_GAP;
@@ -50759,21 +50778,17 @@ function renderAxisLabels(options, plot, tokens4) {
   const named = options.ticks.filter(
     ({ value, label: label3 }) => label3 !== "" && value >= domain.min && value <= domain.max
   );
-  const width = Math.ceil(named.reduce((most, { label: label3 }) => Math.max(most, label3.length), 1) * SMALL_CHAR2) + LABEL_SPACE;
-  const columns = pickEvenly(named, Math.floor(box.width / width)).map((tick) => {
-    const wanted = xToColumn(plot, tick.value) - width / 2;
-    return renderChartAxisLabel(
-      {
-        id: `${options.id}-tick-label-${tick.value}`,
-        text: tick.label,
-        left: Math.max(0, Math.min(plot.width - width, wanted)),
-        top: bottom + LABEL_SPACE,
-        width,
-        align: "center"
-      },
-      tokens4
-    );
-  });
+  const columns = renderTickLabels(
+    options.id,
+    named,
+    {
+      placeOf: (value) => xToColumn(plot, value),
+      plotWidth: box.width,
+      surfaceWidth: plot.width,
+      top: bottom + LABEL_SPACE
+    },
+    tokens4
+  );
   return [...rows3, ...columns];
 }
 function renderGapLabels(shared2, { plot: box, width, gapBands }, tokens4) {
@@ -63567,20 +63582,16 @@ function visibleTicks({ ticks: ticks2, domain }) {
 }
 function renderTicks(options, plot, width, tokens4) {
   const named = visibleTicks(options).filter(({ label: label3 }) => label3 !== "");
-  const longest = named.reduce((most, { label: label3 }) => Math.max(most, label3.length), 1);
-  const room = Math.ceil(longest * SMALL_CHAR3) + TICK_GAP;
-  return pickEvenly(named, Math.floor(plot.length / room)).map(
-    ({ value, label: label3 }) => renderChartAxisLabel(
-      {
-        id: `${options.id}-tick-label-${value}`,
-        text: label3,
-        left: Math.max(0, Math.min(width - room, pixelOf(value, options.domain, plot) - room / 2)),
-        top: plot.height - AXIS_HEIGHT2 + TICK_GAP,
-        width: room,
-        align: "center"
-      },
-      tokens4
-    )
+  return renderTickLabels(
+    options.id,
+    named,
+    {
+      placeOf: (value) => pixelOf(value, options.domain, plot),
+      plotWidth: plot.length,
+      surfaceWidth: width,
+      top: plot.height - AXIS_HEIGHT2 + TICK_GAP
+    },
+    tokens4
   );
 }
 
@@ -77829,7 +77840,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "95c50a4016d610df" : "source";
+var BUILD_MARK = true ? "25107a1e1e33ed9c" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

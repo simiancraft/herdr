@@ -39,9 +39,8 @@ import {
   describeChart,
   gapShapes,
   handleChartReadingKey,
-  pickEvenly,
   polylineShapes,
-  renderChartAxisLabel,
+  renderTickLabels,
 } from '../chart-parts.ts';
 
 export interface RowMoment {
@@ -509,19 +508,15 @@ function renderTicks(
   tokens: KitTokens,
 ): NativeElement[] {
   const named = visibleTicks(options).filter(({ label }) => label !== '');
-  const longest = named.reduce((most, { label }) => Math.max(most, label.length), 1);
-  const room = Math.ceil(longest * SMALL_CHAR) + TICK_GAP;
-  return pickEvenly(named, Math.floor(plot.length / room)).map(({ value, label }) =>
-    renderChartAxisLabel(
-      {
-        id: `${options.id}-tick-label-${value}`,
-        text: label,
-        left: Math.max(0, Math.min(width - room, pixelOf(value, options.domain, plot) - room / 2)),
-        top: plot.height - AXIS_HEIGHT + TICK_GAP,
-        width: room,
-        align: 'center',
-      },
-      tokens,
-    ),
+  return renderTickLabels(
+    options.id,
+    named,
+    {
+      placeOf: (value) => pixelOf(value, options.domain, plot),
+      plotWidth: plot.length,
+      surfaceWidth: width,
+      top: plot.height - AXIS_HEIGHT + TICK_GAP,
+    },
+    tokens,
   );
 }

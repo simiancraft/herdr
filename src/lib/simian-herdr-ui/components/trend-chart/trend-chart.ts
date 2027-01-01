@@ -46,11 +46,11 @@ import {
   chartDimension,
   describeChart,
   handleChartReadingKey,
-  pickEvenly,
   renderChartAxisLabel,
   renderChartEmpty,
   renderChartLegend,
   renderChartRoot,
+  renderTickLabels,
 } from '../chart-parts.ts';
 import { CHART_TOOLTIP_MARK_SIZE } from '../chart-tooltip/chart-tooltip.ts';
 import {
@@ -473,23 +473,17 @@ function renderAxisLabels(
   const named = options.ticks.filter(
     ({ value, label }) => label !== '' && value >= domain.min && value <= domain.max,
   );
-  const width =
-    Math.ceil(named.reduce((most, { label }) => Math.max(most, label.length), 1) * SMALL_CHAR) +
-    LABEL_SPACE;
-  const columns = pickEvenly(named, Math.floor(box.width / width)).map((tick) => {
-    const wanted = xToColumn(plot, tick.value) - width / 2;
-    return renderChartAxisLabel(
-      {
-        id: `${options.id}-tick-label-${tick.value}`,
-        text: tick.label,
-        left: Math.max(0, Math.min(plot.width - width, wanted)),
-        top: bottom + LABEL_SPACE,
-        width,
-        align: 'center',
-      },
-      tokens,
-    );
-  });
+  const columns = renderTickLabels(
+    options.id,
+    named,
+    {
+      placeOf: (value) => xToColumn(plot, value),
+      plotWidth: box.width,
+      surfaceWidth: plot.width,
+      top: bottom + LABEL_SPACE,
+    },
+    tokens,
+  );
   return [...rows, ...columns];
 }
 

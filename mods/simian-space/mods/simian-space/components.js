@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "95c50a4016d610df" : "source";
+var BUILD_MARK = true ? "25107a1e1e33ed9c" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -24567,6 +24567,8 @@ var CHART_EMPTY_SLOT = {
 };
 var VERTEX_MARKER_SIZE = 12;
 var LABELS_BELOW_GAP = 6;
+var TICK_CHAR = 6.7;
+var TICK_LABEL_SPACE = 6;
 var READING_DASH = [3, 3];
 var HATCH_SPACING = 6;
 var GAP_EDGE_DASH = [3, 3];
@@ -24819,6 +24821,23 @@ function renderChartAxisLabel(label2, tokens) {
   else if (label2.align === "end") el.justify_end();
   else el.justify_center();
   return el.child(label2.text);
+}
+function renderTickLabels(id, ticks, { placeOf, plotWidth, surfaceWidth, top }, tokens) {
+  const longest = ticks.reduce((most, { label: label2 }) => Math.max(most, label2.length), 1);
+  const width = Math.ceil(longest * TICK_CHAR) + TICK_LABEL_SPACE;
+  const placed = pickEvenly(ticks, Math.floor(plotWidth / width)).map((tick) => ({
+    ...tick,
+    left: Math.max(0, Math.min(surfaceWidth - width, placeOf(tick.value) - width / 2))
+  }));
+  const end = placed.at(-1);
+  return placed.filter(
+    (tick) => end === void 0 || tick === end || end.left - tick.left >= (tick.label.length + end.label.length) / 2 * TICK_CHAR + TICK_LABEL_SPACE
+  ).map(
+    ({ value, label: label2, left }) => renderChartAxisLabel(
+      { id: `${id}-tick-label-${value}`, text: label2, left, top, width, align: "center" },
+      tokens
+    )
+  );
 }
 function renderLabelsBelow(labels, { plotBox, surfaceWidth, width, ends, tokens }) {
   const top = plotBox.y + plotBox.height + LABELS_BELOW_GAP;
@@ -50503,20 +50522,16 @@ function visibleTicks({ ticks, domain }) {
 }
 function renderTicks(options, plot, width, tokens) {
   const named = visibleTicks(options).filter(({ label: label2 }) => label2 !== "");
-  const longest = named.reduce((most, { label: label2 }) => Math.max(most, label2.length), 1);
-  const room = Math.ceil(longest * SMALL_CHAR) + TICK_GAP;
-  return pickEvenly(named, Math.floor(plot.length / room)).map(
-    ({ value, label: label2 }) => renderChartAxisLabel(
-      {
-        id: `${options.id}-tick-label-${value}`,
-        text: label2,
-        left: Math.max(0, Math.min(width - room, pixelOf(value, options.domain, plot) - room / 2)),
-        top: plot.height - AXIS_HEIGHT2 + TICK_GAP,
-        width: room,
-        align: "center"
-      },
-      tokens
-    )
+  return renderTickLabels(
+    options.id,
+    named,
+    {
+      placeOf: (value) => pixelOf(value, options.domain, plot),
+      plotWidth: plot.length,
+      surfaceWidth: width,
+      top: plot.height - AXIS_HEIGHT2 + TICK_GAP
+    },
+    tokens
   );
 }
 
@@ -69072,21 +69087,17 @@ function renderAxisLabels2(options, plot, tokens) {
   const named = options.ticks.filter(
     ({ value, label: label2 }) => label2 !== "" && value >= domain.min && value <= domain.max
   );
-  const width = Math.ceil(named.reduce((most, { label: label2 }) => Math.max(most, label2.length), 1) * SMALL_CHAR3) + LABEL_SPACE;
-  const columns = pickEvenly(named, Math.floor(box.width / width)).map((tick) => {
-    const wanted = xToColumn(plot, tick.value) - width / 2;
-    return renderChartAxisLabel(
-      {
-        id: `${options.id}-tick-label-${tick.value}`,
-        text: tick.label,
-        left: Math.max(0, Math.min(plot.width - width, wanted)),
-        top: bottom + LABEL_SPACE,
-        width,
-        align: "center"
-      },
-      tokens
-    );
-  });
+  const columns = renderTickLabels(
+    options.id,
+    named,
+    {
+      placeOf: (value) => xToColumn(plot, value),
+      plotWidth: box.width,
+      surfaceWidth: plot.width,
+      top: bottom + LABEL_SPACE
+    },
+    tokens
+  );
   return [...rows, ...columns];
 }
 function renderGapLabels(shared, { plot: box, width, gapBands }, tokens) {

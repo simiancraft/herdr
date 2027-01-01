@@ -92,6 +92,32 @@ function mountChart(id: string, options: Partial<TrendChartRenderOptions>) {
   };
 }
 
+describe('components/trend-chart: labels below', () => {
+  test('a label that would run into the last one is left out, and comes back with the room', () => {
+    const marks = [
+      [1.7, '06:00'],
+      [4.2, '12:00'],
+      [6.7, '18:00'],
+      [9.2, '00:00'],
+      [10, 'Now'],
+    ] as const;
+    const labelsAt = (width: number) => {
+      const id = `tc-end-${width}`;
+      const ticks = marks.map(([value, label]) => ({ value, label }));
+      const { view } = mountChart(id, { width, ticks });
+      try {
+        return marks
+          .map(([value]) => textOf(view, `${id}-tick-label-${value}`))
+          .filter((text) => text !== '');
+      } finally {
+        view.dispose();
+      }
+    };
+    expect(labelsAt(280)).toEqual(['06:00', '12:00', '18:00', 'Now']);
+    expect(labelsAt(900)).toEqual(['06:00', '12:00', '18:00', '00:00', 'Now']);
+  });
+});
+
 describe('components/trend-chart: reading', () => {
   test('the panel lists the lines at the nearest place, highest first, and leaving clears it', () => {
     const seen: (number | null)[] = [];
