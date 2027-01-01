@@ -31716,17 +31716,73 @@ function buildNeutralFallbackSkin(t) {
 }
 
 // src/lib/simian-herdr-ui/adapter/apply-skin.ts
-import {
-  Background,
-  div as div2,
-  PathBuilder,
-  svg
-} from "gpui-kit";
-var ALL_CORNERS = ["top-left", "top-right", "bottom-right", "bottom-left"];
-function hasVectorPaintSupport() {
-  const win = globalThis.window;
-  return typeof win?.paint_path === "function" && typeof PathBuilder?.fill === "function";
+import { Background, div as div2, svg } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/adapter/path-trace.ts
+import { PathBuilder } from "gpui-kit";
+function hasPathSupport() {
+  const host = globalThis.window;
+  return typeof host?.paint_path === "function" && typeof PathBuilder?.fill === "function" && typeof PathBuilder?.stroke === "function";
 }
+var PathTrace = class _PathTrace {
+  start;
+  builder = null;
+  constructor(start) {
+    this.start = start;
+  }
+  static fill() {
+    return new _PathTrace(() => PathBuilder.fill());
+  }
+  static stroke(width, dashes = []) {
+    return new _PathTrace(() => {
+      const builder = PathBuilder.stroke(width);
+      return dashes.length > 0 ? builder.dash_array(dashes) : builder;
+    });
+  }
+  /** Nothing drawn yet: there is no path to paint, and no builder was started. */
+  get empty() {
+    return this.builder === null;
+  }
+  move_to(x, y) {
+    this.open().move_to(x, y);
+    return this;
+  }
+  line_to(x, y) {
+    this.open().line_to(x, y);
+    return this;
+  }
+  arc_to(...arc) {
+    this.open().arc_to(...arc);
+    return this;
+  }
+  close() {
+    this.open().close();
+    return this;
+  }
+  /** One line through all points, closed on request. */
+  polyline(points, closed) {
+    for (const [i, [x, y]] of points.entries()) {
+      if (i === 0) this.move_to(x, y);
+      else this.line_to(x, y);
+    }
+    return closed && points.length > 0 ? this.close() : this;
+  }
+  /** The finished path. What is drawn afterwards begins a new one. */
+  build() {
+    const builder = this.open();
+    this.builder = null;
+    const path = builder.build();
+    for (const method of Object.keys(builder)) Reflect.deleteProperty(builder, method);
+    return path;
+  }
+  open() {
+    this.builder ??= this.start();
+    return this.builder;
+  }
+};
+
+// src/lib/simian-herdr-ui/adapter/apply-skin.ts
+var ALL_CORNERS = ["top-left", "top-right", "bottom-right", "bottom-left"];
 function applySkinStyle(element2, style, partDomId, options) {
   if (style.position === "relative") {
     element2.relative();
@@ -32163,42 +32219,28 @@ function paintPathWithHost(path, paint) {
   return win.paint_path(path, resolvePaintBackground(paint));
 }
 function paintFullBoxFill(gradient2) {
-  if (!hasVectorPaintSupport()) return null;
+  if (!hasPathSupport()) return null;
   const rectPoints = [
     ["0%", "0%"],
     ["100%", "0%"],
     ["100%", "100%"],
     ["0%", "100%"]
   ];
-  const builder = PathBuilder.fill();
-  if (typeof builder.add_polygon === "function") {
-    builder.add_polygon(rectPoints, true);
-  } else {
-    tracePoints(builder, rectPoints, true);
-  }
-  return paintPathWithHost(builder.build(), gradient2);
+  return paintPathWithHost(PathTrace.fill().polyline(rectPoints, true).build(), gradient2);
 }
 function paintGradientStroke(spec) {
-  if (!hasVectorPaintSupport()) return null;
+  if (!hasPathSupport()) return null;
   const rectPoints = [
     ["0%", "0%"],
     ["100%", "0%"],
     ["100%", "100%"],
     ["0%", "100%"]
   ];
-  const builder = PathBuilder.stroke(spec.width);
-  if (spec.dashArray !== void 0 && spec.dashArray.length > 0) {
-    builder.dash_array(spec.dashArray);
-  }
-  if (typeof builder.add_polygon === "function") {
-    builder.add_polygon(rectPoints, true);
-  } else {
-    tracePoints(builder, rectPoints, true);
-  }
-  return paintPathWithHost(builder.build(), spec.gradient);
+  const outline2 = PathTrace.stroke(spec.width, spec.dashArray).polyline(rectPoints, true);
+  return paintPathWithHost(outline2.build(), spec.gradient);
 }
 function buildNotchOverlay(spec, overlayId) {
-  if (!hasVectorPaintSupport()) return null;
+  if (!hasPathSupport()) return null;
   const corners = new Set(spec.corners ?? ALL_CORNERS);
   const cut = spec.size;
   const polygon = [];
@@ -32225,18 +32267,16 @@ function buildNotchOverlay(spec, overlayId) {
   const wrapper = div2().id(overlayId).absolute().inset_0();
   let added = false;
   if (spec.fill !== void 0) {
-    const fillBuilder = PathBuilder.fill();
-    tracePoints(fillBuilder, polygon, true);
-    const fillNode = paintPathWithHost(fillBuilder.build(), spec.fill);
+    const fillPath = PathTrace.fill().polyline(polygon, true).build();
+    const fillNode = paintPathWithHost(fillPath, spec.fill);
     if (fillNode !== null) {
       wrapper.child(fillNode);
       added = true;
     }
   }
   if (spec.strokeColor !== void 0 && (spec.strokeWidth ?? 0) > 0) {
-    const strokeBuilder = PathBuilder.stroke(spec.strokeWidth ?? 1);
-    tracePoints(strokeBuilder, polygon, true);
-    const strokeNode = paintPathWithHost(strokeBuilder.build(), spec.strokeColor);
+    const strokePath = PathTrace.stroke(spec.strokeWidth ?? 1).polyline(polygon, true).build();
+    const strokeNode = paintPathWithHost(strokePath, spec.strokeColor);
     if (strokeNode !== null) {
       wrapper.child(strokeNode);
       added = true;
@@ -32245,50 +32285,27 @@ function buildNotchOverlay(spec, overlayId) {
   return added ? wrapper : null;
 }
 function paintVectorDecoration(dec, overlayId) {
-  if (!hasVectorPaintSupport() || dec.points.length < 2) return null;
+  if (!hasPathSupport() || dec.points.length < 2) return null;
   const closed = dec.kind === "polygon";
   const wrapper = div2().id(overlayId).absolute().inset_0();
   let added = false;
   if (dec.fill !== void 0 && closed) {
-    const fillBuilder = PathBuilder.fill();
-    tracePoints(fillBuilder, dec.points, true);
-    const node = paintPathWithHost(fillBuilder.build(), dec.fill);
+    const fillPath = PathTrace.fill().polyline(dec.points, true).build();
+    const node = paintPathWithHost(fillPath, dec.fill);
     if (node !== null) {
       wrapper.child(node);
       added = true;
     }
   }
   if (dec.stroke !== void 0) {
-    const strokeBuilder = PathBuilder.stroke(dec.stroke.width);
-    if (dec.stroke.dashArray !== void 0 && dec.stroke.dashArray.length > 0) {
-      strokeBuilder.dash_array(dec.stroke.dashArray);
-    }
-    tracePoints(strokeBuilder, dec.points, closed);
-    const node = paintPathWithHost(strokeBuilder.build(), dec.stroke.paint);
+    const strokePath = PathTrace.stroke(dec.stroke.width, dec.stroke.dashArray).polyline(dec.points, closed).build();
+    const node = paintPathWithHost(strokePath, dec.stroke.paint);
     if (node !== null) {
       wrapper.child(node);
       added = true;
     }
   }
   return added ? wrapper : null;
-}
-function tracePoints(builder, points, closed) {
-  if (typeof builder.add_polygon === "function" && closed) {
-    builder.add_polygon(points, true);
-    return;
-  }
-  const first = points[0];
-  if (first === void 0) return;
-  builder.move_to(first[0], first[1]);
-  for (let i = 1; i < points.length; i += 1) {
-    const pt = points[i];
-    if (pt !== void 0) {
-      builder.line_to(pt[0], pt[1]);
-    }
-  }
-  if (closed) {
-    builder.close();
-  }
 }
 
 // src/lib/simian-herdr-ui/adapter/meta.ts
@@ -34060,16 +34077,12 @@ function validateControlledTransition(componentName, instanceId, controlledKeys,
 import { Background as Background3, div as div5 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/vector-canvas.ts
-import { Background as Background2, div as div4, PathBuilder as PathBuilder2 } from "gpui-kit";
-function hasVectorCanvasSupport() {
-  const win = globalThis.window;
-  return typeof win?.paint_path === "function" && typeof PathBuilder2?.fill === "function" && typeof PathBuilder2?.stroke === "function";
-}
+import { Background as Background2, div as div4 } from "gpui-kit";
 var FROM_TOP = 180;
 var fills = /* @__PURE__ */ new WeakMap();
 var strokes = /* @__PURE__ */ new WeakMap();
 function paintVectorShape(spec, reusePaths = false, idPrefix = "") {
-  if (!hasVectorCanvasSupport() || spec.points.length < 2) {
+  if (!hasPathSupport() || spec.points.length < 2) {
     return null;
   }
   const closed = spec.closed ?? false;
@@ -34078,10 +34091,9 @@ function paintVectorShape(spec, reusePaths = false, idPrefix = "") {
   if (spec.fill !== void 0 && closed && spec.points.length >= 3) {
     let path = reusePaths ? fills.get(spec) : void 0;
     if (!path) {
-      const fillBuilder = PathBuilder2.fill();
-      traceVectorPoints(fillBuilder, spec.points, true);
-      for (const line of spec.moreLines ?? []) traceVectorPoints(fillBuilder, line, true);
-      path = fillBuilder.build();
+      const trace = PathTrace.fill().polyline(spec.points, true);
+      for (const line of spec.moreLines ?? []) trace.polyline(line, true);
+      path = trace.build();
       if (reusePaths) fills.set(spec, path);
     }
     const fillBg = spec.fillOpacityBelow !== void 0 && typeof spec.fill === "string" ? resolveFadingBackground(spec.fill, spec.fillOpacity ?? 1, spec.fillOpacityBelow) : resolveFillBackground(spec.fill, spec.fillOpacity);
@@ -34094,13 +34106,10 @@ function paintVectorShape(spec, reusePaths = false, idPrefix = "") {
   if (spec.strokeColor !== void 0 && (spec.strokeWidth ?? 0) > 0) {
     let path = reusePaths ? strokes.get(spec) : void 0;
     if (!path) {
-      const strokeBuilder = PathBuilder2.stroke(spec.strokeWidth ?? 1);
-      if (spec.dashArray !== void 0 && spec.dashArray.length > 0) {
-        strokeBuilder.dash_array(spec.dashArray);
-      }
-      traceVectorPoints(strokeBuilder, spec.points, closed);
-      for (const line of spec.moreLines ?? []) traceVectorPoints(strokeBuilder, line, closed);
-      path = strokeBuilder.build();
+      const trace = PathTrace.stroke(spec.strokeWidth ?? 1, spec.dashArray);
+      trace.polyline(spec.points, closed);
+      for (const line of spec.moreLines ?? []) trace.polyline(line, closed);
+      path = trace.build();
       if (reusePaths) strokes.set(spec, path);
     }
     const strokeBg = resolveFillBackground(spec.strokeColor, spec.strokeOpacity);
@@ -34124,20 +34133,6 @@ function renderVectorSurface(options) {
     surface2.children(options.overlayNodes);
   }
   return surface2;
-}
-function traceVectorPoints(builder, points, closed) {
-  const first = points[0];
-  if (first === void 0) return;
-  builder.move_to(first[0], first[1]);
-  for (let i = 1; i < points.length; i += 1) {
-    const pt = points[i];
-    if (pt !== void 0) {
-      builder.line_to(pt[0], pt[1]);
-    }
-  }
-  if (closed) {
-    builder.close();
-  }
 }
 function resolveFillBackground(fill, opacity) {
   if (opacity === void 0 || opacity >= 1) return fill;
@@ -54588,7 +54583,6 @@ function renderBranchTabs(t, factory, family, narrowBranch, onSelectBranch) {
 }
 
 // src/mods/simian-space/views/factory/parts/connectors.ts
-import { PathBuilder as PathBuilder3 } from "gpui-kit";
 var CONNECTOR_STROKE_W = 1.5;
 var ARROW_LEN = 6;
 var ARROW_HALF_W = 4;
@@ -54625,14 +54619,11 @@ function routeColor(t, route, edge, focused) {
 function paintSolidGroups(solidByColor) {
   const layers = [];
   for (const [color2, group2] of solidByColor.entries()) {
-    const path = PathBuilder3.stroke(CONNECTOR_STROKE_W);
-    let hasSegment = false;
+    const path = PathTrace.stroke(CONNECTOR_STROKE_W);
     for (const route of group2) {
-      if (appendRouteSegment(path, path, route)) {
-        hasSegment = true;
-      }
+      appendRouteSegment(path, path, route);
     }
-    if (hasSegment) {
+    if (!path.empty) {
       layers.push(globalThis.window.paint_path(path.build(), color2).absolute().inset_0());
     }
   }
@@ -54641,15 +54632,12 @@ function paintSolidGroups(solidByColor) {
 function paintDashedGroups(dashedByColor) {
   const layers = [];
   for (const [color2, group2] of dashedByColor.entries()) {
-    const dashedPath = PathBuilder3.stroke(CONNECTOR_STROKE_W).dash_array([...REWORK_DASH_PATTERN]);
-    const arrowPath = PathBuilder3.stroke(CONNECTOR_STROKE_W);
-    let hasSegment = false;
+    const dashedPath = PathTrace.stroke(CONNECTOR_STROKE_W, REWORK_DASH_PATTERN);
+    const arrowPath = PathTrace.stroke(CONNECTOR_STROKE_W);
     for (const route of group2) {
-      if (appendRouteSegment(dashedPath, arrowPath, route)) {
-        hasSegment = true;
-      }
+      appendRouteSegment(dashedPath, arrowPath, route);
     }
-    if (hasSegment) {
+    if (!dashedPath.empty) {
       layers.push(globalThis.window.paint_path(dashedPath.build(), color2).absolute().inset_0());
       layers.push(globalThis.window.paint_path(arrowPath.build(), color2).absolute().inset_0());
     }
@@ -54660,7 +54648,7 @@ function appendRouteSegment(linePath, arrowPath, route) {
   const first = route.points[0];
   const end = route.points.at(-1);
   const prior = route.points.at(-2);
-  if (!(first && end && prior)) return false;
+  if (!(first && end && prior)) return;
   linePath.move_to(first[0], first[1]);
   for (const [x2, y2] of route.points.slice(1)) {
     linePath.line_to(x2, y2);
@@ -54669,7 +54657,6 @@ function appendRouteSegment(linePath, arrowPath, route) {
   const dx = Math.sign(x - prior[0]);
   const dy = Math.sign(y - prior[1]);
   arrowPath.move_to(x - dx * ARROW_LEN + dy * ARROW_HALF_W, y - dy * ARROW_LEN + dx * ARROW_HALF_W).line_to(x, y).line_to(x - dx * ARROW_LEN - dy * ARROW_HALF_W, y - dy * ARROW_LEN - dx * ARROW_HALF_W);
-  return true;
 }
 
 // src/mods/simian-space/views/factory/parts/legend.ts
@@ -56932,7 +56919,7 @@ import { v_flex as v_flex47 } from "gpui-base";
 
 // src/mods/simian-space/bodies/close-orbit.ts
 import { h_flex as h_flex56 } from "gpui-base";
-import { div as div78, PathBuilder as PathBuilder4, svg as svg25 } from "gpui-kit";
+import { div as div78, svg as svg25 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/moon-line.ts
 import { h_flex as h_flex55, v_flex as v_flex46 } from "gpui-base";
@@ -56972,11 +56959,10 @@ function closeOrbit(t, body, moons, frame3, worlds, select2, zone, zoom, selecte
   const center2 = width / 2;
   const { diameter, rings } = worlds.rings.layout(body, moons, width);
   const display = div78().relative().flex_none().size(width);
-  let unknown;
+  const unknown = PathTrace.stroke(1, [3, 6]);
   for (const ring of rings) {
     if (mapTokensPerMinute(ring.moon) === null) {
       const r = ring.radius;
-      unknown ??= PathBuilder4.stroke(1).dash_array([3, 6]);
       unknown.move_to(center2 - r, center2).arc_to(r, r, 0, false, true, center2 + r, center2).arc_to(r, r, 0, false, true, center2 - r, center2);
       continue;
     }
@@ -56985,7 +56971,7 @@ function closeOrbit(t, body, moons, frame3, worlds, select2, zone, zoom, selecte
       svg25(ART.orbit).absolute().left(center2 - side / 2).top(center2 - side / 2).size(side).text_color(t.textMuted)
     );
   }
-  if (unknown)
+  if (!unknown.empty)
     display.child(
       globalThis.window.paint_path(unknown.build(), t.textMuted).absolute().inset_0().opacity(0.38)
     );
@@ -63709,7 +63695,7 @@ function renderWayBack({
 }
 
 // src/mods/simian-space/views/universe/planet/picture.ts
-import { div as div118, PathBuilder as PathBuilder5 } from "gpui-kit";
+import { div as div118 } from "gpui-kit";
 var HIT_MIN = 32;
 var SIGN_OUT = SPACE.s4;
 function renderPlanetPicture(props2) {
@@ -63766,8 +63752,7 @@ function renderPictureSlot(frame3) {
 }
 function ringPath(rings, center2, dashed) {
   if (rings.length === 0) return null;
-  const stroke = PathBuilder5.stroke(1);
-  if (dashed) stroke.dash_array([3, 6]);
+  const stroke = PathTrace.stroke(1, dashed ? [3, 6] : []);
   for (const { radius: r } of rings) {
     stroke.move_to(center2 - r, center2).arc_to(r, r, 0, false, true, center2 + r, center2).arc_to(r, r, 0, false, true, center2 - r, center2);
   }
@@ -77601,7 +77586,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "c8c320f20f9fbccc" : "source";
+var BUILD_MARK = true ? "fa3652ccf990d69b" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -77945,7 +77930,7 @@ import { v_flex as v_flex97 } from "gpui-base";
 import { div as div154 } from "gpui-kit";
 
 // src/mods/simian-space/views/atlas/index.ts
-import { div as div148, PathBuilder as PathBuilder9, svg as svg36 } from "gpui-kit";
+import { div as div148, svg as svg36 } from "gpui-kit";
 
 // src/mods/simian-space/views/atlas/door.ts
 var DOOR_SIDE = CONTROL.buttonH;
@@ -78629,7 +78614,6 @@ function allocateOrbits(sites) {
 // src/mods/simian-space/views/atlas/spiral.ts
 import {
   div as div146,
-  PathBuilder as PathBuilder6,
   View as View2
 } from "gpui-kit";
 function machineColor(id, slot) {
@@ -78731,10 +78715,10 @@ function spiral(id, density) {
   const phase = seed2 * Math.PI * 2;
   const arms = 2 + Math.floor(seed2 * 2);
   const direction = seed2 < 0.5 ? 1 : -1;
-  const haze = PathBuilder6.stroke(4.5);
-  const filaments = PathBuilder6.stroke(1.5);
-  const stars = PathBuilder6.stroke(1.1);
-  const dust = PathBuilder6.stroke(1.85);
+  const haze = PathTrace.stroke(4.5);
+  const filaments = PathTrace.stroke(1.5);
+  const stars = PathTrace.stroke(1.1);
+  const dust = PathTrace.stroke(1.85);
   let entropy = seed2 * 4294967296;
   const random2 = () => {
     entropy = Math.imul(entropy, 1664525) + 1013904223 >>> 0;
@@ -78872,21 +78856,19 @@ function placeAtFit(sites, p, profile, center2) {
 }
 
 // src/mods/simian-space/views/atlas/territory.ts
-import { PathBuilder as PathBuilder7 } from "gpui-kit";
 var TerritoryPaths = class {
   entries = /* @__PURE__ */ new WeakMap();
   get(points, p) {
     const { x, y, zoom } = p.camera;
     const cached = this.entries.get(points);
     if (cached && cached.x === x && cached.y === y && cached.zoom === zoom) return cached.paths;
-    const paths = [PathBuilder7.fill(), PathBuilder7.stroke(1)].map((builder) => {
+    const paths = [PathTrace.fill(), PathTrace.stroke(1)].map((trace) => {
       for (const [i, point] of points.entries()) {
         const left = x + point.x * zoom, top = y + point.y * zoom;
-        if (!i) builder.move_to(left, top);
-        else builder.line_to(left, top);
+        if (!i) trace.move_to(left, top);
+        else trace.line_to(left, top);
       }
-      builder.close();
-      return builder.build();
+      return trace.close().build();
     });
     this.entries.set(points, { x, y, zoom, paths });
     return paths;
@@ -78911,7 +78893,7 @@ function domains(marks, p, borders, cache) {
 }
 
 // src/mods/simian-space/views/atlas/traffic.ts
-import { div as div147, PathBuilder as PathBuilder8 } from "gpui-kit";
+import { div as div147 } from "gpui-kit";
 function traffic(p, marks) {
   const layer2 = div147().absolute().inset_0();
   const routes = recentRoutes(p.snapshot.exchanges, p.nowMs);
@@ -78933,7 +78915,7 @@ function traffic(p, marks) {
       b.hoveredEndpoint = true;
     }
     const opacity = Math.min(1, strength * 5);
-    const path = PathBuilder8.stroke((active ? 3 : 1) + strength * 4).move_to(a.x, a.y).line_to(b.x, b.y);
+    const path = PathTrace.stroke((active ? 3 : 1) + strength * 4).move_to(a.x, a.y).line_to(b.x, b.y);
     layer2.child(
       globalThis.window.paint_path(path.build(), alpha(p.t.cyan, active ? "ff" : "ab")).absolute().inset_0().opacity(opacity)
     );
@@ -79386,46 +79368,42 @@ function label2(p, mark, selected, w, top, left, urgent, failed) {
   return target;
 }
 function tracks2(p, marks, lanes) {
-  const backbone = PathBuilder9.stroke(0.8);
+  const backbone = PathTrace.stroke(0.8);
   for (const [from, to] of lanes) {
     const a = marks.get(from), b = marks.get(to);
     if (a && b) backbone.move_to(a.x, a.y).line_to(b.x, b.y);
   }
-  const links = PathBuilder9.stroke(1);
-  const orbits = PathBuilder9.stroke(1);
-  const unreported = PathBuilder9.stroke(1).dash_array([3, 6]);
-  let linked2 = false, known = false, unknown = false;
+  const links = PathTrace.stroke(1);
+  const orbits = PathTrace.stroke(1);
+  const unreported = PathTrace.stroke(1, [3, 6]);
   for (const mark of marks.values()) {
     const { site, x, y } = mark;
     const parent = site.parentKey === null ? void 0 : marks.get(site.parentKey);
     if (!parent) continue;
     if (site.target.kind === "system") {
       links.move_to(parent.x, parent.y).line_to(x, y);
-      linked2 = true;
     } else if ("role" in site.source && p.camera.zoom > 0.48) {
       const radius2 = Math.hypot(x - parent.x, y - parent.y);
       if (!visible(p, parent, radius2)) continue;
       const missing = mapTokensPerMinute(site.source) === null;
       const path = missing ? unreported : orbits;
       path.move_to(parent.x - radius2, parent.y).arc_to(radius2, radius2, 0, false, true, parent.x + radius2, parent.y).arc_to(radius2, radius2, 0, false, true, parent.x - radius2, parent.y);
-      if (missing) unknown = true;
-      else known = true;
     }
   }
   const layers = [];
-  if (lanes.size)
+  if (!backbone.empty)
     layers.push(
       globalThis.window.paint_path(backbone.build(), alpha(p.t.text, "72")).absolute().inset_0()
     );
-  if (linked2)
+  if (!links.empty)
     layers.push(
       globalThis.window.paint_path(links.build(), alpha(p.t.textMuted, "69")).absolute().inset_0()
     );
-  if (known)
+  if (!orbits.empty)
     layers.push(
       globalThis.window.paint_path(orbits.build(), alpha(p.t.textMuted, "48")).absolute().inset_0()
     );
-  if (unknown)
+  if (!unreported.empty)
     layers.push(
       globalThis.window.paint_path(unreported.build(), alpha(p.t.textMuted, "48")).absolute().inset_0()
     );
@@ -79434,7 +79412,7 @@ function tracks2(p, marks, lanes) {
 
 // src/mods/simian-space/views/tree/index.ts
 import { h_flex as h_flex103 } from "gpui-base";
-import { div as div151, PathBuilder as PathBuilder10 } from "gpui-kit";
+import { div as div151 } from "gpui-kit";
 
 // src/mods/simian-space/model/tree-layout.ts
 var MACHINE = { w: 200, h: 64 };
@@ -80372,8 +80350,7 @@ function spokes(canvas, p, forest, path) {
   const { camera } = p;
   const cards = forest.roots.flatMap((r) => [r, ...r.children.flatMap((s) => [s, ...s.children])]);
   for (const active of [false, true]) {
-    const lines = PathBuilder10.stroke(active ? 1.6 : 1);
-    let count = 0;
+    const lines = PathTrace.stroke(active ? 1.6 : 1);
     const x = (n) => camera.x + (n.x + n.w / 2) * camera.zoom;
     const y = (n) => camera.y + n.y * camera.zoom;
     for (const root of forest.roots)
@@ -80403,12 +80380,11 @@ function spokes(canvas, p, forest, path) {
           for (const cut of cuts.sort((a, b) => a.start - b.start)) {
             if (cut.start > at) {
               lines.move_to(ax + at * dx, ay + at * dy).line_to(ax + cut.start * dx, ay + cut.start * dy);
-              count++;
             }
             at = Math.max(at, cut.end);
           }
         }
-    if (count)
+    if (!lines.empty)
       canvas.child(
         globalThis.window.paint_path(lines.build(), active ? p.t.cyan : p.t.borderStrong).absolute().inset_0()
       );
@@ -80569,9 +80545,6 @@ function spatialStage(p, controls, mode, change, scene, layout) {
   }
   return v_flex95().size_full().child(toolbar2).child(stage);
 }
-
-// src/mods/simian-space/runtime/minimap.ts
-import { PathBuilder as PathBuilder11 } from "gpui-kit";
 
 // src/mods/simian-space/views/minimap/index.ts
 import { h_flex as h_flex105, v_flex as v_flex96 } from "gpui-base";
@@ -80805,14 +80778,13 @@ function chart2(atlas, width, height) {
     const pos = site.target.kind === "body" && parent ? { x: parent.x + site.x * map.scale, y: parent.y + site.y * map.scale } : map.point(site);
     dots.set(site.key, { ...pos, site, parent: parent?.site, host });
     if (site.target.kind !== "machine") continue;
-    const shape = PathBuilder11.fill();
+    const shape = PathTrace.fill();
     for (const [i, pt] of border(site).entries()) {
       const { x, y } = map.point(pt);
       if (i === 0) shape.move_to(x, y);
       else shape.line_to(x, y);
     }
-    shape.close();
-    regions.push({ host, path: shape.build() });
+    regions.push({ host, path: shape.close().build() });
   }
   return { map, dots, regions, sites: atlas.sites };
 }

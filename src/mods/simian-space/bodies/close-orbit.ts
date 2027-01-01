@@ -1,6 +1,7 @@
 import { h_flex } from 'gpui-base';
-import { type Context, div, type NativeElement, PathBuilder, svg } from 'gpui-kit';
+import { type Context, div, type NativeElement, svg } from 'gpui-kit';
 import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { PathTrace } from '../../../lib/simian-herdr-ui/adapter/path-trace.ts';
 import { ART } from '../model/assets.ts';
 import type { MoonRings } from '../model/body/moon-rings.ts';
 import { mapTokensPerMinute, modelScale } from '../model/body/orbit-rate.ts';
@@ -32,11 +33,10 @@ export function closeOrbit(
   const center = width / 2;
   const { diameter, rings } = worlds.rings.layout(body, moons, width);
   const display = div().relative().flex_none().size(width);
-  let unknown: PathBuilder | undefined;
+  const unknown = PathTrace.stroke(1, [3, 6]);
   for (const ring of rings) {
     if (mapTokensPerMinute(ring.moon) === null) {
       const r = ring.radius;
-      unknown ??= PathBuilder.stroke(1).dash_array([3, 6]);
       unknown
         .move_to(center - r, center)
         .arc_to(r, r, 0, false, true, center + r, center)
@@ -53,7 +53,7 @@ export function closeOrbit(
         .text_color(t.textMuted),
     );
   }
-  if (unknown)
+  if (!unknown.empty)
     display.child(
       globalThis.window.paint_path(unknown.build(), t.textMuted).absolute().inset_0().opacity(0.38),
     );

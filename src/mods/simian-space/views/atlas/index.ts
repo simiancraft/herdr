@@ -1,5 +1,6 @@
-import { type Color, type Context, div, type NativeElement, PathBuilder, svg } from 'gpui-kit';
+import { type Color, type Context, div, type NativeElement, svg } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { PathTrace } from '../../../../lib/simian-herdr-ui/adapter/path-trace.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { ICONS } from '../../model/assets.ts';
 import { mapTokensPerMinute } from '../../model/body/orbit-rate.ts';
@@ -613,25 +614,21 @@ function label(
 }
 
 function tracks(p: SpatialProps, marks: Map<string, Mark>, lanes: Map<string, string>) {
-  const backbone = PathBuilder.stroke(0.8);
+  const backbone = PathTrace.stroke(0.8);
   for (const [from, to] of lanes) {
     const a = marks.get(from),
       b = marks.get(to);
     if (a && b) backbone.move_to(a.x, a.y).line_to(b.x, b.y);
   }
-  const links = PathBuilder.stroke(1);
-  const orbits = PathBuilder.stroke(1);
-  const unreported = PathBuilder.stroke(1).dash_array([3, 6]);
-  let linked = false,
-    known = false,
-    unknown = false;
+  const links = PathTrace.stroke(1);
+  const orbits = PathTrace.stroke(1);
+  const unreported = PathTrace.stroke(1, [3, 6]);
   for (const mark of marks.values()) {
     const { site, x, y } = mark;
     const parent = site.parentKey === null ? undefined : marks.get(site.parentKey);
     if (!parent) continue;
     if (site.target.kind === 'system') {
       links.move_to(parent.x, parent.y).line_to(x, y);
-      linked = true;
     } else if ('role' in site.source && p.camera.zoom > 0.48) {
       const radius = Math.hypot(x - parent.x, y - parent.y);
       if (!visible(p, parent, radius)) continue;
@@ -641,24 +638,22 @@ function tracks(p: SpatialProps, marks: Map<string, Mark>, lanes: Map<string, st
         .move_to(parent.x - radius, parent.y)
         .arc_to(radius, radius, 0, false, true, parent.x + radius, parent.y)
         .arc_to(radius, radius, 0, false, true, parent.x - radius, parent.y);
-      if (missing) unknown = true;
-      else known = true;
     }
   }
   const layers: NativeElement[] = [];
-  if (lanes.size)
+  if (!backbone.empty)
     layers.push(
       globalThis.window.paint_path(backbone.build(), alpha(p.t.text, '72')).absolute().inset_0(),
     );
-  if (linked)
+  if (!links.empty)
     layers.push(
       globalThis.window.paint_path(links.build(), alpha(p.t.textMuted, '69')).absolute().inset_0(),
     );
-  if (known)
+  if (!orbits.empty)
     layers.push(
       globalThis.window.paint_path(orbits.build(), alpha(p.t.textMuted, '48')).absolute().inset_0(),
     );
-  if (unknown)
+  if (!unreported.empty)
     layers.push(
       globalThis.window
         .paint_path(unreported.build(), alpha(p.t.textMuted, '48'))

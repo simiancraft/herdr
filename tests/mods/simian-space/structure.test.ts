@@ -9,6 +9,7 @@ const MOD_ROOT = join(REPO_ROOT, 'src/mods/simian-space');
 const PROSE_SCAN_EXTS = new Set(['.ts', '.tsx', '.js', '.mjs', '.md', '.json']);
 const UI_EXTERNAL_ALLOWED = new Set(['gpui-kit', 'gpui-base']);
 const CLICK_GESTURE_HELPER_REL = '../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+const PATH_TRACE_REL = '../../lib/simian-herdr-ui/adapter/path-trace.ts';
 const BARE_ON_CLICK_ALLOWLIST: Readonly<
   Record<string, { readonly maxCount: number; readonly reason: string }>
 > = {
@@ -181,7 +182,7 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('bodies/ import only gpui-kit, gpui-base, click-gesture helper, and files inside bodies/, ui/, or model/', () => {
+  test('bodies/ import only gpui-kit, gpui-base, click-gesture helper, path trace, and files inside bodies/, ui/, or model/', () => {
     const offenders: string[] = [];
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
@@ -194,7 +195,8 @@ describe('Simian Space architecture boundaries', () => {
             resolvedRel.startsWith('bodies/') ||
             resolvedRel.startsWith('ui/') ||
             resolvedRel.startsWith('model/') ||
-            resolvedRel === CLICK_GESTURE_HELPER_REL;
+            resolvedRel === CLICK_GESTURE_HELPER_REL ||
+            resolvedRel === PATH_TRACE_REL;
           if (!allowed) offenders.push(`${rel} -> ${resolvedRel}`);
         } else if (!UI_EXTERNAL_ALLOWED.has(spec)) {
           offenders.push(`${rel} -> ${spec}`);
@@ -890,6 +892,18 @@ describe('Simian Space architecture boundaries', () => {
         offenders.push(`${rel}:${hit}`);
       }
     }
+    expect(offenders).toEqual([]);
+  });
+
+  test('only the path trace starts a path of Herdr, which holds itself until a clean-up', () => {
+    const offenders = listTsFiles(join(REPO_ROOT, 'src'))
+      .filter((file) => file !== resolve(MOD_ROOT, PATH_TRACE_REL))
+      .filter((file) =>
+        /import\s+(?!type\b)[^;]*?\bPathBuilder\b[^;]*?from|PathBuilder\.(?:fill|stroke)\(/.test(
+          readFileSync(file, 'utf8'),
+        ),
+      )
+      .map((file) => relative(REPO_ROOT, file));
     expect(offenders).toEqual([]);
   });
 

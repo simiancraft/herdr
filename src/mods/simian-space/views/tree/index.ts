@@ -1,5 +1,6 @@
 import { h_flex } from 'gpui-base';
-import { type Context, div, type NativeElement, PathBuilder } from 'gpui-kit';
+import { type Context, div, type NativeElement } from 'gpui-kit';
+import { PathTrace } from '../../../../lib/simian-herdr-ui/adapter/path-trace.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { ICONS } from '../../model/assets.ts';
 import { attentionWords } from '../../model/format/fleet.ts';
@@ -211,8 +212,7 @@ function spokes(canvas: NativeElement, p: SpatialProps, forest: Forest, path: Br
   const { camera } = p;
   const cards = forest.roots.flatMap((r) => [r, ...r.children.flatMap((s) => [s, ...s.children])]);
   for (const active of [false, true]) {
-    const lines = PathBuilder.stroke(active ? 1.6 : 1);
-    let count = 0;
+    const lines = PathTrace.stroke(active ? 1.6 : 1);
     const x = (n: Branch) => camera.x + (n.x + n.w / 2) * camera.zoom;
     const y = (n: Branch) => camera.y + n.y * camera.zoom;
     for (const root of forest.roots)
@@ -254,12 +254,11 @@ function spokes(canvas: NativeElement, p: SpatialProps, forest: Forest, path: Br
               lines
                 .move_to(ax + at * dx, ay + at * dy)
                 .line_to(ax + cut.start * dx, ay + cut.start * dy);
-              count++;
             }
             at = Math.max(at, cut.end);
           }
         }
-    if (count)
+    if (!lines.empty)
       canvas.child(
         globalThis.window
           .paint_path(lines.build(), active ? p.t.cyan : p.t.borderStrong)

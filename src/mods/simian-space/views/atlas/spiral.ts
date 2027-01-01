@@ -4,10 +4,10 @@ import {
   div,
   type Entity,
   type Path,
-  PathBuilder,
   View,
   type ViewClass,
 } from 'gpui-kit';
+import { PathTrace } from '../../../../lib/simian-herdr-ui/adapter/path-trace.ts';
 import { MACHINE_HUES } from '../../ui/tokens.ts';
 import { type Activity, seedOf } from './positions.ts';
 
@@ -133,10 +133,10 @@ function spiral(id: string, density: number): Spiral {
   const phase = seed * Math.PI * 2;
   const arms = 2 + Math.floor(seed * 2);
   const direction = seed < 0.5 ? 1 : -1;
-  const haze = PathBuilder.stroke(4.5);
-  const filaments = PathBuilder.stroke(1.5);
-  const stars = PathBuilder.stroke(1.1);
-  const dust = PathBuilder.stroke(1.85);
+  const haze = PathTrace.stroke(4.5);
+  const filaments = PathTrace.stroke(1.5);
+  const stars = PathTrace.stroke(1.1);
+  const dust = PathTrace.stroke(1.85);
   let entropy = seed * 4294967296;
   const random = () => {
     entropy = (Math.imul(entropy, 1664525) + 1013904223) >>> 0;

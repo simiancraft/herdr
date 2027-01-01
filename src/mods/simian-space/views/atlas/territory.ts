@@ -1,4 +1,5 @@
-import { type NativeElement, type Path, PathBuilder } from 'gpui-kit';
+import type { NativeElement, Path } from 'gpui-kit';
+import { PathTrace } from '../../../../lib/simian-herdr-ui/adapter/path-trace.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import type { Mark } from './index.ts';
 import type { Point } from './positions.ts';
@@ -15,15 +16,14 @@ export class TerritoryPaths {
     const { x, y, zoom } = p.camera;
     const cached = this.entries.get(points);
     if (cached && cached.x === x && cached.y === y && cached.zoom === zoom) return cached.paths;
-    const paths = [PathBuilder.fill(), PathBuilder.stroke(1)].map((builder) => {
+    const paths = [PathTrace.fill(), PathTrace.stroke(1)].map((trace) => {
       for (const [i, point] of points.entries()) {
         const left = x + point.x * zoom,
           top = y + point.y * zoom;
-        if (!i) builder.move_to(left, top);
-        else builder.line_to(left, top);
+        if (!i) trace.move_to(left, top);
+        else trace.line_to(left, top);
       }
-      builder.close();
-      return builder.build();
+      return trace.close().build();
     });
     this.entries.set(points, { x, y, zoom, paths });
     return paths;

@@ -1,4 +1,5 @@
-import { type Context, type Path, PathBuilder } from 'gpui-kit';
+import type { Context, Path } from 'gpui-kit';
+import { PathTrace } from '../../../lib/simian-herdr-ui/adapter/path-trace.ts';
 import { destination, footprint, miniSize, projection } from '../model/nav/minimap.ts';
 import { border } from '../views/atlas/hulls.ts';
 import { type AtlasPositions, homeOf, keyFor, type Site } from '../views/atlas/positions.ts';
@@ -155,14 +156,13 @@ function chart(atlas: Readonly<AtlasPositions>, width: number, height: number) {
         : map.point(site);
     dots.set(site.key, { ...pos, site, parent: parent?.site, host });
     if (site.target.kind !== 'machine') continue;
-    const shape = PathBuilder.fill();
+    const shape = PathTrace.fill();
     for (const [i, pt] of border(site).entries()) {
       const { x, y } = map.point(pt);
       if (i === 0) shape.move_to(x, y);
       else shape.line_to(x, y);
     }
-    shape.close();
-    regions.push({ host, path: shape.build() });
+    regions.push({ host, path: shape.close().build() });
   }
   return { map, dots, regions, sites: atlas.sites };
 }

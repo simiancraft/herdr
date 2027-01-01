@@ -4,7 +4,7 @@ import { setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
-const { hasVectorCanvasSupport, paintVectorShape, renderVectorSurface } = await import(
+const { paintVectorShape, renderVectorSurface } = await import(
   '../../../../src/lib/simian-herdr-ui/adapter/vector-canvas.ts'
 );
 const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
@@ -13,7 +13,6 @@ const { mountKit } = await import('../standin.ts');
 
 describe('adapter/vector-canvas', () => {
   test('paints open polylines, dashed strokes, and closed filled polygons via PathBuilder and window.paint_path', () => {
-    expect(hasVectorCanvasSupport()).toBe(true);
     const tokens = resolveKitTokens();
 
     expect(

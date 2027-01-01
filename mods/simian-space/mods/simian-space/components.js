@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "c8c320f20f9fbccc" : "source";
+var BUILD_MARK = true ? "fa3652ccf990d69b" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -18059,17 +18059,73 @@ function buildNeutralFallbackSkin(t) {
 }
 
 // src/lib/simian-herdr-ui/adapter/apply-skin.ts
-import {
-  Background,
-  div,
-  PathBuilder,
-  svg
-} from "gpui-kit";
-var ALL_CORNERS = ["top-left", "top-right", "bottom-right", "bottom-left"];
-function hasVectorPaintSupport() {
-  const win = globalThis.window;
-  return typeof win?.paint_path === "function" && typeof PathBuilder?.fill === "function";
+import { Background, div, svg } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/adapter/path-trace.ts
+import { PathBuilder } from "gpui-kit";
+function hasPathSupport() {
+  const host = globalThis.window;
+  return typeof host?.paint_path === "function" && typeof PathBuilder?.fill === "function" && typeof PathBuilder?.stroke === "function";
 }
+var PathTrace = class _PathTrace {
+  start;
+  builder = null;
+  constructor(start) {
+    this.start = start;
+  }
+  static fill() {
+    return new _PathTrace(() => PathBuilder.fill());
+  }
+  static stroke(width, dashes = []) {
+    return new _PathTrace(() => {
+      const builder = PathBuilder.stroke(width);
+      return dashes.length > 0 ? builder.dash_array(dashes) : builder;
+    });
+  }
+  /** Nothing drawn yet: there is no path to paint, and no builder was started. */
+  get empty() {
+    return this.builder === null;
+  }
+  move_to(x, y) {
+    this.open().move_to(x, y);
+    return this;
+  }
+  line_to(x, y) {
+    this.open().line_to(x, y);
+    return this;
+  }
+  arc_to(...arc) {
+    this.open().arc_to(...arc);
+    return this;
+  }
+  close() {
+    this.open().close();
+    return this;
+  }
+  /** One line through all points, closed on request. */
+  polyline(points, closed) {
+    for (const [i, [x, y]] of points.entries()) {
+      if (i === 0) this.move_to(x, y);
+      else this.line_to(x, y);
+    }
+    return closed && points.length > 0 ? this.close() : this;
+  }
+  /** The finished path. What is drawn afterwards begins a new one. */
+  build() {
+    const builder = this.open();
+    this.builder = null;
+    const path = builder.build();
+    for (const method of Object.keys(builder)) Reflect.deleteProperty(builder, method);
+    return path;
+  }
+  open() {
+    this.builder ??= this.start();
+    return this.builder;
+  }
+};
+
+// src/lib/simian-herdr-ui/adapter/apply-skin.ts
+var ALL_CORNERS = ["top-left", "top-right", "bottom-right", "bottom-left"];
 function applySkinStyle(element2, style, partDomId, options) {
   if (style.position === "relative") {
     element2.relative();
@@ -18506,42 +18562,28 @@ function paintPathWithHost(path, paint) {
   return win.paint_path(path, resolvePaintBackground(paint));
 }
 function paintFullBoxFill(gradient2) {
-  if (!hasVectorPaintSupport()) return null;
+  if (!hasPathSupport()) return null;
   const rectPoints = [
     ["0%", "0%"],
     ["100%", "0%"],
     ["100%", "100%"],
     ["0%", "100%"]
   ];
-  const builder = PathBuilder.fill();
-  if (typeof builder.add_polygon === "function") {
-    builder.add_polygon(rectPoints, true);
-  } else {
-    tracePoints(builder, rectPoints, true);
-  }
-  return paintPathWithHost(builder.build(), gradient2);
+  return paintPathWithHost(PathTrace.fill().polyline(rectPoints, true).build(), gradient2);
 }
 function paintGradientStroke(spec) {
-  if (!hasVectorPaintSupport()) return null;
+  if (!hasPathSupport()) return null;
   const rectPoints = [
     ["0%", "0%"],
     ["100%", "0%"],
     ["100%", "100%"],
     ["0%", "100%"]
   ];
-  const builder = PathBuilder.stroke(spec.width);
-  if (spec.dashArray !== void 0 && spec.dashArray.length > 0) {
-    builder.dash_array(spec.dashArray);
-  }
-  if (typeof builder.add_polygon === "function") {
-    builder.add_polygon(rectPoints, true);
-  } else {
-    tracePoints(builder, rectPoints, true);
-  }
-  return paintPathWithHost(builder.build(), spec.gradient);
+  const outline = PathTrace.stroke(spec.width, spec.dashArray).polyline(rectPoints, true);
+  return paintPathWithHost(outline.build(), spec.gradient);
 }
 function buildNotchOverlay(spec, overlayId) {
-  if (!hasVectorPaintSupport()) return null;
+  if (!hasPathSupport()) return null;
   const corners = new Set(spec.corners ?? ALL_CORNERS);
   const cut = spec.size;
   const polygon = [];
@@ -18568,18 +18610,16 @@ function buildNotchOverlay(spec, overlayId) {
   const wrapper = div().id(overlayId).absolute().inset_0();
   let added = false;
   if (spec.fill !== void 0) {
-    const fillBuilder = PathBuilder.fill();
-    tracePoints(fillBuilder, polygon, true);
-    const fillNode = paintPathWithHost(fillBuilder.build(), spec.fill);
+    const fillPath = PathTrace.fill().polyline(polygon, true).build();
+    const fillNode = paintPathWithHost(fillPath, spec.fill);
     if (fillNode !== null) {
       wrapper.child(fillNode);
       added = true;
     }
   }
   if (spec.strokeColor !== void 0 && (spec.strokeWidth ?? 0) > 0) {
-    const strokeBuilder = PathBuilder.stroke(spec.strokeWidth ?? 1);
-    tracePoints(strokeBuilder, polygon, true);
-    const strokeNode = paintPathWithHost(strokeBuilder.build(), spec.strokeColor);
+    const strokePath = PathTrace.stroke(spec.strokeWidth ?? 1).polyline(polygon, true).build();
+    const strokeNode = paintPathWithHost(strokePath, spec.strokeColor);
     if (strokeNode !== null) {
       wrapper.child(strokeNode);
       added = true;
@@ -18588,50 +18628,27 @@ function buildNotchOverlay(spec, overlayId) {
   return added ? wrapper : null;
 }
 function paintVectorDecoration(dec, overlayId) {
-  if (!hasVectorPaintSupport() || dec.points.length < 2) return null;
+  if (!hasPathSupport() || dec.points.length < 2) return null;
   const closed = dec.kind === "polygon";
   const wrapper = div().id(overlayId).absolute().inset_0();
   let added = false;
   if (dec.fill !== void 0 && closed) {
-    const fillBuilder = PathBuilder.fill();
-    tracePoints(fillBuilder, dec.points, true);
-    const node = paintPathWithHost(fillBuilder.build(), dec.fill);
+    const fillPath = PathTrace.fill().polyline(dec.points, true).build();
+    const node = paintPathWithHost(fillPath, dec.fill);
     if (node !== null) {
       wrapper.child(node);
       added = true;
     }
   }
   if (dec.stroke !== void 0) {
-    const strokeBuilder = PathBuilder.stroke(dec.stroke.width);
-    if (dec.stroke.dashArray !== void 0 && dec.stroke.dashArray.length > 0) {
-      strokeBuilder.dash_array(dec.stroke.dashArray);
-    }
-    tracePoints(strokeBuilder, dec.points, closed);
-    const node = paintPathWithHost(strokeBuilder.build(), dec.stroke.paint);
+    const strokePath = PathTrace.stroke(dec.stroke.width, dec.stroke.dashArray).polyline(dec.points, closed).build();
+    const node = paintPathWithHost(strokePath, dec.stroke.paint);
     if (node !== null) {
       wrapper.child(node);
       added = true;
     }
   }
   return added ? wrapper : null;
-}
-function tracePoints(builder, points, closed) {
-  if (typeof builder.add_polygon === "function" && closed) {
-    builder.add_polygon(points, true);
-    return;
-  }
-  const first = points[0];
-  if (first === void 0) return;
-  builder.move_to(first[0], first[1]);
-  for (let i = 1; i < points.length; i += 1) {
-    const pt = points[i];
-    if (pt !== void 0) {
-      builder.line_to(pt[0], pt[1]);
-    }
-  }
-  if (closed) {
-    builder.close();
-  }
 }
 
 // src/lib/simian-herdr-ui/behaviors/click-gesture.ts
@@ -23846,16 +23863,12 @@ import { h_flex as h_flex7 } from "gpui-base";
 import { h_flex as h_flex6 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/adapter/vector-canvas.ts
-import { Background as Background2, div as div10, PathBuilder as PathBuilder2 } from "gpui-kit";
-function hasVectorCanvasSupport() {
-  const win = globalThis.window;
-  return typeof win?.paint_path === "function" && typeof PathBuilder2?.fill === "function" && typeof PathBuilder2?.stroke === "function";
-}
+import { Background as Background2, div as div10 } from "gpui-kit";
 var FROM_TOP = 180;
 var fills = /* @__PURE__ */ new WeakMap();
 var strokes = /* @__PURE__ */ new WeakMap();
 function paintVectorShape(spec, reusePaths = false, idPrefix = "") {
-  if (!hasVectorCanvasSupport() || spec.points.length < 2) {
+  if (!hasPathSupport() || spec.points.length < 2) {
     return null;
   }
   const closed = spec.closed ?? false;
@@ -23864,10 +23877,9 @@ function paintVectorShape(spec, reusePaths = false, idPrefix = "") {
   if (spec.fill !== void 0 && closed && spec.points.length >= 3) {
     let path = reusePaths ? fills.get(spec) : void 0;
     if (!path) {
-      const fillBuilder = PathBuilder2.fill();
-      traceVectorPoints(fillBuilder, spec.points, true);
-      for (const line of spec.moreLines ?? []) traceVectorPoints(fillBuilder, line, true);
-      path = fillBuilder.build();
+      const trace = PathTrace.fill().polyline(spec.points, true);
+      for (const line of spec.moreLines ?? []) trace.polyline(line, true);
+      path = trace.build();
       if (reusePaths) fills.set(spec, path);
     }
     const fillBg = spec.fillOpacityBelow !== void 0 && typeof spec.fill === "string" ? resolveFadingBackground(spec.fill, spec.fillOpacity ?? 1, spec.fillOpacityBelow) : resolveFillBackground(spec.fill, spec.fillOpacity);
@@ -23880,13 +23892,10 @@ function paintVectorShape(spec, reusePaths = false, idPrefix = "") {
   if (spec.strokeColor !== void 0 && (spec.strokeWidth ?? 0) > 0) {
     let path = reusePaths ? strokes.get(spec) : void 0;
     if (!path) {
-      const strokeBuilder = PathBuilder2.stroke(spec.strokeWidth ?? 1);
-      if (spec.dashArray !== void 0 && spec.dashArray.length > 0) {
-        strokeBuilder.dash_array(spec.dashArray);
-      }
-      traceVectorPoints(strokeBuilder, spec.points, closed);
-      for (const line of spec.moreLines ?? []) traceVectorPoints(strokeBuilder, line, closed);
-      path = strokeBuilder.build();
+      const trace = PathTrace.stroke(spec.strokeWidth ?? 1, spec.dashArray);
+      trace.polyline(spec.points, closed);
+      for (const line of spec.moreLines ?? []) trace.polyline(line, closed);
+      path = trace.build();
       if (reusePaths) strokes.set(spec, path);
     }
     const strokeBg = resolveFillBackground(spec.strokeColor, spec.strokeOpacity);
@@ -23910,20 +23919,6 @@ function renderVectorSurface(options) {
     surface.children(options.overlayNodes);
   }
   return surface;
-}
-function traceVectorPoints(builder, points, closed) {
-  const first = points[0];
-  if (first === void 0) return;
-  builder.move_to(first[0], first[1]);
-  for (let i = 1; i < points.length; i += 1) {
-    const pt = points[i];
-    if (pt !== void 0) {
-      builder.line_to(pt[0], pt[1]);
-    }
-  }
-  if (closed) {
-    builder.close();
-  }
 }
 function resolveFillBackground(fill, opacity) {
   if (opacity === void 0 || opacity >= 1) return fill;
@@ -78922,7 +78917,7 @@ import { div as div123 } from "gpui-kit";
 function renderComponentsHeader(props) {
   const { tokens: t, skin, host, density, reducedMotion, componentCount, sceneCount } = props;
   const tokenAudit = auditKitTokens(t);
-  const vectorPaint = hasVectorPaintSupport();
+  const vectorPaint = hasPathSupport();
   const interactions = host?.interactions();
   const platform3 = props.platformLabel ?? detectKitchenSinkPlatform();
   const tokenStatus = tokenAudit.ok ? `tokens: ${tokenAudit.colorCount}/${tokenAudit.colorCount} hex ok` : `tokens: INVALID [${tokenAudit.invalidKeys.join(", ")}]`;

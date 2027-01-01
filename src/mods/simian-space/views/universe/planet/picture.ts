@@ -1,5 +1,6 @@
-import { type Context, div, type NativeElement, type Path, PathBuilder } from 'gpui-kit';
+import { type Context, div, type NativeElement, type Path } from 'gpui-kit';
 import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { PathTrace } from '../../../../../lib/simian-herdr-ui/adapter/path-trace.ts';
 import type { SystemPictures } from '../../../bodies/close-orbit.ts';
 import { ICONS } from '../../../model/assets.ts';
 import { mapTokensPerMinute } from '../../../model/body/orbit-rate.ts';
@@ -116,8 +117,7 @@ function ringPath(
   dashed: boolean,
 ): Path | null {
   if (rings.length === 0) return null;
-  const stroke = PathBuilder.stroke(1);
-  if (dashed) stroke.dash_array([3, 6]);
+  const stroke = PathTrace.stroke(1, dashed ? [3, 6] : []);
   for (const { radius: r } of rings) {
     stroke
       .move_to(center - r, center)

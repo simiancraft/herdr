@@ -5,15 +5,7 @@
  * gradient strokes, chamfered notches, and custom vector path decorations.
  */
 
-import {
-  Background,
-  type Color,
-  div,
-  type NativeElement,
-  type Path,
-  PathBuilder,
-  svg,
-} from 'gpui-kit';
+import { Background, type Color, div, type NativeElement, type Path, svg } from 'gpui-kit';
 import type {
   SkinAlign,
   SkinBoxEdges,
@@ -34,6 +26,7 @@ import type {
   SkinVectorDecoration,
 } from '../skins/contract.ts';
 import type { KitTokens } from '../skins/tokens.ts';
+import { hasPathSupport, PathTrace } from './path-trace.ts';
 
 export interface ApplySkinOptions {
   readonly reducedMotion?: boolean | undefined;
@@ -45,14 +38,6 @@ interface AmbientPaintWindow {
 }
 
 const ALL_CORNERS: readonly SkinCorner[] = ['top-left', 'top-right', 'bottom-right', 'bottom-left'];
-
-/**
- * Returns true when the current host exposes `window.paint_path` and `PathBuilder`.
- */
-export function hasVectorPaintSupport(): boolean {
-  const win = (globalThis as { window?: AmbientPaintWindow }).window;
-  return typeof win?.paint_path === 'function' && typeof PathBuilder?.fill === 'function';
-}
 
 /**
  * Applies all style, motion, and overlay declarations of `style` onto `element`.
@@ -620,44 +605,30 @@ function paintPathWithHost(path: Path, paint: Color | SkinLinearGradient): Nativ
 }
 
 function paintFullBoxFill(gradient: SkinLinearGradient): NativeElement | null {
-  if (!hasVectorPaintSupport()) return null;
+  if (!hasPathSupport()) return null;
   const rectPoints: ReadonlyArray<readonly [SkinCoordinate, SkinCoordinate]> = [
     ['0%', '0%'],
     ['100%', '0%'],
     ['100%', '100%'],
     ['0%', '100%'],
   ];
-  const builder = PathBuilder.fill();
-  if (typeof builder.add_polygon === 'function') {
-    builder.add_polygon(rectPoints, true);
-  } else {
-    tracePoints(builder, rectPoints, true);
-  }
-  return paintPathWithHost(builder.build(), gradient);
+  return paintPathWithHost(PathTrace.fill().polyline(rectPoints, true).build(), gradient);
 }
 
 function paintGradientStroke(spec: SkinGradientStroke): NativeElement | null {
-  if (!hasVectorPaintSupport()) return null;
+  if (!hasPathSupport()) return null;
   const rectPoints: ReadonlyArray<readonly [SkinCoordinate, SkinCoordinate]> = [
     ['0%', '0%'],
     ['100%', '0%'],
     ['100%', '100%'],
     ['0%', '100%'],
   ];
-  const builder = PathBuilder.stroke(spec.width);
-  if (spec.dashArray !== undefined && spec.dashArray.length > 0) {
-    builder.dash_array(spec.dashArray);
-  }
-  if (typeof builder.add_polygon === 'function') {
-    builder.add_polygon(rectPoints, true);
-  } else {
-    tracePoints(builder, rectPoints, true);
-  }
-  return paintPathWithHost(builder.build(), spec.gradient);
+  const outline = PathTrace.stroke(spec.width, spec.dashArray).polyline(rectPoints, true);
+  return paintPathWithHost(outline.build(), spec.gradient);
 }
 
 function buildNotchOverlay(spec: SkinNotchSpec, overlayId: string): NativeElement | null {
-  if (!hasVectorPaintSupport()) return null;
+  if (!hasPathSupport()) return null;
   const corners = new Set<SkinCorner>(spec.corners ?? ALL_CORNERS);
   const cut = spec.size;
   const polygon: Array<readonly [SkinCoordinate, SkinCoordinate]> = [];
@@ -690,9 +661,8 @@ function buildNotchOverlay(spec: SkinNotchSpec, overlayId: string): NativeElemen
   let added = false;
 
   if (spec.fill !== undefined) {
-    const fillBuilder = PathBuilder.fill();
-    tracePoints(fillBuilder, polygon, true);
-    const fillNode = paintPathWithHost(fillBuilder.build(), spec.fill);
+    const fillPath = PathTrace.fill().polyline(polygon, true).build();
+    const fillNode = paintPathWithHost(fillPath, spec.fill);
     if (fillNode !== null) {
       wrapper.child(fillNode);
       added = true;
@@ -700,9 +670,10 @@ function buildNotchOverlay(spec: SkinNotchSpec, overlayId: string): NativeElemen
   }
 
   if (spec.strokeColor !== undefined && (spec.strokeWidth ?? 0) > 0) {
-    const strokeBuilder = PathBuilder.stroke(spec.strokeWidth ?? 1);
-    tracePoints(strokeBuilder, polygon, true);
-    const strokeNode = paintPathWithHost(strokeBuilder.build(), spec.strokeColor);
+    const strokePath = PathTrace.stroke(spec.strokeWidth ?? 1)
+      .polyline(polygon, true)
+      .build();
+    const strokeNode = paintPathWithHost(strokePath, spec.strokeColor);
     if (strokeNode !== null) {
       wrapper.child(strokeNode);
       added = true;
@@ -713,15 +684,14 @@ function buildNotchOverlay(spec: SkinNotchSpec, overlayId: string): NativeElemen
 }
 
 function paintVectorDecoration(dec: SkinVectorDecoration, overlayId: string): NativeElement | null {
-  if (!hasVectorPaintSupport() || dec.points.length < 2) return null;
+  if (!hasPathSupport() || dec.points.length < 2) return null;
   const closed = dec.kind === 'polygon';
   const wrapper = div().id(overlayId).absolute().inset_0();
   let added = false;
 
   if (dec.fill !== undefined && closed) {
-    const fillBuilder = PathBuilder.fill();
-    tracePoints(fillBuilder, dec.points, true);
-    const node = paintPathWithHost(fillBuilder.build(), dec.fill);
+    const fillPath = PathTrace.fill().polyline(dec.points, true).build();
+    const node = paintPathWithHost(fillPath, dec.fill);
     if (node !== null) {
       wrapper.child(node);
       added = true;
@@ -729,12 +699,10 @@ function paintVectorDecoration(dec: SkinVectorDecoration, overlayId: string): Na
   }
 
   if (dec.stroke !== undefined) {
-    const strokeBuilder = PathBuilder.stroke(dec.stroke.width);
-    if (dec.stroke.dashArray !== undefined && dec.stroke.dashArray.length > 0) {
-      strokeBuilder.dash_array(dec.stroke.dashArray);
-    }
-    tracePoints(strokeBuilder, dec.points, closed);
-    const node = paintPathWithHost(strokeBuilder.build(), dec.stroke.paint);
+    const strokePath = PathTrace.stroke(dec.stroke.width, dec.stroke.dashArray)
+      .polyline(dec.points, closed)
+      .build();
+    const node = paintPathWithHost(strokePath, dec.stroke.paint);
     if (node !== null) {
       wrapper.child(node);
       added = true;
@@ -742,27 +710,4 @@ function paintVectorDecoration(dec: SkinVectorDecoration, overlayId: string): Na
   }
 
   return added ? wrapper : null;
-}
-
-function tracePoints(
-  builder: PathBuilder,
-  points: ReadonlyArray<readonly [SkinCoordinate, SkinCoordinate]>,
-  closed: boolean,
-): void {
-  if (typeof builder.add_polygon === 'function' && closed) {
-    builder.add_polygon(points, true);
-    return;
-  }
-  const first = points[0];
-  if (first === undefined) return;
-  builder.move_to(first[0], first[1]);
-  for (let i = 1; i < points.length; i += 1) {
-    const pt = points[i];
-    if (pt !== undefined) {
-      builder.line_to(pt[0], pt[1]);
-    }
-  }
-  if (closed) {
-    builder.close();
-  }
 }
