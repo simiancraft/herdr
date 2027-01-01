@@ -131,7 +131,7 @@ interface TrendRenderShared {
 }
 
 const DEFAULT_WIDTH = 640;
-const MIN_WIDTH = 280;
+const MIN_WIDTH = 200;
 const MAX_WIDTH = 1400;
 const DEFAULT_HEIGHT = 280;
 const MIN_HEIGHT = 160;
@@ -167,6 +167,8 @@ export const trendChartPrimitive = definePrimitive({
     readingRanks: 'boolean',
     footnote: 'string',
     defaultActiveX: 'value',
+    activeX: 'value',
+    sides: 'value',
     raisedLine: 'value',
     onLinePoint: 'callback',
     onLinePress: 'callback',
@@ -174,7 +176,7 @@ export const trendChartPrimitive = definePrimitive({
   },
   state: (options: TrendChartOptions): TrendChartStoreState => {
     const slice = buildTrendSlice(options);
-    const start = options.defaultActiveX;
+    const start = options.activeX === undefined ? options.defaultActiveX : options.activeX;
     return {
       ...slice,
       activeX: slice.hasData && typeof start === 'number' && Number.isFinite(start) ? start : null,
@@ -189,9 +191,10 @@ export const trendChartPrimitive = definePrimitive({
   ): Partial<TrendChartStoreState> => {
     const slice = buildTrendSlice(options);
     const known = options.lines.some((line) => line.id === current.nearLine);
+    const activeX = options.activeX === undefined ? current.activeX : options.activeX;
     return {
       ...slice,
-      activeX: slice.hasData ? current.activeX : null,
+      activeX: slice.hasData ? activeX : null,
       held: slice.hasData && current.held,
       nearLine: known ? current.nearLine : null,
     };

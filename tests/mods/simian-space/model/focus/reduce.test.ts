@@ -438,6 +438,24 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
     });
     expect(emptyAgentsPath.stops.some((s) => s.id === 'canvas:agents-roster')).toBe(false);
 
+    // An agent that ends under the keys: the small map goes, and the keys keep to the way back.
+    const planetId = index.orderedBodies.find(({ role }) => role === 'planet')?.id ?? null;
+    const onPlanet = { ...base, tab: 'universe', scale: 'planet', planetId } as const;
+    const gone = buildFocusPath({ ...onPlanet, planetId: 'planet:gone' });
+    expect(gone.stops.some(({ id }) => id === 'canvas:minimap')).toBe(false);
+    for (const [activeStopId, activeMemberId] of [
+      ['planet:actions', `planet-terminal-${planetId}`],
+      ['canvas:minimap', 'mini-universe'],
+    ] as const) {
+      const held = { ...createInitialFocusState({ isOverlay: false, initialTab: 'universe' }) };
+      const before = reconcileFocus(
+        { ...held, activeStopId, activeMemberId, visible: true },
+        buildFocusPath(onPlanet),
+      );
+      expect(before.activeMemberId).toBe(activeMemberId);
+      expect(reconcileFocus(before, gone).activeMemberId).toBe('planet-gone-back');
+    }
+
     // Settings -> About exposes the section strip and the four About links inside the shell path
     const aboutPath = buildFocusPath({ ...base, tab: 'settings', settingsSection: 'about' });
     expect(aboutPath.scope).toBe('shell');
@@ -461,5 +479,29 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
     const dataPath = buildFocusPath({ ...base, tab: 'settings', settingsSection: 'data' });
     const dataStop = dataPath.stops.find((s) => s.id === 'settings:data-usage');
     expect(dataStop?.members.map((m) => m.id)).toEqual(['settings-agent-usage-switch']);
+  });
+
+  test('a mark that went on by itself takes one Enter without doing anything, unless a key moves it', () => {
+    const start = createInitialFocusState({ isOverlay: true, initialTab: 'universe' });
+    const member = (id: string) => ({ id, target: { kind: 'back' }, hint: null }) as const;
+    const path = {
+      scope: 'shell',
+      wrapAtEnds: true,
+      stops: [
+        {
+          id: 'shell:tabs',
+          orientation: 'horizontal',
+          members: [member('nav-universe'), member('nav-tree')],
+        },
+      ],
+    } as const;
+    const lost = { ...start, visible: false, displaced: true };
+    const shown = reduceFocus(lost, { type: 'enter-keyboard', defaultTab: 'universe' }, path);
+    const enter = { type: 'activate', isHeld: false } as const;
+    const first = reduceFocus(shown.state, enter, path);
+    expect(first.effect).toEqual({ kind: 'none' });
+    expect(reduceFocus(first.state, enter, path).effect.kind).toBe('activate');
+    const moved = reduceFocus(shown.state, { type: 'arrow', direction: 'right' }, path);
+    expect(reduceFocus(moved.state, enter, path).effect.kind).toBe('activate');
   });
 });

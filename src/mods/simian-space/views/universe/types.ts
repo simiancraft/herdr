@@ -11,6 +11,7 @@ import type { UiTokens } from '../../ui/tokens.ts';
 export interface UniverseViewHandlers {
   onClickMachine: (machineId: string, clickCount: number, cx: Context) => void;
   onZoomMachine: (machineId: string, cx: Context) => void;
+  onZoomUniverse: (cx: Context) => void;
   onClickSystem: (systemId: string, clickCount: number, cx: Context) => void;
   onZoomSystem: (systemId: string, cx: Context, bodyId?: string) => void;
   onClickPlanet: (planetId: string, clickCount: number, cx: Context) => void;
@@ -28,6 +29,8 @@ export interface UniverseCanvasProps {
   systemScene?: import('./band/types.ts').SystemScene | undefined;
   /** Opens the small map where its panel has no room of its own on the solar system screen. */
   places?: { readonly open: boolean; readonly show: (cx: Context) => void } | undefined;
+  /** What a planet's own screen takes besides the snapshot. */
+  planetScreen?: import('./planet/types.ts').PlanetScreen | undefined;
   pictures?: import('../../bodies/close-orbit.ts').SystemPictures | undefined;
   openTerminal?: ((body: import('../../model/types.ts').Body, cx: Context) => void) | undefined;
   terminalAction?:

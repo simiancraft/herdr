@@ -11,8 +11,10 @@ import { mkdir, readdir, unlink, writeFile } from 'fs/promises';
 import { appHome, checking, readTextFile } from 'herdr';
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr provides bare 'path' rather than 'node:path'.
 import { join } from 'path';
+import { turningWidth } from '../model/body/picture-size.ts';
 import { nowPerfMs } from '../model/body/spec.ts';
 import {
+  BAKED_TEXTURE_WIDTH,
   type BakedPlanetFramePaths,
   type BakedSpherePaths,
   type BakedSphereResult,
@@ -37,6 +39,9 @@ const PLANETS_REL_DIR = 'data/simian-space/planets';
 
 const BAKED_INDEX_FILE = 'baked-index.json';
 const MAX_BAKED_FILES = 512;
+/** Those of the largest picture take 1 MB each, four times as much as the next smaller ones. */
+const LARGE = 'large';
+const MAX_LARGE_FILES = 48;
 
 export interface WrittenWeatherFrame {
   readonly path: string;
@@ -250,7 +255,7 @@ export class SvgPlanetAssetStore {
     const dir = await this.ensureDir();
     await this.loadDiskIndex(dir);
     const hash = hashPlanetDefinition(def);
-    const names = bakedTextureFileNames(hash);
+    const names = bakedTextureFileNames(hash, def.bakeWidth ?? BAKED_TEXTURE_WIDTH);
     if (
       (layers === 'weather' ||
         (this.knownBakedFiles.has(names.surface) && this.knownBakedFiles.has(names.water))) &&
@@ -277,7 +282,7 @@ export class SvgPlanetAssetStore {
     if (checking()) return null;
     const dir = await this.ensureDir();
     const hash = hashPlanetDefinition(def);
-    const names = bakedTextureFileNames(hash);
+    const names = bakedTextureFileNames(hash, def.bakeWidth ?? BAKED_TEXTURE_WIDTH);
     const surfacePath = join(dir, names.surface);
     const waterPath = join(dir, names.water);
     const cloudsPath = join(dir, names.clouds);
@@ -403,7 +408,7 @@ export class SvgPlanetAssetStore {
     if (checking()) return null;
     const dir = await this.ensureDir();
     const hash = hashPlanetDefinition(def);
-    const generated = generateHostTurningFrameSvg(def, phase, size, paths);
+    const generated = generateHostTurningFrameSvg(def, phase, turningWidth(size), paths);
     this.turningSeq += 1;
     const fileName = `turn-${hash}-${size}-${this.turningSeq}.svg`;
     const fullPath = join(dir, fileName);
@@ -510,12 +515,23 @@ export class SvgPlanetAssetStore {
     const dir = await this.ensureDir();
     await this.loadDiskIndex(dir);
     const protectedNames = new Set(protectedPaths.map((path) => path.split('/').at(-1)));
-    for (const name of [...this.knownBakedFiles]) {
-      if (this.knownBakedFiles.size <= MAX_BAKED_FILES) break;
-      if (protectedNames.has(name)) continue;
-      await unlink(join(dir, name));
-      this.knownBakedFiles.delete(name);
-    }
+    const trim = async (names: readonly string[], keep: number): Promise<void> => {
+      let excess = names.length - keep;
+      for (const name of names) {
+        if (excess <= 0) break;
+        if (protectedNames.has(name)) continue;
+        await unlink(join(dir, name));
+        this.knownBakedFiles.delete(name);
+        excess -= 1;
+      }
+    };
+    const large = [...this.knownBakedFiles].filter(
+      (name) =>
+        name.startsWith(`bake-${LARGE}-`) ||
+        (name.startsWith('sphere-') && name.endsWith('-512-map.png')),
+    );
+    await trim(large, MAX_LARGE_FILES);
+    await trim([...this.knownBakedFiles], MAX_BAKED_FILES);
     await writeFile(join(dir, BAKED_INDEX_FILE), JSON.stringify([...this.knownBakedFiles]));
   }
 
@@ -596,17 +612,21 @@ function assetId(key: string, size: SvgPlanetSizePx): string {
   return `${safeKey}-${size}`;
 }
 
-function bakedTextureFileNames(hash: string): {
+function bakedTextureFileNames(
+  hash: string,
+  width: number,
+): {
   readonly surface: string;
   readonly water: string;
   readonly clouds: string;
   readonly highClouds: string;
 } {
+  const name = width > BAKED_TEXTURE_WIDTH ? `bake-${LARGE}-${hash}` : `bake-${hash}`;
   return {
-    surface: `bake-${hash}-surface.png`,
-    water: `bake-${hash}-water.png`,
-    clouds: `bake-${hash}-clouds.png`,
-    highClouds: `bake-${hash}-highClouds.png`,
+    surface: `${name}-surface.png`,
+    water: `${name}-water.png`,
+    clouds: `${name}-clouds.png`,
+    highClouds: `${name}-highClouds.png`,
   };
 }
 

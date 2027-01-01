@@ -138,11 +138,12 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   },
   {
     name: 'Zoomed Planet workspace (870x535)',
-    scene: 'Space 0 first planet zoomed with orbiting moons + planet-scale left rail card',
-    measuredElements: 172,
-    ceilingElements: 180,
-    measuredHostCalls: 1237,
-    ceilingHostCalls: 1283,
+    scene:
+      'Space 0 first planet on its own screen: picture with moons, facts, moon list, and its context over time',
+    measuredElements: 213,
+    ceilingElements: 223,
+    measuredHostCalls: 1539,
+    ceilingHostCalls: 1608,
     virtualViewport: null,
     render: () =>
       renderLiveWorkspace('planet', liveFleet.snapshot.systems[0]?.id ?? null, {
@@ -151,11 +152,11 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   },
   {
     name: 'Zoomed Moon workspace (870x535, jump to parent)',
-    scene: 'Space 0 helper moon zoomed drawing the jump-parent-planet control',
-    measuredElements: 138,
-    ceilingElements: 144,
-    measuredHostCalls: 1006,
-    ceilingHostCalls: 1040,
+    scene: 'Space 0 helper moon on its own screen with the way back to its planet',
+    measuredElements: 188,
+    ceilingElements: 197,
+    measuredHostCalls: 1316,
+    ceilingHostCalls: 1374,
     virtualViewport: null,
     render: () =>
       renderLiveWorkspace('planet', liveFleet.snapshot.systems[0]?.id ?? null, {

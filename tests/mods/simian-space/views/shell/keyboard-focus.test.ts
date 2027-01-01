@@ -553,6 +553,30 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
     }
   });
 
+  test('a button of Events that has the keys leaves the keys of the window alone', () => {
+    herdrMock.props = () => ({ demo: true, overlay: 'ov-events' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    const act = (name: string): void => {
+      view.render().onActions.get(`simian-space:${name}`)?.({ action: `simian-space:${name}` }, cx);
+    };
+    const press = (key: string): void => {
+      view.render().onKeyDown?.({ key, is_held: false }, cx);
+      view.render().onKeyUp?.({ key }, cx);
+    };
+    try {
+      findById(view.render(), 'nav-events')?.onClick?.({ click_count: 1 }, cx);
+      const root = focusMock.activeHandle;
+      for (let step = 0; step < 20 && focusMock.activeHandle === root; step += 1) act('focus-next');
+      expect(focusMock.activeHandle).not.toBe(root);
+      press('4');
+      expect(findById(view.render(), 'agents-list')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
   test('scoped key bindings are installed once per script engine and never multiply across view mounts', () => {
     const cx = makeFakeContext();
     const v1 = new SimianSpace();

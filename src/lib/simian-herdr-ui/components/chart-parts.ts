@@ -62,6 +62,8 @@ export type ChartLegendItemProps = BaseSlotProps & {
   readonly id: string;
   readonly colorKey?: string | undefined;
 };
+/** The room left and right of a plot. */
+export type ChartSides = Pick<ChartMargins, 'left' | 'right'>;
 
 /** The moves of a reader along a chart. Each returns whether anything changed. */
 export interface ChartReadingMoves {

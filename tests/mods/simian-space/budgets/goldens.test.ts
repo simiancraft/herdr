@@ -139,19 +139,19 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Live narrow System workspace (870x535)',
-    '22a30d8f503ccffa24402858330e75e69bf319735c5199c84ebb55d096ac123c',
+    'e58d0ababb913594c695faace7f7104e597f19edd3755dcfb2a95362b18c1589',
   ],
   [
     'System workspace under Context scan (870x535)',
-    'dc83dd280b9afe5a539299336990e6142a291ed120c6c30a2ebdd959f2bef948',
+    'c76e15f36da22b5a7eb4ee8562e8ca563db119c8e5bab9f31981a2c1648da206',
   ],
   [
     'Zoomed Planet workspace (870x535)',
-    '14ff660a0350c4cbf519b9e0de39411e7a83c5efab29bc03cf1cfc0638ddb985',
+    '8f6a6fd97dc41fb9079ba545d9444c9bf5913bcd6661e964adfc76ca5adf131f',
   ],
   [
     'Zoomed Moon workspace (870x535, jump to parent)',
-    '1cc873dc51a1691d5bd34780beeffa8881e994551c81a951105adcf92011e89a',
+    '7407466ec0d4734a8fa69d89cc111f89c7f60aceaf2618c62c87e14476902a4c',
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
@@ -200,11 +200,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Agent inspector (blocked planet with 3 moons)',
-    'e9f5251a6415f3e84f6de948f22b6048f259b6cc5a42c043e9fa640df39c9309',
+    '6276869f3f55aab7d052a0a0d5dfca4b10d755be9b7b55ee5ba68a22b9c4c5d9',
   ],
   [
     'Agent inspector (moon with parent link)',
-    '87bbaf15c0406b0d442c9421d704722a079b54226270471b602f6f9d5349bc85',
+    'a5418462c100cb59c268a9538814af3a036152fc2f6a69f1e18cb0ffff66a66b',
   ],
   [
     'Machine inspector (local machine with 3 systems)',

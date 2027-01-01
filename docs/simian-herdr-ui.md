@@ -58,12 +58,13 @@ To use only the headless state machine and slot attributes without the GPUI adap
 
 ## Showing measurements
 
-Five components answer the common questions about numbers over time. They take plain numbers for the horizontal axis (milliseconds or days of age, for example), and the caller supplies the words: ticks, labels, and formats.
+Six components answer the common questions about numbers over time. They take plain numbers for the horizontal axis (milliseconds or days of age, for example), and the caller supplies the words: ticks, labels, and formats.
 
 | Question | Component |
 | --- | --- |
 | How do several lines compare, and where did they cross? | `trend-chart` |
 | When did single things happen? | `tick-strip` |
+| Which part of a long stretch is shown large? | `range-strip` |
 | What did several things do over one stretch of time? | `lane-chart` |
 | How large is a value beside its usual one? | `meter` with `reference` |
 | What is the one number, and is it better or worse than usual? | `stat` |
@@ -96,6 +97,7 @@ A chart with thousands of marks can keep a native view for each part that rarely
 - **What is not known is never drawn as zero.** A `null` interrupts a line, `gaps` hatches a stretch, and `trend-chart`, `tick-strip`, and `stat` take a sentence (`emptyLabel` or `missingLabel`) for the case that there is nothing to show. `meter` says "Not reported" by itself.
 - **Pass the same `points` array while the data stays the same.** Geometry and vector paths are kept as long as the array is the same object; a new array means new data.
 - **Give a line `valueAt` when its value between two points is known**, as for a running total. A reading then lists every line at every place, and an event is read exactly where it happened.
+- **Charts that stand under each other share `sides` and `activeX`.** With the same room beside their plots and the same place being read, they line up hour by hour, and a pointer or a key in one of them is read in all.
 - **Names and flags find their own place in `trend-chart`.** A name inside the plot covers no line, end mark, flag, or other name; without such a place it moves to the column at the right, with a guide from its line. A flag changes its side or the length of its pole before it covers an end mark. The same data stands in the same places.
 - **`behaviors/time-ticks.ts` makes the ticks of a horizontal axis over time:** `dayCountTicks` for days counted from zero, `calendarTicks` for dates.
 - **Line colors come from the caller**, who answers for a contrast of 4.5:1 on whatever is behind the chart. Give each line its own `mark` and `dash`, so that the chart reads without color.
@@ -109,7 +111,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 
 <!-- Generated from src/lib/simian-herdr-ui/catalogue.ts by scripts/kit-docs.ts. Do not edit by hand. -->
 
-**84 components** across **4 groups** (**266 scenes**), rendered live in Simian Space's **Components** tab.
+**85 components** across **4 groups** (**268 scenes**), rendered live in Simian Space's **Components** tab.
 
 ### Basics (37)
 
@@ -195,7 +197,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 | [Trigger Menu](../src/lib/simian-herdr-ui/components/trigger-menu/) | `root`, `trigger`, `triggerGlyph`, `triggerLabel`, `indicator`, `surface` | 3 | Pair an invoking control with an anchored action menu, including open and return states. |
 | [Virtual List](../src/lib/simian-herdr-ui/components/virtual-list/) | `root`, `header`, `viewport`, `row`, `glyph`, `title`, `subtitle`, `meta`, `empty` | 3 | Browse thousands of fixed or variable rows inside a bounded viewport. |
 
-### Canvas & charts (15)
+### Canvas & charts (16)
 
 | Component | Parts | Scenes | Summary |
 | --- | --- | ---: | --- |
@@ -210,6 +212,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 | [Pie Chart](../src/lib/simian-herdr-ui/components/pie-chart/) | `root`, `plotFrame`, `legend`, `legendItem`, `tooltipSlot`, `empty` | 3 | Part-to-whole donut and solid pie chart rendered in a single GPUI vector surface with centered donut totals, slice marker glyphs, clickable percentage legend rows, and shared tooltip inspection. |
 | [Radar Chart](../src/lib/simian-herdr-ui/components/radar-chart/) | `root`, `plotFrame`, `legend`, `legendItem`, `tooltipSlot`, `empty` | 3 | Multivariate polar web chart rendered in a single GPUI vector surface with concentric rings, active spoke highlighting, dashed series polygons, vertex markers, and shared spoke tooltip inspection. |
 | [Radial Chart](../src/lib/simian-herdr-ui/components/radial-chart/) | `root`, `plotFrame`, `legend`, `legendItem`, `tooltipSlot`, `empty` | 3 | Concentric radial progress rings and 270-degree open-bottom gauge dials rendered in a single GPUI vector surface with a centered summary readout, clickable ring legend rows, and shared tooltip inspection. |
+| [Range Strip](../src/lib/simian-herdr-ui/components/range-strip/) | `root`, `strip`, `frame` | 2 | See a whole stretch in small and choose the part that is shown large. |
 | [Sparkline](../src/lib/simian-herdr-ui/components/sparkline/) | `root`, `label`, `plotFrame`, `readoutGroup`, `trendGlyph`, `value`, `unit`, `empty` | 3 | Compact inline vector trendline with optional area fill, min/max/end extreme overlays, monospace value and unit readout, and non-color trend glyphs. |
 | [Tick Strip](../src/lib/simian-herdr-ui/components/tick-strip/) | `root`, `label`, `name`, `note`, `strip`, `count`, `reading`, `empty` | 4 | See when things happened over a stretch of time. |
 | [Trend Chart](../src/lib/simian-herdr-ui/components/trend-chart/) | `root`, `plotFrame`, `lineName`, `lineText`, `nameLabel`, `endValue`, `legend`, `gapLabel`, `guide`, `event`, `empty` | 7 | Compare lines over time and read all of them at one place. |

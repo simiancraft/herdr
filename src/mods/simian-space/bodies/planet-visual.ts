@@ -12,8 +12,6 @@ import type { OrbitalOverflowProps, OrbitalSlot, OrbitalTone } from './orbital.t
 import { type PlanetTone, planetBody } from './planet.ts';
 
 export interface PlanetVisualOptions {
-  scale: 'card' | 'zoom';
-  selected: boolean;
   reducedMotion: boolean;
   blockedMoons: readonly Body[];
   blockedMoonsLastKnown?: boolean;
@@ -38,12 +36,9 @@ const STATUS_TO_BODY_TONE: Record<AgentStatus, PlanetTone> = {
 
 const BASE_PLANET_DIAMETER_PX = 88;
 const DEFAULT_CARD_FRAME_PX = 192;
-const DEFAULT_ZOOM_FRAME_PX = 520;
 const CARD_BODY_SCALE = 0.71;
-const ZOOM_BODY_SCALE = 0.83;
 const ORBIT_TRACK_MULTIPLIER = 1.13;
 const DASHED_ORBIT_MIN_TRACK_PX = 80;
-const SELECTION_RIM_OUTSET_PX = 12;
 
 /** A stable surface, weather, and ring system. Only the orbital markers encode live state. */
 export function planetVisual(
@@ -51,10 +46,9 @@ export function planetVisual(
   planet: Body,
   options: PlanetVisualOptions,
 ): NativeElement {
-  const zoom = options.scale === 'zoom';
   const ratio = planetDiameter(planet.sizeBand) / BASE_PLANET_DIAMETER_PX;
-  const frame = options.frameSize ?? (zoom ? DEFAULT_ZOOM_FRAME_PX : DEFAULT_CARD_FRAME_PX);
-  const size = Math.round(frame * (zoom ? ZOOM_BODY_SCALE : CARD_BODY_SCALE) * Math.sqrt(ratio));
+  const frame = options.frameSize ?? DEFAULT_CARD_FRAME_PX;
+  const size = Math.round(frame * CARD_BODY_SCALE * Math.sqrt(ratio));
   const seed = stableHash(planet.id);
   const cloud = (seed >>> 8) % 4;
   const rings = (seed >>> 11) % 5;
@@ -73,7 +67,6 @@ export function planetVisual(
   const satellites = options.moons ?? options.blockedMoons;
   const moonLayout = layoutPlanetMoons({
     frameSize: frame,
-    scale: options.scale,
     moonCount: satellites.length,
     hasHelperPill: options.totalMoons > 0,
   });
@@ -93,8 +86,6 @@ export function planetVisual(
     surfaceSrc: planetArtPath(planet.id),
     cloudSrc,
     ringSrc,
-    selectionRimDiameter: zoom ? track + SELECTION_RIM_OUTSET_PX : undefined,
-    selected: options.selected,
     alert: callSign(planet),
     tone,
     orbital: {

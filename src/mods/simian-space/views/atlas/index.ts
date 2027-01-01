@@ -180,9 +180,10 @@ export class AtlasView {
       m.y <= p.canvasHeight &&
       m.y + (m.site.target.kind === 'machine' ? m.radius + 50 : 0) > p.canvasHeight - 285;
     const way = picked ? wayInto(picked.site.target, p.index) : null;
+    const moves = picked?.site.target.kind === 'body';
     // The chosen sun and its button come before others that the panel could cover.
     const upperLeft =
-      picked && way && picked.x < 340 && (lowerLeft(picked) || picked.y < 340)
+      picked && way && !moves && picked.x < 340 && (lowerLeft(picked) || picked.y < 340)
         ? lowerLeft(picked)
         : Array.from(marks.values()).some(lowerLeft);
     if (marks.has(selectedKey))
@@ -286,7 +287,8 @@ export class AtlasView {
         doorAt = this.door.place(p, picked, {
           fixed: occupied,
           moving,
-          orbits: planetPaths(marks),
+          // The button goes along with a planet, whose own path would count against every spot.
+          orbits: moves ? [] : planetPaths(marks),
         });
         occupied.push(doorAt);
       } else this.door.leave();

@@ -118,7 +118,6 @@ export type NavAction =
   | { type: 'select-body'; bodyId: string }
   | {
       type: 'zoom-body';
-      deferInspector?: boolean;
       bodyId: string;
       attentionScrollAnchor?: AttentionScrollAnchor | null;
     }

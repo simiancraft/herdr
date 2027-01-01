@@ -24,7 +24,7 @@ describe('svg-planet-adapter (single contact point with model/planet/)', () => {
       'Nacre',
       'Vesper',
     ]);
-    expect(DEFAULT_SVG_WEATHER_RATES).toEqual({ 256: 24, 96: 24, 32: 24 });
+    expect(DEFAULT_SVG_WEATHER_RATES).toEqual({ 512: 24, 256: 24, 96: 24, 32: 24 });
 
     const seenSvgs = new Set<string>();
     for (const def of SVG_PLANET_WORLDS) {

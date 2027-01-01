@@ -62,6 +62,7 @@ import { buildNeutralProgressSkin } from './neutral-progress.ts';
 import { buildNeutralRadarChartSkin } from './neutral-radar-chart.ts';
 import { buildNeutralRadialChartSkin } from './neutral-radial-chart.ts';
 import { buildNeutralRadioSkin } from './neutral-radio.ts';
+import { buildNeutralRangeStripSkin } from './neutral-range-strip.ts';
 import { buildNeutralRatingSkin } from './neutral-rating.ts';
 import { buildNeutralResizableSkin } from './neutral-resizable.ts';
 import { buildNeutralScrollAreaSkin } from './neutral-scroll-area.ts';
@@ -169,6 +170,7 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     sparkline: buildNeutralSparklineSkin,
     'trend-chart': buildNeutralTrendChartSkin,
     'tick-strip': buildNeutralTickStripSkin,
+    'range-strip': buildNeutralRangeStripSkin,
     stat: buildNeutralStatSkin,
     viewport: buildNeutralViewportSkin,
     'flow-graph': buildNeutralFlowGraphSkin,

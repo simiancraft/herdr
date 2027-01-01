@@ -36,15 +36,17 @@ export class ActivityController {
   private readonly host: KitHost = createKitHost();
   private readonly tokens = simianSpaceTokens();
   private cx: AsyncContext | null = null;
-  private onFocusLost: () => void = () => {};
+  private onFocusLost: (by: 'press' | 'keyboard') => void = () => {};
   private drawings = 0;
   /** The part that had the keys when it was last looked at. */
   private lastFocused: string | null = null;
+  /** The part Tab brought the keys to. */
+  private reached: string | null = null;
   /** A focused part that was not among the drawn ones, and how many drawings there were then. */
   private missing: { readonly address: string; readonly drawings: number } | null = null;
 
-  /** `onFocusLost` gives the keys back to the window. */
-  init(cx: AsyncContext, onFocusLost: () => void): void {
+  /** `onFocusLost` gives the keys back to the window; `by` says how they had come here. */
+  init(cx: AsyncContext, onFocusLost: (by: 'press' | 'keyboard') => void): void {
     this.cx = cx;
     this.onFocusLost = onFocusLost;
     this.scroll ??= ScrollHandle.new();
@@ -116,15 +118,19 @@ export class ActivityController {
   clearFocus(): void {
     this.state.release();
     this.lastFocused = null;
+    this.reached = null;
     this.host.clearFocus();
   }
 
   focusBoundary(edge: 'first' | 'last', cx: Context): boolean {
-    return this.host.focusBoundary(edge, cx);
+    const found = this.host.focusBoundary(edge, cx);
+    this.reached = this.host.focusedPartAddress();
+    return found;
   }
 
   moveFocus(direction: 'next' | 'prev', cx: Context): KitTabMoveResult {
     const result = this.host.moveFocus(direction, cx);
+    this.reached = this.host.focusedPartAddress();
     this.onScrollActivity(cx);
     return result;
   }
@@ -168,13 +174,16 @@ export class ActivityController {
     this.missing = null;
     if (this.cx !== null && address !== CLEAR_ADDRESS && stops.includes(CLEAR_ADDRESS)) {
       this.lastFocused = CLEAR_ADDRESS;
+      if (this.reached === address) this.reached = CLEAR_ADDRESS;
       host.focusPart(CLEAR_ADDRESS, this.cx);
       cx.notify();
       return;
     }
+    const by = this.reached === address ? 'keyboard' : 'press';
     this.lastFocused = null;
+    this.reached = null;
     host.clearFocus();
-    this.onFocusLost();
+    this.onFocusLost(by);
   }
 
   // The choice may have moved the page or changed its length, so the place is read again.

@@ -898,6 +898,13 @@ function wirePartEvents(
     el.on_mouse_down('left', (ev: MouseButtonEvent, cx: Context) => {
       clearSuppressedKeyboardClicks(partAddress);
       if (ptrDownFn !== undefined) {
+        // A part that answers keys takes them after a press, also when the press becomes a drag.
+        if (canTakeKeyboard && part.focusMode === 'tab-stop' && part.onKeyDown !== undefined) {
+          markHostFocusActivity(host);
+          host?.focusPart(partAddress, cx);
+          host?.recordInteraction(partAddress, 'pointer');
+          part.onFocus?.();
+        }
         const revBefore = instance.store.version();
         ptrDownFn(toKitPointerButtonEvent(ev, cx));
         notifyIfChangedOrPending(instance, revBefore, cx, false, host);

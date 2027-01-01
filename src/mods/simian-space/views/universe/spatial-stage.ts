@@ -44,8 +44,9 @@ export function spatialStage(
   layout?: { current: TreeLayout; choose: (choice: TreeLayout, cx: Context) => void },
 ) {
   const { t, camera } = p;
-  // One system is always shown as cards and has a row of buttons of its own.
-  if (mode === 'cards' && p.scale === 'system') return scene.relative().overflow_hidden();
+  // One system and one planet are always shown as such and have buttons of their own.
+  if (mode === 'cards' && (p.scale === 'system' || p.scale === 'planet'))
+    return scene.relative().overflow_hidden();
   const room = p.canvasWidth - (p.overlayWidth ?? 0);
   const tiny = mode === 'tree' && room < 340;
   const toolbar = h_flex()
@@ -114,22 +115,26 @@ export function spatialStage(
           .text_color(t.text)
           .child(`${Math.round(camera.zoom * 100)}%`),
       );
-    const tool = (id: string, label: string, tip: string, click: (cx: Context) => void) =>
-      button(t, { id: `spatial-${id}`, label, tooltip: tip, size: 'xs', onClick: click });
+    const tool = (
+      id: string,
+      face: { readonly label: string } | { readonly icon: string },
+      tip: string,
+      click: (cx: Context) => void,
+    ) => button(t, { id: `spatial-${id}`, ...face, tooltip: tip, size: 'xs', onClick: click });
     toolbar
       .child(
-        tool('out', '−', 'Zoom out', (cx) => {
+        tool('out', { icon: ICONS.minus }, 'Zoom out', (cx) => {
           controls.step(0.8);
           cx.notify();
         }),
       )
       .child(
-        tool('in', '+', 'Zoom in', (cx) => {
+        tool('in', { icon: ICONS.plus }, 'Zoom in', (cx) => {
           controls.step(1.25);
           cx.notify();
         }),
       )
-      .child(tool('fit', 'Fit', 'Fit visible hierarchy', (cx) => controls.reset(cx)));
+      .child(tool('fit', { label: 'Fit' }, 'Fit visible hierarchy', (cx) => controls.reset(cx)));
     stage
       .id(`spatial-surface-${mode}`)
       .on_scroll_wheel((e, cx) => {

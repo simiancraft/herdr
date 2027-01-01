@@ -4,7 +4,7 @@ import { contextBand } from '../model/select/scan.ts';
 import { type ProgressTone, segmentedProgress } from '../ui/progress.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 
-/** Segmented context capacity indicator; shows absolute tokens without filled percentage segments when capacity is unreported. */
+/** Segmented context capacity indicator; without a reported capacity the tokens alone, and no bar. */
 export function contextMeter(
   t: UiTokens,
   used: number | null,
@@ -25,7 +25,7 @@ export function contextMeter(
   const label = ratioKnown
     ? `${formatTokens(used)} / ${formatTokens(capacity)}`
     : absoluteOnly
-      ? formatTokens(used)
+      ? `${formatTokens(used)}${compact ? '' : ' · size not known'}`
       : usage === 'off'
         ? 'Off'
         : 'Unknown';
@@ -38,5 +38,6 @@ export function contextMeter(
     label: 'CTX',
     valueLabel: label,
     known,
+    hasBar: !absoluteOnly,
   });
 }

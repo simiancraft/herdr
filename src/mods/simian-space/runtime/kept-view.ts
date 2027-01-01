@@ -42,6 +42,12 @@ export class KeptView {
     this.current = false;
   }
 
+  /** The part is not shown for now: nothing it was drawn from is kept. */
+  forget(): void {
+    this.key = null;
+    this.renew();
+  }
+
   /** The host makes no view during a render; the watch does it between two. */
   flush(cx: Context): void {
     if (!this.settled || this.current || !supportsNestedViews(cx)) return;
@@ -63,7 +69,6 @@ export class KeptView {
   release(): void {
     this.view?.release();
     this.view = null;
-    this.key = null;
-    this.renew();
+    this.forget();
   }
 }

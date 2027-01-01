@@ -70,6 +70,12 @@ export const TREND_DASH_PATTERNS: Readonly<Record<TrendDash, readonly number[] |
   'long-dash': [12, 4],
 };
 
+/**
+ * A long line is simplified in stretches of so many points, each of which keeps its ends: on one
+ * that goes up and down all the time, the work would otherwise grow with the square of its length.
+ */
+const SIMPLIFY_STRETCH = 16;
+
 /** Reports whether any line has something to draw inside the domain. */
 export function hasTrendData(
   lines: readonly (readonly TrendPoint[])[],
@@ -349,8 +355,13 @@ export function simplifyPolyline(
   tolerance: number,
 ): readonly TrendPixel[] {
   if (points.length <= 2) return points;
-  const kept = new Set([0, points.length - 1]);
-  const open: (readonly [from: number, to: number])[] = [[0, points.length - 1]];
+  const kept = new Set([0]);
+  const open: (readonly [from: number, to: number])[] = [];
+  for (let from = 0; from < points.length - 1; from += SIMPLIFY_STRETCH) {
+    const to = Math.min(points.length - 1, from + SIMPLIFY_STRETCH);
+    kept.add(to);
+    open.push([from, to]);
+  }
   for (let span = open.pop(); span !== undefined; span = open.pop()) {
     const [from, to] = span;
     const a = points[from];

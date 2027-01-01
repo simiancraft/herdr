@@ -35,6 +35,8 @@ export class Minimap {
     fit: (tab: Tab, cx: Context) => void,
     /** Drawn only while it is open or holds the keyboard's place. */
     folded = false,
+    /** Its distance from the right and lower edge of a place made for it. */
+    inset?: { readonly right: number; readonly bottom: number },
   ) {
     const { t, camera, canvasHeight: h, index } = p;
     const w = p.canvasWidth - (p.overlayWidth ?? 0);
@@ -55,7 +57,9 @@ export class Minimap {
             : p.machineId
               ? `galaxy/${p.machineId}`
               : '';
-    const pin = dots.get(selected) || dots.get(place);
+    // On a planet's own screen the map marks that planet, whatever was selected before.
+    const pin =
+      (p.scale === 'planet' ? dots.get(place) : undefined) || dots.get(selected) || dots.get(place);
     let anchor = pin ?? { x: width / 2, y: height / 2 };
     if (mode === 'tree') {
       let distance = Infinity;
@@ -114,9 +118,9 @@ export class Minimap {
       t,
       width,
       height,
-      bottom,
+      bottom: inset?.bottom ?? bottom,
       mode,
-      right: (p.overlayWidth ?? 0) + 12,
+      right: inset?.right ?? (p.overlayWidth ?? 0) + 12,
       box,
       dots: dots.values(),
       regions,

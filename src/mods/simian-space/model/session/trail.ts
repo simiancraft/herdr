@@ -22,6 +22,9 @@ export interface TrailContext {
 /** The newest resets of a record that are kept; a list as long as this may miss older ones. */
 export const TRAIL_MAX_RESETS = 1_000;
 
+/** Of the time before its last day a record keeps values of at most so many equal stretches. */
+export const TRAIL_MAX_COARSE = 650;
+
 /** What happened in one stretch of time. A part the software does not report is null, never 0. */
 export interface TrailBucket {
   readonly fromMs: number;

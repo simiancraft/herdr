@@ -60,6 +60,7 @@ import { PROGRESS_CATALOGUE_ENTRY } from './components/progress/scene.ts';
 import { RADAR_CHART_CATALOGUE_ENTRY } from './components/radar-chart/scene.ts';
 import { RADIAL_CHART_CATALOGUE_ENTRY } from './components/radial-chart/scene.ts';
 import { RADIO_CATALOGUE_ENTRY } from './components/radio/scene.ts';
+import { RANGE_STRIP_CATALOGUE_ENTRY } from './components/range-strip/scene.ts';
 import { RATING_CATALOGUE_ENTRY } from './components/rating/scene.ts';
 import { RESIZABLE_CATALOGUE_ENTRY } from './components/resizable/scene.ts';
 import type { KitCatalogueEntry } from './components/scene-types.ts';
@@ -174,6 +175,7 @@ export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   RADAR_CHART_CATALOGUE_ENTRY,
   RADIAL_CHART_CATALOGUE_ENTRY,
   TICK_STRIP_CATALOGUE_ENTRY,
+  RANGE_STRIP_CATALOGUE_ENTRY,
   TREND_CHART_CATALOGUE_ENTRY,
   LANE_CHART_CATALOGUE_ENTRY,
   STAT_CATALOGUE_ENTRY,

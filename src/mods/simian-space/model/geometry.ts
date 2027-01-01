@@ -366,7 +366,6 @@ export function layoutFactoryDiagram(
 
 export const MOON_BASE_THETA = -0.66;
 export const MOON_DIAMETER_CARD = 26;
-export const MOON_DIAMETER_ZOOM = 46;
 export const MOON_MARK_OVERHANG_PX = 4;
 export const MOON_CLEARANCE_PX = 4;
 export const HELPER_PILL_HEIGHT_PX = 21;
@@ -478,9 +477,9 @@ export function areMoonsClearOfEachOther(
 }
 
 /**
- * Pure orbital placement for direct moons around a planet frame (shared by system cards and zoom):
+ * Pure orbital placement for direct moons around the planet of a system card:
  * 1. Keeps the default `-0.66 + i * 2pi / n` full-circle layout whenever nothing overlaps the
- *    reserved helper pill or another moon (wide zoom stays unchanged).
+ *    reserved helper pill or another moon (a wide card stays unchanged).
  * 2. Otherwise searches for the smallest full-circle rotation (`|delta| <= pi / n`, preserving
  *    moon order, breaking exact step ties counter-clockwise via `-absDelta` first) that clears
  *    the reserved pill with >= 4px margin on hit circles and waiting marks.
@@ -488,19 +487,18 @@ export function areMoonsClearOfEachOther(
  *    capping count only when geometry requires to preserve >= 4px clearance.
  *
  * Results are deeply frozen and memoized in a bounded cache keyed by rounded frame size,
- * scale, clamped moon count, and pill presence.
+ * clamped moon count, and pill presence.
  */
 export function layoutPlanetMoons(opts: {
   frameSize: number;
-  scale: 'card' | 'zoom';
   moonCount: number;
   hasHelperPill?: boolean;
 }): PlanetMoonLayout {
-  const diameter = opts.scale === 'zoom' ? MOON_DIAMETER_ZOOM : MOON_DIAMETER_CARD;
+  const diameter = MOON_DIAMETER_CARD;
   const count = Math.min(MAX_ORBITAL_MOONS, Math.max(0, Math.floor(opts.moonCount)));
   const frameSize = count === 0 ? 0 : Math.max(diameter, Math.round(opts.frameSize));
   const hasPill = opts.hasHelperPill !== false;
-  const cacheKey = `${frameSize}:${opts.scale}:${count}:${hasPill ? 1 : 0}`;
+  const cacheKey = `${frameSize}:${count}:${hasPill ? 1 : 0}`;
   const cached = moonLayoutCache.get(cacheKey);
   if (cached !== undefined) {
     return cached;

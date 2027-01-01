@@ -6,6 +6,7 @@
 
 import { stepStationExitStart } from '../factory/layout.ts';
 import { defaultCollapsedPhases } from '../factory/routes.ts';
+import { stepPeer } from '../select/planet-steps.ts';
 import { activeFactory } from '../select/selection.ts';
 import type { SnapshotIndex } from '../select/snapshot-index.ts';
 import type { SimianSpaceSnapshot } from '../types.ts';
@@ -74,9 +75,15 @@ function reduceNav(
       return reduceStepPeer(state, action, index);
     case 'back':
       return reduceBack(state, snapshot, index);
+    case 'select-body':
+      // On an agent's own screen its facts stand beside it; another agent gets its own screen.
+      if (state.camera.tab !== 'universe' || state.camera.scale !== 'planet')
+        return reduceSelectionAction(state, action, snapshot, index);
+      return state.camera.bodyId === action.bodyId
+        ? state
+        : reduceZoomBody(state, { type: 'zoom-body', bodyId: action.bodyId }, snapshot, index);
     case 'select-machine':
     case 'select-system':
-    case 'select-body':
     case 'select-exchange':
     case 'select-workstation':
     case 'open-needs-you':
@@ -268,7 +275,8 @@ function reduceZoomBody(
       systemId,
       bodyId: action.bodyId,
     },
-    selection: action.deferInspector ? { kind: 'none' } : { kind: 'body', bodyId: action.bodyId },
+    // The screen itself says what the detail column would.
+    selection: { kind: 'none' },
     expandedLists: [],
     history: pushHistory(state, undefined, undefined, attentionAnchor),
   };
@@ -280,19 +288,8 @@ function reduceStepPeer(
   index: SnapshotIndex,
 ): NavState {
   if (state.camera.tab !== 'universe' || state.camera.scale !== 'planet') return state;
-  const current = index.bodyById.get(state.camera.bodyId);
-  if (current === undefined) return state;
-  const peers =
-    current.role === 'planet'
-      ? (index.peersBySystem.get(current.systemId) ?? [])
-      : current.parentId !== null
-        ? (index.moonsByParent.get(current.parentId) ?? [])
-        : [];
-  if (peers.length <= 1) return state;
-  const idx = peers.findIndex((peer) => peer.id === current.id);
-  if (idx < 0) return state;
-  const next = peers[(idx + action.delta + peers.length) % peers.length];
-  if (next === undefined) return state;
+  const next = stepPeer(index, state.camera.bodyId, action.delta);
+  if (next === null) return state;
   return {
     ...state,
     camera: {
@@ -302,7 +299,7 @@ function reduceStepPeer(
       systemId: next.systemId,
       bodyId: next.id,
     },
-    selection: { kind: 'body', bodyId: next.id },
+    selection: { kind: 'none' },
   };
 }
 

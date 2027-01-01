@@ -1,3 +1,4 @@
+import type { Steps } from '../steps.ts';
 import { type PlanetDefinition, range } from './definition.ts';
 import { FilterGraph } from './graph.ts';
 import { resolvePlanet } from './resolve.ts';
@@ -135,12 +136,6 @@ export function createFlatTerrainBake(
           return left + ((table[Math.min(low + 1, table.length - 1)] ?? left) - left) * (pos - low);
         };
       } else throw new Error(`Unsupported flat primitive: ${node.kind}`);
-      const grey = (pixels: Float64Array | undefined) => {
-        if (!pixels) return true;
-        for (let i = 0; i < pixels.length; i += 4)
-          if (pixels[i] !== pixels[i + 1] || pixels[i] !== pixels[i + 2]) return false;
-        return true;
-      };
       const equalRows = matrix
         .slice(0, 5)
         .every((v, k) => v === matrix[k + 5] && v === matrix[k + 10]);
@@ -148,10 +143,10 @@ export function createFlatTerrainBake(
         JSON.stringify(tables[0]) === JSON.stringify(tables[1]) &&
         JSON.stringify(tables[0]) === JSON.stringify(tables[2]);
       const copyGrey =
-        (node.kind === 'feOffset' && grey(source)) ||
-        (arithmetic && grey(source) && grey(other)) ||
+        (node.kind === 'feOffset' && (yield* isGrey(source, width))) ||
+        (arithmetic && (yield* isGrey(source, width)) && (yield* isGrey(other, width))) ||
         (node.kind === 'feColorMatrix' && equalRows) ||
-        (node.kind === 'feComponentTransfer' && equalTables && grey(source));
+        (node.kind === 'feComponentTransfer' && equalTables && (yield* isGrey(source, width)));
       yield;
       const quantize = noise ? Math.round : Math.floor;
       for (let y = 0; y < height; y++) {
@@ -214,4 +209,17 @@ export function createFlatTerrainBake(
       return new Uint8Array(surfaceBytes);
     },
   };
+}
+
+/** Whether the three colors of every pixel are equal; waits after each eighth row. */
+function* isGrey(pixels: Float64Array | undefined, width: number): Steps<boolean> {
+  if (!pixels) return true;
+  const part = width * 4 * 8;
+  for (let start = 0; start < pixels.length; start += part) {
+    const end = Math.min(pixels.length, start + part);
+    for (let i = start; i < end; i += 4)
+      if (pixels[i] !== pixels[i + 1] || pixels[i] !== pixels[i + 2]) return false;
+    yield;
+  }
+  return true;
 }

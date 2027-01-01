@@ -24,8 +24,6 @@ const planetVisual = bodyMod.planetVisual as (
   t: Record<string, string>,
   planet: Body,
   options: {
-    scale: 'card' | 'zoom';
-    selected: boolean;
     reducedMotion: boolean;
     blockedMoons: readonly Body[];
     blockedMoonsLastKnown?: boolean;
@@ -115,16 +113,12 @@ describe('bodies/planet-visual (planetVisual)', () => {
   test('renders planet surface, solid pulsing orbit when working, and suppresses loop under reducedMotion', () => {
     const planet = makeBody({ id: 'p-work', status: 'working' });
     const animated = planetVisual(t, planet, {
-      scale: 'card',
-      selected: false,
       reducedMotion: false,
       blockedMoons: [],
       isMoonWaiting: () => false,
       totalMoons: 0,
     });
     const calm = planetVisual(t, planet, {
-      scale: 'card',
-      selected: false,
       reducedMotion: true,
       blockedMoons: [],
       isMoonWaiting: () => false,
@@ -145,8 +139,6 @@ describe('bodies/planet-visual (planetVisual)', () => {
 
   test('encodes blocked, error, and unreadCompletion alert marks plus dashed error orbit at >= 80 px track', () => {
     const blocked = planetVisual(t, makeBody({ id: 'p-blk', status: 'blocked' }), {
-      scale: 'card',
-      selected: false,
       reducedMotion: true,
       blockedMoons: [],
       isMoonWaiting: () => false,
@@ -156,9 +148,7 @@ describe('bodies/planet-visual (planetVisual)', () => {
     expect(findNodes(blocked, (n) => n.kind === 'svg')[0]?.srcPath).toBe(ART.orbit);
 
     const erroredWide = planetVisual(t, makeBody({ id: 'p-err', status: 'error' }), {
-      scale: 'card',
       frameSize: 192,
-      selected: false,
       reducedMotion: true,
       blockedMoons: [],
       isMoonWaiting: () => false,
@@ -168,9 +158,7 @@ describe('bodies/planet-visual (planetVisual)', () => {
     expect(findNodes(erroredWide, (n) => n.kind === 'svg')[0]?.srcPath).toBe(ART.orbitDashed);
 
     const erroredTiny = planetVisual(t, makeBody({ id: 'p-err-sm', status: 'error' }), {
-      scale: 'card',
       frameSize: 80,
-      selected: false,
       reducedMotion: true,
       blockedMoons: [],
       isMoonWaiting: () => false,
@@ -183,8 +171,6 @@ describe('bodies/planet-visual (planetVisual)', () => {
       t,
       makeBody({ id: 'p-done', status: 'done', unreadCompletion: true }),
       {
-        scale: 'card',
-        selected: false,
         reducedMotion: true,
         blockedMoons: [],
         isMoonWaiting: () => false,
@@ -198,8 +184,6 @@ describe('bodies/planet-visual (planetVisual)', () => {
       expect(
         signsOf(
           planetVisual(t, makeBody({ id: 'p-seen', status: 'done', unreadCompletion }), {
-            scale: 'card',
-            selected: false,
             reducedMotion: true,
             blockedMoons: [],
             isMoonWaiting: () => false,
@@ -209,7 +193,7 @@ describe('bodies/planet-visual (planetVisual)', () => {
       ).toBe('[orbit]');
   });
 
-  test('renders zoom selection rim and scales satellite moons with non-bubbling clicks', () => {
+  test('marks the selected moon and opens moons with non-bubbling clicks', () => {
     const planet = makeBody({ id: 'p-zoom', status: 'working' });
     const waitingMoon = makeBody({
       id: 'm-wait',
@@ -230,8 +214,6 @@ describe('bodies/planet-visual (planetVisual)', () => {
     let stopped = 0;
 
     const tree = planetVisual(t, planet, {
-      scale: 'zoom',
-      selected: true,
       reducedMotion: true,
       moons: [waitingMoon, errorMoon],
       blockedMoons: [waitingMoon],
@@ -249,7 +231,7 @@ describe('bodies/planet-visual (planetVisual)', () => {
       tree,
       (n) => lastCallArg(n, 'border') === 2 && lastCallArg(n, 'border_color') === t.cyan,
     );
-    expect(rim.length).toBeGreaterThanOrEqual(2);
+    expect(rim).toHaveLength(1);
 
     const satWait = findById(tree, 'satellite-p-zoom-m-wait');
     const satErr = findById(tree, 'satellite-p-zoom-m-err');
@@ -258,7 +240,7 @@ describe('bodies/planet-visual (planetVisual)', () => {
     expect(satErr).not.toBeNull();
     expect(pill).not.toBeNull();
 
-    expect(lastCallArg(satWait as RecordedNode, 'size')).toBe(46);
+    expect(lastCallArg(satWait as RecordedNode, 'size')).toBe(26);
     expect(findNodes(satWait as RecordedNode, (n) => n.kind === 'image')[0]?.srcPath).toBe(
       planetThumbPath('m-wait'),
     );
@@ -289,8 +271,6 @@ describe('bodies/planet-visual (planetVisual)', () => {
     });
 
     const tree = planetVisual(t, planet, {
-      scale: 'card',
-      selected: false,
       reducedMotion: true,
       moons: [moon],
       blockedMoons: [],

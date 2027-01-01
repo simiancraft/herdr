@@ -7,6 +7,9 @@ import type { AgentControl } from './roster-controls.ts';
 import type { AboutTargetId } from '../about.ts';
 import type { ScanMode, SettingsSection, TopTab } from '../types.ts';
 
+/** What the buttons beside a planet do to its agent. */
+export type AgentAction = 'terminal' | 'focus' | 'pin';
+
 type FocusScope = 'shell' | 'narrow-inspector' | 'board-settings' | 'about-modal';
 
 type FocusOrientation = 'single' | 'horizontal' | 'vertical' | 'grid' | 'input';
@@ -21,6 +24,9 @@ export type FocusStopId =
   | 'shell:scans'
   | 'shell:rail-actions'
   | 'factory:overview'
+  | 'planet:place'
+  | 'planet:actions'
+  | 'planet:moons'
   | 'canvas:minimap'
   | 'canvas:agents-roster'
   | 'canvas:agents-controls'
@@ -65,6 +71,8 @@ export type FocusTarget =
   | { readonly kind: 'peer-step'; readonly delta: -1 | 1 }
   | { readonly kind: 'select-factory'; readonly factoryId: string }
   | { readonly kind: 'body'; readonly bodyId: string }
+  | { readonly kind: 'open-body'; readonly bodyId: string }
+  | { readonly kind: 'agent-action'; readonly action: AgentAction; readonly bodyId: string }
   | { readonly kind: 'notice-dismiss' }
   | { readonly kind: 'return-to-live' }
   | { readonly kind: 'replay-event'; readonly eventId: string }
@@ -121,6 +129,11 @@ export interface FocusState {
   readonly lastOrderByStop: ReadonlyMap<FocusStopId, readonly FocusMemberId[]>;
   readonly invokerStack: readonly FocusInvoker[];
   readonly hintDismissedFor: FocusMemberId | null;
+  /**
+   * What had the mark is gone, and the mark went on by itself. The next Enter or Space was meant
+   * for what is gone, so it does nothing.
+   */
+  readonly displaced: boolean;
 }
 
 /** The hint line above the footer: drawn, or only its place, as high as `text` makes it. */

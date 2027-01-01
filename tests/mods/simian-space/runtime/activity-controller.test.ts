@@ -45,7 +45,7 @@ function harness() {
   let native: object | null = null;
   let notified = 0;
   let views = 0;
-  let rootFocused = 0;
+  const rootFocused: string[] = [];
   const cx = {
     ...makeFakeContext(),
     notify: () => {
@@ -73,8 +73,8 @@ function harness() {
     },
   };
   const controller = new ActivityController();
-  controller.init(cx as unknown as AsyncContext, () => {
-    rootFocused += 1;
+  controller.init(cx as unknown as AsyncContext, (by) => {
+    rootFocused.push(by);
   });
   controller.state.screen = 'activity';
   const { host } = controller.renderContext(false, 1100);
@@ -189,7 +189,7 @@ describe('runtime/activity-controller', () => {
       h.draw();
       h.controller.syncScroll(h.cx);
       expect(h.host.isPartFocused(CLEAR)).toBe(true);
-      expect(h.rootFocused()).toBe(0);
+      expect(h.rootFocused()).toEqual([]);
     });
 
     test(`without evidence a lane that scrolls away gives the keys to the window, ${how}`, () => {
@@ -202,13 +202,30 @@ describe('runtime/activity-controller', () => {
       h.draw();
       if (isDropped) h.dropNativeFocus();
       h.controller.syncScroll(h.cx);
-      expect(h.rootFocused()).toBe(0);
+      expect(h.rootFocused()).toEqual([]);
       h.draw();
       h.controller.syncScroll(h.cx);
-      expect(h.rootFocused()).toBe(1);
+      expect(h.rootFocused()).toEqual(['press']);
       expect(h.controller.hasFocus()).toBe(false);
     });
   }
+
+  test('a lane that Tab reached says so when it scrolls away', () => {
+    const h = harness();
+    h.draw();
+    h.controller.focusBoundary('first', h.cx);
+    for (let step = 0; step < 60 && !h.host.isPartFocused(LANE); step += 1)
+      h.controller.moveFocus('next', h.cx);
+    expect(h.host.isPartFocused(LANE)).toBe(true);
+    h.controller.syncScroll(h.cx);
+    h.controller.scrollTop = 1_000;
+    scrollMock.offsetY = 1_000;
+    for (let i = 0; i < 2; i += 1) {
+      h.draw();
+      h.controller.syncScroll(h.cx);
+    }
+    expect(h.rootFocused()).toEqual(['keyboard']);
+  });
 
   test('a drawn part that the user leaves takes no keys back', () => {
     const h = harness();
@@ -223,7 +240,7 @@ describe('runtime/activity-controller', () => {
       h.draw();
       h.controller.syncScroll(h.cx);
     }
-    expect(h.rootFocused()).toBe(0);
+    expect(h.rootFocused()).toEqual([]);
   });
 
   test('leaving Events shows the newest choice at once on coming back', () => {

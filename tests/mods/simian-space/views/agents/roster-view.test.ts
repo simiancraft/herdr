@@ -248,7 +248,7 @@ test('Tokens sums Read and Written. Context sorts by share and missing values st
   expect(usageText(high).context).not.toContain('nearly full');
   expect(usageText(high).tip).toContain('New 4k · From cache 32k');
   expect(usageText(full).summary.toLowerCase()).toContain('at least');
-  expect(usageText(unreported).summary).toBe('Read · Written not reported');
+  expect(usageText(unreported).summary).toBe('Tokens not reported');
   expect(usageText(high).compact).toBe('Read 36k · Written 2k / min');
   expect(usageText(full).compact).toContain('/ min');
   expect(usageSummary([unreported]).written).toBe('Not reported');

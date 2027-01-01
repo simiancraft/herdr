@@ -769,6 +769,7 @@ function rig(terminals: RawTerminal[]) {
     enabled: true as boolean | null,
     /** What `agent-usage.json` says, which another window may have written. */
     saved: true,
+    machines: [] as { name: string | null; layout: string }[],
     repositories: [] as readonly string[],
     visible: true,
     now: NOW,
@@ -794,7 +795,8 @@ function rig(terminals: RawTerminal[]) {
   let looks = 0;
   const input = () => {
     looks += 1;
-    return { terminals, agents: [], machines: [], spaces: [], panes: [] } as unknown as LiveInput;
+    const { machines } = state;
+    return { terminals, agents: [], machines, spaces: [], panes: [] } as unknown as LiveInput;
   };
   const pending: Promise<void>[] = [];
   let notified = 0;
@@ -875,6 +877,50 @@ describe('reading only what a view asks for', () => {
     expect(r.calls[2]?.args).toHaveLength(3);
     // No record of theirs exists: not reported, never zero.
     expect(r.poller.trail('t1')).toEqual({ kind: 'not-reported' });
+  });
+
+  test('an agent that ended, or whose machine is away, is no longer waited for and keeps its past', async () => {
+    const terminals = [agentTerminal('t1', 100)];
+    const r = rig(terminals);
+    r.m.claude(100, [claudeAnswer(NOW - MINUTE, { id: 'a' })]);
+    r.state.machines = [{ name: 'box', layout: 'loading' }];
+    r.poller.want(['t1', 'box/t1']);
+    r.tick();
+    await r.settle();
+    const ready = r.poller.trail('t1');
+    if (ready.kind !== 'ready') throw new Error('the record is there');
+    // A machine that still loads may yet have it.
+    expect(r.poller.trail('box/t1')).toEqual({ kind: 'waiting' });
+
+    terminals.pop();
+    r.state.machines = [{ name: 'box', layout: 'unavailable' }];
+    r.state.now += AGENT_TRAIL_INTERVAL_MS;
+    const before = r.notified();
+    r.tick();
+    expect(r.poller.trail('box/t1')).toEqual({ kind: 'failed', last: null });
+    expect(r.poller.trail('t1')).toEqual({ kind: 'failed', last: ready.trail });
+    expect(r.notified()).toBe(before + 1);
+    r.state.now += AGENT_TRAIL_INTERVAL_MS;
+    r.tick();
+    expect(r.notified()).toBe(before + 1);
+
+    terminals.push(agentTerminal('t1', 100));
+    r.state.now += AGENT_TRAIL_INTERVAL_MS;
+    r.tick();
+    await r.settle();
+    expect(r.poller.trail('t1').kind).toBe('ready');
+  });
+
+  test('a record without a single time was read, and holds no value', async () => {
+    const r = rig([agentTerminal('t1', 100)]);
+    r.m.claude(100, [line({ type: 'summary' })]);
+    r.poller.want(['t1']);
+    r.tick();
+    await r.settle();
+    const state = r.poller.trail('t1');
+    if (state.kind !== 'ready') throw new Error('the record was read');
+    expect(state.trail.context.atMs).toHaveLength(0);
+    expect(state.trail.buckets).toEqual([]);
   });
 
   test('drops a run that comes back after the switch went off or its agent left the view', async () => {

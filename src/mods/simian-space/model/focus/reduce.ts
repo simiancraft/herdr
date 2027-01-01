@@ -33,6 +33,7 @@ export function createInitialFocusState(options: {
       lastOrderByStop: new Map(),
       invokerStack: [],
       hintDismissedFor: null,
+      displaced: false,
     };
   }
   const initialId = `nav-${options.initialTab}`;
@@ -46,6 +47,7 @@ export function createInitialFocusState(options: {
     invokerStack: [],
     // The mark stands ready for the keys; nobody has asked yet what the destination is.
     hintDismissedFor: initialId,
+    displaced: false,
   };
 }
 
@@ -97,8 +99,15 @@ export function reconcileFocus(state: FocusState, path: FocusPath): FocusState {
     }
   }
 
-  // Active stop disappeared: fall back to first non-empty stop in path
-  const fallbackStop = path.stops.find((s) => s.members.length > 0) ?? null;
+  // The stop is gone. On a planet's own screen the keys stay there, as when its agent ends; else
+  // the first stop of the window takes them.
+  const open = path.stops.filter((s) => s.members.length > 0);
+  const fallbackStop =
+    (state.activeStopId.startsWith('shell:')
+      ? undefined
+      : open.find(({ id }) => id.startsWith('planet:'))) ??
+    open[0] ??
+    null;
   if (fallbackStop === null) return state;
   const fallbackMember = resolveMemberForStop(state, fallbackStop);
   if (fallbackMember === null) return state;
@@ -138,8 +147,16 @@ export function reduceFocus(
     }
     case 'reconcile':
       return { state: reconcileFocus(rawState, path), effect: { kind: 'none' } };
-    case 'enter-keyboard':
-      return enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops);
+    case 'enter-keyboard': {
+      // The mark only becomes visible; what the next Enter would do has not been chosen yet.
+      const { state, effect } = enterKeyboardState(
+        rawState,
+        action.defaultTab,
+        path,
+        nonEmptyStops,
+      );
+      return { state: { ...state, displaced: rawState.displaced }, effect };
+    }
     case 'tab-next':
     case 'tab-prev':
       return reduceTabMove(rawState, action, path, nonEmptyStops);
@@ -400,6 +417,12 @@ function reduceActivate(
   if (action.isHeld) {
     return { state: rawState, effect: { kind: 'none' } };
   }
+  if (rawState.displaced) {
+    return {
+      state: { ...reconcileFocus(rawState, path), displaced: false, visible: true },
+      effect: { kind: 'none' },
+    };
+  }
   // Look up against the LIVE path WITHOUT falling back to a survivor:
   // a disappeared target must NEVER transfer an in-flight activation to the next row.
   const live = resolveActiveFocusMember(rawState, path);
@@ -544,6 +567,7 @@ function focusOn(
       rememberedByStop: nextRemembered,
       lastOrderByStop: nextOrders,
       hintDismissedFor: moved ? null : state.hintDismissedFor,
+      displaced: false,
     },
     path,
   );

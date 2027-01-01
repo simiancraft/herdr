@@ -23,6 +23,7 @@ const { FocusController } = await importMod<{
     getRootHandle: () => unknown;
     focusRoot: () => void;
     takeKeysFromPress: () => void;
+    recoverKeys: (by: 'press' | 'keyboard') => void;
     onInputFocus: (kind: 'lane-search' | 'board-url') => void;
     onInputBlur: (kind: 'lane-search' | 'board-url') => void;
     onPointerDown: () => boolean;
@@ -254,4 +255,20 @@ describe('FocusController', () => {
 
     controller.close();
   });
+
+  for (const [by, mark] of [
+    ['press', null],
+    ['keyboard', 'nav-universe'],
+  ] as const)
+    test(`a part that went away gives the keys back as they came, by ${by}`, () => {
+      const { controller } = makeController();
+      controller.init(makeFakeContext(), { isOverlay: false, initialTab: 'universe' });
+      focusMock.focused = false;
+      controller.syncForRender(controller.buildPath(), 'universe');
+      controller.recoverKeys(by);
+      expect(focusMock.focused).toBe(true);
+      controller.syncForRender(controller.buildPath(), 'universe');
+      expect(controller.focusedMemberId()).toBe(mark);
+      controller.close();
+    });
 });

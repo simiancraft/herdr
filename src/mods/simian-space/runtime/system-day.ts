@@ -19,6 +19,7 @@ import { demoHistoryDays, demoStartMs, demoTrail } from '../model/demo/system-da
 import { type HeldOrder, holdOrder } from '../model/held-order.ts';
 import type { HistoryDayRecord } from '../model/history/types.ts';
 import { isHostUnavailable } from '../model/select/availability.ts';
+import { openBody } from '../model/select/planet-steps.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import { needsPerson } from '../model/select/subtree.ts';
 import type { AgentTrail, AgentTrailState } from '../model/session/trail.ts';
@@ -175,12 +176,7 @@ export class SystemDayView {
     const planets = index.peersBySystem.get(systemId) ?? [];
     this.planets = planets;
     const day = this.systemDay();
-    this.styles = assignLineStyles(
-      this.styles,
-      planets.map((body) => ({ id: body.id, own: ownColor(input.provider(body)) })),
-      palette(),
-    );
-    const styles = this.styles;
+    const styles = this.stylesOf(planets, input.provider, index);
     const before = this.order;
     const scope = scopeOf(input);
     const order = holdOrder(
@@ -277,6 +273,20 @@ export class SystemDayView {
       onSelect: (bodyId, cx) => newest().onSelect(bodyId, this.owner ?? cx),
       onOpenData: (cx) => newest().onOpenData(this.owner ?? cx),
     });
+  }
+
+  /** The styles of a system's planets, which they keep on every screen until they end. */
+  stylesOf(
+    planets: readonly Body[],
+    provider: (body: Body) => string,
+    index: SnapshotIndex,
+  ): ReadonlyMap<string, LineStyle> {
+    this.styles = assignLineStyles(
+      new Map([...this.styles].filter(([id]) => openBody(index, id) !== null)),
+      planets.map((body) => ({ id: body.id, own: ownColor(provider(body)) })),
+      palette(),
+    );
+    return this.styles;
   }
 
   /** Between renders: reads the record and names the shown agents. */
@@ -545,7 +555,10 @@ export class SystemDayView {
     let held = this.demoTrails.get(body.address);
     if (held?.at !== at) {
       const hasHelpers = (input.index.moonsByParent.get(body.id)?.length ?? 0) > 0;
-      held = { at, trail: demoTrail(body.address, body.contextCapacity, at, hasHelpers) };
+      held = {
+        at,
+        trail: demoTrail(body.address, body.contextCapacity, at, hasHelpers, body.contextUsed),
+      };
       this.demoTrails.set(body.address, held);
     }
     return { kind: 'ready', trail: held.trail, readAtMs: at };

@@ -325,3 +325,31 @@ test('bake LRU protects referenced files and bounds disk PNGs', async () => {
   expect(existsSync(pinned.surface)).toBe(true);
   expect(await store.probeBakedTextures(oldest)).toBeNull();
 });
+
+test('keeps few textures of the largest picture, whose files are four times as large', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'simian-bake-large-'));
+  tempDirs.push(home);
+  herdrMock.checking = () => false;
+  herdrMock.appHome = () => home;
+  const store = new SvgPlanetAssetStore();
+  const byte = new Uint8Array([0]);
+  const layers = {
+    width: 32,
+    height: 16,
+    surface: byte,
+    water: byte,
+    clouds: byte,
+    highClouds: byte,
+  };
+  const [small, ...worlds] = buildDistinctLoadTestDefinitions(17);
+  if (!small) throw new Error('missing fixture');
+  await store.saveBakedTextures(small, layers);
+  for (const world of worlds) await store.saveBakedTextures({ ...world, bakeWidth: 512 }, layers);
+  await store.trimBakes([]);
+  const left = readdirSync(join(home, 'data', 'simian-space', 'planets')).filter((name) =>
+    name.endsWith('.png'),
+  );
+  expect(left.filter((name) => name.startsWith('bake-large-'))).toHaveLength(48);
+  // The oldest file of all is a small one, and it stays.
+  expect(await store.probeBakedTextures(small)).not.toBeNull();
+});

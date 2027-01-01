@@ -26,7 +26,6 @@ interface TestPlanetProps {
   surfaceSrc: string;
   cloudSrc?: string;
   ringSrc?: string;
-  selectionRimDiameter?: number;
   selected?: boolean;
   alert?: PlanetAlert;
   tone: PlanetTone;
@@ -122,35 +121,6 @@ describe('planetBody primitive', () => {
     expect(lastCallArg(layered.childNodes[2] as RecordedNode, 'size')).toBe(180);
     expect(lastCallArg(layered.childNodes[2] as RecordedNode, 'top')).toBe(10);
     expect(lastCallArg(layered.childNodes[2] as RecordedNode, 'left')).toBe(10);
-  });
-
-  test('renders optional zoom selection rim for selected and unselected states', () => {
-    const selected = planetBody(t, {
-      frameSize: 520,
-      diameter: 432,
-      surfaceSrc: 'mods/simian-space/planet-2.webp',
-      selectionRimDiameter: 500,
-      selected: true,
-      tone: 'working',
-    });
-    const unselected = planetBody(t, {
-      frameSize: 520,
-      diameter: 432,
-      surfaceSrc: 'mods/simian-space/planet-2.webp',
-      selectionRimDiameter: 500,
-      selected: false,
-      tone: 'working',
-    });
-
-    const selectedRim = selected.childNodes[1] as RecordedNode;
-    const unselectedRim = unselected.childNodes[1] as RecordedNode;
-
-    expect(lastCallArg(selectedRim, 'size')).toBe(500);
-    expect(lastCallArg(selectedRim, 'left')).toBe(10);
-    expect(lastCallArg(selectedRim, 'top')).toBe(10);
-    expect(lastCallArg(selectedRim, 'border')).toBe(2);
-    expect(lastCallArg(selectedRim, 'border_color')).toBe(t.cyan);
-    expect(lastCallArg(unselectedRim, 'border_color')).toBe(t.transparent);
   });
 
   test('renders every alert disc and tone color accurately', () => {

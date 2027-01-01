@@ -267,6 +267,22 @@ describe('Top bar behavioral tests', () => {
     expect(contextNode?.calls.some((c) => c.method === 'truncate')).toBe(true);
   });
 
+  test('a planet’s own screen keeps its name and both steps, and drops its title among many scans', () => {
+    const snap = buildDemoSnapshot(NOW);
+    const system = snap.systems.find(({ planetIds }) => planetIds.length > 1);
+    const planet = snap.bodies.find(({ id }) => id === system?.planetIds[0]);
+    if (!(system && planet)) throw new Error('missing a system with two planets');
+    const place = { scale: 'planet', systemId: system.id, planetId: planet.id };
+    for (const narrowWindow of [false, true]) {
+      const root = renderTopBar(makeProps(snap, { ...place, narrowWindow }));
+      expect(findById(root, 'planet-prev')).not.toBeNull();
+      expect(findById(root, 'planet-next')).not.toBeNull();
+      expect(collectText(root)).toContain(planet.label);
+      // In a narrow window one scan stands for all, so the title has room again.
+      expect(findById(root, 'view-title') === null).toBe(!narrowWindow);
+    }
+  });
+
   test('keeps fixed pill widths across count changes and distinguishes Live vs Demo scans, DEMO badge, and handlers', () => {
     const demoSnap = buildDemoSnapshot(NOW);
     const liveSnap = buildLiveSnapshot(

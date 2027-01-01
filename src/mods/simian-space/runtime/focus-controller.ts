@@ -20,6 +20,7 @@ import {
   resolveVisibleFocusHint,
 } from '../model/focus/reduce.ts';
 import type {
+  AgentAction,
   FocusAction,
   FocusEffect,
   FocusHintLine,
@@ -84,6 +85,7 @@ export interface FocusControllerDeps {
   onMinimap?: (key: string, cx: Context) => void;
   /** Enter without a visible mark: opens what is chosen on the map, false when nothing is. */
   onEnterChosen?: (cx: Context) => boolean;
+  onAgentAction?: (action: AgentAction, bodyId: string, cx: Context) => void;
   onShowActivity?: () => void;
   onToggleAgentUsage?: (cx: Context) => void;
   onRetrySaveAgentUsage?: (cx: Context) => void;
@@ -166,6 +168,16 @@ export class FocusController {
     return true;
   }
 
+  /**
+   * The part that had the keys is gone; an Enter that was meant for it does nothing. The mark of
+   * the keyboard comes back only when the keys had come to the part by the keyboard.
+   */
+  recoverKeys(by: 'press' | 'keyboard'): void {
+    if (by === 'press') this.takeKeysFromPress();
+    else this.focusHandle?.focus();
+    this.state = { ...this.state, displaced: true };
+  }
+
   onInputFocus(kind: 'lane-search' | 'board-url'): void {
     this.focusedInput = kind;
     this.heldActivationKeys.clear();
@@ -180,8 +192,8 @@ export class FocusController {
     this.pointerFocused = true;
     this.heldActivationKeys.clear();
     const hidMark = this.state.visible;
-    if (hidMark) {
-      this.state = { ...this.state, visible: false, hintDismissedFor: null };
+    if (hidMark || this.state.displaced) {
+      this.state = { ...this.state, visible: false, hintDismissedFor: null, displaced: false };
     }
     return hidMark;
   }
@@ -314,7 +326,11 @@ export class FocusController {
 
   syncForRender(focusPath: FocusPath, defaultTab: TopTab): void {
     this.reconcileRootFocusChange(() => focusPath, defaultTab);
-    this.state = reconcileFocus(this.state, focusPath);
+    // What a key does itself is reconciled right there, so here the mark moves only by chance.
+    const { visible, activeMemberId, displaced } = this.state;
+    const state = reconcileFocus(this.state, focusPath);
+    const moved = visible && activeMemberId !== null && state.activeMemberId !== activeMemberId;
+    this.state = moved || displaced ? { ...state, displaced: true } : state;
     if (this.state.visible) this.lastHint = resolveVisibleFocusHint(this.state, focusPath);
   }
 
@@ -346,6 +362,10 @@ export class FocusController {
     if (target.kind === 'events-activity') this.deps.onShowActivity?.();
     if (target.kind === 'minimap') {
       this.deps.onMinimap?.(target.key, cx);
+      return;
+    }
+    if (target.kind === 'agent-action') {
+      this.deps.onAgentAction?.(target.action, target.bodyId, cx);
       return;
     }
     if (target.kind === 'agents-control') {
@@ -591,6 +611,7 @@ export class FocusController {
         if (
           intent.activationKey === 'enter' &&
           !this.state.visible &&
+          !this.state.displaced &&
           this.deps.onEnterChosen?.(cx) === true
         ) {
           cx.stop_propagation();
@@ -605,6 +626,7 @@ export class FocusController {
         return;
       case 'shortcut':
         this.activateTarget(intent.target, 'keyboard', cx);
+        this.state = reconcileFocus(this.state, this.buildPath());
         cx.stop_propagation();
         return;
     }
@@ -682,6 +704,7 @@ export class FocusController {
     this.state = state;
     if (effect.kind !== 'none') {
       this.applyEffect(effect, cx);
+      if (effect.kind === 'activate') this.state = reconcileFocus(this.state, this.buildPath());
       cx.stop_propagation();
       if (effect.kind !== 'activate' || state !== prevFocus) {
         cx.notify();
