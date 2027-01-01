@@ -8,20 +8,14 @@
  * composed `menu`.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
 import { neutralAnchoredSurface } from './neutral-anchored-surface.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin part table for `trigger-menu`. */
 export function buildNeutralTriggerMenuSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing: SkinFocusRingSpec = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm,
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
 
   const anchored = neutralAnchoredSurface(t);
 

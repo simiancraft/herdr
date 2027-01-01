@@ -9,13 +9,14 @@
  * so branch and leaf labels align cleanly at every nesting depth.
  */
 
-import type { ComponentSkinParts, SkinEdgeRules, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts, SkinEdgeRules } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { neutralOptionRow } from './neutral-option-row.ts';
 import { type KitTokens, READOUT_FONT } from './tokens.ts';
 
 /** Builds the neutral skin part map for `tree`. */
 export function buildNeutralTreeSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildTreeFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const selectedEdge: SkinEdgeRules = {
     left: { width: t.stroke.strong, color: t.colors.accent },
   };
@@ -299,16 +300,5 @@ export function buildNeutralTreeSkin(t: KitTokens): ComponentSkinParts {
       },
     },
     empty: row.empty,
-  };
-}
-
-function buildTreeFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none,
   };
 }

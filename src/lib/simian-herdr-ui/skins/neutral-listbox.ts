@@ -8,13 +8,14 @@
  * frame (inset past the 2px accent rule when both selected and focused).
  */
 
-import type { ComponentSkinParts, SkinEdgeRules, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts, SkinEdgeRules } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { neutralOptionRow } from './neutral-option-row.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin part map for `listbox`. */
 export function buildNeutralListboxSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildListboxFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const selectedEdge: SkinEdgeRules = {
     left: { width: t.stroke.strong, color: t.colors.accent },
   };
@@ -193,16 +194,5 @@ export function buildNeutralListboxSkin(t: KitTokens): ComponentSkinParts {
     description: row.description,
     meta: row.meta,
     empty: row.empty,
-  };
-}
-
-function buildListboxFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none,
   };
 }

@@ -4,12 +4,13 @@
  * inset focus frame on the active segment, and a message underneath.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** The parts of a field with segments; each input names `message` its own way. */
 export function neutralSegmentField(t: KitTokens) {
-  const focusRing = standardFocusRing(t);
+  const focusRing = neutralFocusRing(t);
   return {
     root: {
       base: {
@@ -122,13 +123,4 @@ export function neutralSegmentField(t: KitTokens) {
       },
     },
   } satisfies ComponentSkinParts;
-}
-
-function standardFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-  };
 }

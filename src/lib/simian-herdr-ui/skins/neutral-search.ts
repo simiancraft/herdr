@@ -6,13 +6,14 @@
  * inline pending spinner, square clear button, and reserved inset focus ring.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { neutralSearchField } from './neutral-search-field.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin part table for `search`. */
 export function buildNeutralSearchSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildSearchFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const field = neutralSearchField(t, focusRing);
   return {
     root: {
@@ -142,16 +143,5 @@ export function buildNeutralSearchSkin(t: KitTokens): ComponentSkinParts {
         justifyContent: 'center',
       },
     },
-  };
-}
-
-function buildSearchFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none,
   };
 }

@@ -8,7 +8,8 @@
  * focus frame on focusable controls.
  */
 
-import type { ComponentSkinParts, SkinEdgeRules, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts, SkinEdgeRules } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { neutralSearchField } from './neutral-search-field.ts';
 import { type KitTokens, READOUT_FONT } from './tokens.ts';
 
@@ -17,7 +18,7 @@ const COMMAND_MAX_WIDTH_REGULAR = 520;
 
 /** Builds the neutral skin part table for `command`. */
 export function buildNeutralCommandSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildCommandFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const field = neutralSearchField(t, focusRing);
   const activeEdge: SkinEdgeRules = {
     left: { width: t.stroke.strong, color: t.colors.accent },
@@ -368,16 +369,5 @@ export function buildNeutralCommandSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
-}
-
-function buildCommandFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none,
   };
 }
