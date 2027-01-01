@@ -236,10 +236,12 @@ function renderOneLine(
   { t, band }: BandProps,
   line: Exclude<BandModel['line'], null>,
 ): NativeElement {
-  const text = [
-    line === 'begun' ? 'The record has begun.' : emptyLabel(band),
-    ...(line === 'empty' ? band.notes : []),
-  ].join(' · ');
+  const { readFailure, notes } = band;
+  const parts =
+    line === 'begun'
+      ? ['The record has begun.', readFailure]
+      : [readFailure ?? emptyLabel(band), ...notes];
+  const text = parts.filter((part) => part !== undefined).join(' · ');
   return h_flex()
     .id('system-band-line')
     .w_full()
@@ -272,7 +274,8 @@ function renderOneLine(
 
 // The place is kept when there is nothing to say; notes on one line shrink together.
 function renderNotes({ t, band }: BandProps, lines: number): NativeElement {
-  const perLine = Math.ceil(band.notes.length / lines);
+  const notes = band.readFailure === undefined ? band.notes : [band.readFailure, ...band.notes];
+  const perLine = Math.ceil(notes.length / lines);
   return v_flex()
     .id('system-band-notes')
     .w_full()
@@ -285,7 +288,7 @@ function renderNotes({ t, band }: BandProps, lines: number): NativeElement {
           .h(NOTE_H)
           .gap(SPACE.s14)
           .children(
-            band.notes.slice(line * perLine, (line + 1) * perLine).map((note, at) =>
+            notes.slice(line * perLine, (line + 1) * perLine).map((note, at) =>
               div()
                 .id(`system-band-note-${line * perLine + at}`)
                 .min_w(SPACE.s0)

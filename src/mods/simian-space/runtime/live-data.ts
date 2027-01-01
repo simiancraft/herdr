@@ -246,7 +246,7 @@ export class LiveData {
 
   /** Observed days the recorder has not stored yet. */
   unsavedHistory(): readonly HistoryDayRecord[] {
-    return this.history.pendingRecords();
+    return this.history.unsavedRecords();
   }
 
   flowSummary(body: Body, range: FlowRange, nowMs: number): FlowSummary {

@@ -19,12 +19,21 @@ describe('model/system/words', () => {
   });
 
   test('says what is not known once', () => {
-    expect(
-      planetFacts({ day: undefined, sinceMs: null, nowMs: NOW, repository: null, branch: null }),
-    ).toEqual({
+    const facts = (isUnreadable: boolean) =>
+      planetFacts({
+        day: undefined,
+        isUnreadable,
+        sinceMs: null,
+        nowMs: NOW,
+        repository: null,
+        branch: null,
+      });
+    expect(facts(false)).toEqual({
       day: ['No record yet · start unknown', 'No record yet', 'No record yet'],
       place: 'Repository not known',
     });
+    // There may be a record: it only could not be read.
+    expect(facts(true).day.at(-1)).toBe('Record not readable');
   });
 
   test('says that a part of the day was recorded, and dates a start of another day', () => {
@@ -41,6 +50,7 @@ describe('model/system/words', () => {
           workedMs,
           turnCount,
         },
+        isUnreadable: false,
         sinceMs: new Date(2026, 0, 13, 9).getTime(),
         nowMs: NOW,
         repository: 'example/repo',

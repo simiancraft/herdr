@@ -69,17 +69,21 @@ export function dayFigures(day: DayFigures, chars: number): readonly [string, st
 /** The quiet lines of a planet's card: its day, when it began, and where it works. */
 export function planetFacts(input: {
   readonly day: PlanetDay | undefined;
+  /** Some of the record could not be read, so a day without one may have had one. */
+  readonly isUnreadable: boolean;
   readonly sinceMs: number | null;
   readonly nowMs: number;
   readonly repository: string | null;
   readonly branch: string | null;
 }): PlanetFacts {
-  const { day, sinceMs, nowMs, repository, branch } = input;
+  const { day, isUnreadable, sinceMs, nowMs, repository, branch } = input;
   // A day seen only in part says what was recorded; a zero in it is a zero of the record.
   const write = (worked: string): string =>
     day?.known === true
       ? `${day.atLeast ? 'Recorded' : '24h'}: ${formatDuration(day.workedMs)}${worked} · ${formatCountNoun(day.turnCount, 'turn', 'turns')}`
-      : 'No record yet';
+      : isUnreadable
+        ? 'Record not readable'
+        : 'No record yet';
   const since = sinceMs === null ? 'start unknown' : `since ${formatSince(sinceMs, nowMs)}`;
   const place = [repository, branch].filter((part) => part !== null);
   return {

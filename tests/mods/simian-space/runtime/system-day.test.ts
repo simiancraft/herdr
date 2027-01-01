@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Context } from 'gpui-kit';
 import { demoTrail } from '../../../../src/mods/simian-space/model/demo/system-day.ts';
+import { formatLocalDateKey } from '../../../../src/mods/simian-space/model/history/time.ts';
 import { indexSnapshot } from '../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type {
   AgentTrail,
@@ -25,6 +26,8 @@ const { SystemDayView } =
   );
 const { uiTokens } =
   await importMod<typeof import('../../../../src/mods/simian-space/ui/tokens.ts')>('ui/tokens.ts');
+
+type Load = NonNullable<ConstructorParameters<typeof SystemDayView>[0]['load']>;
 
 const NOW = Date.UTC(2026, 0, 15, 12);
 const system = crowdedSystem(NOW, 2, 0);
@@ -88,7 +91,7 @@ describe('runtime/system-day', () => {
     view.close();
   });
 
-  test('reads the record once between flushes and keeps the series for the minute', async () => {
+  test('reads the record once and keeps the series for the minute', async () => {
     let loads = 0;
     const tasks: Promise<unknown>[] = [];
     const view = new SystemDayView({
@@ -108,6 +111,42 @@ describe('runtime/system-day', () => {
     const first = view.scene(input(false)).band.day;
     expect(view.scene(input(false)).band.day).toBe(first);
     view.close();
+  });
+
+  test('says what of the record could not be read, where the shown measure comes from it', async () => {
+    const readWith = async (load: Load) => {
+      const view = new SystemDayView({ unsaved: () => [], trails, load });
+      const cx = context([]);
+      const shown = (demo = false) => {
+        view.begin();
+        const made = view.scene(input(demo));
+        view.flush(cx);
+        return made;
+      };
+      shown();
+      await until(() => shown().band.loaded, 'the reading has ended');
+      return { view, shown, cx };
+    };
+    const broken = await readWith(() => Promise.reject(new Error('no disk')));
+    expect(broken.shown().band.readFailure).toBe('Local history could not be loaded.');
+    const [planet] = broken.shown().planets;
+    if (planet === undefined) throw new Error('Expected a planet');
+    expect(broken.shown().facts(planet).day.at(-1)).toBe('Record not readable');
+    expect(broken.shown(true).band.readFailure).toBeUndefined();
+    broken.shown().band.onMeasure('context', broken.cx);
+    expect(broken.shown().band.readFailure).toBeUndefined();
+    broken.view.close();
+
+    const damaged = await readWith((_nowMs, onReadFailure) => {
+      onReadFailure('A local history record was invalid.', formatLocalDateKey(NOW));
+      return Promise.resolve([]);
+    });
+    expect(damaged.shown().band.readFailure).toBe('The record for Jan 15 cannot be read.');
+    damaged.view.close();
+
+    const whole = await readWith(() => Promise.resolve([]));
+    expect(whole.shown().band.readFailure).toBeUndefined();
+    whole.view.close();
   });
 
   test('a chart that began without a record waits for a press, or for the next visit', async () => {

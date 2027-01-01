@@ -14,11 +14,10 @@ import type { KitRenderContext } from '../../../lib/simian-herdr-ui/adapter/rend
 import type { TrendPoint } from '../../../lib/simian-herdr-ui/behaviors/trend-geometry.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts';
-import { loadRecentHistory } from '../io/history.ts';
 import { PROVIDERS } from '../model/body/agent-palettes.ts';
 import { demoHistoryDays, demoStartMs, demoTrail } from '../model/demo/system-day.ts';
 import { type HeldOrder, holdOrder } from '../model/held-order.ts';
-import { HISTORY_FLUSH_INTERVAL_MS, type HistoryDayRecord } from '../model/history/types.ts';
+import type { HistoryDayRecord } from '../model/history/types.ts';
 import { isHostUnavailable } from '../model/select/availability.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import { needsPerson } from '../model/select/subtree.ts';
@@ -44,6 +43,7 @@ import {
 } from '../views/universe/band/system-band.ts';
 import type { BandLine, BandModel, SystemRow, SystemScene } from '../views/universe/band/types.ts';
 import { KeptView } from './kept-view.ts';
+import { type LoadDays, StoredDays } from './stored-days.ts';
 
 /** Where a planet's past comes from. */
 interface TrailSource {
@@ -55,7 +55,7 @@ export interface SystemDayOptions {
   /** The recorder's days that are not stored yet. */
   readonly unsaved: () => readonly HistoryDayRecord[];
   readonly trails: TrailSource;
-  readonly load?: (nowMs: number) => Promise<readonly HistoryDayRecord[]>;
+  readonly load?: LoadDays;
   /** Gives the keyboard of a pressed part back to the window. */
   readonly returnKeys?: () => void;
 }
@@ -75,6 +75,8 @@ export interface SystemSceneInput {
 
 /** Below this much canvas the band folds by itself: a window about 760 px high. */
 const LOW_CANVAS_H = 620;
+/** Today and the day before hold the last 24 hours. */
+const STORED_DAYS = 2;
 const TRAIL_SLOT_MS = 10 * 60_000;
 const QUIET_CONTRAST = 3.2;
 const NO_HOURS: ReadonlySet<number> = new Set();
@@ -85,7 +87,7 @@ type Planets = readonly Body[];
 
 interface HeldDay {
   readonly key: string;
-  /** The planets and the mode it was computed for; a day of others is never shown. */
+  /** The planets and the source it was computed for; a day of others is never shown. */
   readonly of: string;
   readonly value: SystemDay;
 }
@@ -110,10 +112,7 @@ export class SystemDayView {
   private readonly chosen = new Map<string, string | null>();
   /** The planet whose own screen was shown just before. */
   private cameFrom: string | null = null;
-  private stored: readonly HistoryDayRecord[] = [];
-  private loadedAtMs: number | null = null;
-  private loading = false;
-  private revision = 0;
+  private readonly stored: StoredDays;
   private shown = false;
   private demo = false;
   private nowMs = 0;
@@ -149,6 +148,7 @@ export class SystemDayView {
 
   constructor(options: SystemDayOptions) {
     this.options = options;
+    this.stored = new StoredDays(STORED_DAYS, options.load);
   }
 
   /** Call before each frame; `scene` marks the screen as shown again. */
@@ -222,6 +222,7 @@ export class SystemDayView {
         const workstation = input.snapshot.workstations.find((ws) => ws.bodyIds.includes(body.id));
         return planetFacts({
           day: day.planets.get(body.id),
+          isUnreadable: this.readFailure(day) !== undefined,
           sinceMs: body.createdMs ?? (demo ? demoStartMs(body.address, nowMs) : null),
           nowMs,
           repository: workstation?.repository ?? null,
@@ -290,24 +291,7 @@ export class SystemDayView {
       cx.notify();
     }
     if (this.owesRender) cx.notify();
-    const old =
-      this.loadedAtMs === null || this.nowMs - this.loadedAtMs >= HISTORY_FLUSH_INTERVAL_MS;
-    if (this.demo || this.loading || !old) return;
-    this.loading = true;
-    const at = this.nowMs;
-    const load = this.options.load ?? ((now: number) => loadRecentHistory(now, 2));
-    cx.spawn(async (later) => {
-      try {
-        this.stored = await load(at);
-      } catch {
-        // Keep what was read before; the next read is due after the usual interval.
-      }
-      this.loading = false;
-      this.loadedAtMs = at;
-      this.revision += 1;
-      if (this.shown) this.day = this.computeDay();
-      later.notify();
-    });
+    if (!this.demo) this.stored.open(this.nowMs, cx);
   }
 
   /** The person looks away: the next visit orders the row and picks the lines anew. */
@@ -335,6 +319,7 @@ export class SystemDayView {
 
   close(): void {
     this.askTrails([]);
+    this.stored.close();
     this.bandView.release();
     this.host.dispose();
   }
@@ -353,13 +338,14 @@ export class SystemDayView {
   }
 
   private shownPlanets(): string {
-    return `${this.demo ? 'demo' : 'live'}/${this.planets.map((body) => body.id).join(',')}`;
+    const source = this.demo ? 'demo' : this.stored.days === null ? 'unread' : 'live';
+    return `${source}/${this.planets.map((body) => body.id).join(',')}`;
   }
 
   // Another minute, another record, or another state of a planet makes another day.
   private dayKey(): string {
     const states = this.planets.map((body) => body.status).join(',');
-    return `${this.shownPlanets()}/${Math.floor(this.nowMs / 60_000)}/${this.revision}/${states}`;
+    return `${this.shownPlanets()}/${Math.floor(this.nowMs / 60_000)}/${this.stored.revision}/${states}`;
   }
 
   private computeDay(): HeldDay {
@@ -372,7 +358,7 @@ export class SystemDayView {
       }
       days = this.demoDays.value;
     } else {
-      days = [...this.stored, ...this.options.unsaved()];
+      days = [...(this.stored.days ?? []), ...this.options.unsaved()];
     }
     return {
       key: this.dayKey(),
@@ -451,7 +437,8 @@ export class SystemDayView {
           : { ...line, points: this.contextSeries(trail, line.limit ?? null, day) };
       });
     }
-    const loaded = input.demo || this.loadedAtMs !== null;
+    const loaded = input.demo || this.stored.days !== null;
+    const ofRecord = measure === 'working' || measure === 'turns' || measure === 'waiting';
     const prominent = prominentLines(this.prominent, lines);
     this.prominent = loaded && !waiting ? prominent : [];
     lines = lines.map((line) => {
@@ -477,6 +464,7 @@ export class SystemDayView {
       planetCount: planets.length,
       lines,
       notes,
+      readFailure: ofRecord ? this.readFailure(day) : undefined,
       totals: totals(planets, day, input.index),
       readingX: this.readingX,
       pointedId: this.pointedId,
@@ -509,6 +497,10 @@ export class SystemDayView {
         this.readingMoved = !this.bandView.shown;
       },
     };
+  }
+
+  private readFailure({ fromMs, toMs }: SystemDay): string | undefined {
+    return this.demo ? undefined : this.stored.readFailure(fromMs, toMs);
   }
 
   // A chart that began as one line stays one until the person asks for it, or comes back.
@@ -599,6 +591,7 @@ function bandKey({ t, band, width, canvasHeight }: BandProps): readonly unknown[
     band.usageOff,
     band.reading,
     band.day,
+    band.readFailure,
     band.planetCount,
     band.context.reducedMotion,
     working,
