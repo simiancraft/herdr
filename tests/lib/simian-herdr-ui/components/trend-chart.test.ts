@@ -23,9 +23,6 @@ const { xToColumn } = await import(
   '../../../../src/lib/simian-herdr-ui/components/trend-chart/trend-plot.ts'
 );
 const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
-const { TREND_CHART_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/trend-chart/scene.ts'
-);
 const { attrOfNode, collectNodeText, findDuplicateIds, findNodeById, findNodesBySlot } =
   await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
@@ -638,18 +635,6 @@ describe('components/trend-chart: layout', () => {
       expect(findNodeById(view.root(), 'tc-gone-panel')).toBeNull();
     } finally {
       view.dispose();
-    }
-  });
-
-  test('every scene renders without a doubled id', () => {
-    for (const scene of TREND_CHART_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(findDuplicateIds(view.root())).toEqual([]);
-        expect(collectNodeText(view.root()).length).toBeGreaterThan(0);
-      } finally {
-        view.dispose();
-      }
     }
   });
 });

@@ -10,11 +10,10 @@
  */
 
 import { h_flex } from 'gpui-base';
-import { div, type NativeElement } from 'gpui-kit';
+import type { NativeElement } from 'gpui-kit';
 import {
   type KitRenderContext,
   mountPrimitive,
-  renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
 import { renderVectorSurface, type VectorShapeSpec } from '../../adapter/vector-canvas.ts';
@@ -43,18 +42,29 @@ import {
 } from '../../store.ts';
 import {
   buildSeriesRows,
+  CHART_EMPTY_SLOT,
+  CHART_LEGEND_SLOT,
   CHART_READING_KEYS,
   type ChartDatumReason,
+  type ChartFrame,
+  type ChartFrameOptions,
+  type ChartFrameState,
   type ChartNumberFormat,
   chartDimension,
+  chartFrameState,
   chartIndex,
+  chartTooltipSlot,
   createChartDatum,
   describeActiveDatum,
   describeChart,
   formatChartNumber,
   handleChartDatumKey,
+  renderChartEmpty,
   renderChartHeader,
   renderChartLegend,
+  renderChartPlot,
+  renderChartReading,
+  renderChartRoot,
   renderLegendKey,
   SIDEWAYS_STEPS,
 } from '../chart-parts.ts';
@@ -94,22 +104,15 @@ export interface AreaChartApi {
 
 export type AreaChartController = ControllerHandle<AreaChartApi>;
 
-export interface AreaChartOptions extends PrimitiveBaseOptions {
+export interface AreaChartOptions extends PrimitiveBaseOptions, ChartFrameOptions {
   readonly categories: readonly string[];
   readonly series: readonly CartesianSeriesInput[];
   readonly mode?: AreaChartMode | undefined;
-  readonly title?: string | undefined;
-  readonly subtitle?: string | undefined;
-  readonly unit?: string | undefined;
   readonly width?: number | undefined;
   readonly height?: number | undefined;
   readonly showMarkers?: boolean | undefined;
-  readonly showLegend?: boolean | undefined;
-  readonly showTooltip?: boolean | undefined;
   readonly activeCategoryIndex?: number | null | undefined;
   readonly defaultActiveCategoryIndex?: number | null | undefined;
-  readonly emptyLabel?: string | undefined;
-  readonly formatValue?: ((value: number) => string) | undefined;
   readonly onActiveCategoryChange?:
     | ((index: number | null, details: ChangeDetails<AreaChartChangeReason>) => void)
     | undefined;
@@ -123,19 +126,14 @@ export interface AreaChartRenderOptions extends AreaChartOptions {
   readonly instance?: AreaChartPrimitiveInstance | undefined;
 }
 
-interface AreaChartStoreState {
+interface AreaChartStoreState extends ChartFrameState {
   readonly activeCategoryIndex: number | null;
   readonly initialActiveCategoryIndex: number | null;
   readonly categoryCount: number;
   readonly seriesCount: number;
-  readonly hasData: boolean;
   readonly mode: AreaChartMode;
-  readonly showLegend: boolean;
-  readonly showTooltip: boolean;
-  readonly title: string;
   readonly width: number;
   readonly height: number;
-  readonly emptyLabel: string;
 }
 
 const DEFAULT_CHART_WIDTH = 500;
@@ -288,22 +286,11 @@ export const areaChartPrimitive = definePrimitive({
         },
       },
     }),
-    legend: slot<BaseSlotProps, Record<string, never>>({
-      role: 'list',
-      present: (s) => s.hasData && s.showLegend,
-    }),
-    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>({
-      present: (s) => s.hasData && s.showTooltip && s.activeCategoryIndex !== null,
-      state: (s) => ({ open: s.activeCategoryIndex !== null }),
-    }),
-    empty: slot<BaseSlotProps, Record<string, never>>({
-      role: 'status',
-      present: (s) => !s.hasData,
-      attrs: (s) => ({
-        'aria-live': 'polite',
-        'aria-label': s.emptyLabel,
-      }),
-    }),
+    legend: slot<BaseSlotProps, Record<string, never>>(CHART_LEGEND_SLOT),
+    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>(
+      chartTooltipSlot<AreaChartStoreState>((s) => s.activeCategoryIndex),
+    ),
+    empty: slot<BaseSlotProps, Record<string, never>>(CHART_EMPTY_SLOT),
   }),
   agent: {
     actions: [
@@ -336,29 +323,11 @@ export function renderAreaChart(
   const tokens = env.tokens;
   const effectiveDensity = density ?? env.density;
 
-  const shared = {
-    instance,
-    context,
-    density,
-  };
-
+  const frame: ChartFrame = { id: options.id, instance, context, density };
   const headerNode = renderChartHeader(options.id, options.title, options.subtitle, tokens);
 
   if (!state.hasData) {
-    const emptyNode = renderPart({
-      ...shared,
-      part: instance.part('empty'),
-      container: 'column',
-      children: [state.emptyLabel],
-    });
-    return (
-      renderPart({
-        ...shared,
-        part: instance.part('root'),
-        container: 'column',
-        children: [headerNode, emptyNode],
-      }) ?? div().id(options.id)
-    );
+    return renderChartRoot(frame, [headerNode, renderChartEmpty(frame, state.emptyLabel)]);
   }
 
   const plotBox = pointChartPlotBox(state.width, state.height);
@@ -388,16 +357,9 @@ export function renderAreaChart(
     overlayNodes,
   });
 
-  const plotFrameNode = renderPart({
-    ...shared,
-    part: instance.part('plotFrame'),
-    container: 'div',
-    focused,
-    styleOverride: {
-      width: state.width,
-      height: state.height,
-    },
-    children: [surfaceNode],
+  const plotFrameNode = renderChartPlot(frame, surfaceNode, focused, {
+    width: state.width,
+    height: state.height,
   });
 
   const legendNode = state.showLegend
@@ -406,59 +368,41 @@ export function renderAreaChart(
 
   const tooltipNode =
     state.showTooltip && activeIndex !== null
-      ? renderPart({
-          ...shared,
-          part: instance.part('tooltipSlot'),
-          container: 'column',
-          children: [
-            renderChartTooltip(context, {
-              id: `${options.id}-tooltip`,
-              density,
-              title: options.categories[activeIndex] ?? '',
-              subtitle:
-                state.mode === 'stacked'
-                  ? buildStackedTotalSubtitle(options.series, activeIndex, options.unit, format)
-                  : undefined,
-              rows: buildSeriesRows(
-                geom.series,
-                (index) => options.series[index]?.values[activeIndex],
-                options.unit,
-                (value) => format(Math.max(0, value)),
-              ),
-            }),
-          ],
-        })
+      ? renderChartReading(
+          frame,
+          renderChartTooltip(context, {
+            id: `${options.id}-tooltip`,
+            density,
+            title: options.categories[activeIndex] ?? '',
+            subtitle:
+              state.mode === 'stacked'
+                ? buildStackedTotalSubtitle(options.series, activeIndex, options.unit, format)
+                : undefined,
+            rows: buildSeriesRows(
+              geom.series,
+              (index) => options.series[index]?.values[activeIndex],
+              options.unit,
+              (value) => format(Math.max(0, value)),
+            ),
+          }),
+        )
       : null;
 
-  return (
-    renderPart({
-      ...shared,
-      part: instance.part('root'),
-      container: 'column',
-      children: [headerNode, legendNode, plotFrameNode, tooltipNode],
-    }) ?? div().id(options.id)
-  );
+  return renderChartRoot(frame, [headerNode, legendNode, plotFrameNode, tooltipNode]);
 }
 
 function buildAreaChartSlice(options: AreaChartOptions) {
   const width = chartDimension(options.width, DEFAULT_CHART_WIDTH, MIN_CHART_WIDTH);
   const height = chartDimension(options.height, DEFAULT_CHART_HEIGHT, MIN_CHART_HEIGHT);
-  const hasData = hasCartesianData(options.categories, options.series);
   const mode: AreaChartMode = options.mode === 'layered' ? 'layered' : 'stacked';
+  const hasData = hasCartesianData(options.categories, options.series);
   return {
+    ...chartFrameState(options, hasData, DEFAULT_EMPTY_LABEL),
     categoryCount: options.categories.length,
     seriesCount: options.series.length,
-    hasData,
     mode,
-    showLegend: options.showLegend !== false,
-    showTooltip: options.showTooltip !== false,
-    title: options.title ?? '',
     width,
     height,
-    emptyLabel:
-      options.emptyLabel !== undefined && options.emptyLabel.length > 0
-        ? options.emptyLabel
-        : DEFAULT_EMPTY_LABEL,
   };
 }
 

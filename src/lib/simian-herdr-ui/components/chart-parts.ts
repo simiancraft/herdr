@@ -17,6 +17,7 @@ import {
   type TrendGapBand,
   type TrendPixel,
 } from '../behaviors/trend-geometry.ts';
+import type { BaseSlotProps } from '../define-primitive.ts';
 import type { HandledKey } from '../roles.ts';
 import { HEADING_FONT, type KitTokens, READOUT_FONT } from '../skins/tokens.ts';
 import { type ChangeDetails, type ChangeDispatchOptions, createChangeDetails } from '../store.ts';
@@ -28,6 +29,39 @@ export interface ChartMargins {
   readonly top: number;
   readonly bottom: number;
 }
+
+/** What a caller says about the frame of a chart. */
+export interface ChartFrameOptions {
+  readonly title?: string | undefined;
+  readonly subtitle?: string | undefined;
+  readonly unit?: string | undefined;
+  readonly showLegend?: boolean | undefined;
+  readonly showTooltip?: boolean | undefined;
+  readonly emptyLabel?: string | undefined;
+  readonly formatValue?: ((value: number) => string) | undefined;
+}
+
+export interface ChartFrameState {
+  readonly hasData: boolean;
+  readonly showLegend: boolean;
+  readonly showTooltip: boolean;
+  readonly title: string;
+  readonly emptyLabel: string;
+}
+
+/** The chart whose frame is drawn, and the parts of the frame it has. */
+export interface ChartFrame<Slot extends string = 'root' | 'empty' | 'plotFrame' | 'tooltipSlot'>
+  extends Pick<RenderPartOptions, 'context' | 'density'> {
+  readonly id: string;
+  readonly instance: RenderPartOptions['instance'] & {
+    readonly part: (slot: Slot) => RenderPartOptions['part'];
+  };
+}
+
+export type ChartLegendItemProps = BaseSlotProps & {
+  readonly id: string;
+  readonly colorKey?: string | undefined;
+};
 
 /** The moves of a reader along a chart. Each returns whether anything changed. */
 export interface ChartReadingMoves {
@@ -184,6 +218,30 @@ export const ALL_ARROW_STEPS: ReadonlyMap<string, 1 | -1> = new Map([
   ['ArrowUp', -1],
 ]);
 
+export const CHART_LEGEND_SLOT = {
+  role: 'list',
+  present: (s: ChartFrameState) => s.hasData && s.showLegend,
+} as const;
+
+/** An item that only names a series; one that can be pressed has its own slot. */
+export const CHART_LEGEND_ITEM_SLOT = {
+  role: 'listitem',
+  props: { id: 'string', colorKey: 'string' },
+  attrs: (_s: object, { props }: { readonly props: ChartLegendItemProps }) => ({
+    ...(props.colorKey ? { 'data-series-color': props.colorKey } : {}),
+  }),
+} as const;
+
+/** The sentence that stands in place of a chart without data. */
+export const CHART_EMPTY_SLOT = {
+  role: 'status',
+  present: (s: Pick<ChartFrameState, 'hasData'>) => !s.hasData,
+  attrs: (s: Pick<ChartFrameState, 'emptyLabel'>) => ({
+    'aria-live': 'polite' as const,
+    'aria-label': s.emptyLabel,
+  }),
+} as const;
+
 const VERTEX_MARKER_SIZE = 12;
 const LABELS_BELOW_GAP = 6;
 const READING_DASH: readonly number[] = [3, 3];
@@ -205,6 +263,31 @@ export function chartDimension(
 export function chartIndex(index: number | null | undefined, count: number): number | null {
   if (index === null || index === undefined || !Number.isFinite(index) || count <= 0) return null;
   return Math.min(count - 1, Math.max(0, Math.trunc(index)));
+}
+
+/** Returns what the frame shows; a caller who says nothing gets a legend and a tooltip. */
+export function chartFrameState(
+  options: ChartFrameOptions,
+  hasData: boolean,
+  noDataLabel: string,
+): ChartFrameState {
+  return {
+    hasData,
+    showLegend: options.showLegend !== false,
+    showTooltip: options.showTooltip !== false,
+    title: options.title ?? '',
+    emptyLabel: options.emptyLabel || noDataLabel,
+  };
+}
+
+/** The slot of the tooltip, which is there while `active` finds a datum being read. */
+export function chartTooltipSlot<State extends ChartFrameState>(
+  active: (state: State) => number | null,
+) {
+  return {
+    present: (s: State) => s.hasData && s.showTooltip && active(s) !== null,
+    state: (s: State) => ({ open: active(s) !== null }),
+  };
 }
 
 /** The box between the margins, at least one pixel in each direction. */
@@ -474,6 +557,71 @@ export function gapShapes(
       { strokeColor: tokens.colors.muted, strokeWidth, dashArray: GAP_EDGE_DASH },
     ),
   ];
+}
+
+/** Stacks what a chart consists of, from its header to its tooltip. */
+export function renderChartRoot(
+  frame: ChartFrame<'root'>,
+  children: readonly (NativeElement | null)[],
+  styleOverride?: RenderPartOptions['styleOverride'],
+): NativeElement {
+  const part = frame.instance.part('root');
+  return (
+    renderPart({ ...frame, part, container: 'column', styleOverride, children }) ??
+    div().id(frame.id)
+  );
+}
+
+/** Draws the sentence in place of a chart without data. */
+export function renderChartEmpty(
+  frame: ChartFrame<'empty'>,
+  label: string,
+  styleOverride?: RenderPartOptions['styleOverride'],
+): NativeElement | null {
+  const part = frame.instance.part('empty');
+  return renderPart({ ...frame, part, container: 'column', styleOverride, children: [label] });
+}
+
+/** Draws the part that takes the pointer and the keys, around the surface with the marks. */
+export function renderChartPlot(
+  frame: ChartFrame<'plotFrame'>,
+  surface: NativeElement,
+  focused: boolean | undefined,
+  size: { readonly width: number; readonly height: number },
+): NativeElement | null {
+  const part = frame.instance.part('plotFrame');
+  return renderPart({
+    ...frame,
+    part,
+    container: 'div',
+    focused,
+    styleOverride: size,
+    children: [surface],
+  });
+}
+
+/** Draws the tooltip of the datum being read below the chart. */
+export function renderChartReading(
+  frame: ChartFrame<'tooltipSlot'>,
+  tooltip: NativeElement,
+): NativeElement | null {
+  const part = frame.instance.part('tooltipSlot');
+  return renderPart({ ...frame, part, container: 'column', children: [tooltip] });
+}
+
+/** Puts a legend beside a round plot, or below it where the room is narrow. */
+export function renderPlotBesideLegend(
+  id: string,
+  plot: NativeElement | null,
+  legend: NativeElement | null,
+  tokens: KitTokens,
+): NativeElement {
+  return h_flex()
+    .id(`${id}-body`)
+    .gap(tokens.space.s12)
+    .items_center()
+    .flex_wrap()
+    .children([plot, legend].filter((node) => node !== null));
 }
 
 /** Draws the title and the subtitle above a chart, or nothing without either. */

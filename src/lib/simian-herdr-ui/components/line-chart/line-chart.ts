@@ -9,11 +9,10 @@
  * datum inspection.
  */
 
-import { div, type NativeElement } from 'gpui-kit';
+import type { NativeElement } from 'gpui-kit';
 import {
   type KitRenderContext,
   mountPrimitive,
-  renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
 import { renderVectorSurface, type VectorShapeSpec } from '../../adapter/vector-canvas.ts';
@@ -39,16 +38,29 @@ import {
 } from '../../store.ts';
 import {
   buildSeriesRows,
+  CHART_EMPTY_SLOT,
+  CHART_LEGEND_ITEM_SLOT,
+  CHART_LEGEND_SLOT,
   CHART_READING_KEYS,
   type ChartDatumReason,
+  type ChartFrame,
+  type ChartFrameOptions,
+  type ChartFrameState,
+  type ChartLegendItemProps,
   chartDimension,
+  chartFrameState,
   chartIndex,
+  chartTooltipSlot,
   createChartDatum,
   describeActiveDatum,
   describeChart,
   formatChartNumber,
   handleChartDatumKey,
+  renderChartEmpty,
   renderChartHeader,
+  renderChartPlot,
+  renderChartReading,
+  renderChartRoot,
   renderSeriesLegend,
   SIDEWAYS_STEPS,
 } from '../chart-parts.ts';
@@ -85,22 +97,15 @@ export interface LineChartApi {
 
 export type LineChartController = ControllerHandle<LineChartApi>;
 
-export interface LineChartOptions extends PrimitiveBaseOptions {
+export interface LineChartOptions extends PrimitiveBaseOptions, ChartFrameOptions {
   readonly categories: readonly string[];
   readonly series: readonly CartesianSeriesInput[];
-  readonly title?: string | undefined;
-  readonly subtitle?: string | undefined;
-  readonly unit?: string | undefined;
   readonly width?: number | undefined;
   readonly height?: number | undefined;
   readonly includeZero?: boolean | undefined;
   readonly showMarkers?: boolean | undefined;
-  readonly showLegend?: boolean | undefined;
-  readonly showTooltip?: boolean | undefined;
   readonly activeCategoryIndex?: number | null | undefined;
   readonly defaultActiveCategoryIndex?: number | null | undefined;
-  readonly emptyLabel?: string | undefined;
-  readonly formatValue?: ((value: number) => string) | undefined;
   readonly onActiveCategoryChange?:
     | ((index: number | null, details: ChangeDetails<LineChartChangeReason>) => void)
     | undefined;
@@ -114,24 +119,14 @@ export interface LineChartRenderOptions extends LineChartOptions {
   readonly instance?: LineChartPrimitiveInstance | undefined;
 }
 
-interface LineChartStoreState {
+interface LineChartStoreState extends ChartFrameState {
   readonly activeCategoryIndex: number | null;
   readonly initialActiveCategoryIndex: number | null;
   readonly categoryCount: number;
   readonly seriesCount: number;
-  readonly hasData: boolean;
-  readonly showLegend: boolean;
-  readonly showTooltip: boolean;
-  readonly title: string;
   readonly width: number;
   readonly height: number;
-  readonly emptyLabel: string;
 }
-
-type LegendItemSlotProps = BaseSlotProps & {
-  readonly id: string;
-  readonly colorKey?: string | undefined;
-};
 
 const DEFAULT_CHART_WIDTH = 500;
 const DEFAULT_CHART_HEIGHT = 220;
@@ -275,32 +270,12 @@ export const lineChartPrimitive = definePrimitive({
         },
       },
     }),
-    legend: slot<BaseSlotProps, Record<string, never>>({
-      role: 'list',
-      present: (s) => s.hasData && s.showLegend,
-    }),
-    legendItem: slot<LegendItemSlotProps, Record<string, never>>({
-      role: 'listitem',
-      props: {
-        id: 'string',
-        colorKey: 'string',
-      },
-      attrs: (_s, { props }) => ({
-        ...(props.colorKey ? { 'data-series-color': props.colorKey } : {}),
-      }),
-    }),
-    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>({
-      present: (s) => s.hasData && s.showTooltip && s.activeCategoryIndex !== null,
-      state: (s) => ({ open: s.activeCategoryIndex !== null }),
-    }),
-    empty: slot<BaseSlotProps, Record<string, never>>({
-      role: 'status',
-      present: (s) => !s.hasData,
-      attrs: (s) => ({
-        'aria-live': 'polite',
-        'aria-label': s.emptyLabel,
-      }),
-    }),
+    legend: slot<BaseSlotProps, Record<string, never>>(CHART_LEGEND_SLOT),
+    legendItem: slot<ChartLegendItemProps, Record<string, never>>(CHART_LEGEND_ITEM_SLOT),
+    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>(
+      chartTooltipSlot<LineChartStoreState>((s) => s.activeCategoryIndex),
+    ),
+    empty: slot<BaseSlotProps, Record<string, never>>(CHART_EMPTY_SLOT),
   }),
   agent: {
     actions: [
@@ -332,29 +307,11 @@ export function renderLineChart(
   const state = instance.getState();
   const tokens = env.tokens;
 
-  const shared = {
-    instance,
-    context,
-    density,
-  };
-
+  const frame: ChartFrame = { id: options.id, instance, context, density };
   const headerNode = renderChartHeader(options.id, options.title, options.subtitle, tokens);
 
   if (!state.hasData) {
-    const emptyNode = renderPart({
-      ...shared,
-      part: instance.part('empty'),
-      container: 'column',
-      children: [state.emptyLabel],
-    });
-    return (
-      renderPart({
-        ...shared,
-        part: instance.part('root'),
-        container: 'column',
-        children: [headerNode, emptyNode],
-      }) ?? div().id(options.id)
-    );
+    return renderChartRoot(frame, [headerNode, renderChartEmpty(frame, state.emptyLabel)]);
   }
 
   const plotBox = pointChartPlotBox(state.width, state.height);
@@ -384,22 +341,15 @@ export function renderLineChart(
     overlayNodes,
   });
 
-  const plotFrameNode = renderPart({
-    ...shared,
-    part: instance.part('plotFrame'),
-    container: 'div',
-    focused,
-    styleOverride: {
-      width: state.width,
-      height: state.height,
-    },
-    children: [surfaceNode],
+  const plotFrameNode = renderChartPlot(frame, surfaceNode, focused, {
+    width: state.width,
+    height: state.height,
   });
 
   const legendNode = state.showLegend
     ? renderSeriesLegend({
-        ...shared,
-        id: options.id,
+        ...frame,
+        instance,
         series: geom.series,
         swatch: LEGEND_SWATCH,
         tokens,
@@ -408,34 +358,23 @@ export function renderLineChart(
 
   const tooltipNode =
     state.showTooltip && activeIndex !== null
-      ? renderPart({
-          ...shared,
-          part: instance.part('tooltipSlot'),
-          container: 'column',
-          children: [
-            renderChartTooltip(context, {
-              id: `${options.id}-tooltip`,
-              density,
-              title: options.categories[activeIndex] ?? '',
-              rows: buildSeriesRows(
-                geom.series,
-                (index) => options.series[index]?.values[activeIndex],
-                options.unit,
-                format,
-              ),
-            }),
-          ],
-        })
+      ? renderChartReading(
+          frame,
+          renderChartTooltip(context, {
+            id: `${options.id}-tooltip`,
+            density,
+            title: options.categories[activeIndex] ?? '',
+            rows: buildSeriesRows(
+              geom.series,
+              (index) => options.series[index]?.values[activeIndex],
+              options.unit,
+              format,
+            ),
+          }),
+        )
       : null;
 
-  return (
-    renderPart({
-      ...shared,
-      part: instance.part('root'),
-      container: 'column',
-      children: [headerNode, legendNode, plotFrameNode, tooltipNode],
-    }) ?? div().id(options.id)
-  );
+  return renderChartRoot(frame, [headerNode, legendNode, plotFrameNode, tooltipNode]);
 }
 
 function buildLineChartSlice(options: LineChartOptions) {
@@ -443,18 +382,11 @@ function buildLineChartSlice(options: LineChartOptions) {
   const height = chartDimension(options.height, DEFAULT_CHART_HEIGHT, MIN_CHART_HEIGHT);
   const hasData = hasCartesianData(options.categories, options.series);
   return {
+    ...chartFrameState(options, hasData, DEFAULT_EMPTY_LABEL),
     categoryCount: options.categories.length,
     seriesCount: options.series.length,
-    hasData,
-    showLegend: options.showLegend !== false,
-    showTooltip: options.showTooltip !== false,
-    title: options.title ?? '',
     width,
     height,
-    emptyLabel:
-      options.emptyLabel !== undefined && options.emptyLabel.length > 0
-        ? options.emptyLabel
-        : DEFAULT_EMPTY_LABEL,
   };
 }
 

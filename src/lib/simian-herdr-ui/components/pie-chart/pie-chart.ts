@@ -39,16 +39,28 @@ import {
 } from '../../store.ts';
 import {
   ALL_ARROW_STEPS,
+  CHART_EMPTY_SLOT,
+  CHART_LEGEND_SLOT,
   type ChartDatumReason,
+  type ChartFrame,
+  type ChartFrameOptions,
+  type ChartFrameState,
   chartDimension,
+  chartFrameState,
   chartIndex,
+  chartTooltipSlot,
   createChartDatum,
   describeActiveDatum,
   describeChart,
   formatChartNumber,
   handleChartDatumKey,
+  renderChartEmpty,
   renderChartHeader,
+  renderChartPlot,
+  renderChartReading,
+  renderChartRoot,
   renderLegendKey,
+  renderPlotBesideLegend,
 } from '../chart-parts.ts';
 import { type ChartTooltipSeriesRow, renderChartTooltip } from '../chart-tooltip/chart-tooltip.ts';
 
@@ -82,20 +94,13 @@ export interface PieChartApi {
 
 export type PieChartController = ControllerHandle<PieChartApi>;
 
-export interface PieChartOptions extends PrimitiveBaseOptions {
+export interface PieChartOptions extends PrimitiveBaseOptions, ChartFrameOptions {
   readonly slices: readonly PieDatumInput[];
   readonly variant?: PieChartVariant | undefined;
-  readonly title?: string | undefined;
-  readonly subtitle?: string | undefined;
   readonly centerLabel?: string | undefined;
-  readonly unit?: string | undefined;
   readonly size?: number | undefined;
-  readonly showLegend?: boolean | undefined;
-  readonly showTooltip?: boolean | undefined;
   readonly activeSliceIndex?: number | null | undefined;
   readonly defaultActiveSliceIndex?: number | null | undefined;
-  readonly emptyLabel?: string | undefined;
-  readonly formatValue?: ((value: number) => string) | undefined;
   readonly onActiveSliceChange?:
     | ((index: number | null, details: ChangeDetails<PieChartChangeReason>) => void)
     | undefined;
@@ -109,18 +114,13 @@ export interface PieChartRenderOptions extends PieChartOptions {
   readonly instance?: PieChartPrimitiveInstance | undefined;
 }
 
-interface PieChartStoreState {
+interface PieChartStoreState extends ChartFrameState {
   readonly activeSliceIndex: number | null;
   readonly initialActiveSliceIndex: number | null;
   readonly sliceCount: number;
   readonly total: number;
-  readonly hasData: boolean;
   readonly variant: PieChartVariant;
-  readonly showLegend: boolean;
-  readonly showTooltip: boolean;
-  readonly title: string;
   readonly size: number;
-  readonly emptyLabel: string;
 }
 
 type LegendItemSlotProps = BaseSlotProps & {
@@ -301,10 +301,7 @@ export const pieChartPrimitive = definePrimitive({
         },
       },
     }),
-    legend: slot<BaseSlotProps, Record<string, never>>({
-      role: 'list',
-      present: (s) => s.hasData && s.showLegend,
-    }),
+    legend: slot<BaseSlotProps, Record<string, never>>(CHART_LEGEND_SLOT),
     legendItem: slot<LegendItemSlotProps, { readonly active: boolean }>({
       role: 'button',
       focus: 'tab-stop',
@@ -327,18 +324,10 @@ export const pieChartPrimitive = definePrimitive({
         });
       },
     }),
-    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>({
-      present: (s) => s.hasData && s.showTooltip && s.activeSliceIndex !== null,
-      state: (s) => ({ open: s.activeSliceIndex !== null }),
-    }),
-    empty: slot<BaseSlotProps, Record<string, never>>({
-      role: 'status',
-      present: (s) => !s.hasData,
-      attrs: (s) => ({
-        'aria-live': 'polite',
-        'aria-label': s.emptyLabel,
-      }),
-    }),
+    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>(
+      chartTooltipSlot<PieChartStoreState>((s) => s.activeSliceIndex),
+    ),
+    empty: slot<BaseSlotProps, Record<string, never>>(CHART_EMPTY_SLOT),
   }),
   agent: {
     actions: [
@@ -370,29 +359,11 @@ export function renderPieChart(
   const state = instance.getState();
   const tokens = env.tokens;
 
-  const shared = {
-    instance,
-    context,
-    density,
-  };
-
+  const frame: ChartFrame = { id: options.id, instance, context, density };
   const headerNode = renderChartHeader(options.id, options.title, options.subtitle, tokens);
 
   if (!state.hasData) {
-    const emptyNode = renderPart({
-      ...shared,
-      part: instance.part('empty'),
-      container: 'column',
-      children: [state.emptyLabel],
-    });
-    return (
-      renderPart({
-        ...shared,
-        part: instance.part('root'),
-        container: 'column',
-        children: [headerNode, emptyNode],
-      }) ?? div().id(options.id)
-    );
+    return renderChartRoot(frame, [headerNode, renderChartEmpty(frame, state.emptyLabel)]);
   }
 
   const { cx, cy, outerRadius, innerRadius } = computePieRadii(state.size, state.variant);
@@ -433,16 +404,9 @@ export function renderPieChart(
     overlayNodes,
   });
 
-  const plotFrameNode = renderPart({
-    ...shared,
-    part: instance.part('plotFrame'),
-    container: 'div',
-    focused,
-    styleOverride: {
-      width: state.size,
-      height: state.size,
-    },
-    children: [surfaceNode],
+  const plotFrameNode = renderChartPlot(frame, surfaceNode, focused, {
+    width: state.size,
+    height: state.size,
   });
 
   const legendNode = state.showLegend
@@ -459,52 +423,32 @@ export function renderPieChart(
       )
     : null;
 
-  const bodyChildren: NativeElement[] = [];
-  if (plotFrameNode !== null) bodyChildren.push(plotFrameNode);
-  if (legendNode !== null) bodyChildren.push(legendNode);
-
   const bodyNode =
-    legendNode !== null
-      ? h_flex()
-          .id(`${options.id}-body`)
-          .gap(tokens.space.s12)
-          .items_center()
-          .flex_wrap()
-          .children(bodyChildren)
-      : plotFrameNode;
+    legendNode === null
+      ? plotFrameNode
+      : renderPlotBesideLegend(options.id, plotFrameNode, legendNode, tokens);
 
   const activeSlice = activeIndex !== null ? geom.slices[activeIndex] : undefined;
   const tooltipNode =
     state.showTooltip && activeSlice !== undefined
-      ? renderPart({
-          ...shared,
-          part: instance.part('tooltipSlot'),
-          container: 'column',
-          children: [
-            renderChartTooltip(context, {
-              id: `${options.id}-tooltip`,
-              density,
-              title: activeSlice.label,
-              subtitle: buildShareSubtitle(
-                activeSlice.percent,
-                geom.total,
-                options.unit,
-                options.formatValue,
-              ),
-              rows: [buildActiveSliceTooltipRow(activeSlice, options.unit, options.formatValue)],
-            }),
-          ],
-        })
+      ? renderChartReading(
+          frame,
+          renderChartTooltip(context, {
+            id: `${options.id}-tooltip`,
+            density,
+            title: activeSlice.label,
+            subtitle: buildShareSubtitle(
+              activeSlice.percent,
+              geom.total,
+              options.unit,
+              options.formatValue,
+            ),
+            rows: [buildActiveSliceTooltipRow(activeSlice, options.unit, options.formatValue)],
+          }),
+        )
       : null;
 
-  return (
-    renderPart({
-      ...shared,
-      part: instance.part('root'),
-      container: 'column',
-      children: [headerNode, bodyNode, tooltipNode],
-    }) ?? div().id(options.id)
-  );
+  return renderChartRoot(frame, [headerNode, bodyNode, tooltipNode]);
 }
 
 function buildPieChartSlice(options: PieChartOptions) {
@@ -513,18 +457,11 @@ function buildPieChartSlice(options: PieChartOptions) {
   const total = computePositiveTotal(options.slices);
   const hasData = options.slices.length > 0 && total > 0;
   return {
+    ...chartFrameState(options, hasData, DEFAULT_EMPTY_LABEL),
     sliceCount: options.slices.length,
     total,
-    hasData,
     variant,
-    showLegend: options.showLegend !== false,
-    showTooltip: options.showTooltip !== false,
-    title: options.title ?? '',
     size,
-    emptyLabel:
-      options.emptyLabel !== undefined && options.emptyLabel.length > 0
-        ? options.emptyLabel
-        : DEFAULT_EMPTY_LABEL,
   };
 }
 

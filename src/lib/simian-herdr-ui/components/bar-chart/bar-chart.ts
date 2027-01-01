@@ -16,7 +16,6 @@ import { onPressClick } from '../../adapter/click-gesture.ts';
 import {
   type KitRenderContext,
   mountPrimitive,
-  renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
 import { renderVectorSurface, type VectorShapeSpec } from '../../adapter/vector-canvas.ts';
@@ -48,21 +47,34 @@ import {
 import {
   ALL_ARROW_STEPS,
   buildSeriesRows,
+  CHART_EMPTY_SLOT,
+  CHART_LEGEND_ITEM_SLOT,
+  CHART_LEGEND_SLOT,
   type ChartDatumReason,
+  type ChartFrame,
+  type ChartFrameOptions,
+  type ChartFrameState,
+  type ChartLegendItemProps,
   type ChartMargins,
   type ChartNumberFormat,
   type ChartSeriesIdentity,
   chartDimension,
+  chartFrameState,
   chartGuides,
   chartIndex,
   chartPlotBox,
+  chartTooltipSlot,
   createChartDatum,
   describeActiveDatum,
   describeChart,
   formatChartNumber,
   handleChartDatumKey,
   pickSpread,
+  renderChartEmpty,
   renderChartHeader,
+  renderChartPlot,
+  renderChartReading,
+  renderChartRoot,
   renderLabelsBelow,
   renderSeriesLegend,
   renderSideLabels,
@@ -104,24 +116,17 @@ export interface BarChartApi {
 
 export type BarChartController = ControllerHandle<BarChartApi>;
 
-export interface BarChartOptions extends PrimitiveBaseOptions {
+export interface BarChartOptions extends PrimitiveBaseOptions, ChartFrameOptions {
   readonly categories: readonly string[];
   readonly series: readonly CartesianSeriesInput[];
   readonly mode?: BarChartMode | undefined;
   readonly orientation?: BarChartOrientation | undefined;
-  readonly title?: string | undefined;
-  readonly subtitle?: string | undefined;
-  readonly unit?: string | undefined;
   readonly width?: number | undefined;
   readonly height?: number | undefined;
   readonly inspectOnHover?: boolean | undefined;
   readonly showValues?: boolean | undefined;
-  readonly showLegend?: boolean | undefined;
-  readonly showTooltip?: boolean | undefined;
   readonly activeCategoryIndex?: number | null | undefined;
   readonly defaultActiveCategoryIndex?: number | null | undefined;
-  readonly emptyLabel?: string | undefined;
-  readonly formatValue?: ((value: number) => string) | undefined;
   readonly onActiveCategoryChange?:
     | ((index: number | null, details: ChangeDetails<BarChartChangeReason>) => void)
     | undefined;
@@ -147,21 +152,16 @@ export interface BarChartRenderOptions extends BarChartOptions {
   readonly instance?: BarChartPrimitiveInstance | undefined;
 }
 
-interface BarChartStoreState {
+interface BarChartStoreState extends ChartFrameState {
   readonly activeCategoryIndex: number | null;
   readonly initialActiveCategoryIndex: number | null;
   readonly categoryCount: number;
   readonly seriesCount: number;
   readonly mode: BarChartMode;
   readonly orientation: BarChartOrientation;
-  readonly hasData: boolean;
   readonly showValues: boolean;
-  readonly showLegend: boolean;
-  readonly showTooltip: boolean;
-  readonly title: string;
   readonly width: number;
   readonly height: number;
-  readonly emptyLabel: string;
 }
 
 interface BarLabelOptions {
@@ -186,11 +186,6 @@ interface BarValue {
   /** Where the bar ends, on the axis of values. */
   readonly end: number;
 }
-
-type LegendItemSlotProps = BaseSlotProps & {
-  readonly id: string;
-  readonly colorKey?: string | undefined;
-};
 
 const DEFAULT_CHART_WIDTH = 500;
 const DEFAULT_CHART_HEIGHT = 220;
@@ -370,32 +365,12 @@ export const barChartPrimitive = definePrimitive({
         },
       },
     }),
-    legend: slot<BaseSlotProps, Record<string, never>>({
-      role: 'list',
-      present: (s) => s.hasData && s.showLegend,
-    }),
-    legendItem: slot<LegendItemSlotProps, Record<string, never>>({
-      role: 'listitem',
-      props: {
-        id: 'string',
-        colorKey: 'string',
-      },
-      attrs: (_s, { props }) => ({
-        ...(props.colorKey ? { 'data-series-color': props.colorKey } : {}),
-      }),
-    }),
-    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>({
-      present: (s) => s.hasData && s.showTooltip && s.activeCategoryIndex !== null,
-      state: (s) => ({ open: s.activeCategoryIndex !== null }),
-    }),
-    empty: slot<BaseSlotProps, Record<string, never>>({
-      role: 'status',
-      present: (s) => !s.hasData,
-      attrs: (s) => ({
-        'aria-live': 'polite',
-        'aria-label': s.emptyLabel,
-      }),
-    }),
+    legend: slot<BaseSlotProps, Record<string, never>>(CHART_LEGEND_SLOT),
+    legendItem: slot<ChartLegendItemProps, Record<string, never>>(CHART_LEGEND_ITEM_SLOT),
+    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>(
+      chartTooltipSlot<BarChartStoreState>((s) => s.activeCategoryIndex),
+    ),
+    empty: slot<BaseSlotProps, Record<string, never>>(CHART_EMPTY_SLOT),
   }),
   agent: {
     actions: [
@@ -440,29 +415,11 @@ export function renderBarChart(
   const state = instance.getState();
   const tokens = env.tokens;
 
-  const shared = {
-    instance,
-    context,
-    density,
-  };
-
+  const frame: ChartFrame = { id: options.id, instance, context, density };
   const headerNode = renderChartHeader(options.id, options.title, options.subtitle, tokens);
 
   if (!state.hasData) {
-    const emptyNode = renderPart({
-      ...shared,
-      part: instance.part('empty'),
-      container: 'column',
-      children: [state.emptyLabel],
-    });
-    return (
-      renderPart({
-        ...shared,
-        part: instance.part('root'),
-        container: 'column',
-        children: [headerNode, emptyNode],
-      }) ?? div().id(options.id)
-    );
+    return renderChartRoot(frame, [headerNode, renderChartEmpty(frame, state.emptyLabel)]);
   }
 
   const plotBox = chartPlotBox(state.width, state.height, PLOT_MARGINS[state.orientation]);
@@ -568,22 +525,15 @@ export function renderBarChart(
     );
   }
 
-  const plotFrameNode = renderPart({
-    ...shared,
-    part: instance.part('plotFrame'),
-    container: 'div',
-    focused,
-    styleOverride: {
-      width: state.width,
-      height: state.height,
-    },
-    children: [surfaceNode],
+  const plotFrameNode = renderChartPlot(frame, surfaceNode, focused, {
+    width: state.width,
+    height: state.height,
   });
 
   const legendNode = state.showLegend
     ? renderSeriesLegend({
-        ...shared,
-        id: options.id,
+        ...frame,
+        instance,
         series: seriesMeta,
         swatch: LEGEND_SWATCH,
         tokens,
@@ -597,35 +547,24 @@ export function renderBarChart(
 
   const tooltipNode =
     state.showTooltip && activeIndex !== null
-      ? renderPart({
-          ...shared,
-          part: instance.part('tooltipSlot'),
-          container: 'column',
-          children: [
-            renderChartTooltip(context, {
-              id: `${options.id}-tooltip`,
-              density,
-              title: options.categories[activeIndex] ?? '',
-              subtitle: tooltipSubtitle,
-              rows: buildSeriesRows(
-                seriesMeta,
-                (index) => options.series[index]?.values[activeIndex],
-                options.unit,
-                format,
-              ),
-            }),
-          ],
-        })
+      ? renderChartReading(
+          frame,
+          renderChartTooltip(context, {
+            id: `${options.id}-tooltip`,
+            density,
+            title: options.categories[activeIndex] ?? '',
+            subtitle: tooltipSubtitle,
+            rows: buildSeriesRows(
+              seriesMeta,
+              (index) => options.series[index]?.values[activeIndex],
+              options.unit,
+              format,
+            ),
+          }),
+        )
       : null;
 
-  return (
-    renderPart({
-      ...shared,
-      part: instance.part('root'),
-      container: 'column',
-      children: [headerNode, legendNode, plotFrameNode, tooltipNode],
-    }) ?? div().id(options.id)
-  );
+  return renderChartRoot(frame, [headerNode, legendNode, plotFrameNode, tooltipNode]);
 }
 
 function buildBarChartSlice(options: BarChartOptions) {
@@ -636,21 +575,14 @@ function buildBarChartSlice(options: BarChartOptions) {
     options.orientation === 'horizontal' ? 'horizontal' : 'vertical';
   const hasData = hasCartesianData(options.categories, options.series);
   return {
+    ...chartFrameState(options, hasData, DEFAULT_EMPTY_LABEL),
     categoryCount: options.categories.length,
     seriesCount: options.series.length,
     mode,
     orientation,
-    hasData,
     showValues: options.showValues === true,
-    showLegend: options.showLegend !== false,
-    showTooltip: options.showTooltip !== false,
-    title: options.title ?? '',
     width,
     height,
-    emptyLabel:
-      options.emptyLabel !== undefined && options.emptyLabel.length > 0
-        ? options.emptyLabel
-        : DEFAULT_EMPTY_LABEL,
   };
 }
 

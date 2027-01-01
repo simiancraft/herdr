@@ -40,13 +40,17 @@ import type { KitDensity } from '../../skins/contract.ts';
 import type { KitTokens } from '../../skins/tokens.ts';
 import {
   CHART_AXIS_LABEL_HEIGHT,
+  CHART_EMPTY_SLOT,
   CHART_READING_KEYS,
+  type ChartFrame,
   chartDimension,
   describeChart,
   handleChartReadingKey,
   pickEvenly,
   renderChartAxisLabel,
+  renderChartEmpty,
   renderChartLegend,
+  renderChartRoot,
 } from '../chart-parts.ts';
 import { CHART_TOOLTIP_MARK_SIZE } from '../chart-tooltip/chart-tooltip.ts';
 import {
@@ -359,11 +363,7 @@ export const trendChartPrimitive = definePrimitive({
       props: { id: 'string', name: 'string' },
       attrs: (_s, { props }) => ({ 'aria-label': props.name }),
     }),
-    empty: slot<BaseSlotProps, Record<string, never>>({
-      role: 'status',
-      present: (s) => !s.hasData,
-      attrs: (s) => ({ 'aria-live': 'polite', 'aria-label': s.emptyLabel }),
-    }),
+    empty: slot<BaseSlotProps, Record<string, never>>(CHART_EMPTY_SLOT),
   }),
   agent: {
     actions: ['setActiveX', 'stepReading', 'readFirst', 'readLast', 'clearReading', 'pressLine'],
@@ -383,25 +383,11 @@ export function renderTrendChart(
   const { hasData, width, height, emptyLabel, nearLine } = instance.getState();
   const { tokens } = env;
   const shared: TrendRenderShared = { instance, context, density };
-  const wrap = (children: readonly (NativeElement | null)[]): NativeElement =>
-    renderPart({
-      ...shared,
-      part: instance.part('root'),
-      container: 'column',
-      styleOverride: { width },
-      children,
-    }) ?? div().id(options.id);
+  const frame: ChartFrame<'root' | 'empty'> = { ...shared, id: options.id };
 
   if (!hasData) {
-    return wrap([
-      renderPart({
-        ...shared,
-        part: instance.part('empty'),
-        container: 'column',
-        styleOverride: { minHeight: height },
-        children: [emptyLabel],
-      }),
-    ]);
+    const sentence = renderChartEmpty(frame, emptyLabel, { minHeight: height });
+    return renderChartRoot(frame, [sentence], { width });
   }
 
   const plot = instance.api.getPlot();
@@ -431,7 +417,8 @@ export function renderTrendChart(
     styleOverride: { width, height, cursor: nearLine === null ? 'default' : 'pointer' },
     children: [surface],
   });
-  return wrap([plotFrame, plot.legend ? renderLegend(shared, options, plot, shapes) : null]);
+  const legend = plot.legend ? renderLegend(shared, options, plot, shapes) : null;
+  return renderChartRoot(frame, [plotFrame, legend], { width });
 }
 
 function buildTrendSlice(options: TrendChartOptions): TrendChartSlice {

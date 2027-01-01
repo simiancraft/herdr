@@ -47981,6 +47981,25 @@ var ALL_ARROW_STEPS = new Map([
   ["ArrowDown", 1],
   ["ArrowUp", -1]
 ]);
+var CHART_LEGEND_SLOT = {
+  role: "list",
+  present: (s) => s.hasData && s.showLegend
+};
+var CHART_LEGEND_ITEM_SLOT = {
+  role: "listitem",
+  props: { id: "string", colorKey: "string" },
+  attrs: (_s, { props: props2 }) => ({
+    ...props2.colorKey ? { "data-series-color": props2.colorKey } : {}
+  })
+};
+var CHART_EMPTY_SLOT = {
+  role: "status",
+  present: (s) => !s.hasData,
+  attrs: (s) => ({
+    "aria-live": "polite",
+    "aria-label": s.emptyLabel
+  })
+};
 var LABELS_BELOW_GAP = 6;
 var READING_DASH = [3, 3];
 var HATCH_SPACING = 6;
@@ -47992,6 +48011,21 @@ function chartDimension(raw, fallback, min, max = Number.POSITIVE_INFINITY) {
 function chartIndex(index, count) {
   if (index === null || index === void 0 || !Number.isFinite(index) || count <= 0) return null;
   return Math.min(count - 1, Math.max(0, Math.trunc(index)));
+}
+function chartFrameState(options, hasData, noDataLabel) {
+  return {
+    hasData,
+    showLegend: options.showLegend !== false,
+    showTooltip: options.showTooltip !== false,
+    title: options.title ?? "",
+    emptyLabel: options.emptyLabel || noDataLabel
+  };
+}
+function chartTooltipSlot(active) {
+  return {
+    present: (s) => s.hasData && s.showTooltip && active(s) !== null,
+    state: (s) => ({ open: active(s) !== null })
+  };
 }
 function chartPlotBox(width, height, margins) {
   return {
@@ -48168,6 +48202,29 @@ function gapShapes(id, bands, top, bottom, tokens4) {
       { strokeColor: tokens4.colors.muted, strokeWidth, dashArray: GAP_EDGE_DASH }
     )
   ];
+}
+function renderChartRoot(frame3, children, styleOverride) {
+  const part2 = frame3.instance.part("root");
+  return renderPart({ ...frame3, part: part2, container: "column", styleOverride, children }) ?? div44().id(frame3.id);
+}
+function renderChartEmpty(frame3, label3, styleOverride) {
+  const part2 = frame3.instance.part("empty");
+  return renderPart({ ...frame3, part: part2, container: "column", styleOverride, children: [label3] });
+}
+function renderChartPlot(frame3, surface2, focused, size2) {
+  const part2 = frame3.instance.part("plotFrame");
+  return renderPart({
+    ...frame3,
+    part: part2,
+    container: "div",
+    focused,
+    styleOverride: size2,
+    children: [surface2]
+  });
+}
+function renderChartReading(frame3, tooltip3) {
+  const part2 = frame3.instance.part("tooltipSlot");
+  return renderPart({ ...frame3, part: part2, container: "column", children: [tooltip3] });
 }
 function renderChartHeader(id, title2, subtitle, tokens4) {
   if (!(title2 || subtitle)) return null;
@@ -50196,11 +50253,7 @@ var trendChartPrimitive = definePrimitive({
       props: { id: "string", name: "string" },
       attrs: (_s, { props: props2 }) => ({ "aria-label": props2.name })
     }),
-    empty: slot({
-      role: "status",
-      present: (s) => !s.hasData,
-      attrs: (s) => ({ "aria-live": "polite", "aria-label": s.emptyLabel })
-    })
+    empty: slot(CHART_EMPTY_SLOT)
   }),
   agent: {
     actions: ["setActiveX", "stepReading", "readFirst", "readLast", "clearReading", "pressLine"]
@@ -50213,23 +50266,10 @@ function renderTrendChart(context, options) {
   const { hasData, width, height, emptyLabel: emptyLabel2, nearLine } = instance.getState();
   const { tokens: tokens4 } = env;
   const shared2 = { instance, context, density };
-  const wrap = (children) => renderPart({
-    ...shared2,
-    part: instance.part("root"),
-    container: "column",
-    styleOverride: { width },
-    children
-  }) ?? div47().id(options.id);
+  const frame3 = { ...shared2, id: options.id };
   if (!hasData) {
-    return wrap([
-      renderPart({
-        ...shared2,
-        part: instance.part("empty"),
-        container: "column",
-        styleOverride: { minHeight: height },
-        children: [emptyLabel2]
-      })
-    ]);
+    const sentence2 = renderChartEmpty(frame3, emptyLabel2, { minHeight: height });
+    return renderChartRoot(frame3, [sentence2], { width });
   }
   const plot = instance.api.getPlot();
   const shapes = instance.api.getShapes(tokens4);
@@ -50258,7 +50298,8 @@ function renderTrendChart(context, options) {
     styleOverride: { width, height, cursor: nearLine === null ? "default" : "pointer" },
     children: [surface2]
   });
-  return wrap([plotFrame, plot.legend ? renderLegend2(shared2, options, plot, shapes) : null]);
+  const legend = plot.legend ? renderLegend2(shared2, options, plot, shapes) : null;
+  return renderChartRoot(frame3, [plotFrame, legend], { width });
 }
 function buildTrendSlice(options) {
   return {
@@ -51395,32 +51436,12 @@ var barChartPrimitive = definePrimitive({
         }
       }
     }),
-    legend: slot({
-      role: "list",
-      present: (s) => s.hasData && s.showLegend
-    }),
-    legendItem: slot({
-      role: "listitem",
-      props: {
-        id: "string",
-        colorKey: "string"
-      },
-      attrs: (_s, { props: props2 }) => ({
-        ...props2.colorKey ? { "data-series-color": props2.colorKey } : {}
-      })
-    }),
-    tooltipSlot: slot({
-      present: (s) => s.hasData && s.showTooltip && s.activeCategoryIndex !== null,
-      state: (s) => ({ open: s.activeCategoryIndex !== null })
-    }),
-    empty: slot({
-      role: "status",
-      present: (s) => !s.hasData,
-      attrs: (s) => ({
-        "aria-live": "polite",
-        "aria-label": s.emptyLabel
-      })
-    })
+    legend: slot(CHART_LEGEND_SLOT),
+    legendItem: slot(CHART_LEGEND_ITEM_SLOT),
+    tooltipSlot: slot(
+      chartTooltipSlot((s) => s.activeCategoryIndex)
+    ),
+    empty: slot(CHART_EMPTY_SLOT)
   }),
   agent: {
     actions: [
@@ -51452,25 +51473,10 @@ function renderBarChart(context, options) {
   const instance = mountPrimitive(barChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens4 = env.tokens;
-  const shared2 = {
-    instance,
-    context,
-    density
-  };
+  const frame3 = { id: options.id, instance, context, density };
   const headerNode = renderChartHeader(options.id, options.title, options.subtitle, tokens4);
   if (!state.hasData) {
-    const emptyNode = renderPart({
-      ...shared2,
-      part: instance.part("empty"),
-      container: "column",
-      children: [state.emptyLabel]
-    });
-    return renderPart({
-      ...shared2,
-      part: instance.part("root"),
-      container: "column",
-      children: [headerNode, emptyNode]
-    }) ?? div49().id(options.id);
+    return renderChartRoot(frame3, [headerNode, renderChartEmpty(frame3, state.emptyLabel)]);
   }
   const plotBox = chartPlotBox(state.width, state.height, PLOT_MARGINS[state.orientation]);
   const geom = computeBarChartGeometry(options.categories, options.series, plotBox, {
@@ -51556,50 +51562,34 @@ function renderBarChart(context, options) {
       }
     );
   }
-  const plotFrameNode = renderPart({
-    ...shared2,
-    part: instance.part("plotFrame"),
-    container: "div",
-    focused,
-    styleOverride: {
-      width: state.width,
-      height: state.height
-    },
-    children: [surfaceNode]
+  const plotFrameNode = renderChartPlot(frame3, surfaceNode, focused, {
+    width: state.width,
+    height: state.height
   });
   const legendNode = state.showLegend ? renderSeriesLegend({
-    ...shared2,
-    id: options.id,
+    ...frame3,
+    instance,
     series: seriesMeta,
     swatch: LEGEND_SWATCH,
     tokens: tokens4
   }) : null;
   const tooltipSubtitle = state.mode === "stacked" && activeIndex !== null ? buildStackedTooltipSubtitle(options.series, activeIndex, options.unit, format) : void 0;
-  const tooltipNode = state.showTooltip && activeIndex !== null ? renderPart({
-    ...shared2,
-    part: instance.part("tooltipSlot"),
-    container: "column",
-    children: [
-      renderChartTooltip(context, {
-        id: `${options.id}-tooltip`,
-        density,
-        title: options.categories[activeIndex] ?? "",
-        subtitle: tooltipSubtitle,
-        rows: buildSeriesRows(
-          seriesMeta,
-          (index) => options.series[index]?.values[activeIndex],
-          options.unit,
-          format
-        )
-      })
-    ]
-  }) : null;
-  return renderPart({
-    ...shared2,
-    part: instance.part("root"),
-    container: "column",
-    children: [headerNode, legendNode, plotFrameNode, tooltipNode]
-  }) ?? div49().id(options.id);
+  const tooltipNode = state.showTooltip && activeIndex !== null ? renderChartReading(
+    frame3,
+    renderChartTooltip(context, {
+      id: `${options.id}-tooltip`,
+      density,
+      title: options.categories[activeIndex] ?? "",
+      subtitle: tooltipSubtitle,
+      rows: buildSeriesRows(
+        seriesMeta,
+        (index) => options.series[index]?.values[activeIndex],
+        options.unit,
+        format
+      )
+    })
+  ) : null;
+  return renderChartRoot(frame3, [headerNode, legendNode, plotFrameNode, tooltipNode]);
 }
 function buildBarChartSlice(options) {
   const width = chartDimension(options.width, DEFAULT_CHART_WIDTH, MIN_CHART_WIDTH);
@@ -51608,18 +51598,14 @@ function buildBarChartSlice(options) {
   const orientation = options.orientation === "horizontal" ? "horizontal" : "vertical";
   const hasData = hasCartesianData(options.categories, options.series);
   return {
+    ...chartFrameState(options, hasData, DEFAULT_EMPTY_LABEL),
     categoryCount: options.categories.length,
     seriesCount: options.series.length,
     mode,
     orientation,
-    hasData,
     showValues: options.showValues === true,
-    showLegend: options.showLegend !== false,
-    showTooltip: options.showTooltip !== false,
-    title: options.title ?? "",
     width,
-    height,
-    emptyLabel: options.emptyLabel !== void 0 && options.emptyLabel.length > 0 ? options.emptyLabel : DEFAULT_EMPTY_LABEL
+    height
   };
 }
 function buildPlotFrameAriaLabel(title2, mode, orientation, seriesCount, categories, activeCategoryIndex) {
@@ -74551,7 +74537,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "1a6ca37674469fe6" : "source";
+var BUILD_MARK = true ? "10c14433e762d8ff" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
