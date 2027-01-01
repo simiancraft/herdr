@@ -77822,7 +77822,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "31b092d1029a2f6c" : "source";
+var BUILD_MARK = true ? "827d0386727e2b45" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -80890,12 +80890,25 @@ function drawMinimap({
 // src/mods/simian-space/runtime/minimap.ts
 var Minimap = class {
   open = false;
+  drawn = false;
   get opened() {
     return this.open;
   }
   show(cx) {
     this.open = true;
     cx.notify();
+  }
+  /** Takes the open list of places away; false where none is to be seen. */
+  fold(cx) {
+    if (!(this.open && this.drawn)) return false;
+    this.open = false;
+    cx.stop_propagation();
+    cx.notify();
+    return true;
+  }
+  /** Call before each frame: not every page has room for the small map. */
+  begin() {
+    this.drawn = false;
   }
   action = null;
   activate(key, cx) {
@@ -80966,6 +80979,7 @@ var Minimap = class {
       }
     };
     if (folded && !this.open && !focus2?.startsWith("mini-")) return null;
+    this.drawn = true;
     return drawMinimap({
       t,
       width,
@@ -81351,6 +81365,7 @@ var Explorer = class {
     this.scene = "";
     this.motion = false;
     this.orbits.begin();
+    this.minimap.begin();
     this.now = Date.now();
     this.animated = !reduced;
     if (!this.frozen && this.animated && this.now - this.previous < 1500)
@@ -98513,6 +98528,7 @@ var SimianSpace = class extends View2 {
         this.setLegend(false, cx);
         return;
       }
+      if (this.explorer.minimap.fold(cx)) return;
       if ((activeTab === "universe" || activeTab === "tree") && this.nav.selection.kind === "none" && this.explorer.dismiss(cx))
         return;
       this.focus.handleEscapeAction(cx);

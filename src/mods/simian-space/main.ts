@@ -653,6 +653,7 @@ export default class SimianSpace extends View {
           this.setLegend(false, cx);
           return;
         }
+        if (this.explorer.minimap.fold(cx)) return;
         if (
           (activeTab === 'universe' || activeTab === 'tree') &&
           this.nav.selection.kind === 'none' &&

@@ -124,6 +124,7 @@ export class Explorer {
     this.scene = '';
     this.motion = false;
     this.orbits.begin();
+    this.minimap.begin();
     this.now = Date.now();
     this.animated = !reduced;
     if (!this.frozen && this.animated && this.now - this.previous < 1500)
