@@ -6270,12 +6270,18 @@ function bandRange(offset, column, columns, total) {
 function factoryHome(snapshot, now) {
   const status = snapshot.factoryRegister ?? snapshot.factories.length;
   if (status === "pending")
-    return { line: "", detail: "", label: "", hint: "Factories", settings: false };
+    return {
+      line: "",
+      detail: "",
+      mark: { icon: ICONS.factory },
+      hint: "Factories",
+      settings: false
+    };
   if (status === "failed")
     return {
       line: "The list cannot be read",
       detail: "Settings  →",
-      label: "!",
+      mark: { icon: ICONS.failed },
       hint: "The list cannot be read · Settings, Factories",
       settings: true
     };
@@ -6283,7 +6289,7 @@ function factoryHome(snapshot, now) {
     return {
       line: "No factories yet,",
       detail: "add one  →",
-      label: "+",
+      mark: { icon: ICONS.plus },
       hint: "No factories yet, add one",
       settings: true
     };
@@ -6300,7 +6306,7 @@ function factoryHome(snapshot, now) {
   return {
     line,
     detail: detail2,
-    label: String(status),
+    mark: { label: String(status) },
     hint: ["Factories", line, detail2].filter(Boolean).join(" · "),
     settings: false
   };
@@ -47333,6 +47339,10 @@ function formatExitConditionTooltip(condition) {
   return worded === condition ? condition : `${worded}
 ${condition}`;
 }
+function formatPeoplePhase(cards, toDecide) {
+  if (toDecide === 0) return formatCountNoun(cards, "card", "cards");
+  return toDecide === cards ? `${cards} to decide` : `${toDecide} of ${cards} to decide`;
+}
 function humanizeGuardExpression(guardExpr) {
   const tokens4 = guardExpr.trim().split(/\s+(and|or)\s+/);
   if (tokens4.length === 0) return null;
@@ -54148,14 +54158,11 @@ function buildPhaseTrailingZones(props2, colors, { phaseTotal, openDecisions: op
   if (!allUnavailable) {
     zones.push(renderPhaseFocusButton(t, phase, focusedPhase, handlers.onFocusPhase));
   }
-  if (openDecisions2 > 0)
-    zones.push(
-      div59().text_size(TEXT_SIZE.body).text_color(t.decision).child(`${openDecisions2} to decide ·`)
-    );
   const difference = overviewDifference(props2.factory, phase.id, phaseTotal);
   const people = props2.stations.some((s) => s.role === "decision" || s.role === "parked");
-  const total = people ? `${phaseTotal} ${phaseTotal === 1 ? "card" : "cards"}` : String(phaseTotal);
-  const count = div59().font_family(HEADING_FONT).text_size(TEXT_SIZE.lead).font_semibold().text_color(people ? t.text : colors.total);
+  const deciding = openDecisions2 > 0;
+  const total = people ? formatPeoplePhase(phaseTotal, openDecisions2) : String(phaseTotal);
+  const count = div59().font_family(HEADING_FONT).text_size(deciding ? TEXT_SIZE.body : TEXT_SIZE.lead).font_semibold().text_color(deciding ? t.decision : people ? t.text : colors.total);
   if (difference) count.tooltip(difference);
   zones.push(
     allUnavailable ? emptyState2(t, { variant: "inline", size: "sm", tone: "dim", title: "Unavailable" }) : count.child(difference ? `${total} ⓘ` : total)
@@ -54639,6 +54646,7 @@ function previewHeader(props2, factory) {
 function previewPhase(t, phase, stations, box, collapsed, decisions) {
   const people = stations.some((s) => s.role === "decision" || s.role === "parked");
   const total = stations.reduce((n, s) => n + (s.previewCount ?? 0), 0);
+  const deciding = decisions > 0 && stations.some((s) => s.role === "decision" && s.presence !== "blueprint-only");
   const panel3 = card2(t, {
     id: `preview-${phase.id}`,
     surface: "dense",
@@ -54646,14 +54654,7 @@ function previewPhase(t, phase, stations, box, collapsed, decisions) {
     overflowHidden: true
   }).p(SPACE.s0).gap(SPACE.s0).absolute().left(box.left).top(box.top).w(box.width).h(box.height).child(
     h_flex43().px(SPACE.s10).h(PHASE_HEADER_H).flex_none().items_center().justify_between().child(div63().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label)).child(
-      h_flex43().items_center().gap(SPACE.s6).flex_none().when(
-        decisions > 0 && stations.some((s) => s.role === "decision" && s.presence !== "blueprint-only"),
-        (row) => row.child(
-          div63().text_size(TEXT_SIZE.body).text_color(t.decision).child(`${decisions} to decide ·`)
-        )
-      ).child(
-        div63().text_color(people ? t.text : t.link).child(people ? `${total} ${total === 1 ? "card" : "cards"}` : String(total))
-      )
+      div63().flex_none().text_color(deciding ? t.decision : people ? t.text : t.link).when(deciding, (el) => el.text_size(TEXT_SIZE.body)).child(people ? formatPeoplePhase(total, deciding ? decisions : 0) : String(total))
     )
   );
   if (collapsed) return panel3;
@@ -74686,7 +74687,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "72e0f3a391abcff1" : "source";
+var BUILD_MARK = true ? "b3ebf95055696b1b" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -94320,7 +94321,7 @@ function renderLeftRail(props2) {
       items2.push(
         button2(t, {
           id: "rail-board-setup",
-          ...home2.label ? { label: home2.label } : { icon: ICONS.factory },
+          ...home2.mark,
           tooltip: home2.hint,
           focused: focusedId === "rail-board-setup",
           size: "toolbar",

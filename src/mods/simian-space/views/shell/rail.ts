@@ -78,7 +78,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
       items.push(
         button(t, {
           id: 'rail-board-setup',
-          ...(home.label ? { label: home.label } : { icon: ICONS.factory }),
+          ...home.mark,
           tooltip: home.hint,
           focused: focusedId === 'rail-board-setup',
           size: 'toolbar',

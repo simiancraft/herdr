@@ -14,6 +14,7 @@ import type { StationViewResult } from '../../../model/factory/station.ts';
 import { stationView } from '../../../model/factory/station.ts';
 import type { FamilySummary } from '../../../model/family.ts';
 import { formatFamilyBadgeText } from '../../../model/family.ts';
+import { formatPeoplePhase } from '../../../model/format/station.ts';
 import type { DiagramBox } from '../../../model/geometry.ts';
 import { stationGlyphLimit } from '../../../model/geometry.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
@@ -272,20 +273,15 @@ function buildPhaseTrailingZones(
     zones.push(renderPhaseFocusButton(t, phase, focusedPhase, handlers.onFocusPhase));
   }
 
-  if (openDecisions > 0)
-    zones.push(
-      div().text_size(TEXT_SIZE.body).text_color(t.decision).child(`${openDecisions} to decide ·`),
-    );
   const difference = overviewDifference(props.factory, phase.id, phaseTotal);
   const people = props.stations.some((s) => s.role === 'decision' || s.role === 'parked');
-  const total = people
-    ? `${phaseTotal} ${phaseTotal === 1 ? 'card' : 'cards'}`
-    : String(phaseTotal);
+  const deciding = openDecisions > 0;
+  const total = people ? formatPeoplePhase(phaseTotal, openDecisions) : String(phaseTotal);
   const count = div()
     .font_family(HEADING_FONT)
-    .text_size(TEXT_SIZE.lead)
+    .text_size(deciding ? TEXT_SIZE.body : TEXT_SIZE.lead)
     .font_semibold()
-    .text_color(people ? t.text : colors.total);
+    .text_color(deciding ? t.decision : people ? t.text : colors.total);
   if (difference) count.tooltip(difference);
   zones.push(
     allUnavailable

@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test';
+import { ICONS } from '../../../../../src/mods/simian-space/model/assets.ts';
 import { BURNDOWN_BLUEPRINT } from '../../../../../src/mods/simian-space/model/blueprint.data.ts';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import {
   bandRange,
   factoryActivity,
+  factoryHome,
   factoryLayout,
   overviewDifference,
   phaseDisplay,
@@ -206,4 +208,14 @@ test('orange rows sum to board decisions across renamed, parked-only, and decisi
     .filter((p) => p[2] === 'decision')
     .reduce((n, p) => n + p[1], 0);
   expect(orange).toBe(rows.reduce((n, row) => n + (row.counts?.review ?? 0), 0));
+});
+
+test('the way to the factories in the folded rail is a drawing, or the number of factories', () => {
+  const snapshot = buildDemoSnapshot(now);
+  const mark = (factoryRegister: number | 'pending' | 'failed') =>
+    factoryHome({ ...snapshot, factoryRegister }, now).mark;
+  expect(mark('pending')).toEqual({ icon: ICONS.factory });
+  expect(mark('failed')).toEqual({ icon: ICONS.failed });
+  expect(mark(0)).toEqual({ icon: ICONS.plus });
+  expect(mark(3)).toEqual({ label: '3' });
 });
