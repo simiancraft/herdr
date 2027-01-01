@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "697d81fa1c452ef6" : "source";
+var BUILD_MARK = true ? "29611465984a03fe" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -54846,6 +54846,113 @@ function getListboxBridge(instance) {
   return bridge;
 }
 
+// src/lib/simian-herdr-ui/components/preferences/preferences-draft.ts
+function buildCommittedValues(groups, source) {
+  const out = source ? { ...source } : {};
+  for (const group2 of groups) {
+    for (const setting of group2.settings) {
+      if (out[setting.id] === void 0) {
+        out[setting.id] = setting.defaultValue;
+      }
+    }
+  }
+  return out;
+}
+function mergeMissingDefaults(groups, existing) {
+  let copy = null;
+  for (const group2 of groups) {
+    for (const setting of group2.settings) {
+      if (existing[setting.id] === void 0) {
+        if (copy === null) copy = { ...existing };
+        copy[setting.id] = setting.defaultValue;
+      }
+    }
+  }
+  return copy ?? existing;
+}
+function sameRecordValues(a, b) {
+  if (a === b) return true;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (!Object.is(a[key], b[key])) return false;
+  }
+  return true;
+}
+function resolveActiveGroupId(groups, requested) {
+  if (requested !== void 0 && groups.some((g) => g.id === requested)) {
+    return requested;
+  }
+  return groups[0]?.id ?? "";
+}
+function findSettingSpec(groups, settingId) {
+  for (const group2 of groups) {
+    for (const setting of group2.settings) {
+      if (setting.id === settingId) return setting;
+    }
+  }
+  return void 0;
+}
+function collectDirtyIds(groups, committed, draft) {
+  const dirty = [];
+  for (const group2 of groups) {
+    for (const setting of group2.settings) {
+      const base = committed[setting.id] ?? setting.defaultValue;
+      const cur = draft[setting.id] ?? base;
+      if (!Object.is(cur, base)) {
+        dirty.push(setting.id);
+      }
+    }
+  }
+  return dirty;
+}
+function countGroupDirty(group2, committed, draft) {
+  let count = 0;
+  for (const setting of group2.settings) {
+    const base = committed[setting.id] ?? setting.defaultValue;
+    const cur = draft[setting.id] ?? base;
+    if (!Object.is(cur, base)) count += 1;
+  }
+  return count;
+}
+function evaluateSettingError(setting, value) {
+  if (setting.kind !== "text" || setting.validate === void 0) return null;
+  const msg = setting.validate(String(value ?? setting.defaultValue));
+  if (msg === null || msg.trim().length === 0) return null;
+  return msg.trim();
+}
+function hasAnyValidationError(groups, draft) {
+  for (const group2 of groups) {
+    for (const setting of group2.settings) {
+      if (evaluateSettingError(setting, draft[setting.id]) !== null) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+function formatSettingValue(setting, value) {
+  switch (setting.kind) {
+    case "boolean":
+      return value === true ? "Enabled" : "Disabled";
+    case "choice": {
+      const match = setting.options.find((opt) => opt.value === String(value));
+      return match?.label ?? String(value);
+    }
+    case "number": {
+      const numText = String(value);
+      if (setting.unit === void 0 || setting.unit.trim().length === 0) return numText;
+      const unit = setting.unit.trim();
+      return unit === "%" ? `${numText}%` : `${numText} ${unit}`;
+    }
+    case "text": {
+      const str = String(value);
+      return str.length > 0 ? str : "empty";
+    }
+  }
+}
+
 // src/lib/simian-herdr-ui/components/preferences/preferences.ts
 var SETTING_ROW_PROPS = {
   id: "string",
@@ -55412,111 +55519,6 @@ function syncPreferencesState(options, prev) {
     ...sameRecordValues(prev.values, nextValues) ? {} : { values: nextValues },
     ...sameRecordValues(prev.draftValues, nextDraft) ? {} : { draftValues: nextDraft }
   };
-}
-function buildCommittedValues(groups, source) {
-  const out = source ? { ...source } : {};
-  for (const group2 of groups) {
-    for (const setting of group2.settings) {
-      if (out[setting.id] === void 0) {
-        out[setting.id] = setting.defaultValue;
-      }
-    }
-  }
-  return out;
-}
-function mergeMissingDefaults(groups, existing) {
-  let copy = null;
-  for (const group2 of groups) {
-    for (const setting of group2.settings) {
-      if (existing[setting.id] === void 0) {
-        if (copy === null) copy = { ...existing };
-        copy[setting.id] = setting.defaultValue;
-      }
-    }
-  }
-  return copy ?? existing;
-}
-function sameRecordValues(a, b) {
-  if (a === b) return true;
-  const keysA = Object.keys(a);
-  const keysB = Object.keys(b);
-  if (keysA.length !== keysB.length) return false;
-  for (const key of keysA) {
-    if (!Object.is(a[key], b[key])) return false;
-  }
-  return true;
-}
-function resolveActiveGroupId(groups, requested) {
-  if (requested !== void 0 && groups.some((g) => g.id === requested)) {
-    return requested;
-  }
-  return groups[0]?.id ?? "";
-}
-function findSettingSpec(groups, settingId) {
-  for (const group2 of groups) {
-    for (const setting of group2.settings) {
-      if (setting.id === settingId) return setting;
-    }
-  }
-  return void 0;
-}
-function collectDirtyIds(groups, committed, draft) {
-  const dirty = [];
-  for (const group2 of groups) {
-    for (const setting of group2.settings) {
-      const base = committed[setting.id] ?? setting.defaultValue;
-      const cur = draft[setting.id] ?? base;
-      if (!Object.is(cur, base)) {
-        dirty.push(setting.id);
-      }
-    }
-  }
-  return dirty;
-}
-function countGroupDirty(group2, committed, draft) {
-  let count = 0;
-  for (const setting of group2.settings) {
-    const base = committed[setting.id] ?? setting.defaultValue;
-    const cur = draft[setting.id] ?? base;
-    if (!Object.is(cur, base)) count += 1;
-  }
-  return count;
-}
-function evaluateSettingError(setting, value) {
-  if (setting.kind !== "text" || setting.validate === void 0) return null;
-  const msg = setting.validate(String(value ?? setting.defaultValue));
-  if (msg === null || msg.trim().length === 0) return null;
-  return msg.trim();
-}
-function hasAnyValidationError(groups, draft) {
-  for (const group2 of groups) {
-    for (const setting of group2.settings) {
-      if (evaluateSettingError(setting, draft[setting.id]) !== null) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-function formatSettingValue(setting, value) {
-  switch (setting.kind) {
-    case "boolean":
-      return value === true ? "Enabled" : "Disabled";
-    case "choice": {
-      const match = setting.options.find((opt) => opt.value === String(value));
-      return match?.label ?? String(value);
-    }
-    case "number": {
-      const numText = String(value);
-      if (setting.unit === void 0 || setting.unit.trim().length === 0) return numText;
-      const unit = setting.unit.trim();
-      return unit === "%" ? `${numText}%` : `${numText} ${unit}`;
-    }
-    case "text": {
-      const str = String(value);
-      return str.length > 0 ? str : "empty";
-    }
-  }
 }
 function projectRootPartState(s) {
   return {
