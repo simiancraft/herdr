@@ -42,7 +42,7 @@ import type { ActivityController } from './activity-controller.ts';
 import type { ActivityReading } from './activity-record.ts';
 import type { AgentWorlds } from './agent-worlds.ts';
 import type { BackgroundSettings } from './backgrounds.ts';
-import type { ComponentsController } from './components-controller.ts';
+import type { ComponentsLoader } from './components-loader.ts';
 import type { Explorer } from './explorer.ts';
 import type { FactoryLife } from './factory-life.ts';
 import type { FactoryLooksController } from './factory-looks.ts';
@@ -201,7 +201,7 @@ export function renderActiveCanvasZone(
     agentsView?: AgentRosterView;
     activity: ActivityController;
     readActivity: (range: ActivityRange) => ActivityReading;
-    components: ComponentsController;
+    components: ComponentsLoader;
     systemDay?: SystemDayView;
     handlers: ActiveZoneHandlers;
   },

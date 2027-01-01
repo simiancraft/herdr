@@ -3,19 +3,25 @@
  * Compile the mods in `src/mods/` into the folders people install.
  *
  *   src/mods/<name>/main.ts, link.ts   ->  mods/<name>/mods/<name>/main.js, link.js
+ *   src/mods/<name>/<part>.ts          ->  <part>.js beside them, if the mod loads it by `import()`
  *   src/mods/<name>/<anything else>    ->  copied beside them (mod.json, icons, a license)
  *
  * Herdr loads only JavaScript, and a mod may not import from outside its own folder. So each entry
  * becomes one file, with the parts of `src/lib/` it uses compiled in, and every mod installs alone.
+ * A part is such a file too, complete in itself: an old `main.js` beside a new part must not stop the
+ * mod. All files of a build carry one mark (`SIMIAN_BUILD_MARK`) by which they know each other; it is
+ * made from their contents, so the same source always gives the same mark.
+ *
  * The output folder belongs to this script: a file in it that no source accounts for is removed.
  *
  *   bun run build             # type-check, then write what changed
  *   bun scripts/build.ts --check   # write nothing; fail if the committed output is not current
  */
 
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { build as bundle } from 'esbuild';
+import { basename, dirname, join, resolve } from 'node:path';
+import { build as bundle, type Plugin } from 'esbuild';
 import { HERDR_WRITES } from './sync.ts';
 
 /** The files Herdr loads by name. Any other `.ts` file is a module one of these imports. */
@@ -28,6 +34,9 @@ const PROVIDED = [
   ...['buffer', 'console', 'crypto', 'fs/promises', 'net', 'os', 'path', 'process', 'url'],
   ...['websocket', 'zlib'],
 ];
+
+/** Stands in the compiled files until all of them are there to make the mark from. */
+const MARK_TO_COME = '__simian_build_mark_to_come__';
 
 /** Output files by their path in the repository. */
 export type Built = Map<string, Uint8Array>;
@@ -64,7 +73,31 @@ export function findSources(root: string): string[] {
     .sort();
 }
 
-async function compile(root: string, name: string, entry: string): Promise<Uint8Array> {
+/** Leaves `import('./part.ts')` an import, of the file the part is built into, and notes the part. */
+function keepParts(dir: string, parts: Set<string>): Plugin {
+  return {
+    name: 'parts',
+    setup(hooks) {
+      hooks.onResolve({ filter: /\.ts$/ }, ({ kind, path, resolveDir }) => {
+        if (kind !== 'dynamic-import') return undefined;
+        const file = resolve(resolveDir, path);
+        if (dirname(file) !== dir || !existsSync(file)) {
+          return { errors: [{ text: `${path}: a part must be a file beside main.ts` }] };
+        }
+        const part = basename(file, '.ts');
+        parts.add(part);
+        return { path: `./${part}.js`, external: true };
+      });
+    },
+  };
+}
+
+async function compile(
+  root: string,
+  name: string,
+  entry: string,
+  parts: Set<string>,
+): Promise<string> {
   const source = `src/mods/${name}/${entry}.ts`;
   const result = await bundle({
     absWorkingDir: root,
@@ -76,6 +109,8 @@ async function compile(root: string, name: string, entry: string): Promise<Uint8
     target: 'es2022',
     charset: 'utf8',
     external: PROVIDED,
+    define: { SIMIAN_BUILD_MARK: JSON.stringify(MARK_TO_COME) },
+    plugins: [keepParts(join(root, 'src/mods', name), parts)],
     // Keeps `/*! ... */` where it stands: the notices a modified file must carry.
     legalComments: 'inline',
     banner: {
@@ -85,7 +120,28 @@ async function compile(root: string, name: string, entry: string): Promise<Uint8
   });
   const [file] = result.outputFiles;
   if (!file) throw new Error(`${source}: the build produced nothing`);
-  return file.contents;
+  return file.text;
+}
+
+/** Every entry of a mod and the parts they load, compiled and marked as one build. */
+async function compileAll(
+  root: string,
+  name: string,
+  entries: string[],
+): Promise<Map<string, Uint8Array>> {
+  const wanted = new Set(entries);
+  const texts = new Map<string, string>();
+  // Compiling a file may add parts to the set; the loop reaches those as well.
+  for (const entry of wanted) texts.set(entry, await compile(root, name, entry, wanted));
+  const hash = createHash('sha256');
+  for (const text of texts.values()) hash.update(text);
+  const mark = hash.digest('hex').slice(0, 16);
+  return new Map(
+    [...texts].map(([entry, text]) => [
+      entry,
+      Buffer.from(text.replaceAll(MARK_TO_COME, mark), 'utf8'),
+    ]),
+  );
 }
 
 export async function build(root: string): Promise<Built> {
@@ -97,10 +153,10 @@ export async function build(root: string): Promise<Built> {
     if (entries.length === 0) throw new Error(`src/mods/${name}: needs a main.ts or a link.ts`);
     if (!files.includes('mod.json')) throw new Error(`src/mods/${name}: needs a mod.json`);
     const seenOutputs = new Map<string, string>();
-    for (const entry of entries) {
+    for (const [entry, bytes] of await compileAll(root, name, entries)) {
       const target = `${outputOf(name)}/${entry}.js`;
       seenOutputs.set(target, `${entry}.ts`);
-      built.set(target, await compile(root, name, entry));
+      built.set(target, bytes);
     }
     for (const file of files) {
       if (file.endsWith('.ts')) continue;

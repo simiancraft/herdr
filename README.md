@@ -60,7 +60,7 @@ A headless-first component kit under [`src/lib/simian-herdr-ui/`](src/lib/simian
 
 - **81 components and 248 scenes** across basics, text entry, layers and collections, and canvas and charts, rendered live in Simian Space under **Settings, Components**.
 - **Layered separation:** pure TypeScript `behaviors/` (tested without host imports), `definePrimitive` component registration, a GPUI-kit `adapter/`, design `tokens`, native transitions that honor reduced motion, and a typed `skins/` contract (shipping both a neutral headless fallback and the `simian-space` skin).
-- **Zero cross-mod runtime imports:** `bun run build` bundles only the parts of `src/lib/` a mod imports into that mod's own `main.js`.
+- **Zero cross-mod runtime imports:** `bun run build` bundles only the parts of `src/lib/` a mod imports into that mod's own files.
 
 ### `sheet-pane-address`
 
@@ -70,7 +70,7 @@ Herdr's shipped `sheet-pane` header with the terminal's `hc` address pinned to t
 
 ## Repository layout
 
-This repository holds Simiancraft's mods, layouts, and shared UI kit for Herdr, written in strict TypeScript. Because Herdr runs JavaScript and does not allow a mod to import from outside its own folder, `bun run build` compiles each mod into one file with whatever it uses from `src/lib/` bundled inside, and the built files are committed beside the source ready to install. CI fails when a committed build differs from `src/`.
+This repository holds Simiancraft's mods, layouts, and shared UI kit for Herdr, written in strict TypeScript. Because Herdr runs JavaScript and does not allow a mod to import from outside its own folder, `bun run build` compiles each mod into one file with whatever it uses from `src/lib/` bundled inside (a part the mod loads by `import()` becomes a second such file), and the built files are committed beside the source ready to install. CI fails when a committed build differs from `src/`.
 
 ```text
 src/mods/<name>/              mod source: main.ts, mod.json, icons, and assets   (edit here)
@@ -89,7 +89,7 @@ Each folder in `mods/` is laid out like the Herdr home (`~/.config/herdr-app`) s
 <piece>/
   RECIPE.md             what it shows, how it behaves, and what programs or network it touches
   preview.png           a Demo screenshot with nothing private in the frame
-  mods/<name>/          main.js, mod.json, and copied assets (built; do not edit)
+  mods/<name>/          main.js, mod.json, any other .js, and copied assets (built; do not edit)
   layouts/<name>.json   optional layout that mounts the mod
   themes/<name>.json    optional theme
   keys.json             optional keybindings to merge by hand

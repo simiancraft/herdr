@@ -27,7 +27,7 @@ import {
   renderActiveCanvasZone,
   renderActiveInspectorZone,
 } from './runtime/canvas-zones.ts';
-import { ComponentsController } from './runtime/components-controller.ts';
+import { ComponentsLoader } from './runtime/components-loader.ts';
 import { DrawingMeter } from './runtime/drawing-meter.ts';
 import { Explorer, explorerTargetAction } from './runtime/explorer.ts';
 import { FactoryLife } from './runtime/factory-life.ts';
@@ -101,7 +101,11 @@ export default class SimianSpace extends View {
     (tab, cx) => this.dispatch({ type: 'switch-tab', tab }, cx),
   );
   private readonly meter = new DrawingMeter();
-  private readonly components = new ComponentsController(this.worlds, this.meter);
+  private readonly components = new ComponentsLoader(
+    { worlds: this.worlds, meter: this.meter },
+    // Stays an import of its own file, `components.js`; see `scripts/build.ts`.
+    () => import('./components.ts'),
+  );
   private readonly activity = new ActivityController();
   private clockTask: Task | null = null;
   private focusWatchTask: Task | null = null;
@@ -198,7 +202,8 @@ export default class SimianSpace extends View {
     const initialTab = cameraFields(this.nav.camera).tab;
     this.focus.init(cx, { isOverlay: this.modProps.overlay !== null, initialTab });
     if (initialTab === 'tree') this.explorer.enter('tree');
-    this.components.init();
+    this.components.init(cx);
+    if (isSection(cameraFields(this.nav.camera), 'components')) this.components.enter();
     this.activity.init(cx, () => this.focus.focusRoot());
     this.systemDay.init();
     this.handles.init({
@@ -284,7 +289,7 @@ export default class SimianSpace extends View {
   }
 
   /** Who keeps the focus of the kit's parts on the current screen. */
-  private kitScreen(): ComponentsController | ActivityController {
+  private kitScreen(): ComponentsLoader | ActivityController {
     return this.nav.camera.tab === 'events' ? this.activity : this.components;
   }
 
@@ -348,8 +353,10 @@ export default class SimianSpace extends View {
     const prevCam = cameraFields(prev.camera);
     const nextCam = cameraFields(next.camera);
     if (this.showsWorlds(next) && !this.showsWorlds(prev) && !isChecking()) this.worlds.prepare(cx);
-    if (isSection(prevCam, 'components') && !isSection(nextCam, 'components'))
-      this.components.clearFocus();
+    const wasComponents = isSection(prevCam, 'components');
+    const isComponents = isSection(nextCam, 'components');
+    if (wasComponents && !isComponents) this.components.leave();
+    if (isComponents && !wasComponents) this.components.enter();
     if (prevCam.tab === 'events' && nextCam.tab !== 'events') this.activity.clearFocus();
     if (prev.demoMode !== next.demoMode) this.activity.state.clearEvidence();
     if (isSection(prevCam, 'about') && !isSection(nextCam, 'about')) this.focus.clearAboutError();

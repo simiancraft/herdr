@@ -2,7 +2,7 @@
 
 `simian-herdr-ui` is a strict-TypeScript, headless-first UI component kit for [Herdr](https://herdr.dev) mods. It lives under [`src/lib/simian-herdr-ui/`](../src/lib/simian-herdr-ui/) and contains no mod-specific domain logic: it knows nothing about agents, planets, or GitHub boards.
 
-Because Herdr loads one JavaScript file per mod and does not allow imports outside a mod's own folder, `bun run build` bundles only the pieces of `src/lib/simian-herdr-ui/` that a mod imports into that mod's `main.js`. You can inspect every registered component and its interactive scenes live inside Simian Space's **Components** tab (key `6`).
+Because Herdr loads JavaScript and does not allow imports outside a mod's own folder, `bun run build` bundles only the pieces of `src/lib/simian-herdr-ui/` that a mod imports into that mod's own files. In Simian Space the catalogue and its scenes are in `components.js`, which is loaded when the **Components** tab opens. You can inspect every registered component and its interactive scenes live inside Simian Space's **Components** tab (key `6`).
 
 ## Layers
 

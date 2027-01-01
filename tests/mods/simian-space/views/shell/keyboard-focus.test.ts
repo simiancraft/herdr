@@ -30,6 +30,7 @@ import {
   scrollMock,
   windowMock,
 } from '../../kit-standin.ts';
+import { drawnComponents } from '../../settle.ts';
 
 await installKitStandin();
 
@@ -573,13 +574,13 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
     }
   });
 
-  test('Tab and Shift+Tab advance across kit controls after pressing a kit button and enter/leave Components in reading order', () => {
+  test('Tab and Shift+Tab advance across kit controls after pressing a kit button and enter/leave Components in reading order', async () => {
     herdrMock.props = () => ({ demo: true, tab: 'components' });
     const cx = makeFakeContext();
     const view = new SimianSpace();
     view.init({}, cx);
     try {
-      let root = view.render();
+      let root = await drawnComponents(view);
       const tabNext = root.onActions.get('simian-space:focus-next');
       const tabPrev = root.onActions.get('simian-space:focus-prev');
       expect(tabNext).toBeDefined();
@@ -707,13 +708,13 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
     }
   });
 
-  test('Tab reaches the shell after Components and Shift+Tab reaches the shell before it on every catalogue page and every catalogue component', () => {
+  test('Tab reaches the shell after Components and Shift+Tab reaches the shell before it on every catalogue page and every catalogue component', async () => {
     herdrMock.props = () => ({ demo: true, tab: 'components' });
     const cx = makeFakeContext();
     const view = new SimianSpace();
     view.init({}, cx);
     try {
-      let root = view.render();
+      let root = await drawnComponents(view);
       const tabNext = root.onActions.get('simian-space:focus-next');
       const tabPrev = root.onActions.get('simian-space:focus-prev');
       expect(tabNext).toBeDefined();
@@ -817,7 +818,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
     const view = new SimianSpace();
     view.init({}, cx);
     try {
-      let root = view.render();
+      let root = await drawnComponents(view);
       const tabNext = root.onActions.get('simian-space:focus-next');
       const escapeAction = root.onActions.get('simian-space:escape');
       expect(tabNext).toBeDefined();

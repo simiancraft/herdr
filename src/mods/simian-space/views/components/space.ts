@@ -11,9 +11,16 @@ import { buildDemoSnapshot } from '../../model/demo.ts';
 import type { Body } from '../../model/types.ts';
 import { SPACE, uiTokens } from '../../ui/tokens.ts';
 
+/** The drawing-times display, which this screen can switch on. */
 export interface DrawingTimes {
   isFpsHudEnabled(): boolean;
   setFpsHudEnabled(enabled: boolean): void;
+}
+
+/** What the Components screen needs from the running mod. */
+export interface ComponentsNeeds {
+  readonly worlds: WorldPictures;
+  readonly meter: DrawingTimes;
 }
 
 const row = () => h_flex().flex_wrap().items_center().gap(SPACE.s12);
