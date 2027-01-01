@@ -15,7 +15,6 @@ import { parseRawTerminal } from '../../../../../src/mods/simian-space/model/liv
 import { buildLiveSnapshot } from '../../../../../src/mods/simian-space/model/live/snapshot.ts';
 import type {
   Body,
-  LiveInput,
   RawAgent,
   RawPane,
   RawSpace,
@@ -23,18 +22,7 @@ import type {
 import { plainCrew } from '../../invented-crew.ts';
 
 const NOW = 1_760_000_000_000;
-const { makeSpace, makeTerminal } = plainCrew;
-
-function makeInput(overrides: Partial<LiveInput> = {}): LiveInput {
-  return {
-    machines: [],
-    spaces: [],
-    agents: [],
-    panes: [],
-    terminals: [],
-    ...overrides,
-  };
-}
+const { makeInput, makeSpace, makeTerminal } = plainCrew;
 
 describe('live draft assembly and argv model extraction', () => {
   test('extracts --model <x> and --model=<x> from argv without leaking launch commands or prompts anywhere', () => {

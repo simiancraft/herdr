@@ -1,6 +1,11 @@
-/** Invented spaces and terminals for tests, in three sets of default values. */
+/** Invented spaces, terminals, and agents for tests, in three sets of default values. */
 
-import type { RawSpace, RawTerminal } from '../../../src/mods/simian-space/model/types.ts';
+import type {
+  LiveInput,
+  RawAgent,
+  RawSpace,
+  RawTerminal,
+} from '../../../src/mods/simian-space/model/types.ts';
 
 const NOW = 1_760_000_000_000;
 
@@ -10,6 +15,28 @@ type NamedTerminalOverrides = Partial<RawTerminal> & { address: string; name: st
 
 /** Every field that may be empty is empty. */
 export const plainCrew = {
+  makeAgent: (overrides: Partial<RawAgent> & { address: string }): RawAgent => ({
+    pane: null,
+    space: null,
+    tab: null,
+    status: 'working',
+    sinceMs: null,
+    app: null,
+    programName: null,
+    title: null,
+    paneName: null,
+    pinned: false,
+    focused: false,
+    ...overrides,
+  }),
+  makeInput: (overrides: Partial<LiveInput> = {}): LiveInput => ({
+    machines: [],
+    spaces: [],
+    agents: [],
+    panes: [],
+    terminals: [],
+    ...overrides,
+  }),
   makeSpace: (overrides: SpaceOverrides): RawSpace => ({
     named: true,
     folder: null,
