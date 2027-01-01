@@ -44123,12 +44123,8 @@ function scrollArea2(options) {
   const scrollbar = options.scrollbar ?? "visible";
   const align = options.align ?? "stretch";
   const justify = options.justify ?? "start";
-  let container = CONTAINER_FACTORY[axis]();
-  if (options.id !== void 0 && options.id.length > 0) {
-    container = container.id(options.id);
-  }
-  container = applyDimensions2(
-    container,
+  let container = applyDimensions2(
+    CONTAINER_FACTORY[axis]().id(options.id),
     axis,
     options.width,
     options.height,
@@ -47791,6 +47787,7 @@ function factoryStateCardLayout(zones) {
   const { t, contentZone, canvasHeight } = zones;
   const padY = canvasHeight < STATE_CARD_COMPACT_H ? SPACE.s12 : SPACE.s24;
   return scrollArea2({
+    id: "factory-state-scroll",
     fill: true,
     align: "center",
     justify: canvasHeight >= STATE_CARD_CENTER_H ? "center" : "start",
@@ -60375,6 +60372,7 @@ import { div as div108 } from "gpui-kit";
 import { h_flex as h_flex74 } from "gpui-base";
 function universeScene(t, zones) {
   return scrollArea2({
+    id: "universe-scene-scroll",
     fill: true,
     padding: { x: SPACE.s20, y: SPACE.s18 },
     gap: SPACE.s12,
@@ -77664,7 +77662,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "9f1d0e493f9d72b5" : "source";
+var BUILD_MARK = true ? "b9883bce76df2578" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -97259,6 +97257,7 @@ function renderLegendMark(t, legend, hasUnknownStatus, scale, focused) {
 }
 
 // src/mods/simian-space/views/shell/rail.ts
+var RAIL_ID = "left-rail";
 var NAV_ITEMS = NAV_DESTINATIONS.map((dest, idx) => ({
   id: dest.id,
   icon: dest.icon,
@@ -97324,6 +97323,7 @@ function renderLeftRail(props2) {
         )
       );
     return scrollArea2({
+      id: RAIL_ID,
       width: MAP_RAIL_W,
       fullHeight: true,
       padding: SPACE.s4,
@@ -97363,6 +97363,7 @@ function renderLeftRail(props2) {
     );
   }
   return scrollArea2({
+    id: RAIL_ID,
     width: railWidth,
     fullHeight: true,
     padding: narrowWindow ? SPACE.s10 : SPACE.s12,

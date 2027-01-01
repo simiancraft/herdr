@@ -82,6 +82,7 @@ describe('scrollArea primitive', () => {
 
     for (const c of cases) {
       const node = scrollArea({
+        id: 'scroll',
         axis: c.axis,
         scrollbar: c.scrollbar,
         contentZone: makeDiv().child('Body'),
@@ -117,6 +118,7 @@ describe('scrollArea primitive', () => {
 
   test('applies definite height or flex fill without conflicting sizing rules', () => {
     const filledY = scrollArea({
+      id: 'scroll',
       axis: 'y',
       fill: true,
       contentZone: makeDiv().child('Fill Y'),
@@ -126,6 +128,7 @@ describe('scrollArea primitive', () => {
     expect(hasCall(filledY, 'h')).toBe(false);
 
     const fixedY = scrollArea({
+      id: 'scroll',
       axis: 'y',
       height: 240,
       fill: true,
@@ -138,6 +141,7 @@ describe('scrollArea primitive', () => {
     expect(hasCall(fixedY, 'flex_1')).toBe(false);
 
     const filledX = scrollArea({
+      id: 'scroll',
       axis: 'x',
       fill: true,
       height: 48,
@@ -150,6 +154,7 @@ describe('scrollArea primitive', () => {
 
   test('applies uniform padding, per-edge padding, and alignment options', () => {
     const uniform = scrollArea({
+      id: 'scroll',
       padding: 14,
       align: 'center',
       contentZone: makeDiv().child('Centered'),
@@ -158,6 +163,7 @@ describe('scrollArea primitive', () => {
     expect(hasCall(uniform, 'items_center')).toBe(true);
 
     const edged = scrollArea({
+      id: 'scroll',
       padding: { x: 16, y: 10, top: 4, right: 6, bottom: 8, left: 2 },
       align: 'start',
       contentZone: makeDiv().child('Edged'),

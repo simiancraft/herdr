@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "9f1d0e493f9d72b5" : "source";
+var BUILD_MARK = true ? "b9883bce76df2578" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -78627,12 +78627,8 @@ function scrollArea2(options) {
   const scrollbar = options.scrollbar ?? "visible";
   const align = options.align ?? "stretch";
   const justify = options.justify ?? "start";
-  let container = CONTAINER_FACTORY[axis]();
-  if (options.id !== void 0 && options.id.length > 0) {
-    container = container.id(options.id);
-  }
-  container = applyDimensions2(
-    container,
+  let container = applyDimensions2(
+    CONTAINER_FACTORY[axis]().id(options.id),
     axis,
     options.width,
     options.height,
