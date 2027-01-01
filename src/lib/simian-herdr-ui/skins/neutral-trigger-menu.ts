@@ -10,6 +10,7 @@
 
 import type { ComponentSkinParts } from './contract.ts';
 import { neutralAnchoredSurface } from './neutral-anchored-surface.ts';
+import { neutralButtonKinds } from './neutral-button-kinds.ts';
 import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
@@ -18,6 +19,7 @@ export function buildNeutralTriggerMenuSkin(t: KitTokens): ComponentSkinParts {
   const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
 
   const anchored = neutralAnchoredSurface(t);
+  const kinds = neutralButtonKinds(t);
 
   return {
     root: {
@@ -55,54 +57,7 @@ export function buildNeutralTriggerMenuSkin(t: KitTokens): ComponentSkinParts {
         },
       },
       variants: {
-        default: {
-          bg: t.colors.raised,
-          borderColor: t.colors.border,
-          textColor: t.colors.foreground,
-        },
-        solid: {
-          bg: t.colors.solid,
-          borderColor: t.colors.solid,
-          textColor: t.colors.solidForeground,
-          hover: {
-            opacity: t.opacity.hover,
-          },
-        },
-        outline: {
-          bg: t.colors.transparent,
-          borderColor: t.colors.borderStrong,
-          textColor: t.colors.foreground,
-          hover: {
-            bg: t.colors.hover,
-          },
-        },
-        subtle: {
-          bg: t.colors.surface,
-          borderColor: t.colors.border,
-          textColor: t.colors.muted,
-          hover: {
-            bg: t.colors.hover,
-            textColor: t.colors.foreground,
-          },
-        },
-        ghost: {
-          bg: t.colors.transparent,
-          borderWidth: t.stroke.none,
-          borderColor: t.colors.transparent,
-          textColor: t.colors.muted,
-          hover: {
-            bg: t.colors.hover,
-            textColor: t.colors.foreground,
-          },
-        },
-        danger: {
-          bg: t.colors.dangerSubtle,
-          borderColor: t.colors.danger,
-          textColor: t.colors.danger,
-          hover: {
-            bg: t.colors.hover,
-          },
-        },
+        ...kinds.variants,
         custom: {
           minHeight: t.space.s0,
           padding: t.space.s0,
@@ -114,51 +69,8 @@ export function buildNeutralTriggerMenuSkin(t: KitTokens): ComponentSkinParts {
           active: null,
         },
       },
-      tones: {
-        neutral: {},
-        accent: {
-          borderColor: t.colors.accent,
-          textColor: t.colors.accent,
-        },
-        info: {
-          borderColor: t.colors.info,
-          textColor: t.colors.info,
-        },
-        success: {
-          borderColor: t.colors.success,
-          textColor: t.colors.success,
-        },
-        warning: {
-          borderColor: t.colors.warning,
-          textColor: t.colors.warning,
-        },
-        danger: {
-          borderColor: t.colors.danger,
-          textColor: t.colors.danger,
-        },
-      },
-      compound: {
-        'solid:accent': {
-          bg: t.colors.accent,
-          borderColor: t.colors.accent,
-          textColor: t.colors.accentForeground,
-        },
-        'solid:danger': {
-          bg: t.colors.danger,
-          borderColor: t.colors.danger,
-          textColor: t.colors.accentForeground,
-        },
-        'subtle:accent': {
-          bg: t.colors.accentSubtle,
-          borderColor: t.colors.accent,
-          textColor: t.colors.accent,
-        },
-        'subtle:danger': {
-          bg: t.colors.dangerSubtle,
-          borderColor: t.colors.danger,
-          textColor: t.colors.danger,
-        },
-      },
+      tones: kinds.tones,
+      compound: kinds.compound,
       states: {
         open: {
           bg: t.colors.selected,
