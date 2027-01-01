@@ -29,6 +29,7 @@ import type {
   SimianSpaceSnapshot,
   Station,
 } from '../../../../../src/mods/simian-space/model/types.ts';
+import { findNodes } from '../../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -124,16 +125,6 @@ const NOOP_INSP_HANDLERS = {
   onToggleExpandedList: () => {},
   onReturnToLive: () => {},
 };
-
-function findNodes(
-  node: RecordedNode,
-  pred: (n: RecordedNode) => boolean,
-  out: RecordedNode[] = [],
-): RecordedNode[] {
-  if (pred(node)) out.push(node);
-  for (const child of node.childNodes) findNodes(child, pred, out);
-  return out;
-}
 
 function makeCard(id: string, num: number, kind: IssueKind, overrides: Partial<Card> = {}): Card {
   return {

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { hasCall } from '../../../drawn-tree.ts';
 import {
   collectText,
   createNode,
@@ -84,10 +85,6 @@ function findByKind(root: RecordedNode, kind: string): RecordedNode | null {
     if (found !== null) return found;
   }
   return null;
-}
-
-function hasCall(node: RecordedNode, method: string): boolean {
-  return node.calls.some((call) => call.method === method);
 }
 
 describe('alert primitive', () => {

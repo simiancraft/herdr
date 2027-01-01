@@ -3,6 +3,7 @@
  */
 
 import { describe, expect, test } from 'bun:test';
+import { dispatchBubblingClick } from '../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -29,25 +30,6 @@ const { OPACITY, uiTokens } = await importMod<{
 const { tabs } = await importMod<{
   tabs: (t: Record<string, string>, options: Record<string, unknown>) => RecordedNode;
 }>('ui/tabs.ts');
-
-function dispatchBubblingClick(ancestorsAndTarget: readonly RecordedNode[]): {
-  stopped: boolean;
-} {
-  let stopped = false;
-  const cx = {
-    stop_propagation: () => {
-      stopped = true;
-    },
-  };
-  for (let i = ancestorsAndTarget.length - 1; i >= 0; i -= 1) {
-    const node = ancestorsAndTarget[i];
-    if (node?.onClick !== null && node?.onClick !== undefined) {
-      node.onClick({}, cx);
-    }
-    if (stopped) break;
-  }
-  return { stopped };
-}
 
 describe('ui/tabs primitive', () => {
   test('arranges items in a horizontal row with tab_list role, wrap, tooltip, and trigger styling', () => {
@@ -282,8 +264,8 @@ describe('ui/tabs primitive', () => {
     });
 
     const trigger = findById(result.bar, 'nested-tab') as RecordedNode;
-    const outcome = dispatchBubblingClick([result.parent, result.bar, trigger]);
-    expect(outcome.stopped).toBe(true);
+    const outcome = dispatchBubblingClick([trigger, result.bar, result.parent]);
+    expect(outcome.stopPropagationCount).toBe(1);
     expect(tabClicks).toBe(1);
     expect(parentClicks).toBe(0);
   });

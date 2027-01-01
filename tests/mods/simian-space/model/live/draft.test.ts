@@ -19,43 +19,11 @@ import type {
   RawAgent,
   RawPane,
   RawSpace,
-  RawTerminal,
 } from '../../../../../src/mods/simian-space/model/types.ts';
+import { plainCrew } from '../../invented-crew.ts';
 
 const NOW = 1_760_000_000_000;
-
-function makeSpace(overrides: Partial<RawSpace> & { id: string; name: string }): RawSpace {
-  return {
-    named: true,
-    folder: null,
-    machine: null,
-    branch: null,
-    active: false,
-    ...overrides,
-  };
-}
-
-function makeTerminal(overrides: Partial<RawTerminal> & { address: string }): RawTerminal {
-  return {
-    state: 'live',
-    name: null,
-    template: null,
-    title: null,
-    parent: null,
-    cwd: null,
-    foregroundCwd: null,
-    status: 'working',
-    app: null,
-    statusMessage: null,
-    blockedKind: null,
-    statusMs: null,
-    programName: null,
-    spaceLabel: null,
-    argv: [],
-    foregroundArgv: [],
-    ...overrides,
-  };
-}
+const { makeSpace, makeTerminal } = plainCrew;
 
 function makeInput(overrides: Partial<LiveInput> = {}): LiveInput {
   return {

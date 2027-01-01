@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { hasCall } from '../../../drawn-tree.ts';
 import {
   collectText,
   createNode,
@@ -26,10 +27,6 @@ function makeDiv(): TestElement {
 const { virtualList } = await importMod<{
   virtualList: (options: Record<string, unknown>) => RecordedNode;
 }>('ui/virtual-list.ts');
-
-function hasMethod(node: RecordedNode, method: string): boolean {
-  return node.calls.some((call) => call.method === method);
-}
 
 describe('virtualList primitive', () => {
   afterEach(() => {
@@ -66,7 +63,7 @@ describe('virtualList primitive', () => {
 
     expect(viewport.kind).toBe('v_flex');
     expect(viewport.idName).toBe('items-viewport');
-    expect(hasMethod(viewport, 'relative')).toBe(true);
+    expect(hasCall(viewport, 'relative')).toBe(true);
     expect(lastCallArg(viewport, 'h')).toBe(220);
 
     const listNode = findById(viewport, 'items-list');
@@ -85,7 +82,7 @@ describe('virtualList primitive', () => {
     expect(scrollbarNode).toBeDefined();
     expect(scrollbarNode?.srcPath).toBe('items-list');
     expect(scrollbarNode?.isAbsolute).toBe(true);
-    expect(hasMethod(scrollbarNode as RecordedNode, 'inset_0')).toBe(true);
+    expect(hasCall(scrollbarNode as RecordedNode, 'inset_0')).toBe(true);
   });
 
   test('respects virtual viewport windowing with both uniform itemExtent and variable itemSizes', () => {
@@ -107,7 +104,7 @@ describe('virtualList primitive', () => {
       { virtualViewport: { height: 150, overscan: 2 } },
     );
 
-    expect(hasMethod(uniform.result, 'flex_1')).toBe(true);
+    expect(hasCall(uniform.result, 'flex_1')).toBe(true);
     expect(lastCallArg(uniform.result, 'min_h')).toBe(0);
     const uniformList = findById(uniform.result, 'uniform-list');
     // 150px / 50px = 3 visible + 2 overscan = 5 rendered items

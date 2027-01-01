@@ -16,11 +16,11 @@ import {
 import type {
   EventFilter,
   LiveInput,
-  RawSpace,
-  RawTerminal,
   SelectionTarget,
   SimianSpaceSnapshot,
 } from '../../../../../src/mods/simian-space/model/types.ts';
+import { findNodes } from '../../../../drawn-tree.ts';
+import { exampleOrgCrew } from '../../invented-crew.ts';
 import {
   collectText,
   findById,
@@ -51,40 +51,7 @@ const { renderEventsTab } = await importMod<{
 }>('views/events/index.ts');
 
 const NOW = 1_760_000_000_000;
-
-function makeSpace(overrides: Partial<RawSpace> & { id: string; name: string }): RawSpace {
-  return {
-    named: true,
-    folder: `/work/example-org/${overrides.name.toLowerCase()}`,
-    machine: null,
-    branch: 'main',
-    active: false,
-    ...overrides,
-  };
-}
-
-function makeTerminal(
-  overrides: Partial<RawTerminal> & { address: string; name: string },
-): RawTerminal {
-  return {
-    state: 'live',
-    template: null,
-    title: overrides.name,
-    parent: null,
-    cwd: '/work/example-org/repo',
-    foregroundCwd: '/work/example-org/repo',
-    status: 'working',
-    app: 'claude',
-    statusMessage: null,
-    blockedKind: null,
-    statusMs: NOW - 15_000,
-    programName: 'claude',
-    spaceLabel: 'sp-1',
-    argv: ['claude'],
-    foregroundArgv: ['claude'],
-    ...overrides,
-  };
-}
+const { makeSpace, makeTerminal } = exampleOrgCrew;
 
 function makeLiveFleetSnapshot(): SimianSpaceSnapshot {
   const input: LiveInput = {
@@ -124,16 +91,6 @@ function makeLiveFleetSnapshot(): SimianSpaceSnapshot {
     ],
   };
   return buildLiveSnapshot(input, NOW);
-}
-
-function findNodes(root: RecordedNode, predicate: (node: RecordedNode) => boolean): RecordedNode[] {
-  const matches: RecordedNode[] = [];
-  const walk = (node: RecordedNode): void => {
-    if (predicate(node)) matches.push(node);
-    for (const child of node.childNodes) walk(child);
-  };
-  walk(root);
-  return matches;
 }
 
 describe('views/events', () => {

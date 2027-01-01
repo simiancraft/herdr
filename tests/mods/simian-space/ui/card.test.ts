@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { hasCall } from '../../../drawn-tree.ts';
 import {
   collectText,
   createNode,
@@ -79,10 +80,6 @@ function dispatchClickBubble(
     }
   }
   return { stopped };
-}
-
-function hasCall(node: RecordedNode, method: string): boolean {
-  return node.calls.some((call) => call.method === method);
 }
 
 describe('card primitive', () => {

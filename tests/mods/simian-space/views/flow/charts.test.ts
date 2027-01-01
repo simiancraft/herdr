@@ -4,6 +4,7 @@ import {
   flowSummary,
   STEP_MS,
 } from '../../../../../src/mods/simian-space/model/flow/summary.ts';
+import { findNodes } from '../../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -14,9 +15,6 @@ import {
 } from '../../kit-standin.ts';
 
 await installKitStandin();
-function findNodes(n: RecordedNode, matches: (node: RecordedNode) => boolean): RecordedNode[] {
-  return [...(matches(n) ? [n] : []), ...n.childNodes.flatMap((c) => findNodes(c, matches))];
-}
 const { uiTokens } = await importMod<{ uiTokens: () => unknown }>('ui/tokens.ts');
 type Chart = (t: unknown, data: FlowSummary, id: string, width: number) => RecordedNode;
 const { flowTrend, flowChart } = await importMod<{ flowTrend: Chart; flowChart: Chart }>(
