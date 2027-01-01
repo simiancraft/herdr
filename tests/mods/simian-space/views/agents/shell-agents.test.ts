@@ -58,7 +58,6 @@ const { renderEventsTab } = await importMod<{
     nowMs: number;
     handlers: { onSelectEvent: () => void; onFilterEventKind: () => void };
     canvasWidth: number;
-    canvasHeight: number;
   }) => RecordedNode;
 }>('views/events/index.ts');
 
@@ -420,7 +419,6 @@ describe('Shell and Agents views', () => {
       nowMs: NOW,
       handlers: { onSelectEvent: () => {}, onFilterEventKind: () => {} },
       canvasWidth: 1200,
-      canvasHeight: 720,
     });
     const eventTexts = collectText(eventsRoot);
     expect(eventTexts).toContain(rawTitle);
@@ -517,7 +515,6 @@ describe('Shell and Agents views', () => {
       nowMs: NOW,
       handlers,
       canvasWidth: 454,
-      canvasHeight: 535,
     });
 
     const rowLocal = findById(compactRoot, 'ev-row-live-ev-planet:t9ab');
@@ -558,7 +555,6 @@ describe('Shell and Agents views', () => {
       nowMs: NOW,
       handlers,
       canvasWidth: 899,
-      canvasHeight: 720,
     });
     expect(findById(boundaryCompact, 'ev-term-live-ev-planet:t9ab')).not.toBeNull();
 
@@ -571,7 +567,6 @@ describe('Shell and Agents views', () => {
       nowMs: NOW,
       handlers,
       canvasWidth: 900,
-      canvasHeight: 720,
     });
     expect(findById(wideRoot, 'ev-term-live-ev-planet:t9ab')).toBeNull();
     expect(findById(wideRoot, 'ev-term-live-ev-planet:ash/t3')).toBeNull();

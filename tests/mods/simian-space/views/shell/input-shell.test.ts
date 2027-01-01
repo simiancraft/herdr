@@ -578,7 +578,6 @@ describe('Input and shell behavioral tests', () => {
         nowMs: NOW,
         handlers: { onSelectEvent: () => {}, onFilterEventKind: () => {} },
         canvasWidth,
-        canvasHeight: 760,
       });
       const rows = findNodes(root, (n) => Boolean(n.idName?.startsWith('ev-row-')));
       expect(rows.length).toBeGreaterThan(0);
@@ -586,6 +585,33 @@ describe('Input and shell behavioral tests', () => {
         expect(lastCallArg(row, 'h')).toBe(74);
       }
     }
+  });
+
+  test('the Events list takes the height that is left, and a narrow row puts its time on its own line', () => {
+    const index = indexSnapshot(buildDemoSnapshot(NOW));
+    const draw = (canvasWidth: number) =>
+      renderEventsTab({
+        t: uiTokens(),
+        index,
+        selection: { kind: 'none' },
+        filterKind: 'all',
+        presentation: eventsModePresentation('demo', { hasUnknownStatus: false }),
+        nowMs: NOW,
+        handlers: { onSelectEvent: () => {}, onFilterEventKind: () => {} },
+        canvasWidth,
+      });
+    const row = (root: RecordedNode) =>
+      findNodes(root, (n) => Boolean(n.idName?.startsWith('ev-row-')))[0] as RecordedNode;
+    const narrow = draw(308);
+    expect(lastCallArg(row(narrow), 'h')).toBe(96);
+    expect(lastCallArg(row(draw(440)), 'h')).toBe(74);
+    // The line of badge and name holds no time; the line below the detail does.
+    const [title, below] = row(narrow).childNodes as [RecordedNode, RecordedNode];
+    expect(collectText(title).join(' ')).not.toContain('ago');
+    expect(collectText(below).join(' ')).toContain('ago');
+    const list = findNodes(narrow, (n) => n.childNodes.some((c) => c.idName === 'events-list'))[0];
+    expect(list?.calls.map((c) => c.method)).toContain('flex_1');
+    expect(list?.calls.map((c) => c.method)).not.toContain('h');
   });
 
   test('reducedMotion suppresses every .loop(...) call on animated planets', () => {

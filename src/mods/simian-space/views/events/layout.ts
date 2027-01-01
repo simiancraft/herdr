@@ -10,6 +10,8 @@ export interface EventsTabLayoutProps {
   noteZone: NativeElement;
   filterZone: NativeElement;
   listZone: NativeElement;
+  /** The list takes the height that is left and scrolls in it. */
+  listFills: boolean;
 }
 
 /** The switch between the two views of Events, over the chosen one. */
@@ -34,7 +36,7 @@ export function eventsScreenLayout(zones: {
 
 /** Arranges the Events screen header, scope note, filter chips, and list surface. */
 export function eventsTabLayout(props: EventsTabLayoutProps): NativeElement {
-  const { t, compact, headerZone, noteZone, filterZone, listZone } = props;
+  const { t, compact, headerZone, noteZone, filterZone, listZone, listFills } = props;
   return v_flex()
     .w_full()
     .flex_1()
@@ -45,5 +47,13 @@ export function eventsTabLayout(props: EventsTabLayoutProps): NativeElement {
     .child(headerZone)
     .child(noteZone)
     .child(filterZone)
-    .child(panel(t, { surface: 'dense', padding: 'none', gap: 'none', contentZone: listZone }));
+    .child(
+      panel(t, {
+        surface: 'dense',
+        padding: 'none',
+        gap: 'none',
+        fill: listFills,
+        contentZone: listZone,
+      }),
+    );
 }

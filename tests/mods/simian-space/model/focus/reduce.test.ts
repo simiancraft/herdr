@@ -409,6 +409,14 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
       expect(p.stops[p.stops.length - 1]?.id).toBe('shell:about');
     }
 
+    // The folded rail has no factory card, so the keyboard does not stop on its controls.
+    const railStop = (compactMap: boolean) =>
+      buildFocusPath({ ...base, tab: 'factories', narrowWindow: true, compactMap }).stops.find(
+        (s) => s.id === 'shell:rail-actions',
+      );
+    expect(railStop(false)?.members.map((m) => m.id)).toContain('rail-factory-decisions');
+    expect(railStop(true)).toBeUndefined();
+
     // Agents tab includes exactly one canvas stop: canvas:agents-roster matching orderedBodies
     const agentsPath = buildFocusPath({ ...base, tab: 'agents' });
     const roster = agentsPath.stops.find((s) => s.id === 'canvas:agents-roster');

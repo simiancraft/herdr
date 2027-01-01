@@ -727,7 +727,7 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
     scene: '50 synthetic events at 1280px width, virtualized 760px + 2 overscan',
     measuredElements: 111,
     ceilingElements: 132,
-    measuredHostCalls: 850,
+    measuredHostCalls: 854,
     ceilingHostCalls: 965,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
@@ -740,7 +740,6 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
         nowMs: LIST_NOW_MS,
         handlers: LIST_HANDLERS,
         canvasWidth: 1280,
-        canvasHeight: 874,
       }),
   },
   {
@@ -748,7 +747,7 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
     scene: '50 synthetic events at compact 650px width, virtualized 760px + 2 overscan',
     measuredElements: 124,
     ceilingElements: 147,
-    measuredHostCalls: 941,
+    measuredHostCalls: 945,
     ceilingHostCalls: 1065,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
@@ -761,7 +760,6 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
         nowMs: LIST_NOW_MS,
         handlers: LIST_HANDLERS,
         canvasWidth: 650,
-        canvasHeight: 874,
       }),
   },
   {

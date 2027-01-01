@@ -394,6 +394,30 @@ describe('SimianSpace main.ts integration behavior', () => {
     }
   });
 
+  test('at 360 px every page has the folded rail, with the marks of the maps on the maps only', () => {
+    herdrMock.props = () => ({ demo: false });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      view.render().onSizeChange?.({ width: 360, height: 1024 }, cx);
+      const marks = (page: string) => {
+        findById(view.render(), `nav-${page}`)?.onClick?.({ click_count: 1 }, cx);
+        const root = view.render();
+        expect(collectText(root)).not.toContain('Factories');
+        return ['nav-settings', 'rail-board-setup', 'universe-legend'].map(
+          (id) => findById(root, id) !== null,
+        );
+      };
+      expect(marks('universe')).toEqual([true, true, true]);
+      expect(marks('tree')).toEqual([true, true, false]);
+      for (const page of ['factories', 'agents', 'events'])
+        expect(marks(page)).toEqual([true, false, false]);
+    } finally {
+      view.close(cx);
+    }
+  });
+
   test('a name in the ranking selects its planet and brings its card into view', () => {
     herdrMock.props = () => ({ demo: true });
     const cx = makeFakeContext();

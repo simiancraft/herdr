@@ -1,4 +1,4 @@
-import { h_flex } from 'gpui-base';
+import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
@@ -17,9 +17,14 @@ import { type BadgeTone, badge } from '../../../ui/badge.ts';
 import { listItem } from '../../../ui/list-item.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
-export const EVENT_ROW_H = 74;
+/** `stacked` puts the time on a line of its own. */
+export type EventRowLayout = 'stacked' | 'card' | 'row';
 
-export type EventRowLayout = 'card' | 'row';
+export const EVENT_ROW_H: Readonly<Record<EventRowLayout, number>> = {
+  stacked: 96,
+  card: 74,
+  row: 74,
+};
 
 export interface EventRowProps {
   t: UiTokens;
@@ -34,7 +39,8 @@ export interface EventRowProps {
 /** Renders one fixed-height row in the virtualized Events list. */
 export function renderEventRow(props: EventRowProps): NativeElement {
   const { t, event: ev, index, selection, nowMs, presentation, layout } = props;
-  const compact = layout === 'card';
+  const compact = layout !== 'row';
+  const isStacked = layout === 'stacked';
   const selected = selection.kind === 'event' && selection.eventId === ev.id;
   const body = ev.bodyId !== null ? (index.bodyById.get(ev.bodyId) ?? null) : null;
   const attentionItem =
@@ -46,6 +52,12 @@ export function renderEventRow(props: EventRowProps): NativeElement {
   const request = formatEventRequest(ev, body, attentionItem);
   const subtitle = formatEventRowSubtitle(eventText.detail, request);
   const header = formatEventRowHeader(ev, body?.address ?? null, compact);
+
+  const timeLine = div()
+    .flex_none()
+    .text_size(TEXT_SIZE.body)
+    .text_color(t.textDim)
+    .child(timeText);
 
   const headerRow = h_flex()
     .w_full()
@@ -87,8 +99,8 @@ export function renderEventRow(props: EventRowProps): NativeElement {
             .truncate()
             .child(header.title),
         ),
-    )
-    .child(div().flex_none().text_size(TEXT_SIZE.body).text_color(t.textDim).child(timeText));
+    );
+  if (!isStacked) headerRow.child(timeLine);
 
   const detailLine = div()
     .font_family(HEADING_FONT)
@@ -106,14 +118,14 @@ export function renderEventRow(props: EventRowProps): NativeElement {
     surface: 'plain',
     accentBar: 'reserve',
     divider: true,
-    height: EVENT_ROW_H,
+    height: EVENT_ROW_H[layout],
     paddingX: compact ? SPACE.s10 : SPACE.s14,
     gap: SPACE.s5,
     selected,
     interactive: true,
     tooltip: header.titleTooltip,
     titleZone: headerRow,
-    subtitleZone: detailLine,
+    subtitleZone: isStacked ? v_flex().gap(SPACE.s5).child(detailLine).child(timeLine) : detailLine,
   });
 }
 

@@ -252,11 +252,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Events tab wide (1280px, 50 rows)',
-    'ed28f0bdada5149001e15dd8dee00dae81d5b58723b3a3fce2eeb881e3225667',
+    'ce57eb71d7fd893a9cd982daa81613bbdc4bcf3a944f7a7ae9cd854f9bb011d5',
   ],
   [
     'Events tab compact (650px, 50 rows)',
-    '7dab1ee6898edc73adf8e9a7f7183867925c654a86cf389f16d76a757bb7f887',
+    '6db5f0f219f4880ddb89165fc699e6df81ce2ed60ca6e79fa1c602e4cfc984f5',
   ],
   [
     'Activity wide (1100px, 45 agents, 14 days)',
