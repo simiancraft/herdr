@@ -34,7 +34,7 @@ import {
   whyNoContext,
   whyNoTokens,
 } from '../model/system/trail-series.ts';
-import { formatDuration, type Measure, planetFacts } from '../model/system/words.ts';
+import { type Measure, planetFacts } from '../model/system/words.ts';
 import type { Body, SimianSpaceSnapshot } from '../model/types.ts';
 import { quietInk, readableInk, SERIES_EXTRA_COLORS, uiTokens } from '../ui/tokens.ts';
 import {
@@ -95,6 +95,8 @@ export class SystemDayView {
   private fold: boolean | null = null;
   private readingX: number | null = null;
   private pointedId: string | null = null;
+  /** The system and tab whose chart is one line for this visit, as it had no record. */
+  private oneLine: string | null = null;
   /** The lines that stand out in the shown tab, for this visit; none until all are read. */
   private prominent: readonly string[] = [];
   private readonly inks = new Map<string, Pick<BandLine, 'color' | 'faintColor'>>();
@@ -178,7 +180,7 @@ export class SystemDayView {
     );
     const styles = this.styles;
     const before = this.order;
-    const scope = `${demo ? 'demo' : 'live'}/${systemId}`;
+    const scope = scopeOf(input);
     const order = holdOrder(
       before,
       scope,
@@ -267,6 +269,7 @@ export class SystemDayView {
         pointedId: this.pointedId,
         onMeasure: (next, cx) => newest().band.onMeasure(next, this.owner ?? cx),
         onFold: (folded, cx) => newest().band.onFold(folded, this.owner ?? cx),
+        onShowChart: (cx) => newest().band.onShowChart(this.owner ?? cx),
       },
       onSelect: (bodyId, cx) => newest().onSelect(bodyId, this.owner ?? cx),
       onOpenData: (cx) => newest().onOpenData(this.owner ?? cx),
@@ -312,6 +315,7 @@ export class SystemDayView {
     this.order = null;
     this.prominent = [];
     this.pointedId = null;
+    this.oneLine = null;
     this.bandView.renew();
   }
 
@@ -403,7 +407,8 @@ export class SystemDayView {
       if (measure === 'working' || measure === 'turns' || measure === 'waiting') {
         const planet = day.planets.get(body.id);
         if (planet?.known !== true) continue;
-        lines.push({ ...base, points: planet[measure], partial: planet.partial });
+        const { partial, missed } = planet;
+        lines.push({ ...base, points: planet[measure], partial, missed });
         continue;
       }
       if (off) continue;
@@ -462,6 +467,7 @@ export class SystemDayView {
     return {
       measure,
       contextInTokens,
+      line: loaded && !off && !waiting ? this.chartLine(scopeOf(input), lines) : null,
       folded: this.fold ?? input.canvasHeight < LOW_CANVAS_H,
       recording: !input.demo,
       loaded,
@@ -486,6 +492,10 @@ export class SystemDayView {
         this.fold = folded;
         cx.notify();
       },
+      onShowChart: (cx) => {
+        this.oneLine = null;
+        cx.notify();
+      },
       onReading: (x) => {
         this.readingX = x;
         this.readingMoved = !this.bandView.shown;
@@ -499,6 +509,15 @@ export class SystemDayView {
         this.readingMoved = !this.bandView.shown;
       },
     };
+  }
+
+  // A chart that began as one line stays one until the person asks for it, or comes back.
+  private chartLine(scope: string, lines: readonly BandLine[]): BandModel['line'] {
+    const key = `${scope}/${this.measure}`;
+    const isEmpty = lines.every((line) => line.points.every((point) => point.y === null));
+    if (isEmpty) this.oneLine = key;
+    if (this.oneLine !== key) return null;
+    return isEmpty ? 'empty' : 'begun';
   }
 
   // Every quiet line has the same contrast, whatever its color; three to one is the least for marks.
@@ -566,7 +585,7 @@ export class SystemDayView {
 
 // Everything the band is drawn from, but for the pointer.
 function bandKey({ t, band, width, canvasHeight }: BandProps): readonly unknown[] {
-  const { working, waiting, idle, turns, worked } = band.totals;
+  const { working, waiting, idle, day } = band.totals;
   return [
     t,
     width,
@@ -576,6 +595,7 @@ function bandKey({ t, band, width, canvasHeight }: BandProps): readonly unknown[
     band.folded,
     band.recording,
     band.loaded,
+    band.line,
     band.usageOff,
     band.reading,
     band.day,
@@ -584,8 +604,10 @@ function bandKey({ t, band, width, canvasHeight }: BandProps): readonly unknown[
     working,
     waiting,
     idle,
-    turns,
-    worked,
+    day?.recordedMs,
+    day?.turns,
+    day?.workedMs,
+    day?.missed,
     ...band.notes,
     ...band.lines.flatMap((line) => [
       line.id,
@@ -596,11 +618,16 @@ function bandKey({ t, band, width, canvasHeight }: BandProps): readonly unknown[
       line.emphasis,
       line.points,
       line.partial,
+      line.missed,
       line.read,
       line.helpers,
       line.limit,
     ]),
   ];
+}
+
+function scopeOf({ demo, systemId }: SystemSceneInput): string {
+  return `${demo ? 'demo' : 'live'}/${systemId}`;
 }
 
 type Missing = NoValue | 'waiting' | 'failed' | 'no-limit';
@@ -645,7 +672,7 @@ function totals(planets: Planets, day: SystemDay, index: SnapshotIndex): BandMod
   let turns = 0;
   let workedMs = 0;
   let known = false;
-  let atLeast = false;
+  let missed = false;
   const bodies = [...planets];
   for (let at = 0; at < bodies.length; at += 1) {
     const body = bodies[at];
@@ -659,21 +686,16 @@ function totals(planets: Planets, day: SystemDay, index: SnapshotIndex): BandMod
   }
   for (const body of planets) {
     const planet = day.planets.get(body.id);
-    if (planet?.known !== true) {
-      atLeast = true;
-      continue;
-    }
+    missed ||= planet === undefined || planet.missed.size > 0;
+    if (planet?.known !== true) continue;
     known = true;
-    atLeast ||= planet.atLeast;
     turns += planet.turnCount;
     workedMs += planet.workedMs;
   }
-  const bound = atLeast ? '≥' : '';
   return {
     working,
     waiting,
     idle,
-    turns: known ? `${bound}${turns} turns` : 'Turns unknown',
-    worked: known ? `${bound}${formatDuration(workedMs)} worked` : 'Hours unknown',
+    day: known ? { recordedMs: day.recordedMs, turns, workedMs, missed } : null,
   };
 }

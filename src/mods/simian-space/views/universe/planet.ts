@@ -1,4 +1,4 @@
-import { v_flex } from 'gpui-base';
+import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
@@ -18,7 +18,12 @@ import { emptyState } from '../../ui/empty.ts';
 import { iconWord } from '../../ui/icon-word.ts';
 import { scrollArea } from '../../ui/scroll-area.ts';
 import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
-import { helperLinks, renderPeerMetricsPlate, renderTerminalActions } from './parts/peer-card.ts';
+import {
+  helperLinks,
+  renderPeerMetricsPlate,
+  renderStateBadge,
+  renderTerminalActions,
+} from './parts/peer-card.ts';
 import { renderDirectMoonsSection, renderParentJumpLink } from './parts/planet-moons.ts';
 import type { UniverseCanvasProps } from './types.ts';
 
@@ -54,6 +59,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
     ? `${formatSoftwareLine(planet)} · ${planet.account}`
     : formatSoftwareLine(planet);
 
+  const plateWidth = Math.max(1, Math.min(490, props.canvasWidth - 54));
   const itemZones: NativeElement[] = [
     v_flex()
       .items_center()
@@ -66,7 +72,19 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
           .text_color(t.text)
           .child(iconWord({ ...ROLE_ICON[planet.role], word: planet.label, color: t.text })),
       )
-      .child(div().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(softwareSubtitle))
+      .child(
+        h_flex()
+          .items_center()
+          .gap(SPACE.s6)
+          .child(
+            renderStateBadge(t, planet, {
+              compactCard: props.canvasWidth < 440,
+              hostUnavailable: isHostUnavailable(planet, index),
+              nowMs,
+            }),
+          )
+          .child(div().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(softwareSubtitle)),
+      )
       .child(
         div()
           .text_size(TEXT_SIZE.body)
@@ -74,15 +92,15 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
           .child(formatLocation(planet, placedSystem)),
       ),
     v_flex()
-      .w(Math.max(1, Math.min(490, props.canvasWidth - 54)))
+      .w(plateWidth)
       .gap(SPACE.s6)
       .child(
         renderPeerMetricsPlate(t, planet, null, {
           compactCard: props.canvasWidth < 440,
+          width: plateWidth,
           reserveModelSlot: false,
           scan: props.scan,
           usage: props.snapshot.usage,
-          nowMs,
         }),
       )
       .child(

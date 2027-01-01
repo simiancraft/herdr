@@ -9,12 +9,18 @@ import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-g
 import { renderTrendChart } from '../../../../../lib/simian-herdr-ui/components/trend-chart/trend-chart.ts';
 import { ICONS } from '../../../model/assets.ts';
 import { formatNeedsYouCount } from '../../../model/format/fleet.ts';
+import { charsPerLine } from '../../../model/format/lines.ts';
 import { formatClock } from '../../../model/format/time.ts';
-import { HOUR_MS } from '../../../model/system/day.ts';
-import { formatMeasure, type Measure } from '../../../model/system/words.ts';
+import { HOUR_MS, isWhole } from '../../../model/system/day.ts';
+import {
+  dayFigures,
+  formatDuration,
+  formatMeasure,
+  type Measure,
+} from '../../../model/system/words.ts';
 import { button } from '../../../ui/button.ts';
 import { iconWord } from '../../../ui/icon-word.ts';
-import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { CONTROL, ICON_SIZE, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import { seriesMark } from '../parts/series-mark.ts';
 import type { BandLine, BandModel } from './types.ts';
 
@@ -34,6 +40,8 @@ const TABS: readonly {
 const PAD = 14;
 const HEADER_H = 40;
 const NOTE_H = 20;
+/** The one line that stands for a chart without a record, with its button. */
+const ONE_LINE_H = 32;
 const RANK_ROW_H = 20;
 /** The least width of a ranked planet with a second value beside the first, and without. */
 const RANK_CELL_W = 212;
@@ -41,6 +49,9 @@ const RANK_SHORT_CELL_W = 130;
 const FILLED_LINES = 4;
 const ICON_TABS_W = 640;
 const ONE_ROW_W = 980;
+/** The five tabs with their words, and as icons. */
+const TABS_W = 416;
+const ICON_TABS_ROW_W = 176;
 
 export interface BandProps {
   readonly t: UiTokens;
@@ -56,7 +67,7 @@ export function systemBandHeight(props: BandProps): number {
   const { band } = props;
   const { inner, oneRow } = innerOf(props);
   const header = oneRow || band.folded ? HEADER_H : HEADER_H + NOTE_H + SPACE.s4;
-  const body = band.folded ? 0 : layoutBody(props, bodyWidth(inner)).height;
+  const body = bodyHeight(props, inner);
   return header + body + SPACE.s8 + SPACE.s6;
 }
 
@@ -75,6 +86,11 @@ export function renderSystemBand(props: BandProps): NativeElement {
     .child(renderHeader(props, inner, oneRow));
   if (!band.folded) box.child(renderBody(props, bodyWidth(inner)));
   return h_flex().w_full().flex_none().justify_center().pt(SPACE.s8).child(box);
+}
+
+function bodyHeight(props: BandProps, inner: number): number {
+  if (props.band.folded) return 0;
+  return props.band.line !== null ? ONE_LINE_H : layoutBody(props, bodyWidth(inner)).height;
 }
 
 function innerOf({ width }: BandProps): { readonly inner: number; readonly oneRow: boolean } {
@@ -113,7 +129,8 @@ function renderHeader(props: BandProps, inner: number, oneRow: boolean): NativeE
     tooltip: band.folded ? 'Show the charts' : 'Fold the charts',
     onClick: (cx) => band.onFold(!band.folded, cx),
   }).accessibility_label(band.folded ? 'Show the charts' : 'Fold the charts');
-  const { totals } = band;
+  const beside = (icons ? ICON_TABS_ROW_W : TABS_W) + CONTROL.iconButtonSize + SPACE.s10 * 2;
+  const room = bodyWidth(inner) - (oneRow || band.folded ? beside : 0);
   const figures = h_flex()
     .id('system-band-totals')
     .flex_1()
@@ -123,18 +140,7 @@ function renderHeader(props: BandProps, inner: number, oneRow: boolean): NativeE
     .justify_end()
     .whitespace_nowrap()
     .text_size(TEXT_SIZE.compact)
-    .children([
-      figure(t.textDim, 'Last 24h'),
-      figure(t.working, `${totals.working} working`, ICONS.working),
-      figure(
-        totals.waiting > 0 ? t.blocked : t.textDim,
-        formatNeedsYouCount(totals.waiting),
-        ICONS.attention,
-      ),
-      figure(t.textMuted, `${totals.idle} idle`, ICONS.idle),
-      figure(t.text, totals.turns),
-      figure(t.text, totals.worked),
-    ]);
+    .children(headerFigures(props, room));
   const first = h_flex()
     .w_full()
     .h(HEADER_H - SPACE.s4)
@@ -146,6 +152,33 @@ function renderHeader(props: BandProps, inner: number, oneRow: boolean): NativeE
     .w_full()
     .child(first.child(div().flex_1()).child(fold))
     .child(h_flex().w_full().h(NOTE_H).child(figures.justify_start()));
+}
+
+// The state of this moment first, then the day, which names the time it covers.
+function headerFigures({ t, band }: BandProps, room: number): NativeElement[] {
+  const { working, waiting, idle, day } = band.totals;
+  const counts = [`${working} working`, formatNeedsYouCount(waiting), `${idle} idle`] as const;
+  const shown = [
+    figure(t.working, counts[0], ICONS.working),
+    figure(waiting > 0 ? t.blocked : t.textDim, counts[1], ICONS.attention),
+    figure(t.textMuted, counts[2], ICONS.idle),
+  ];
+  if (day === null) return shown;
+  const icons = counts.length * (ICON_SIZE.sm + SPACE.s4 + SPACE.s10);
+  const chars = charsPerLine(room - icons, TEXT_SIZE.compact) - counts.join('').length;
+  const words = dayFigures(day, chars);
+  if (words === null) return shown;
+  const [period, figures] = words;
+  return [
+    ...shown,
+    h_flex()
+      .id('system-band-day')
+      .flex_none()
+      .gap(SPACE.s4)
+      .tooltip('Turns finished and hours worked while Simian Space recorded')
+      .child(figure(t.textDim, period))
+      .child(figure(t.text, figures)),
+  ];
 }
 
 function figure(color: UiTokens['text'], word: string, icon: string | null = null): NativeElement {
@@ -163,6 +196,7 @@ function layoutBody({ band, canvasHeight }: BandProps, width: number) {
 
 function renderBody(props: BandProps, width: number): NativeElement {
   const { t, band } = props;
+  if (band.line !== null) return renderOneLine(props, band.line);
   const { chartHeight, grid, noteLines, height } = layoutBody(props, width);
   const body = v_flex().w_full().h(height).flex_none().gap(SPACE.s4).overflow_hidden();
   if (band.usageOff) {
@@ -193,9 +227,47 @@ function renderBody(props: BandProps, width: number): NativeElement {
     return body.child(notice);
   }
   return body
-    .child(renderChart(props, width, chartHeight))
+    .child(renderChart(props, width, chartHeight, grid.wide))
     .child(renderRanking(props, grid))
     .child(renderNotes(props, noteLines));
+}
+
+function renderOneLine(
+  { t, band }: BandProps,
+  line: Exclude<BandModel['line'], null>,
+): NativeElement {
+  const text = [
+    line === 'begun' ? 'The record has begun.' : emptyLabel(band),
+    ...(line === 'empty' ? band.notes : []),
+  ].join(' · ');
+  return h_flex()
+    .id('system-band-line')
+    .w_full()
+    .h(ONE_LINE_H)
+    .flex_none()
+    .items_center()
+    .gap(SPACE.s10)
+    .child(
+      div()
+        .min_w(SPACE.s0)
+        .truncate()
+        .text_size(TEXT_SIZE.body)
+        .text_color(t.textMuted)
+        .tooltip(text)
+        .child(text),
+    )
+    .when(line === 'begun', (el) =>
+      el.child(
+        button(t, {
+          id: 'system-band-show',
+          icon: ICONS.activity,
+          label: 'Show the chart',
+          tooltip: 'The cards below move down to make room',
+          size: 'sm',
+          onClick: (cx) => band.onShowChart(cx),
+        }),
+      ),
+    );
 }
 
 // The place is kept when there is nothing to say; notes on one line shrink together.
@@ -228,7 +300,12 @@ function renderNotes({ t, band }: BandProps, lines: number): NativeElement {
     );
 }
 
-function renderChart(props: BandProps, width: number, height: number): NativeElement {
+function renderChart(
+  props: BandProps,
+  width: number,
+  height: number,
+  wide: boolean,
+): NativeElement {
   const { band } = props;
   const { measure, day } = band;
   const hourly = measure !== 'context';
@@ -258,7 +335,8 @@ function renderChart(props: BandProps, width: number, height: number): NativeEle
     reading: 'none',
     formatX: formatClock,
     formatValue: (value) => formatMeasure(unitOf(band), value),
-    formatReading: (value, x, lineId) => formatBound(unitOf(band), byId.get(lineId), value, x),
+    formatReading: (value, x, lineId) =>
+      formatBound(unitOf(band), byId.get(lineId), value, x, wide),
     onReadingChange: (x) => band.onReading(x),
     raisedLine: band.pointedId,
     onLinePoint: band.onPoint,
@@ -308,9 +386,7 @@ function renderRanking(props: BandProps, grid: RankingGrid): NativeElement {
     .sort((a, b) => b.value - a.value);
   const cell = (color: UiTokens['text'], text: string): NativeElement =>
     div().w(grid.cellWidth).h(RANK_ROW_H).flex_none().truncate().text_color(color).child(text);
-  cells.child(
-    cell(t.textDim, `${band.measure === 'context' ? 'At' : 'Hour to'} ${formatClock(x)}`),
-  );
+  cells.child(cell(t.textDim, placeText(band, x, grid.wide)));
   for (const [rank, { line, value }] of rows.entries()) {
     const id = `system-rank-${line.id}`;
     const ink = rankInk(t, line, line.id === band.pointedId);
@@ -358,6 +434,23 @@ function renderRanking(props: BandProps, grid: RankingGrid): NativeElement {
   return box.child(cells);
 }
 
+// Where the place has room for it, it says how much of the hour was recorded.
+function placeText(band: BandModel, x: number, wide: boolean): string {
+  const at = formatClock(x);
+  if (band.measure === 'context') return `At ${at}`;
+  const hour = saysRecorded(band.measure, wide) ? band.day.hours.find((one) => one.x === x) : null;
+  const part =
+    hour && !isWhole(hour.observedMs, HOUR_MS)
+      ? ` · ${formatDuration(hour.observedMs)} recorded`
+      : '';
+  return `Hour to ${at}${part}`;
+}
+
+// Tokens come from session records, which do not stop where the own record does.
+function saysRecorded(measure: Measure, wide: boolean): boolean {
+  return wide && (measure === 'working' || measure === 'turns' || measure === 'waiting');
+}
+
 // A ranked planet is written as strongly as its line is drawn.
 function rankInk(t: UiTokens, line: BandLine, pointed: boolean) {
   const { color } = line;
@@ -402,8 +495,10 @@ function formatRanked(
   }
   const helpers = line.helpers?.get(x);
   const part =
-    wide && helpers !== undefined ? ` · ${formatBound(measure, line, helpers, x)} helpers` : '';
-  return `${formatBound(measure, line, value, x)}${part}`;
+    wide && helpers !== undefined
+      ? ` · ${formatBound(measure, line, helpers, x, wide)} helpers`
+      : '';
+  return `${formatBound(measure, line, value, x, wide)}${part}`;
 }
 
 // The whole name and the parts for which a cell has no room.
@@ -414,30 +509,34 @@ function describeRanked(band: BandModel, line: BandLine, value: number, x: numbe
   }
   const read = line.read?.get(x);
   if (read === undefined) return `Select ${line.label}`;
-  const say = (part: number): string => formatBound('tokens', line, part, x);
+  const say = (part: number): string => formatBound('tokens', line, part, x, true);
   const helpers = line.helpers?.get(x);
   const theirs = helpers === undefined ? '' : `, ${say(helpers)} of them by helpers`;
   return `Select ${line.label}: ${say(value)} tokens written${theirs}, ${say(read)} read`;
 }
 
-// An hour that was only partly observed is a lower bound.
+// An hour that was only partly observed is a lower bound, unless the place says how much of it was
+// recorded: then only what was missed of the record is one.
 function formatBound(
   measure: Measure,
   line: BandLine | undefined,
   value: number,
   x: number,
+  wide: boolean,
 ): string {
-  return `${line?.partial.has(x) === true ? '≥' : ''}${formatMeasure(measure, value)}`;
+  const bounds = saysRecorded(measure, wide) ? (line?.missed ?? line?.partial) : line?.partial;
+  return `${bounds?.has(x) === true ? '≥' : ''}${formatMeasure(measure, value)}`;
 }
 
 function emptyLabel(band: BandModel): string {
   if (band.measure === 'context' || band.measure === 'tokens') {
     if (band.reading) return 'Reading session records.';
-    return 'No line to draw. The reason stands below.';
+    return 'No line to draw.';
   }
   if (!band.loaded) return 'Reading the local record.';
+  if (band.lines.length > 0) return 'Too little recorded to draw a line yet.';
   return band.recording
-    ? 'Nothing recorded yet. The record fills while Simian Space is open.'
+    ? 'No record yet. It fills while Simian Space is open.'
     : 'Nothing recorded.';
 }
 

@@ -7,7 +7,7 @@
 import { formatTokens } from '../format/agent.ts';
 import { formatCountNoun } from '../format/grammar.ts';
 import { formatClock } from '../format/time.ts';
-import type { PlanetDay } from './day.ts';
+import { DAY_MS, isWhole, type PlanetDay } from './day.ts';
 
 export type Measure = 'working' | 'turns' | 'waiting' | 'context' | 'tokens';
 
@@ -31,23 +31,61 @@ export function formatMeasure(measure: Measure, value: number): string {
   }
 }
 
-/** The two quiet lines of a planet's card: its day, then where it works. */
+export interface PlanetFacts {
+  /** Its day, from the longest form to the shortest. */
+  readonly day: readonly [string, ...string[]];
+  readonly place: string;
+}
+
+/** What the planets of a system did in the last day, and how much of that day was recorded. */
+export interface DayFigures {
+  readonly recordedMs: number;
+  readonly turns: number;
+  readonly workedMs: number;
+  /** Some planet was observed for less time than was recorded, so the sums are lower bounds. */
+  readonly missed: boolean;
+}
+
+/**
+ * The period and its figures within `chars` characters. A day recorded in part says how much of it
+ * was, and then the numbers are those of the record; where that has no room, they are lower bounds
+ * of the day, zero included. `null` when nothing fits.
+ */
+export function dayFigures(day: DayFigures, chars: number): readonly [string, string] | null {
+  const write = (bound: string): string =>
+    `${bound}${formatCountNoun(day.turns, 'turn', 'turns')} · ${bound}${formatDuration(day.workedMs)} worked`;
+  const ofRecord = write(day.missed ? '≥' : '');
+  const recorded = `Recorded ${formatDuration(day.recordedMs)}`;
+  const forms: readonly (readonly [string, string])[] = isWhole(day.recordedMs, DAY_MS)
+    ? [['Last 24h:', ofRecord]]
+    : [
+        [`${recorded} of 24h:`, ofRecord],
+        [`${recorded}:`, ofRecord],
+        ['Last 24h:', write('≥')],
+      ];
+  return forms.find(([period, text]) => period.length + 1 + text.length <= chars) ?? null;
+}
+
+/** The quiet lines of a planet's card: its day, when it began, and where it works. */
 export function planetFacts(input: {
   readonly day: PlanetDay | undefined;
   readonly sinceMs: number | null;
   readonly nowMs: number;
   readonly repository: string | null;
   readonly branch: string | null;
-}): readonly [string, string] {
+}): PlanetFacts {
   const { day, sinceMs, nowMs, repository, branch } = input;
-  const bound = day?.atLeast === true ? '≥' : '';
-  const worked =
+  // A day seen only in part says what was recorded; a zero in it is a zero of the record.
+  const write = (worked: string): string =>
     day?.known === true
-      ? `24h: ${bound}${formatDuration(day.workedMs)} · ${bound}${formatCountNoun(day.turnCount, 'turn', 'turns')}`
-      : 'Day not recorded';
+      ? `${day.atLeast ? 'Recorded' : '24h'}: ${formatDuration(day.workedMs)}${worked} · ${formatCountNoun(day.turnCount, 'turn', 'turns')}`
+      : 'No record yet';
   const since = sinceMs === null ? 'start unknown' : `since ${formatSince(sinceMs, nowMs)}`;
   const place = [repository, branch].filter((part) => part !== null);
-  return [`${worked} · ${since}`, place.length > 0 ? place.join(' · ') : 'Repository not known'];
+  return {
+    day: [`${write(' worked')} · ${since}`, write(' worked'), write('')],
+    place: place.length > 0 ? place.join(' · ') : 'Repository not known',
+  };
 }
 
 function formatSince(sinceMs: number, nowMs: number): string {
