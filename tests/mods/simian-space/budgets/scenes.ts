@@ -15,6 +15,7 @@ import { crowdInput } from '../model/activity/crowd.ts';
 import {
   type BudgetRow,
   budgetFlow,
+  createKitHost,
   demoFixture,
   EventsScreenState,
   evPres,
@@ -377,7 +378,7 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
     scene: 'Left navigation rail on Factories tab showing multi-board Factory Scope card',
     measuredElements: 122,
     ceilingElements: 129,
-    measuredHostCalls: 1018,
+    measuredHostCalls: 1016,
     ceilingHostCalls: 1043,
     virtualViewport: null,
     render: () =>
@@ -638,6 +639,7 @@ function activityScene(width: number, options: { isExpanded?: boolean } = {}): B
   const stills = new RetainedPictures(noop);
   state.isExpanded = options.isExpanded ?? false;
   const kit = {
+    host: createKitHost(),
     skin: SIMIAN_SPACE_SKIN,
     tokens: simianSpaceTokens(),
     canvasWidth: width,

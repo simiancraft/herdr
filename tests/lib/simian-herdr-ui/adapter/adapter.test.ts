@@ -56,6 +56,9 @@ describe('adapter/host, meta, and renderPart', () => {
     host.focusPart(addr, fakeCx);
     expect(host.isPartFocused(addr)).toBe(true);
     expect(host.focusedPartAddress()).toBe(addr);
+    expect(host.isTextFieldFocused()).toBe(false);
+    host.ensureInputState(addr);
+    expect(host.isTextFieldFocused()).toBe(true);
 
     host.schedule(fakeCx, 150, () => {
       scheduledRan = true;

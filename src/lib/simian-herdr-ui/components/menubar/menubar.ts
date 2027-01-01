@@ -19,6 +19,7 @@ import {
 } from '../../adapter/render-part.ts';
 import { idPart } from '../../behaviors/id-part.ts';
 import { createRovingFocus, type RovingFocusBehavior } from '../../behaviors/roving-focus.ts';
+import { isTypingKey } from '../../behaviors/typeahead.ts';
 import {
   type BaseSlotProps,
   definePrimitive,
@@ -284,6 +285,10 @@ export const menubarPrimitive = definePrimitive({
           event.stopPropagation();
           close('escape-key', 'keyboard');
         }
+        return;
+      }
+      if (change.latest('openMenuId') !== null && isTypingKey(event)) {
+        event.stopPropagation();
         return;
       }
       const key = headingId ?? change.latest('openMenuId') ?? roving.activeStop();

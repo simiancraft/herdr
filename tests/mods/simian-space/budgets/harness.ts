@@ -183,6 +183,9 @@ export const { RetainedPictures } = await import(
 export const { SIMIAN_SPACE_SKIN } = await import(
   '../../../../src/lib/simian-herdr-ui/skins/simian-space/skin.ts'
 );
+export const { createKitHost } = await import(
+  '../../../../src/lib/simian-herdr-ui/adapter/host.ts'
+);
 export const { simianSpaceTokens } = await import(
   '../../../../src/lib/simian-herdr-ui/skins/tokens.ts'
 );

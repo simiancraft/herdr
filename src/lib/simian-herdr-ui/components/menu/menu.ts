@@ -17,7 +17,7 @@ import {
 } from '../../adapter/render-part.ts';
 import { idPart } from '../../behaviors/id-part.ts';
 import { createRovingFocus, type RovingFocusBehavior } from '../../behaviors/roving-focus.ts';
-import { createTypeahead, type TypeaheadMatcher } from '../../behaviors/typeahead.ts';
+import { createTypeahead, isTypingKey, type TypeaheadMatcher } from '../../behaviors/typeahead.ts';
 import {
   type BaseSlotProps,
   definePrimitive,
@@ -303,10 +303,8 @@ export const menuPrimitive = definePrimitive({
         .items()
         .map((c) => ({ key: c.key, text: c.props.label, disabled: c.disabled }));
       const matched = typeahead.matchFromEvent(event, candidates, fromKey);
-      if (matched !== null) {
-        event.stopPropagation();
-        roving.focus(matched);
-      }
+      if (isTypingKey(event)) event.stopPropagation();
+      if (matched !== null) roving.focus(matched);
     };
 
     return {

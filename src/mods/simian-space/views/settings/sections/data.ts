@@ -101,13 +101,17 @@ export function renderSettingsDataSection(props: SettingsDataSectionProps): Nati
     .justify_between()
     .gap(SPACE.s12)
     .child(
-      renderSwitch(kitContext, {
-        id: AGENT_USAGE_SWITCH_ID,
-        checked: usageStatus.enabled,
-        label: AGENT_USAGE_SWITCH_LABEL,
-        focused: focusedMemberId === AGENT_USAGE_SWITCH_ID,
-        onCheckedChange: (next) => props.onToggleEnabled(next),
-      }),
+      // Without a host: the page itself reads this switch's keys and draws its mark.
+      renderSwitch(
+        { ...kitContext, host: undefined },
+        {
+          id: AGENT_USAGE_SWITCH_ID,
+          checked: usageStatus.enabled,
+          label: AGENT_USAGE_SWITCH_LABEL,
+          focused: focusedMemberId === AGENT_USAGE_SWITCH_ID,
+          onCheckedChange: (next) => props.onToggleEnabled(next),
+        },
+      ),
     )
     .child(
       div()

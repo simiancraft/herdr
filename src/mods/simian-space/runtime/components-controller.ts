@@ -98,6 +98,11 @@ export class ComponentsController implements ComponentsScreen {
     return this.host.hasFocusedPart();
   }
 
+  leavesPageKeys(): boolean {
+    const { host } = this;
+    return host.hasFocusedPart() && !host.isTextFieldFocused() && !host.hasActiveModalLayer();
+  }
+
   hasActiveModal(): boolean {
     return this.host.hasActiveModalLayer();
   }

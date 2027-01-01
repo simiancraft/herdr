@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "edc8e9e491ffe938" : "source";
+var BUILD_MARK = true ? "72e0f3a391abcff1" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -19524,10 +19524,11 @@ function createKitHost() {
     tabOrder.requestFocusSync();
     return created;
   };
+  const hasNativeEditor = (partAddress) => inputStates.has(partAddress) || textareaStates.has(partAddress);
   const tabOrder = createTabOrderCoordinator({
     ensureFocusHandle,
     getFocusHandle: (partAddress) => focusHandles.get(partAddress),
-    hasNativeEditor: (partAddress) => inputStates.has(partAddress) || textareaStates.has(partAddress),
+    hasNativeEditor,
     blurNativeEditors: (partAddress) => {
       inputStates.get(partAddress)?.blur();
       textareaStates.get(partAddress)?.blur();
@@ -19626,6 +19627,10 @@ function createKitHost() {
     isPartFocused: tabOrder.isPartFocused,
     focusedPartAddress: tabOrder.focusedPartAddress,
     hasFocusedPart: tabOrder.hasFocusedPart,
+    isTextFieldFocused: () => {
+      const focused = tabOrder.focusedPartAddress();
+      return focused !== null && hasNativeEditor(focused);
+    },
     beginTabOrderPass: tabOrder.beginTabOrderPass,
     registerTabStop: tabOrder.registerTabStop,
     unregisterTabStops: tabOrder.unregisterTabStops,
@@ -19898,7 +19903,7 @@ function renderPart(options) {
   const hostHasLiveFocus = hasHostFocusActivity(env.host);
   const isFocused = hostHasLiveFocus ? isKeyboardFocusable ? env.host?.isPartFocused(partAddress) === true : part.focusMode === "active-descendant" ? options.focused === true || stateRecord.focused === true : options.focused === true : options.focused === true || stateRecord.focused === true || (isFocusable && env.host !== void 0 ? env.host.isPartFocused(partAddress) : false);
   let registeredTabStopAddress = null;
-  const resolvedTabOrder = isFocusable || options.tabIndex !== void 0 ? resolveTabOrder(part, options.tabIndex, isNativeDisabled) : TAB_ORDER_NONE;
+  const resolvedTabOrder = isFocusable && env.host !== void 0 || options.tabIndex !== void 0 ? resolveTabOrder(part, options.tabIndex, isNativeDisabled) : TAB_ORDER_NONE;
   if (resolvedTabOrder.tabIndex !== null) {
     el.tab_index(resolvedTabOrder.tabIndex);
     el.tab_stop(resolvedTabOrder.tabStop);
@@ -48415,6 +48420,9 @@ function extractTypeaheadChar(event, bufferActive) {
   }
   return null;
 }
+function isTypingKey(event) {
+  return event.key === "Backspace" || extractTypeaheadChar(event, false) !== null;
+}
 function createTypeahead(options) {
   const timeoutMs = options?.timeoutMs !== void 0 && options.timeoutMs > 0 ? options.timeoutMs : 500;
   let buffer = "";
@@ -49089,10 +49097,8 @@ var menuPrimitive = definePrimitive({
       }
       const candidates = roving.items().map((c) => ({ key: c.key, text: c.props.label, disabled: c.disabled }));
       const matched = typeahead.matchFromEvent(event, candidates, fromKey);
-      if (matched !== null) {
-        event.stopPropagation();
-        roving.focus(matched);
-      }
+      if (isTypingKey(event)) event.stopPropagation();
+      if (matched !== null) roving.focus(matched);
     };
     return {
       roving,
@@ -49604,6 +49610,10 @@ var menubarPrimitive = definePrimitive({
           event.stopPropagation();
           close("escape-key", "keyboard");
         }
+        return;
+      }
+      if (change.latest("openMenuId") !== null && isTypingKey(event)) {
+        event.stopPropagation();
         return;
       }
       const key = headingId ?? change.latest("openMenuId") ?? roving.activeStop();
@@ -54098,8 +54108,8 @@ var selectPrimitive = definePrimitive({
           return active !== null && isEnabledOption(opts(), active) ? commitOption(active, { reason: "item-key", source: "keyboard" }) : popup.closePopup("trigger-key", "keyboard");
         }
         const hit2 = match(ev, selection.getHighlightedKey(), nowMs);
+        if (isTypingKey(ev)) ev.stopPropagation();
         if (hit2 === null) return false;
-        ev.stopPropagation();
         selection.setHighlightedKey(hit2);
         return true;
       }
@@ -69233,7 +69243,9 @@ var triggerMenuPrimitive = definePrimitive({
         pendingFocus = edge;
         return true;
       }
-      return false;
+      if (!(popup.isOpen() && isTypingKey(event))) return false;
+      event.stopPropagation();
+      return true;
     };
     return {
       isOpen: () => isVisible3(context.store.get()),
@@ -78750,6 +78762,10 @@ var ComponentsController = class {
   }
   hasFocus() {
     return this.host.hasFocusedPart();
+  }
+  leavesPageKeys() {
+    const { host } = this;
+    return host.hasFocusedPart() && !host.isTextFieldFocused() && !host.hasActiveModalLayer();
   }
   hasActiveModal() {
     return this.host.hasActiveModalLayer();

@@ -184,7 +184,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Left rail Factory card (wide)',
-    'a947a6c6b423ae4399d6c3194c2646c9587cbebfbc2984c56d975375a50f705b',
+    'f6d0a84fd24a4409ef96b3048426c7d2939d103987dfd1dee5b6d3ed0b5b27bd',
   ],
   [
     'Station inspector lane (172 cards)',

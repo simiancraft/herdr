@@ -52,6 +52,8 @@ function renderToolbarAction(reducedMotion: boolean, onDeploy: () => void): Nati
 // Call host.dispose() when the view tears down.
 ```
 
+Herdr gives the keyboard to a pressed part that has a tab index, and only the host can take it back. A part drawn without a host therefore gets no tab index, unless you pass `tabIndex`; use that for a part whose keys your view reads itself.
+
 To use only the headless state machine and slot attributes without the GPUI adapter (for custom rendering or unit testing), call `buttonPrimitive.create({ id: 'toolbar-deploy', label: 'Deploy', onPress })` directly and read `instance.api` and `instance.part('root')`.
 
 ## Showing measurements

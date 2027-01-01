@@ -28,6 +28,7 @@ import {
   type PopupStateSlice,
   syncPopupState,
 } from '../../behaviors/popup.ts';
+import { isTypingKey } from '../../behaviors/typeahead.ts';
 import {
   type BaseSlotProps,
   definePrimitive,
@@ -191,7 +192,9 @@ export const triggerMenuPrimitive = definePrimitive({
         pendingFocus = edge;
         return true;
       }
-      return false;
+      if (!(popup.isOpen() && isTypingKey(event))) return false;
+      event.stopPropagation();
+      return true;
     };
 
     return {

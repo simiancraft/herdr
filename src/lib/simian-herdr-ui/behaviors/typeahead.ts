@@ -55,6 +55,14 @@ export function extractTypeaheadChar(event: KitKeyEvent, bufferActive: boolean):
 }
 
 /**
+ * True for a key of typing, which an open list or menu keeps even when nothing matches it.
+ * Space is none: it presses.
+ */
+export function isTypingKey(event: KitKeyEvent): boolean {
+  return event.key === 'Backspace' || extractTypeaheadChar(event, false) !== null;
+}
+
+/**
  * Creates a stateful timestamp-windowed typeahead matcher.
  */
 export function createTypeahead(options?: TypeaheadOptions): TypeaheadMatcher {

@@ -9393,10 +9393,11 @@ function createKitHost() {
     tabOrder.requestFocusSync();
     return created;
   };
+  const hasNativeEditor = (partAddress) => inputStates.has(partAddress) || textareaStates.has(partAddress);
   const tabOrder = createTabOrderCoordinator({
     ensureFocusHandle,
     getFocusHandle: (partAddress) => focusHandles.get(partAddress),
-    hasNativeEditor: (partAddress) => inputStates.has(partAddress) || textareaStates.has(partAddress),
+    hasNativeEditor,
     blurNativeEditors: (partAddress) => {
       inputStates.get(partAddress)?.blur();
       textareaStates.get(partAddress)?.blur();
@@ -9495,6 +9496,10 @@ function createKitHost() {
     isPartFocused: tabOrder.isPartFocused,
     focusedPartAddress: tabOrder.focusedPartAddress,
     hasFocusedPart: tabOrder.hasFocusedPart,
+    isTextFieldFocused: () => {
+      const focused = tabOrder.focusedPartAddress();
+      return focused !== null && hasNativeEditor(focused);
+    },
     beginTabOrderPass: tabOrder.beginTabOrderPass,
     registerTabStop: tabOrder.registerTabStop,
     unregisterTabStops: tabOrder.unregisterTabStops,
@@ -32297,7 +32302,7 @@ function renderPart(options) {
   const hostHasLiveFocus = hasHostFocusActivity(env.host);
   const isFocused = hostHasLiveFocus ? isKeyboardFocusable ? env.host?.isPartFocused(partAddress) === true : part2.focusMode === "active-descendant" ? options.focused === true || stateRecord.focused === true : options.focused === true : options.focused === true || stateRecord.focused === true || (isFocusable && env.host !== void 0 ? env.host.isPartFocused(partAddress) : false);
   let registeredTabStopAddress = null;
-  const resolvedTabOrder = isFocusable || options.tabIndex !== void 0 ? resolveTabOrder(part2, options.tabIndex, isNativeDisabled) : TAB_ORDER_NONE;
+  const resolvedTabOrder = isFocusable && env.host !== void 0 || options.tabIndex !== void 0 ? resolveTabOrder(part2, options.tabIndex, isNativeDisabled) : TAB_ORDER_NONE;
   if (resolvedTabOrder.tabIndex !== null) {
     el.tab_index(resolvedTabOrder.tabIndex);
     el.tab_stop(resolvedTabOrder.tabStop);
@@ -40737,6 +40742,69 @@ function createPopup(context, config) {
   };
 }
 
+// src/lib/simian-herdr-ui/behaviors/typeahead.ts
+function extractTypeaheadChar(event, bufferActive) {
+  if (event.modifiers.control || event.modifiers.alt || event.modifiers.platform) {
+    return null;
+  }
+  if (event.key === "Space") {
+    return bufferActive ? " " : null;
+  }
+  const ch = event.keyChar ?? (event.key.length === 1 ? event.key : "");
+  if (ch.length === 1 && ch > " ") {
+    return ch;
+  }
+  return null;
+}
+function isTypingKey(event) {
+  return event.key === "Backspace" || extractTypeaheadChar(event, false) !== null;
+}
+function createTypeahead(options) {
+  const timeoutMs = options?.timeoutMs !== void 0 && options.timeoutMs > 0 ? options.timeoutMs : 500;
+  let buffer = "";
+  let lastAtMs = -Infinity;
+  const activeBuffer = (nowMs) => {
+    if (nowMs - lastAtMs > timeoutMs) {
+      buffer = "";
+    }
+    return buffer;
+  };
+  const matchKey = (rawChar, candidates, currentKey, nowMs = Date.now()) => {
+    const ch = rawChar.toLowerCase();
+    if (ch.length === 0) return null;
+    const prev = activeBuffer(nowMs);
+    const nextBuf = `${prev}${ch}`;
+    buffer = nextBuf;
+    lastAtMs = nowMs;
+    const enabled = candidates.filter((c) => c.disabled !== true && c.text.trim().length > 0);
+    if (enabled.length === 0) return null;
+    const curIdx = currentKey !== null ? enabled.findIndex((c) => c.key === currentKey) : -1;
+    const isRepeatedSingleChar = nextBuf.length > 1 && [...nextBuf].every((letter) => letter === ch);
+    const query = isRepeatedSingleChar ? ch : nextBuf;
+    const startOffset = isRepeatedSingleChar || prev.length === 0 ? curIdx + 1 : Math.max(0, curIdx);
+    for (let step = 0; step < enabled.length; step += 1) {
+      const candidate = enabled[(startOffset + step) % enabled.length];
+      if (candidate?.text.trim().toLowerCase().startsWith(query)) {
+        return candidate.key;
+      }
+    }
+    return null;
+  };
+  return {
+    getBuffer: (nowMs = Date.now()) => activeBuffer(nowMs),
+    reset: () => {
+      buffer = "";
+      lastAtMs = -Infinity;
+    },
+    matchKey,
+    matchFromEvent: (event, candidates, currentKey, nowMs = Date.now()) => {
+      const ch = extractTypeaheadChar(event, activeBuffer(nowMs).length > 0);
+      if (ch === null) return null;
+      return matchKey(ch, candidates, currentKey, nowMs);
+    }
+  };
+}
+
 // src/lib/simian-herdr-ui/components/menu/menu.ts
 import { div as div15 } from "gpui-kit";
 
@@ -40944,66 +41012,6 @@ function keyToStep(rawKey, dir) {
     return dir !== "vertical" ? -1 : void 0;
   }
   return void 0;
-}
-
-// src/lib/simian-herdr-ui/behaviors/typeahead.ts
-function extractTypeaheadChar(event, bufferActive) {
-  if (event.modifiers.control || event.modifiers.alt || event.modifiers.platform) {
-    return null;
-  }
-  if (event.key === "Space") {
-    return bufferActive ? " " : null;
-  }
-  const ch = event.keyChar ?? (event.key.length === 1 ? event.key : "");
-  if (ch.length === 1 && ch > " ") {
-    return ch;
-  }
-  return null;
-}
-function createTypeahead(options) {
-  const timeoutMs = options?.timeoutMs !== void 0 && options.timeoutMs > 0 ? options.timeoutMs : 500;
-  let buffer = "";
-  let lastAtMs = -Infinity;
-  const activeBuffer = (nowMs) => {
-    if (nowMs - lastAtMs > timeoutMs) {
-      buffer = "";
-    }
-    return buffer;
-  };
-  const matchKey = (rawChar, candidates, currentKey, nowMs = Date.now()) => {
-    const ch = rawChar.toLowerCase();
-    if (ch.length === 0) return null;
-    const prev = activeBuffer(nowMs);
-    const nextBuf = `${prev}${ch}`;
-    buffer = nextBuf;
-    lastAtMs = nowMs;
-    const enabled = candidates.filter((c) => c.disabled !== true && c.text.trim().length > 0);
-    if (enabled.length === 0) return null;
-    const curIdx = currentKey !== null ? enabled.findIndex((c) => c.key === currentKey) : -1;
-    const isRepeatedSingleChar = nextBuf.length > 1 && [...nextBuf].every((letter) => letter === ch);
-    const query = isRepeatedSingleChar ? ch : nextBuf;
-    const startOffset = isRepeatedSingleChar || prev.length === 0 ? curIdx + 1 : Math.max(0, curIdx);
-    for (let step = 0; step < enabled.length; step += 1) {
-      const candidate = enabled[(startOffset + step) % enabled.length];
-      if (candidate?.text.trim().toLowerCase().startsWith(query)) {
-        return candidate.key;
-      }
-    }
-    return null;
-  };
-  return {
-    getBuffer: (nowMs = Date.now()) => activeBuffer(nowMs),
-    reset: () => {
-      buffer = "";
-      lastAtMs = -Infinity;
-    },
-    matchKey,
-    matchFromEvent: (event, candidates, currentKey, nowMs = Date.now()) => {
-      const ch = extractTypeaheadChar(event, activeBuffer(nowMs).length > 0);
-      if (ch === null) return null;
-      return matchKey(ch, candidates, currentKey, nowMs);
-    }
-  };
 }
 
 // src/lib/simian-herdr-ui/components/keyboard-hint/keyboard-hint.ts
@@ -41281,10 +41289,8 @@ var menuPrimitive = definePrimitive({
       }
       const candidates = roving.items().map((c) => ({ key: c.key, text: c.props.label, disabled: c.disabled }));
       const matched = typeahead.matchFromEvent(event, candidates, fromKey);
-      if (matched !== null) {
-        event.stopPropagation();
-        roving.focus(matched);
-      }
+      if (isTypingKey(event)) event.stopPropagation();
+      if (matched !== null) roving.focus(matched);
     };
     return {
       roving,
@@ -41635,7 +41641,9 @@ var triggerMenuPrimitive = definePrimitive({
         pendingFocus = edge;
         return true;
       }
-      return false;
+      if (!(popup.isOpen() && isTypingKey(event))) return false;
+      event.stopPropagation();
+      return true;
     };
     return {
       isOpen: () => isVisible(context.store.get()),
@@ -42315,7 +42323,6 @@ function rosterControls(t, view, width, handle, focused, enabled, first, reduced
             open: view.sortCursor !== null,
             onOpenChange: (open) => {
               view.sortCursor = open ? view.order : null;
-              view.onSortPressed?.();
             },
             items: orderKeys(enabled).map((key) => ({
               id: key,
@@ -43418,11 +43425,6 @@ var AgentRosterView = class {
     return data;
   }
   sortCursor = null;
-  /**
-   * Called when a press opened or closed the Sort list. Herdr gives the keyboard to the pressed
-   * button, but this screen reads the keys of its button and its list itself.
-   */
-  onSortPressed = null;
   sortKey(key, handle) {
     if (!this.sortCursor) return false;
     const keys = orderKeys(this.enabled);
@@ -59926,13 +59928,17 @@ function renderSettingsDataSection(props2) {
   const coverage = summarizeAgentUsageCoverage(snapshot, index, usageStatus);
   props2.reveal(focusedMemberId, CARD_OF_CONTROL.indexOf(focusedMemberId));
   const switchRow = h_flex71().w_full().items_center().justify_between().gap(SPACE.s12).child(
-    renderSwitch(kitContext2, {
-      id: AGENT_USAGE_SWITCH_ID,
-      checked: usageStatus.enabled,
-      label: AGENT_USAGE_SWITCH_LABEL,
-      focused: focusedMemberId === AGENT_USAGE_SWITCH_ID,
-      onCheckedChange: (next) => props2.onToggleEnabled(next)
-    })
+    // Without a host: the page itself reads this switch's keys and draws its mark.
+    renderSwitch(
+      { ...kitContext2, host: void 0 },
+      {
+        id: AGENT_USAGE_SWITCH_ID,
+        checked: usageStatus.enabled,
+        label: AGENT_USAGE_SWITCH_LABEL,
+        focused: focusedMemberId === AGENT_USAGE_SWITCH_ID,
+        onCheckedChange: (next) => props2.onToggleEnabled(next)
+      }
+    )
   ).child(
     div101().id("settings-data-switch-state").text_size(TEXT_SIZE.compact).text_color(usageStatus.enabled ? t.cyan : t.textDim).child(usageStatus.enabled ? "On" : "Off")
   );
@@ -74680,7 +74686,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "edc8e9e491ffe938" : "source";
+var BUILD_MARK = true ? "72e0f3a391abcff1" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -74782,6 +74788,9 @@ var ComponentsLoader = class {
   }
   hasFocus() {
     return this.host.hasFocusedPart() || this.screen?.hasFocus() === true;
+  }
+  leavesPageKeys() {
+    return this.host.hasFocusedPart() || this.screen?.leavesPageKeys() === true;
   }
   hasActiveModal() {
     return this.screen?.hasActiveModal() ?? false;
@@ -79724,9 +79733,9 @@ var FocusController = class {
   }
   /** A pressed part of the page gives the keyboard back; false when none holds it. */
   takeFromPagePart() {
-    const { pageParts } = this.deps;
-    if (pageParts?.hasFocus() !== true) return false;
-    pageParts.clearFocus();
+    const part2 = this.deps.pageParts?.find((parts) => parts.hasFocus());
+    if (part2 === void 0) return false;
+    part2.clearFocus();
     this.takeKeysFromPress();
     return true;
   }
@@ -94910,7 +94919,13 @@ var SimianSpace = class extends View5 {
       focusBoundary: (edge, cx) => this.kitScreen().focusBoundary(edge, cx),
       moveFocus: (direction, cx) => this.kitScreen().moveFocus(direction, cx)
     },
-    pageParts: this.systemDay
+    pageParts: [
+      this.systemDay,
+      {
+        hasFocus: () => this.components.leavesPageKeys(),
+        clearFocus: () => this.components.clearFocus()
+      }
+    ]
   });
   handlers = createSurfaceHandlers({
     guardClick: (fn) => this.pointer.guardClick(fn),
@@ -94962,7 +94977,6 @@ var SimianSpace = class extends View5 {
     this.components.init(cx);
     if (isSection(cameraFields(this.nav.camera), "components")) this.components.enter();
     this.activity.init(cx, () => this.focus.focusRoot());
-    this.agentsView.onSortPressed = () => this.focus.takeKeysFromPress();
     this.handles.init({
       onInputFocus: (kind) => this.focus.onInputFocus(kind),
       onInputBlur: (kind) => this.focus.onInputBlur(kind),
