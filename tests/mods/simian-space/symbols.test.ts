@@ -20,7 +20,6 @@ const TO_DO: readonly string[] = [
   'runtime/registered-factory-card.ts',
   'runtime/registration-view.ts',
   'views/agents/parts/roster-controls.ts',
-  'views/settings/sections/data.ts',
   'views/settings/sections/guide.ts',
   'views/shell/top-bar.ts',
   'views/universe/dock/shuttle.ts',
