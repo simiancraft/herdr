@@ -53,6 +53,7 @@ import {
   describeActiveDatum,
   describeChart,
   formatChartNumber,
+  formatChartValue,
   handleChartDatumKey,
   renderChartEmpty,
   renderChartHeader,
@@ -628,7 +629,7 @@ function buildCenterOverlayNodes(
 
   if (activeRing !== undefined) {
     primaryText = formatPercent(activeRing.percent);
-    const valText = formatRingValue(activeRing.value, formatValue);
+    const valText = formatChartValue(activeRing.value, formatValue);
     const unitSuffix = unit !== undefined && unit.length > 0 ? ` ${unit}` : '';
     secondaryText = `${activeRing.label} · ${valText}${unitSuffix}`;
   } else {
@@ -682,8 +683,8 @@ function buildLegendNode(
 
   const items = rings.map((ring) => {
     const isActive = activeRingIndex === ring.seriesIndex;
-    const valueText = formatRingValue(ring.value, formatValue);
-    const maxText = formatRingValue(ring.max, formatValue);
+    const valueText = formatChartValue(ring.value, formatValue);
+    const maxText = formatChartValue(ring.max, formatValue);
     const percentText = formatPercent(ring.percent);
     const readoutText = `${valueText} / ${maxText}${unitSuffix} (${percentText})`;
 
@@ -733,7 +734,7 @@ function buildTooltipSubtitle(
   unit: string | undefined,
   formatValue: ((value: number) => string) | undefined,
 ): string {
-  const maxText = formatRingValue(ring.max, formatValue);
+  const maxText = formatChartValue(ring.max, formatValue);
   const unitSuffix = unit !== undefined && unit.length > 0 ? ` ${unit}` : '';
   return `${formatPercent(ring.percent)} of ${maxText}${unitSuffix}`;
 }
@@ -747,7 +748,7 @@ function buildTooltipRows(
     {
       id: ring.id,
       label: ring.label,
-      value: formatRingValue(ring.value, formatValue),
+      value: formatChartValue(ring.value, formatValue),
       unit,
       seriesIndex: ring.seriesIndex,
       colorKey: ring.colorKey,
@@ -755,14 +756,6 @@ function buildTooltipRows(
       highlighted: true,
     },
   ];
-}
-
-function formatRingValue(
-  value: number,
-  formatValue: ((value: number) => string) | undefined,
-): string {
-  if (formatValue !== undefined) return formatValue(value);
-  return formatChartNumber(value);
 }
 
 function formatPercent(percent: number): string {

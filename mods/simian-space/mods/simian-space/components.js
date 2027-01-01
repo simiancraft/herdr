@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "02b0f51ae9cc4d35" : "source";
+var BUILD_MARK = true ? "ae5a16911540db0a" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -24696,6 +24696,9 @@ function createChartMemo() {
 }
 function formatChartNumber(value) {
   return String(Number.isInteger(value) ? value : Math.round(value * 100) / 100);
+}
+function formatChartValue(value, formatValue2) {
+  return formatValue2 !== void 0 ? formatValue2(value) : formatChartNumber(value);
 }
 function buildSeriesRows(series, readValue, unit, format) {
   return series.map(({ id, label: label2, seriesIndex, colorKey, marker }, index) => {
@@ -53591,7 +53594,7 @@ function buildActiveSliceTooltipRow(slice, unit, formatValue2) {
   return {
     id: slice.id,
     label: slice.label,
-    value: formatDisplayValue(slice.value, formatValue2),
+    value: formatChartValue(slice.value, formatValue2),
     unit,
     seriesIndex: slice.seriesIndex,
     colorKey: slice.colorKey,
@@ -53602,11 +53605,8 @@ function buildActiveSliceTooltipRow(slice, unit, formatValue2) {
 function buildShareSubtitle(percent, total, unit, formatValue2) {
   return `${formatPercent2(percent)} of ${formatTotalWithUnit(total, unit, formatValue2)}`;
 }
-function formatDisplayValue(value, formatValue2) {
-  return formatValue2 !== void 0 ? formatValue2(value) : formatChartNumber(value);
-}
 function formatTotalWithUnit(value, unit, formatValue2) {
-  const formatted = formatDisplayValue(value, formatValue2);
+  const formatted = formatChartValue(value, formatValue2);
   if (unit === void 0 || unit.length === 0) return formatted;
   return unit === "%" ? `${formatted}%` : `${formatted} ${unit}`;
 }
@@ -56474,7 +56474,7 @@ function buildCenterOverlayNodes(id, rings, activeRing, centerLabel, unit, forma
   let secondaryText;
   if (activeRing !== void 0) {
     primaryText = formatPercent3(activeRing.percent);
-    const valText = formatRingValue(activeRing.value, formatValue2);
+    const valText = formatChartValue(activeRing.value, formatValue2);
     const unitSuffix = unit !== void 0 && unit.length > 0 ? ` ${unit}` : "";
     secondaryText = `${activeRing.label} · ${valText}${unitSuffix}`;
   } else {
@@ -56493,8 +56493,8 @@ function buildLegendNode3(id, rings, activeRingIndex, unit, formatValue2, instan
   const unitSuffix = unit !== void 0 && unit.length > 0 ? ` ${unit}` : "";
   const items = rings.map((ring) => {
     const isActive = activeRingIndex === ring.seriesIndex;
-    const valueText = formatRingValue(ring.value, formatValue2);
-    const maxText = formatRingValue(ring.max, formatValue2);
+    const valueText = formatChartValue(ring.value, formatValue2);
+    const maxText = formatChartValue(ring.max, formatValue2);
     const percentText = formatPercent3(ring.percent);
     const readoutText = `${valueText} / ${maxText}${unitSuffix} (${percentText})`;
     const labelNode = div85().id(`${id}-legend-label-${ring.id}`).flex_1().text_size(tokens.fontSize.xs).line_height(smHeight).font_weight(isActive ? tokens.fontWeight.semibold : tokens.fontWeight.regular).text_color(isActive ? tokens.colors.foreground : tokens.colors.soft).child(ring.label);
@@ -56522,7 +56522,7 @@ function buildLegendNode3(id, rings, activeRingIndex, unit, formatValue2, instan
   });
 }
 function buildTooltipSubtitle(ring, unit, formatValue2) {
-  const maxText = formatRingValue(ring.max, formatValue2);
+  const maxText = formatChartValue(ring.max, formatValue2);
   const unitSuffix = unit !== void 0 && unit.length > 0 ? ` ${unit}` : "";
   return `${formatPercent3(ring.percent)} of ${maxText}${unitSuffix}`;
 }
@@ -56531,7 +56531,7 @@ function buildTooltipRows(ring, unit, formatValue2) {
     {
       id: ring.id,
       label: ring.label,
-      value: formatRingValue(ring.value, formatValue2),
+      value: formatChartValue(ring.value, formatValue2),
       unit,
       seriesIndex: ring.seriesIndex,
       colorKey: ring.colorKey,
@@ -56539,10 +56539,6 @@ function buildTooltipRows(ring, unit, formatValue2) {
       highlighted: true
     }
   ];
-}
-function formatRingValue(value, formatValue2) {
-  if (formatValue2 !== void 0) return formatValue2(value);
-  return formatChartNumber(value);
 }
 function formatPercent3(percent) {
   const rounded = Math.round(percent * 10) / 10;

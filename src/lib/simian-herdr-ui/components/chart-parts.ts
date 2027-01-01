@@ -467,6 +467,14 @@ export function formatChartNumber(value: number): string {
   return String(Number.isInteger(value) ? value : Math.round(value * 100) / 100);
 }
 
+/** Writes a value the way the caller asked for, or as a plain number. */
+export function formatChartValue(
+  value: number,
+  formatValue: ChartNumberFormat | undefined,
+): string {
+  return formatValue !== undefined ? formatValue(value) : formatChartNumber(value);
+}
+
 /** Makes a tooltip row for every series; a value that is not known stays `null`. */
 export function buildSeriesRows(
   series: readonly ChartSeriesIdentity[],
