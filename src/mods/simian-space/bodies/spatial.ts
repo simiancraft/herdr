@@ -1,5 +1,6 @@
 import type { Context, NativeElement } from 'gpui-kit';
 import type { ActionAvailability } from '../model/actions.ts';
+import type { WayIn } from '../model/nav/way-in.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type {
   Body,
@@ -55,6 +56,9 @@ export interface SpatialProps {
   reveal: SelectionTarget | null;
   showOther: (target: SelectionTarget, cx: Context) => void;
   select: (target: SelectionTarget, cx: Context) => void;
+  /** A click on something with a view of its own: the first chooses it, a double click opens it. */
+  pressPlace: (target: SelectionTarget, clickCount: number, cx: Context) => void;
+  enterPlace: (way: WayIn, cx: Context) => void;
   terminalAction: (body: Body) => ActionAvailability;
   openTerminal: (body: Body, cx: Context) => void;
   focusAction: (body: Body) => ActionAvailability;

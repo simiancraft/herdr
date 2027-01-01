@@ -28,7 +28,7 @@ describe('resolveColdStartSystem', () => {
   test('prefers the active system with its machine name, falls back honestly to system with agents, or returns null when empty', () => {
     const snapshot = makeSnapshot();
     const activePick = resolveColdStartSystem(snapshot);
-    expect(activePick?.heading).toBe('Current system');
+    expect(activePick?.heading).toBe('You are here');
     expect(activePick?.system.id).toBe('sys-alpha');
     expect(activePick?.machineName).toBe(activePick?.system.machineName);
 
@@ -127,7 +127,7 @@ describe('resolveColdStartSystem', () => {
         { ...second, id: 'sys-second-active', active: true },
       ],
     });
-    expect(twoActive?.heading).toBe('Current system');
+    expect(twoActive?.heading).toBe('You are here');
     expect(twoActive?.system.id).toBe('sys-first-active');
 
     // Equal attentionCount -> higher liveWorkingCount wins (both orders tested)

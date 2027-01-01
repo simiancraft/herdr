@@ -5,16 +5,20 @@ import { MoonRings } from '../model/body/moon-rings.ts';
 import { OrbitPhases } from '../model/body/orbit-rate.ts';
 import { miniSize } from '../model/nav/minimap.ts';
 import type { NavAction, NavState } from '../model/nav/state.ts';
+import { type WayIn, wayInto } from '../model/nav/way-in.ts';
+import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget, SimianSpaceSnapshot } from '../model/types.ts';
 import type { UiTokens } from '../ui/tokens.ts';
+import type { PlaceHandlers } from '../views/atlas/door.ts';
 import { AtlasView } from '../views/atlas/index.ts';
+import { keyFor } from '../views/atlas/positions.ts';
 import { TreeView } from '../views/tree/index.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
 import { makePlanet, type Projection, spatialStage } from '../views/universe/spatial-stage.ts';
 import type { UniverseCanvasProps } from '../views/universe/types.ts';
 import type { AgentWorlds } from './agent-worlds.ts';
 import { Minimap } from './minimap.ts';
-import { MapCamera } from './spatial-camera.ts';
+import { MapCamera, type MapPlace } from './spatial-camera.ts';
 
 type ExplorerTarget = Extract<
   SelectionTarget,
@@ -75,6 +79,13 @@ export class Explorer {
     this.switchTab = switchTab;
     this.worlds = worlds;
     this.select = select;
+  }
+  /** The mark of what is chosen on the map, in the small map's words; empty elsewhere. */
+  get chosenKey(): string {
+    return this.mode === 'atlas' ? keyFor(this.chosen) : '';
+  }
+  wayIn(index: SnapshotIndex): WayIn | null {
+    return this.mode === 'atlas' ? wayInto(this.chosen, index) : null;
   }
   get movingMap() {
     return this.mode === 'atlas' && this.tick !== null && !this.frozen;
@@ -175,16 +186,19 @@ export class Explorer {
         : null;
     this.chosen = this.reveal ?? { kind: 'none' };
   }
-  private readonly mapOrigins = new WeakMap<object, SelectionTarget>();
-  // Navigation records the scale. Remember whether that scale was drawn as a map.
-  restoreMap(prev: NavState, next: NavState, action: NavAction) {
+  private readonly mapOrigins = new WeakMap<
+    object,
+    { readonly chosen: SelectionTarget; readonly place?: MapPlace }
+  >();
+  // Navigation records the scale. Remember whether that scale was drawn as a map, and its place.
+  restoreMap(prev: NavState, next: NavState, action: NavAction, index: SnapshotIndex) {
     this.rings.visit(next.camera);
     const entry = next.history.at(-1);
     if (prev.camera.tab === 'tree' && next.camera.tab !== 'tree') {
       this.tree.leave();
       this.cameras.tree.stop();
       if (entry && entry !== prev.history.at(-1) && action.type !== 'back')
-        this.mapOrigins.set(entry, this.chosen);
+        this.mapOrigins.set(entry, { chosen: this.chosen });
     }
     const last = prev.history.at(-1);
     if (
@@ -194,7 +208,7 @@ export class Explorer {
     ) {
       this.mode = 'tree';
       this.reveal = null;
-      this.chosen = this.mapOrigins.get(last) ?? { kind: 'none' };
+      this.chosen = this.mapOrigins.get(last)?.chosen ?? { kind: 'none' };
       return true;
     }
     if (
@@ -204,13 +218,14 @@ export class Explorer {
       entry !== prev.history.at(-1) &&
       action.type !== 'back'
     )
-      this.mapOrigins.set(entry, this.chosen);
+      this.mapOrigins.set(entry, { chosen: this.chosen, place: this.cameras.atlas.place });
     if (action.type !== 'back' || !last || next.history.length >= prev.history.length) return false;
-    const selection = this.mapOrigins.get(last);
-    if (!selection) return false;
+    const origin = this.mapOrigins.get(last);
+    if (!origin) return false;
     this.mode = 'atlas';
     this.reveal = null;
-    this.chosen = selection;
+    this.chosen = isListed(origin.chosen, index) ? origin.chosen : { kind: 'none' };
+    if (origin.place) this.cameras.atlas.returnTo(origin.place);
     return true;
   }
   returnToUniverse(snapshot: SimianSpaceSnapshot) {
@@ -225,11 +240,14 @@ export class Explorer {
     }
   }
   cards() {
+    // The second press of a double click still holds the map, and its release comes too late.
+    this.cameras.atlas.stop();
     this.mode = 'cards';
     this.frozen = null;
   }
   render(
     props: UniverseCanvasProps & {
+      placeHandlers: PlaceHandlers;
       miniFocus?: string | null;
       /** A band that stands above the switch and takes its height from the scene. */
       band?: { readonly node: NativeElement; readonly height: number } | undefined;
@@ -317,14 +335,20 @@ export class Explorer {
       selection,
       machineSlots: this.machineSlots,
       select: (target: SelectionTarget, cx: Context) => {
+        // A release on a map that has just been left.
+        if (this.mode !== mode) return;
         this.chosen = target;
         if (target.kind === 'exchange' || (mode === 'tree' && target.kind === 'body'))
           this.select(target, cx);
         else if (props.selection.kind !== 'none') this.select({ kind: 'none' }, cx);
         else cx.notify();
       },
-      showOther: (target: SelectionTarget, cx: Context) =>
-        change(mode === 'tree' ? 'atlas' : 'tree', cx, target),
+      pressPlace: (target: SelectionTarget, clickCount: number, cx: Context) =>
+        props.placeHandlers.onPressPlace(target, clickCount, () => p.select(target, cx), cx),
+      enterPlace: props.placeHandlers.onEnterPlace,
+      showOther: (target: SelectionTarget, cx: Context) => {
+        if (this.mode === mode) change(mode === 'tree' ? 'atlas' : 'tree', cx, target);
+      },
       terminalAction:
         props.terminalAction ?? (() => ({ available: false, reason: 'Live terminal unavailable' })),
       openTerminal: props.openTerminal ?? (() => {}),
@@ -397,5 +421,18 @@ export class Explorer {
           )
           .child(mini)
       : stage;
+  }
+}
+
+function isListed(target: SelectionTarget, index: SnapshotIndex): boolean {
+  switch (target.kind) {
+    case 'machine':
+      return index.machineById.has(target.machineId);
+    case 'system':
+      return index.systemById.has(target.systemId);
+    case 'body':
+      return index.bodyById.has(target.bodyId);
+    default:
+      return true;
   }
 }

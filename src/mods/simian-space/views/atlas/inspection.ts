@@ -14,6 +14,7 @@ import { formatConnection, formatMachineWorkingValue } from '../../model/format/
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { formatAgeLabel } from '../../model/format/time.ts';
 import { usageText } from '../../model/format/usage.ts';
+import { wayInto } from '../../model/nav/way-in.ts';
 import { STATUS_PRESENTATION } from '../../model/presentation.ts';
 import { button } from '../../ui/button.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
@@ -65,6 +66,19 @@ export function inspect(
             onClick: (cx) => p.select({ kind: 'none' }, cx),
           }),
         ),
+    );
+  const way = wayInto(site.target, p.index);
+  if (way)
+    panel.child(
+      button(t, {
+        id: 'atlas-way-in',
+        size: 'compact',
+        tone: 'accent',
+        icon: way.icon,
+        label: way.label,
+        tooltip: way.tooltip,
+        onClick: (cx) => p.enterPlace(way, cx),
+      }).accessibility_label(way.tooltip),
     );
   for (const text of detail(p, site, rate))
     panel.child(

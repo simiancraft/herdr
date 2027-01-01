@@ -82,6 +82,8 @@ export interface FocusControllerDeps {
   onResetClickSuppression: () => void;
   openUrl?: (url: string, cx: Context) => { readonly error: string | null };
   onMinimap?: (key: string, cx: Context) => void;
+  /** Enter without a visible mark: opens what is chosen on the map, false when nothing is. */
+  onEnterChosen?: (cx: Context) => boolean;
   onShowActivity?: () => void;
   onToggleAgentUsage?: (cx: Context) => void;
   onRetrySaveAgentUsage?: (cx: Context) => void;
@@ -542,6 +544,14 @@ export class FocusController {
       case 'focus-action':
         if (intent.activationKey !== undefined) {
           this.heldActivationKeys.add(intent.activationKey);
+        }
+        if (
+          intent.activationKey === 'enter' &&
+          !this.state.visible &&
+          this.deps.onEnterChosen?.(cx) === true
+        ) {
+          cx.stop_propagation();
+          return;
         }
         this.performAction(intent.action, this.buildPath(), cx);
         return;

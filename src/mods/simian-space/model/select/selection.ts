@@ -86,18 +86,18 @@ export function activeFactory(
 
 /**
  * Resolves the primary system shortcut for the left rail on Universe overview.
- * Prefers a space Herdr marks `active: true` (labeled 'Current system'); otherwise falls
+ * Prefers a space Herdr marks `active: true` (labeled 'You are here'); otherwise falls
  * back to the highest-priority system with agents, labeled honestly as 'System with agents'.
  */
 export function resolveColdStartSystem(snapshot: SimianSpaceSnapshot): {
-  heading: 'Current system' | 'System with agents';
+  heading: 'You are here' | 'System with agents';
   system: System;
   machineName: string;
 } | null {
   const active = snapshot.systems.find((s) => s.active);
   if (active !== undefined) {
     return {
-      heading: 'Current system',
+      heading: 'You are here',
       system: active,
       machineName: active.machineName,
     };

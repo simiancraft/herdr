@@ -5,10 +5,12 @@ import { mapTokensPerMinute } from '../../model/body/orbit-rate.ts';
 import { formatAttentionBadge } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { miniSize } from '../../model/nav/minimap.ts';
+import { wayInto } from '../../model/nav/way-in.ts';
 import { STATUS_PRESENTATION } from '../../model/presentation.ts';
 import { isHostUnavailable } from '../../model/select/availability.ts';
 import type { SimianSpaceSnapshot } from '../../model/types.ts';
 import { HEADING_FONT, RULE, SPACE, TEXT_SIZE, toneColor } from '../../ui/tokens.ts';
+import { type Box, DOOR_SIDE, DoorAtPlace, planetPaths } from './door.ts';
 import { border } from './hulls.ts';
 import { detail, inspect } from './inspection.ts';
 import { AtlasPositions, keyFor, type Point, type Site } from './positions.ts';
@@ -16,6 +18,9 @@ import { fitProfile, placeAtFit, project } from './projection.ts';
 import { alpha, Galaxies } from './spiral.ts';
 import { domains, TerritoryPaths } from './territory.ts';
 import { traffic } from './traffic.ts';
+
+/** A sun can be pressed this far around, in pixels from side to side. */
+const SUN_AREA = 32;
 
 export interface Mark extends Point {
   tooltip?: string;
@@ -42,6 +47,8 @@ export class AtlasView {
   }
   private positions = new AtlasPositions();
   readonly galaxies = new Galaxies();
+  private readonly door = new DoorAtPlace();
+  private readonly suns: Suns = { marks: new Map(), pressed: null };
   prepare(snapshot: SimianSpaceSnapshot, returning = false) {
     const updated = this.positions.prepare(snapshot);
     const compact = returning ? this.positions.compactAlternative(snapshot) : null;
@@ -129,6 +136,8 @@ export class AtlasView {
     }
     canvas.children(domains(marks, p, this.borders, this.paths));
     canvas.children(tracks(p, marks, this.lanes));
+    this.suns.marks = marks;
+    canvas.children(sunAreas(p, this.suns));
     canvas.child(traffic(p, marks));
     const pose = [camera.x, camera.y, camera.zoom].join('/');
     const duration = pose === this.lastCamera && !p.reducedMotion ? p.glideMs : 0;
@@ -147,8 +156,8 @@ export class AtlasView {
       return el;
     };
     const labels: NativeElement[] = [];
-    const occupied: { x: number; y: number; w: number; h: number }[] = [];
-    const moving: typeof occupied = [];
+    const occupied: Box[] = [];
+    const moving: Box[] = [];
     const mini = miniSize(p.canvasWidth, 'atlas');
     occupied.push({
       x: p.canvasWidth - 19 - mini.width / 2,
@@ -157,14 +166,18 @@ export class AtlasView {
       h: mini.height + 56,
     });
     // Only fixed anchors can move the panel, so moving agents never dislodge a control.
-    const upperLeft = Array.from(marks.values()).some(
-      (m) =>
-        m.site.target.kind !== 'body' &&
-        m.x >= 0 &&
-        m.x < 300 &&
-        m.y <= p.canvasHeight &&
-        m.y + (m.site.target.kind === 'machine' ? m.radius + 50 : 0) > p.canvasHeight - 285,
-    );
+    const lowerLeft = (m: Mark) =>
+      m.site.target.kind !== 'body' &&
+      m.x >= 0 &&
+      m.x < 300 &&
+      m.y <= p.canvasHeight &&
+      m.y + (m.site.target.kind === 'machine' ? m.radius + 50 : 0) > p.canvasHeight - 285;
+    const way = picked ? wayInto(picked.site.target, p.index) : null;
+    // The chosen sun and its button come before others that the panel could cover.
+    const upperLeft =
+      picked && way && picked.x < 340 && (lowerLeft(picked) || picked.y < 340)
+        ? lowerLeft(picked)
+        : Array.from(marks.values()).some(lowerLeft);
     if (marks.has(selectedKey))
       occupied.push({ x: 150, y: upperLeft ? 0 : p.canvasHeight - 300, w: 290, h: 300 });
     const attention = new Set<string>();
@@ -188,6 +201,7 @@ export class AtlasView {
         h: 2 * r,
       });
     }
+    const worlds: NativeElement[] = [];
     for (const mark of marks.values()) {
       const { site, radius, color } = mark;
       if (!visible(p, mark, radius)) continue;
@@ -199,7 +213,8 @@ export class AtlasView {
         this.hints.get(site.key) ??
         ('role' in source ? [site.name, ...detail(p, site, undefined)].join('\n') : site.name);
       this.hints.set(site.key, mark.tooltip);
-      const box = buttonAt(p, mark, hit, 'atlas-point-')
+      const suns = 'role' in source ? undefined : this.suns;
+      const box = buttonAt(p, mark, hit, 'atlas-point-', { suns })
         .flex()
         .items_center()
         .justify_center()
@@ -247,7 +262,8 @@ export class AtlasView {
             .child(status.glyph),
         );
       }
-      canvas.child(glide(box));
+      if ('role' in source) worlds.push(glide(box));
+      else canvas.child(glide(box));
       candidates.push(mark);
     }
     const priority = (m: Mark) =>
@@ -267,11 +283,25 @@ export class AtlasView {
                   ? 4
                   : 5;
     candidates.sort((a, b) => priority(a) - priority(b));
+    let doorAt: Box | null = null;
+    const settleMoving = () => {
+      // The names of the machines stand by now, and every other name makes room for the button.
+      if (picked && way && visible(p, picked, picked.radius)) {
+        doorAt = this.door.place(p, picked, {
+          fixed: occupied,
+          moving,
+          orbits: planetPaths(marks),
+        });
+        occupied.push(doorAt);
+      } else this.door.leave();
+      occupied.push(...moving);
+    };
+    let settled = false;
     for (const mark of candidates) {
       const { site, radius, x, y } = mark;
-      if (mark.site.target.kind !== 'machine' && moving.length) {
-        occupied.push(...moving);
-        moving.length = 0;
+      if (mark.site.target.kind !== 'machine' && !settled) {
+        settled = true;
+        settleMoving();
       }
       const urgent = attention.has(site.key);
       const machine = site.target.kind === 'machine';
@@ -292,7 +322,9 @@ export class AtlasView {
       );
       const h = machine ? 43 : 22;
       if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
-      const gap = Math.max(radius, 8) + (machine ? 3 : 6);
+      const near = Math.max(radius, 8) + (machine ? 3 : 6);
+      // The button beside the chosen sun is a little taller than the sun; the name clears both.
+      const gap = selected && doorAt ? Math.max(near, DOOR_SIDE / 2 + 3) : near;
       // Try the nearest positions first. Only search additional rows when crowded.
       const rows = urgent || failed || site.target.kind === 'body' ? 5 : 0;
       slots: for (let slot = 0; slot < 4 + 2 * rows; slot++) {
@@ -315,6 +347,10 @@ export class AtlasView {
         break;
       }
     }
+    if (!settled) settleMoving();
+    // Planets and names come after the button, so neither is ever covered by it.
+    if (way && doorAt) canvas.child(glide(this.door.draw(p, way, doorAt)));
+    canvas.children(worlds);
     canvas.children(labels);
     const active = marks.get(selectedKey);
     if (active) {
@@ -363,23 +399,77 @@ function focus(p: SpatialProps, site: Site, cx?: Context) {
   p.camera.set((w + inset) / 2 - anchor.x * z, h / 2 + 22 - anchor.y * z, z, cx);
 }
 
-function buttonAt(
-  p: SpatialProps,
-  mark: Mark,
-  side: number,
-  id: string,
-  left = mark.x - side / 2,
-  top = mark.y - side / 2,
-  height = side,
-) {
+/**
+ * A sun is a dot of a few pixels, so the room around it answers for it too. These areas lie below
+ * everything that can be pressed for itself, and where two meet, the nearest sun is meant.
+ */
+function sunAreas(p: SpatialProps, suns: Suns): NativeElement[] {
+  const areas: NativeElement[] = [];
+  for (const mark of suns.marks.values()) {
+    if (mark.site.target.kind !== 'system' || mark.radius * 2 >= SUN_AREA) continue;
+    if (visible(p, mark, SUN_AREA / 2))
+      areas.push(buttonAt(p, mark, SUN_AREA, 'atlas-area-', { suns, hint: false }));
+  }
+  return areas;
+}
+
+function nearestTo(at: Point, mark: Mark, { marks }: Suns): Site {
+  let found = mark;
+  let least = Math.hypot(at.x - mark.x, at.y - mark.y);
+  for (const other of marks.values()) {
+    if (other.site.target.kind !== 'system') continue;
+    const dx = Math.abs(at.x - other.x);
+    const dy = Math.abs(at.y - other.y);
+    const reach = Math.max(SUN_AREA / 2, other.radius);
+    const distance = Math.hypot(dx, dy);
+    if (dx <= reach && dy <= reach && distance < least) {
+      found = other;
+      least = distance;
+    }
+  }
+  return found.site;
+}
+
+interface Suns {
+  marks: ReadonlyMap<string, Mark>;
+  pressed: Site | null;
+}
+
+interface ButtonPlace {
+  readonly left?: number;
+  readonly top?: number;
+  readonly height?: number;
+  readonly hint?: boolean;
+  /** Given where suns can stand close together: a press goes to the nearest of them. */
+  readonly suns?: Suns | undefined;
+}
+
+function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string, place: ButtonPlace = {}) {
+  const { left = mark.x - side / 2, top = mark.y - side / 2, height = side, suns } = place;
   const elId = id + mark.site.key;
   const el = div().absolute().left(left).top(top).w(side).h(height).id(elId).cursor_pointer();
-  if (!p.hoveredMessage) el.tooltip(mark.tooltip ?? mark.site.name);
-  return onPressClick(el, elId, (e, cx) => {
-    if (p.camera.dragged) return;
-    p.select(mark.site.target, cx);
-    if (e.click_count > 1) focus(p, mark.site, cx);
-  });
+  if (place.hint !== false && !p.hoveredMessage) el.tooltip(mark.tooltip ?? mark.site.name);
+  return onPressClick(
+    el,
+    elId,
+    (e, cx) => {
+      if (p.camera.dragged) return;
+      const site = suns?.pressed ?? mark.site;
+      if (wayInto(site.target, p.index)) {
+        p.pressPlace(site.target, e.click_count, cx);
+        return;
+      }
+      p.select(site.target, cx);
+      if (e.click_count > 1) focus(p, site, cx);
+    },
+    {
+      // The drawing is often replaced before the release, so the choice is made at the press.
+      onMouseDown: ({ local_position: at }) => {
+        if (suns)
+          suns.pressed = at ? nearestTo({ x: left + at.x, y: top + at.y }, mark, suns) : null;
+      },
+    },
+  );
 }
 
 function star({ radius, color }: Mark, light: Color) {
@@ -415,7 +505,11 @@ function label(
   const { site, color } = mark;
   const isMachine = site.target.kind === 'machine';
   const t = p.t;
-  const target = buttonAt(p, mark, w, 'atlas-label-', left, top, isMachine ? 43 : 22)
+  const target = buttonAt(p, mark, w, 'atlas-label-', {
+    left,
+    top,
+    height: isMachine ? 43 : 22,
+  })
     .flex()
     .flex_col()
     .justify_center()

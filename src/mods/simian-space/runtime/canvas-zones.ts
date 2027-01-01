@@ -26,6 +26,7 @@ import { renderAgentsTab } from '../views/agents/index.ts';
 import { renderAgentStrip } from '../views/agents/parts/agent-strip.ts';
 import { renderAgentTiles } from '../views/agents/parts/agent-tiles.ts';
 import type { AgentRosterView } from '../views/agents/roster-view.ts';
+import type { PlaceHandlers } from '../views/atlas/door.ts';
 import { renderActivity } from '../views/events/activity/screen.ts';
 import { renderEventsScreen, renderEventsTab } from '../views/events/index.ts';
 import { renderFactoryCanvas } from '../views/factory/index.ts';
@@ -78,7 +79,7 @@ interface FrameContext {
 }
 
 interface ActiveZoneHandlers {
-  universe: Parameters<typeof renderUniverseCanvas>[0]['handlers'];
+  universe: Parameters<typeof renderUniverseCanvas>[0]['handlers'] & PlaceHandlers;
   factory: Parameters<typeof renderFactoryCanvas>[0]['handlers'];
   secondary: Parameters<typeof renderAgentsTab>[0]['handlers'] &
     Parameters<typeof renderEventsTab>[0]['handlers'];
@@ -269,6 +270,7 @@ export function renderActiveCanvasZone(
         preferDirectoriesWhenEmpty: frame.modePresentation.preferDirectoriesWhenEmpty,
         nowMs,
         handlers: deps.handlers.universe,
+        placeHandlers: deps.handlers.universe,
       });
     }
     case 'factories':
