@@ -45,6 +45,8 @@ export interface LiveDataOptions {
   readonly isDemoMode: () => boolean;
   readonly onSyncBoardUrl: (url: string, submitted?: boolean) => void;
   readonly prepareActivity?: PrepareActivity;
+  /** Called whenever the agents are observed for the record. */
+  readonly onObserved?: (nowMs: number) => void;
 }
 
 /**
@@ -56,6 +58,9 @@ export class LiveData {
   readonly factorySettings: FactorySettings;
   readonly factoryLooks = new FactoryLooksController();
   private readonly history = new HistoryRecorder();
+  private readonly onObserved: ((nowMs: number) => void) | undefined;
+  /** Live has been looked at since the opening or since Demo; the clock carries it on. */
+  private isRecording = false;
   private readonly flow = new FlowRecord();
   private readonly activityRecord: ActivityRecord;
   private readonly lastVisit = new LastVisit();
@@ -70,6 +75,7 @@ export class LiveData {
 
   constructor(options: LiveDataOptions) {
     this.activityRecord = new ActivityRecord(options.prepareActivity);
+    this.onObserved = options.onObserved;
     this.factorySettings = new FactorySettings(this.liveFactories, options.onSyncBoardUrl);
     this.agentUsage = createSimianAgentUsagePoller({
       isDemoMode: options.isDemoMode,
@@ -161,7 +167,7 @@ export class LiveData {
     }
   }
 
-  tick(nav: NavState, cx: Context, onLiveInputObserved: (nowMs: number) => void): void {
+  tick(nav: NavState, cx: Context): void {
     this.snapshots.nowMs = Date.now();
     const visible = isWindowVisible();
     this.agentAway.noteVisibility(visible, this.snapshots.nowMs);
@@ -170,15 +176,7 @@ export class LiveData {
     const tickHost = loaderHost(cx);
     this.liveFactories.refresh(tickHost);
     if (!nav.demoMode) {
-      if (this.snapshots.cachedLiveInput) {
-        onLiveInputObserved(this.snapshots.nowMs);
-      }
-      this.history.tick(
-        this.snapshots.cachedLiveInput,
-        this.liveFactories.factories ?? [],
-        this.snapshots.nowMs,
-        cx,
-      );
+      this.record(this.snapshots.cachedLiveInput, this.snapshots.nowMs, cx);
       const input = readHerdrInput();
       this.agentUsage.maybePoll(input, tickHost);
       this.agentAway.maybePoll(input, tickHost);
@@ -194,6 +192,7 @@ export class LiveData {
       this.liveFactories.refresh(loaderHost(cx));
     }
     if (!nav.demoMode) {
+      if (!this.isRecording) this.recordFirst(cx);
       this.syncLiveFactoryLooks(loaderHost(cx));
       this.observeTasks();
       this.flow.tick(
@@ -210,7 +209,22 @@ export class LiveData {
     }
   }
 
+  // The clock's first tick comes 15 s after the opening; a short visit would leave nothing.
+  private recordFirst(cx: Context): void {
+    const input = readHerdrInput();
+    const { machines } = input;
+    if (machines.length === 0 || machines.some((machine) => machine.layout === 'loading')) return;
+    this.record(input, Date.now(), cx);
+  }
+
+  private record(input: LiveInput | null, nowMs: number, cx: Context): void {
+    this.isRecording = true;
+    if (input !== null) this.onObserved?.(nowMs);
+    this.history.tick(input, this.liveFactories.factories ?? [], nowMs, cx);
+  }
+
   leaveDemo(cx: Context): void {
+    this.isRecording = false;
     const host = loaderHost(cx);
     if (!isChecking()) {
       const input = readHerdrInput();

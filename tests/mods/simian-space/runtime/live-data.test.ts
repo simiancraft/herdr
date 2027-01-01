@@ -137,12 +137,65 @@ describe('LiveData coordinator', () => {
     expect(live.demoWork('orbital-west/t1', now)?.outcomes.length).toBeGreaterThan(5);
   });
 
+  test('records from the first look at the agents on, and nothing from before it', () => {
+    let layout = 'loading';
+    let status = 'working';
+    Object.assign(herdrMock, {
+      window: () => ({ visible: true }),
+      machines: () => [{ name: null, layout }],
+      terminals: () => [
+        { address: 't1', state: 'live', status, created_ms: 1_760_000_000_000, turn: 3 },
+      ],
+      // The record stays in memory, where the test reads it.
+      writeTextFile: () => new Promise(() => {}),
+    });
+    const observed: number[] = [];
+    const live = new LiveData({
+      isDemoMode: () => false,
+      onSyncBoardUrl: () => {},
+      onObserved: (nowMs) => observed.push(nowMs),
+    });
+    const nav = createInitialNavState({
+      demo: false,
+      initialTab: null,
+      initialSettingsSection: null,
+      initialScale: null,
+    });
+    const cx = makeFakeContext() as never;
+    const opened = Date.now();
+    live.start(nav, cx);
+    live.watch(nav, cx);
+    expect(live.unsavedHistory()).toEqual([]);
+
+    layout = 'ready';
+    live.watch(nav, cx);
+    live.watch(nav, cx);
+    const spans = () => live.unsavedHistory().flatMap((day) => day.spans);
+    const changes = () => live.unsavedHistory().flatMap((day) => day.changes);
+    expect(observed).toHaveLength(1);
+    expect(spans()).toEqual([{ startMs: observed[0] ?? 0, endMs: observed[0] ?? 0 }]);
+    expect(observed[0]).toBeGreaterThanOrEqual(opened);
+    expect(changes()).toMatchObject([{ from: null, to: 'working', turn: 3 }]);
+
+    // Demo records nothing; Live is looked at again at once, and not as it was before.
+    live.watch({ ...nav, demoMode: true }, cx);
+    expect(observed).toHaveLength(1);
+    status = 'done';
+    live.leaveDemo(cx);
+    live.watch(nav, cx);
+    expect(observed).toHaveLength(2);
+    expect(changes().at(-1)).toMatchObject({ from: 'working', to: 'done' });
+    live.close(cx);
+  });
+
   test('coordinates start, current, tick, watch, leaveDemo, and close through one surface', () => {
+    const observed: number[] = [];
     const syncedUrls: Array<{ url: string; submitted: boolean | undefined }> = [];
     let demoMode = false;
     const live = new LiveData({
       isDemoMode: () => demoMode,
       onSyncBoardUrl: (url, submitted) => syncedUrls.push({ url, submitted }),
+      onObserved: (nowMs) => observed.push(nowMs),
     });
 
     const nav = createInitialNavState({
@@ -171,14 +224,13 @@ describe('LiveData coordinator', () => {
 
     // Hidden window tick advances nowMs without notifying.
     herdrMock.window = () => ({ visible: false });
-    const observed: number[] = [];
-    live.tick(nav, cx as never, (nowMs) => observed.push(nowMs));
+    live.tick(nav, cx as never);
     expect(notifyCount).toBe(0);
     expect(observed).toEqual([]);
 
     // Visible window tick observes live input and notifies when no board auto-refresh runs.
     herdrMock.window = () => ({ visible: true });
-    live.tick({ ...nav, demoMode: false }, cx as never, (nowMs) => observed.push(nowMs));
+    live.tick({ ...nav, demoMode: false }, cx as never);
     expect(notifyCount).toBe(1);
     expect(observed.length).toBe(1);
 

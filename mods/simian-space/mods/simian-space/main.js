@@ -74687,7 +74687,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "257bb786ee3075c4" : "source";
+var BUILD_MARK = true ? "ac79e1c80ff33b5b" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -87918,6 +87918,9 @@ var LiveData = class {
   factorySettings;
   factoryLooks = new FactoryLooksController();
   history = new HistoryRecorder();
+  onObserved;
+  /** Live has been looked at since the opening or since Demo; the clock carries it on. */
+  isRecording = false;
   flow = new FlowRecord();
   activityRecord;
   lastVisit = new LastVisit();
@@ -87931,6 +87934,7 @@ var LiveData = class {
   agentTrails;
   constructor(options) {
     this.activityRecord = new ActivityRecord(options.prepareActivity);
+    this.onObserved = options.onObserved;
     this.factorySettings = new FactorySettings(this.liveFactories, options.onSyncBoardUrl);
     this.agentUsage = createSimianAgentUsagePoller({
       isDemoMode: options.isDemoMode
@@ -88004,7 +88008,7 @@ var LiveData = class {
       this.agentAway.maybePoll(input, host);
     }
   }
-  tick(nav, cx, onLiveInputObserved) {
+  tick(nav, cx) {
     this.snapshots.nowMs = Date.now();
     const visible2 = isWindowVisible();
     this.agentAway.noteVisibility(visible2, this.snapshots.nowMs);
@@ -88013,15 +88017,7 @@ var LiveData = class {
     const tickHost = loaderHost(cx);
     this.liveFactories.refresh(tickHost);
     if (!nav.demoMode) {
-      if (this.snapshots.cachedLiveInput) {
-        onLiveInputObserved(this.snapshots.nowMs);
-      }
-      this.history.tick(
-        this.snapshots.cachedLiveInput,
-        this.liveFactories.factories ?? [],
-        this.snapshots.nowMs,
-        cx
-      );
+      this.record(this.snapshots.cachedLiveInput, this.snapshots.nowMs, cx);
       const input = readHerdrInput();
       this.agentUsage.maybePoll(input, tickHost);
       this.agentAway.maybePoll(input, tickHost);
@@ -88036,6 +88032,7 @@ var LiveData = class {
       this.liveFactories.refresh(loaderHost(cx));
     }
     if (!nav.demoMode) {
+      if (!this.isRecording) this.recordFirst(cx);
       this.syncLiveFactoryLooks(loaderHost(cx));
       this.observeTasks();
       this.flow.tick(
@@ -88051,7 +88048,20 @@ var LiveData = class {
       cx.notify();
     }
   }
+  // The clock's first tick comes 15 s after the opening; a short visit would leave nothing.
+  recordFirst(cx) {
+    const input = readHerdrInput();
+    const { machines: machines2 } = input;
+    if (machines2.length === 0 || machines2.some((machine) => machine.layout === "loading")) return;
+    this.record(input, Date.now(), cx);
+  }
+  record(input, nowMs, cx) {
+    this.isRecording = true;
+    if (input !== null) this.onObserved?.(nowMs);
+    this.history.tick(input, this.liveFactories.factories ?? [], nowMs, cx);
+  }
   leaveDemo(cx) {
+    this.isRecording = false;
     const host = loaderHost(cx);
     if (!isChecking()) {
       const input = readHerdrInput();
@@ -95125,7 +95135,8 @@ var SimianSpace = class extends View5 {
       this.handles.syncBoardUrl(url);
       if (submitted) this.blurBoardUrl();
     },
-    prepareActivity: (view) => this.activity.prepare(view)
+    prepareActivity: (view) => this.activity.prepare(view),
+    onObserved: (nowMs) => this.agentsView.recordingStarted(nowMs)
   });
   systemDay = new SystemDayView({
     unsaved: () => this.live.unsavedHistory(),
@@ -95271,7 +95282,7 @@ var SimianSpace = class extends View5 {
       if (initialTab === "universe" && this.modProps.initialScale && this.modProps.initialScale !== "all")
         this.explorer.cards();
       this.clockTask = cx.timer.every(15e3, (tickCx) => {
-        this.live.tick(this.nav, tickCx, (nowMs) => this.agentsView.recordingStarted(nowMs));
+        this.live.tick(this.nav, tickCx);
       });
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
         if (!isWindowVisible()) {
