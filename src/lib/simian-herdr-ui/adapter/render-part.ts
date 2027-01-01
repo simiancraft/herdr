@@ -11,7 +11,6 @@ import {
   div,
   type Role as GpuiRole,
   type KeyEvent,
-  type Modifiers,
   type MouseButtonEvent,
   type MouseMoveEvent,
   type NativeElement,
@@ -20,7 +19,6 @@ import {
 import type {
   DefinedPrimitive,
   EvaluatedPart,
-  KitKeyEvent,
   KitModifiers,
   KitPointerEvent,
   KitWheelEvent,
@@ -50,6 +48,7 @@ import {
 } from './apply-skin.ts';
 import { clearClickGesture, onPressClick } from './click-gesture.ts';
 import { formatPartAddress, type KitHost } from './host.ts';
+import { toKitKeyEvent, toKitModifiers } from './key-event.ts';
 import { attachPartMeta, isPartMetaTrackingEnabled } from './meta.ts';
 import type { KitSign } from './sign.ts';
 import {
@@ -1048,76 +1047,6 @@ function notifyIfChangedOrPending(
   if ((changedNow || activated || gotKeys) && typeof cx.notify === 'function') {
     host?.scheduleFocusSync(cx);
     cx.notify();
-  }
-}
-
-function toKitModifiers(mods: Modifiers | undefined): KitModifiers {
-  return {
-    shift: mods?.shift === true,
-    control: mods?.control === true,
-    alt: mods?.alt === true,
-    platform: mods?.platform === true,
-  };
-}
-
-function toKitKeyEvent(ev: KeyEvent, cx: Context): KitKeyEvent {
-  let stopped = false;
-  return {
-    key: canonicalizeKeyName(ev.key),
-    keystroke: ev.keystroke,
-    keyChar: ev.key_char,
-    isHeld: ev.is_held === true,
-    modifiers: toKitModifiers(ev.modifiers),
-    stopPropagation: () => {
-      stopped = true;
-      cx.stop_propagation();
-    },
-    isPropagationStopped: () => stopped,
-  };
-}
-
-function canonicalizeKeyName(rawKey: string): string {
-  const lower = rawKey.toLowerCase();
-  switch (lower) {
-    case 'up':
-    case 'arrowup':
-      return 'ArrowUp';
-    case 'down':
-    case 'arrowdown':
-      return 'ArrowDown';
-    case 'left':
-    case 'arrowleft':
-      return 'ArrowLeft';
-    case 'right':
-    case 'arrowright':
-      return 'ArrowRight';
-    case 'home':
-      return 'Home';
-    case 'end':
-      return 'End';
-    case 'pageup':
-    case 'page_up':
-      return 'PageUp';
-    case 'pagedown':
-    case 'page_down':
-      return 'PageDown';
-    case 'enter':
-    case 'return':
-      return 'Enter';
-    case 'space':
-    case ' ':
-      return 'Space';
-    case 'escape':
-    case 'esc':
-      return 'Escape';
-    case 'tab':
-      return 'Tab';
-    case 'backspace':
-      return 'Backspace';
-    case 'delete':
-      return 'Delete';
-    default:
-      return rawKey;
   }
 }
 

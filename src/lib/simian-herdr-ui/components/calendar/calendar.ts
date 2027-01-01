@@ -9,6 +9,7 @@
 
 import { type Context, div, type KeyEvent, type NativeElement } from 'gpui-kit';
 import { formatPartAddress } from '../../adapter/host.ts';
+import { toKitKeyEvent } from '../../adapter/key-event.ts';
 import {
   type KitRenderContext,
   mountPrimitive,
@@ -181,27 +182,6 @@ const WEEKDAY_NAMES: readonly string[] = [
   'Friday',
   'Saturday',
 ];
-
-const KEY_ALIASES: Readonly<Record<string, string>> = {
-  up: 'ArrowUp',
-  arrowup: 'ArrowUp',
-  down: 'ArrowDown',
-  arrowdown: 'ArrowDown',
-  left: 'ArrowLeft',
-  arrowleft: 'ArrowLeft',
-  right: 'ArrowRight',
-  arrowright: 'ArrowRight',
-  home: 'Home',
-  end: 'End',
-  pageup: 'PageUp',
-  page_up: 'PageUp',
-  pagedown: 'PageDown',
-  page_down: 'PageDown',
-  enter: 'Enter',
-  return: 'Enter',
-  space: 'Space',
-  ' ': 'Space',
-};
 
 export const calendarPrimitive = definePrimitive({
   name: 'calendar',
@@ -619,7 +599,7 @@ export function renderCalendar(
   });
   if (gridEl !== null) {
     gridEl.on_key_down((keyEv: KeyEvent, cx: Context) => {
-      const kitEv = toGridKeyEvent(keyEv, cx);
+      const kitEv = toKitKeyEvent(keyEv, cx);
       const revBefore = instance.store.version();
       const prevFocused = instance.getState().focusedDate;
       gridPart.onKeyDown?.(kitEv);
@@ -695,26 +675,5 @@ function projectDayState(
     readOnly: s.readOnly,
     focused: s.focusedKey === iso,
     highlighted: current,
-  };
-}
-
-function toGridKeyEvent(ev: KeyEvent, cx: Context): KitKeyEvent {
-  let stopped = false;
-  return {
-    key: KEY_ALIASES[ev.key.toLowerCase()] ?? ev.key,
-    keystroke: ev.keystroke,
-    keyChar: ev.key_char,
-    isHeld: ev.is_held === true,
-    modifiers: {
-      shift: ev.modifiers?.shift === true,
-      control: ev.modifiers?.control === true,
-      alt: ev.modifiers?.alt === true,
-      platform: ev.modifiers?.platform === true,
-    },
-    stopPropagation: () => {
-      stopped = true;
-      cx.stop_propagation();
-    },
-    isPropagationStopped: () => stopped,
   };
 }

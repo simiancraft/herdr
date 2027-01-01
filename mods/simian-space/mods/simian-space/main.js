@@ -31756,6 +31756,75 @@ function paintVectorDecoration(dec, overlayId) {
   return added ? wrapper : null;
 }
 
+// src/lib/simian-herdr-ui/adapter/key-event.ts
+function toKitModifiers(mods) {
+  return {
+    shift: mods?.shift === true,
+    control: mods?.control === true,
+    alt: mods?.alt === true,
+    platform: mods?.platform === true
+  };
+}
+function toKitKeyEvent(ev, cx) {
+  let stopped = false;
+  return {
+    key: canonicalizeKeyName(ev.key),
+    keystroke: ev.keystroke,
+    keyChar: ev.key_char,
+    isHeld: ev.is_held === true,
+    modifiers: toKitModifiers(ev.modifiers),
+    stopPropagation: () => {
+      stopped = true;
+      cx.stop_propagation();
+    },
+    isPropagationStopped: () => stopped
+  };
+}
+function canonicalizeKeyName(rawKey) {
+  const lower = rawKey.toLowerCase();
+  switch (lower) {
+    case "up":
+    case "arrowup":
+      return "ArrowUp";
+    case "down":
+    case "arrowdown":
+      return "ArrowDown";
+    case "left":
+    case "arrowleft":
+      return "ArrowLeft";
+    case "right":
+    case "arrowright":
+      return "ArrowRight";
+    case "home":
+      return "Home";
+    case "end":
+      return "End";
+    case "pageup":
+    case "page_up":
+      return "PageUp";
+    case "pagedown":
+    case "page_down":
+      return "PageDown";
+    case "enter":
+    case "return":
+      return "Enter";
+    case "space":
+    case " ":
+      return "Space";
+    case "escape":
+    case "esc":
+      return "Escape";
+    case "tab":
+      return "Tab";
+    case "backspace":
+      return "Backspace";
+    case "delete":
+      return "Delete";
+    default:
+      return rawKey;
+  }
+}
+
 // src/lib/simian-herdr-ui/adapter/meta.ts
 var PART_META_MAP = /* @__PURE__ */ new WeakMap();
 var partMetaTrackingEnabled = false;
@@ -32488,73 +32557,6 @@ function notifyIfChangedOrPending(instance, revBefore, cx, activated = false, ho
   if ((changedNow || activated || gotKeys) && typeof cx.notify === "function") {
     host?.scheduleFocusSync(cx);
     cx.notify();
-  }
-}
-function toKitModifiers(mods) {
-  return {
-    shift: mods?.shift === true,
-    control: mods?.control === true,
-    alt: mods?.alt === true,
-    platform: mods?.platform === true
-  };
-}
-function toKitKeyEvent(ev, cx) {
-  let stopped = false;
-  return {
-    key: canonicalizeKeyName(ev.key),
-    keystroke: ev.keystroke,
-    keyChar: ev.key_char,
-    isHeld: ev.is_held === true,
-    modifiers: toKitModifiers(ev.modifiers),
-    stopPropagation: () => {
-      stopped = true;
-      cx.stop_propagation();
-    },
-    isPropagationStopped: () => stopped
-  };
-}
-function canonicalizeKeyName(rawKey) {
-  const lower = rawKey.toLowerCase();
-  switch (lower) {
-    case "up":
-    case "arrowup":
-      return "ArrowUp";
-    case "down":
-    case "arrowdown":
-      return "ArrowDown";
-    case "left":
-    case "arrowleft":
-      return "ArrowLeft";
-    case "right":
-    case "arrowright":
-      return "ArrowRight";
-    case "home":
-      return "Home";
-    case "end":
-      return "End";
-    case "pageup":
-    case "page_up":
-      return "PageUp";
-    case "pagedown":
-    case "page_down":
-      return "PageDown";
-    case "enter":
-    case "return":
-      return "Enter";
-    case "space":
-    case " ":
-      return "Space";
-    case "escape":
-    case "esc":
-      return "Escape";
-    case "tab":
-      return "Tab";
-    case "backspace":
-      return "Backspace";
-    case "delete":
-      return "Delete";
-    default:
-      return rawKey;
   }
 }
 function toKitPointerButtonEvent(ev, cx) {
@@ -77443,7 +77445,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "8ca2b45f0632443d" : "source";
+var BUILD_MARK = true ? "9a4b1afb80766930" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
