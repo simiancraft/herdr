@@ -268,7 +268,7 @@ describe('attention badges and working tooltip', () => {
         bodyCount: 2,
         machineConnection: 'unavailable',
       }),
-    ).toBe('1 needing input · Last known');
+    ).toBe('1 needs you · Last known');
     expect(
       formatSystemActivityLine({
         attentionCount: 2,
@@ -277,7 +277,7 @@ describe('attention badges and working tooltip', () => {
         bodyCount: 3,
         machineConnection: 'connected',
       }),
-    ).toBe('2 needing input');
+    ).toBe('2 need you');
     expect(
       formatSystemActivityLine({
         attentionCount: 0,

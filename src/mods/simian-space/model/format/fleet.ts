@@ -116,7 +116,7 @@ export function formatSystemWorkingPill(counts: {
 
 /**
  * Formats a system's activity summary line using the same host-based rule as the system card:
- * 1. Requests first: `'N needing input'`, with `' · Last known'` when every counted request is hosted on an unavailable machine.
+ * 1. Requests first: `'N needs you'` in the words of `attentionWords`, with `' · Last known'` when every counted request is hosted on an unavailable machine.
  * 2. Otherwise working via `formatSystemWorkingPill`.
  * 3. Otherwise `'quiet'` when bodies exist.
  * 4. Otherwise (zero bodies): `'no agents reported'` on an unavailable machine (absence of rows
@@ -129,11 +129,8 @@ export function formatSystemActivityLine(opts: {
   readonly bodyCount: number;
   readonly machineConnection: ConnectionState;
 }): string {
-  if (opts.attentionCount > 0) {
-    return opts.attentionLastKnown
-      ? `${opts.attentionCount} needing input · Last known`
-      : `${opts.attentionCount} needing input`;
-  }
+  const attention = attentionWords(opts.attentionCount, opts.attentionLastKnown);
+  if (attention) return attention.text;
   if (opts.working.live > 0 || opts.working.lastKnown > 0) {
     return formatSystemWorkingPill(opts.working).text;
   }

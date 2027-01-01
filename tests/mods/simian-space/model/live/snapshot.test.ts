@@ -1964,7 +1964,7 @@ describe('buildLiveSnapshot', () => {
     expect(mixedSnap.machines.find((m) => m.id === 'machine:alpha')?.liveWorkingCount).toBe(0);
     expect(mixedSnap.machines.find((m) => m.id === 'machine:alpha')?.lastKnownWorkingCount).toBe(1);
 
-    // 3. System whose only request is unavailable-hosted -> '1 needing input · Last known'
+    // 3. System whose only request is unavailable-hosted -> '1 needs you · Last known'
     const unavailableReqSnap = buildLiveSnapshot(
       makeInput({
         machines: [
@@ -2006,7 +2006,7 @@ describe('buildLiveSnapshot', () => {
             machineConnection: 'connected',
           })
         : null,
-    ).toBe('1 needing input · Last known');
+    ).toBe('1 needs you · Last known');
 
     // 4. All-idle unavailable system -> pill '0 working', activity line 'quiet'
     const idleUnavailableSnap = buildLiveSnapshot(
@@ -2113,7 +2113,7 @@ describe('buildLiveSnapshot', () => {
     expect(namedLocal?.attentionCount).toBe(1);
     expect(namedLocal?.systemIds).toEqual(['sys:local/sp-remote']);
 
-    // Local system stays live ('1 working'), remote 'local' system carries unavailable counts ('1 needing input · Last known')
+    // Local system stays live ('1 working'), remote 'local' system carries unavailable counts ('1 needs you · Last known')
     const homeSys = snap.systems.find((s) => s.id === 'sys:sp-home');
     const remoteLocalSys = snap.systems.find((s) => s.id === 'sys:local/sp-remote');
     expect(homeSys?.liveWorkingCount).toBe(1);

@@ -198,7 +198,8 @@ function parentCard(
   const failed =
     (machine ? index.attention.byMachine : index.attention.bySystem).get(node.value.id) ?? 0;
   const warning = attentionWords(count, false, { compact: true, failed });
-  const words = attentionWords(count, false, { failed })?.text;
+  // The line of a system says itself who needs the person; that of a machine does not.
+  const words = attentionWords(machine ? count : 0, false, { failed })?.text;
   const warningColor = count ? t.attentionBeacon : t.error;
   const source = machine
     ? (ART.galaxyVariants[

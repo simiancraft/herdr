@@ -208,7 +208,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Machine inspector (local machine with 3 systems)',
-    '720a45a6e1ae6a6bd7da04fe8d1c07486d2bce15e91c4bcc39ca72df47f95d70',
+    'bf55d3a560d7b5325ec2142f7fc57b76340d9d7c977fb8c2e0a3d801301866a5',
   ],
   [
     'Machine inspector (remote host with hosted-elsewhere helper row)',

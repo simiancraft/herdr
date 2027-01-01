@@ -4790,9 +4790,8 @@ function formatSystemWorkingPill(counts) {
   return { value: "0", label: "working", secondary: null, text: "0 working" };
 }
 function formatSystemActivityLine(opts) {
-  if (opts.attentionCount > 0) {
-    return opts.attentionLastKnown ? `${opts.attentionCount} needing input · Last known` : `${opts.attentionCount} needing input`;
-  }
+  const attention = attentionWords(opts.attentionCount, opts.attentionLastKnown);
+  if (attention) return attention.text;
   if (opts.working.live > 0 || opts.working.lastKnown > 0) {
     return formatSystemWorkingPill(opts.working).text;
   }
@@ -77541,7 +77540,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "0e8a68c65eb157a0" : "source";
+var BUILD_MARK = true ? "df10052e90d06d60" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -79885,7 +79884,7 @@ function parentCard(root, p, node, z, name, actions2) {
   const count = node.value.attentionCount;
   const failed = (machine ? index.attention.byMachine : index.attention.bySystem).get(node.value.id) ?? 0;
   const warning = attentionWords(count, false, { compact: true, failed });
-  const words = attentionWords(count, false, { failed })?.text;
+  const words = attentionWords(machine ? count : 0, false, { failed })?.text;
   const warningColor = count ? t.attentionBeacon : t.error;
   const source = machine ? ART.galaxyVariants[(p.machineSlots?.get(node.value.id) ?? p.snapshot.machines.findIndex((m) => m.id === node.value.id)) % ART.galaxyVariants.length] ?? ART.galaxy : ART.system;
   const counts = machine ? formatCountNoun(node.count, "system", "systems") : `${formatCountNoun(node.count, "planet", "planets")} · ${formatCountNoun(node.value.moonCount, "moon", "moons")}`;

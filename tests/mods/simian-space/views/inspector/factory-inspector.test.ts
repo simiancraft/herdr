@@ -882,7 +882,7 @@ describe('Inspector and Factory views', () => {
     expect(ashWorkSys).not.toBeNull();
     expect(ashReqSys).not.toBeNull();
     expect(collectText(ashWorkSys as RecordedNode)).toContain('2 working · Last known');
-    expect(collectText(ashReqSys as RecordedNode)).toContain('1 needing input · Last known');
+    expect(collectText(ashReqSys as RecordedNode)).toContain('1 needs you · Last known');
 
     const helper = snap.bodies.find((b) => b.address === 'ash/t2');
     expect(helper).toBeDefined();
