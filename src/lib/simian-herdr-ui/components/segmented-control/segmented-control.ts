@@ -15,6 +15,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import { createRovingFocus, type RovingFocusBehavior } from '../../behaviors/roving-focus.ts';
 import {
   type BaseSlotProps,
@@ -206,7 +207,7 @@ export const segmentedControlPrimitive = definePrimitive({
         const selected = s.value === key;
         const disabled = api.isItemDisabled(key, props.disabled);
         return {
-          id: `${id}-segment-${key.replace(/[^A-Za-z0-9_-]/g, '_')}`,
+          id: `${id}-segment-${idPart(key)}`,
           tabindex: String(api.roving.tabIndexFor(s, key, disabled)),
           'aria-checked': selected ? 'true' : 'false',
           'aria-posinset': String(props.index + 1),

@@ -19,6 +19,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import {
   type BaseSlotProps,
   definePrimitive,
@@ -433,7 +434,7 @@ export function renderPreferences(
   const tabItems: TabsItemInput[] = groups.map((group, idx) => {
     const gDirty = groupDirtyCounts[idx] ?? 0;
     const isActive = group.id === s.activeGroupId;
-    const safeGroup = sanitizeKey(group.id);
+    const safeGroup = idPart(group.id);
     return {
       value: group.id,
       label: gDirty > 0 ? `${group.title} (${gDirty})` : group.title,
@@ -521,7 +522,7 @@ function buildActiveGroupBody(
   id: string,
   density: KitDensity,
 ): NativeElement {
-  const safeGroup = sanitizeKey(group.id);
+  const safeGroup = idPart(group.id);
   const shared = { instance, context, density };
   const bodyChildren: (NativeElement | null)[] = [];
 
@@ -548,7 +549,7 @@ function buildActiveGroupBody(
       );
     }
 
-    const safeSetting = sanitizeKey(setting.id);
+    const safeSetting = idPart(setting.id);
     const committed = s.values[setting.id] ?? setting.defaultValue;
     const draft = s.draftValues[setting.id] ?? committed;
     const dirty = !Object.is(draft, committed);
@@ -1013,8 +1014,4 @@ function projectRootPartState(s: PreferencesStoreState): PreferencesRootPartStat
     disabled: s.disabled,
     readOnly: s.readOnly,
   };
-}
-
-function sanitizeKey(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9_-]/g, '_');
 }

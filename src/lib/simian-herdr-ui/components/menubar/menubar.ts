@@ -17,6 +17,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import { createRovingFocus, type RovingFocusBehavior } from '../../behaviors/roving-focus.ts';
 import {
   type BaseSlotProps,
@@ -531,7 +532,7 @@ export function renderMenubar(
 
     const popupEl = renderAnchoredPopup({
       motion: { owner: instance, env },
-      id: `${instance.id}-popup-${sanitizeKey(heading.id)}`,
+      id: `${instance.id}-popup-${idPart(heading.id)}`,
       trigger: triggerEl,
       open: isOpen,
       surface: surfaceEl,
@@ -603,9 +604,5 @@ function resolveMenuEdgeItemId(
 }
 
 function formatSubmenuId(instanceId: string, headingId: string): string {
-  return `${instanceId}-menu-${sanitizeKey(headingId)}`;
-}
-
-function sanitizeKey(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9_-]/g, '_');
+  return `${instanceId}-menu-${idPart(headingId)}`;
 }

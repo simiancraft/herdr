@@ -16,6 +16,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import { createRovingFocus, type RovingFocusBehavior } from '../../behaviors/roving-focus.ts';
 import {
   type BaseSlotProps,
@@ -238,7 +239,7 @@ export const tabsPrimitive = definePrimitive({
         const selected = s.value === key;
         const disabled = api.isTabDisabled(key, props.disabled);
         const panelMounted = selected || (props.keepMounted ?? s.keepMounted);
-        const safeKey = sanitizeKey(key);
+        const safeKey = idPart(key);
         return {
           id: `${id}-tab-${safeKey}`,
           tabindex: String(api.roving.tabIndexFor(s, key, disabled)),
@@ -277,7 +278,7 @@ export const tabsPrimitive = definePrimitive({
       }),
       attrs: (s, { id, key }) => {
         const selected = s.value === key;
-        const safeKey = sanitizeKey(key);
+        const safeKey = idPart(key);
         return {
           id: `${id}-panel-${safeKey}`,
           'aria-labelledby': `${id}-tab-${safeKey}`,
@@ -417,8 +418,4 @@ function projectTriggerState(
 
 function resolveInitialTabValue(items: readonly TabsItemInput[]): string {
   return items.find((item) => item.disabled !== true)?.value ?? items[0]?.value ?? '';
-}
-
-function sanitizeKey(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9_-]/g, '_');
 }

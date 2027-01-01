@@ -15,6 +15,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import { createRovingFocus, type RovingFocusBehavior } from '../../behaviors/roving-focus.ts';
 import {
   type BaseSlotProps,
@@ -282,7 +283,7 @@ export const carouselPrimitive = definePrimitive({
       props: SLIDE_SCHEMA,
       state: projectSlide,
       attrs: (s, { id, key, props }) => ({
-        id: `${id}-media-${cleanKey(key)}`,
+        id: `${id}-media-${idPart(key)}`,
         'data-state': props.unavailable === true ? 'unavailable' : 'ready',
         ...(s.index === props.index ? { 'data-selected': '' } : {}),
       }),
@@ -291,7 +292,7 @@ export const carouselPrimitive = definePrimitive({
       props: SLIDE_SCHEMA,
       state: projectSlide,
       attrs: (s, { id, key, props }) => ({
-        id: `${id}-caption-${cleanKey(key)}`,
+        id: `${id}-caption-${idPart(key)}`,
         'data-state': s.index === props.index ? 'active' : 'inactive',
         ...(s.index === props.index ? { 'data-selected': '' } : {}),
       }),
@@ -536,7 +537,7 @@ function slideAttrs(
   const selected = s.index === ctx.props.index;
   const disabled = s.disabled || ctx.props.disabled === true;
   return {
-    id: `${ctx.id}-slide-${cleanKey(ctx.key)}`,
+    id: `${ctx.id}-slide-${idPart(ctx.key)}`,
     tabindex: String(ctx.api.roving.tabIndexFor(s, ctx.key, disabled)),
     'aria-roledescription': 'slide',
     'aria-label': ctx.props.ariaLabel ?? formatPosition(ctx.props.index, s.count),
@@ -545,8 +546,4 @@ function slideAttrs(
     'data-state': selected ? 'active' : 'inactive',
     'data-index': String(ctx.props.index),
   };
-}
-
-function cleanKey(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9_-]/g, '_');
 }

@@ -24,6 +24,7 @@ import {
   initialAccordionDisclosureState,
   syncAccordionDisclosureState,
 } from '../../behaviors/disclosure.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import { createRovingFocus, type RovingFocusBehavior } from '../../behaviors/roving-focus.ts';
 import {
   type BaseSlotProps,
@@ -256,9 +257,9 @@ export const accordionPrimitive = definePrimitive({
         const locked = api.isLockedOpen(key);
         const panelMounted = open || (props.keepMounted ?? s.keepMounted);
         return {
-          id: `${id}-trigger-${sanitizeKey(key)}`,
+          id: `${id}-trigger-${idPart(key)}`,
           'aria-expanded': open ? 'true' : 'false',
-          ...(panelMounted ? { 'aria-controls': `${id}-panel-${sanitizeKey(key)}` } : {}),
+          ...(panelMounted ? { 'aria-controls': `${id}-panel-${idPart(key)}` } : {}),
           ...(disabled || locked ? { 'aria-disabled': 'true' } : {}),
           ...(props.pending === true ? { 'aria-busy': 'true', 'data-pending': '' } : {}),
           ...(props.selected === true ? { 'data-selected': '' } : {}),
@@ -311,8 +312,8 @@ export const accordionPrimitive = definePrimitive({
       attrs: (s, { id, key }) => {
         const open = s.value.includes(key);
         return {
-          id: `${id}-panel-${sanitizeKey(key)}`,
-          'aria-labelledby': `${id}-trigger-${sanitizeKey(key)}`,
+          id: `${id}-panel-${idPart(key)}`,
+          'aria-labelledby': `${id}-trigger-${idPart(key)}`,
           ...(!open ? { 'aria-hidden': 'true' } : {}),
           'data-state': open ? 'open' : 'closed',
         };
@@ -556,8 +557,4 @@ function projectAccordionItemState(
     locked: ctx.api.isLockedOpen(ctx.key),
     focused: storeState.focusedKey === ctx.key,
   };
-}
-
-function sanitizeKey(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9_-]/g, '_');
 }

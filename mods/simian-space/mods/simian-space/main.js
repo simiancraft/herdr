@@ -36687,8 +36687,8 @@ var SvgPlanetAssetStore = class {
   }
 };
 function assetId(key, size2) {
-  const safeKey2 = key.replace(/[^a-zA-Z0-9_-]/g, "_");
-  return `${safeKey2}-${size2}`;
+  const safeKey = key.replace(/[^a-zA-Z0-9_-]/g, "_");
+  return `${safeKey}-${size2}`;
 }
 function bakedTextureFileNames(hash2) {
   return {
@@ -38893,6 +38893,18 @@ function createPopup(context, config) {
 // src/lib/simian-herdr-ui/components/menu/menu.ts
 import { div as div14 } from "gpui-kit";
 
+// src/lib/simian-herdr-ui/behaviors/id-part.ts
+var MAX_KNOWN_KEYS = 2048;
+var knownKeys = /* @__PURE__ */ new Map();
+function idPart(key) {
+  const known = knownKeys.get(key);
+  if (known !== void 0) return known;
+  const part2 = key.replace(/[^A-Za-z0-9_-]/g, "_");
+  if (knownKeys.size >= MAX_KNOWN_KEYS) knownKeys.clear();
+  knownKeys.set(key, part2);
+  return part2;
+}
+
 // src/lib/simian-herdr-ui/behaviors/roving-focus.ts
 var HORIZONTAL_KEYS = ["ArrowLeft", "ArrowRight", "Home", "End"];
 var VERTICAL_KEYS = ["ArrowUp", "ArrowDown", "Home", "End"];
@@ -39581,7 +39593,7 @@ function renderMenu(context, options) {
     const checked = isItemChecked(s, props2.id, props2);
     const mark = props2.kind === "checkbox" && checked ? "✓" : props2.kind === "radio" && checked ? "●" : "";
     const shortcutNode = entry.shortcutKeys !== void 0 && entry.shortcutKeys.length > 0 ? renderKeyboardHint(context, {
-      id: `${options.id}-hint-${sanitizeKey(entry.id)}`,
+      id: `${options.id}-hint-${idPart(entry.id)}`,
       keys: entry.shortcutKeys,
       disabled: s.disabled || props2.disabled === true,
       density
@@ -39706,9 +39718,6 @@ function buildItemAttrs(s, ctx) {
 function sameRecord(a, b) {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
-}
-function sanitizeKey(raw) {
-  return raw.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
 // src/lib/simian-herdr-ui/components/trigger-menu/trigger-menu.ts
@@ -42336,7 +42345,7 @@ var carouselPrimitive = definePrimitive({
       props: SLIDE_SCHEMA,
       state: projectSlide,
       attrs: (s, { id, key, props: props2 }) => ({
-        id: `${id}-media-${cleanKey(key)}`,
+        id: `${id}-media-${idPart(key)}`,
         "data-state": props2.unavailable === true ? "unavailable" : "ready",
         ...s.index === props2.index ? { "data-selected": "" } : {}
       })
@@ -42345,7 +42354,7 @@ var carouselPrimitive = definePrimitive({
       props: SLIDE_SCHEMA,
       state: projectSlide,
       attrs: (s, { id, key, props: props2 }) => ({
-        id: `${id}-caption-${cleanKey(key)}`,
+        id: `${id}-caption-${idPart(key)}`,
         "data-state": s.index === props2.index ? "active" : "inactive",
         ...s.index === props2.index ? { "data-selected": "" } : {}
       })
@@ -42524,7 +42533,7 @@ function slideAttrs(s, ctx) {
   const selected = s.index === ctx.props.index;
   const disabled = s.disabled || ctx.props.disabled === true;
   return {
-    id: `${ctx.id}-slide-${cleanKey(ctx.key)}`,
+    id: `${ctx.id}-slide-${idPart(ctx.key)}`,
     tabindex: String(ctx.api.roving.tabIndexFor(s, ctx.key, disabled)),
     "aria-roledescription": "slide",
     "aria-label": ctx.props.ariaLabel ?? formatPosition(ctx.props.index, s.count),
@@ -42533,9 +42542,6 @@ function slideAttrs(s, ctx) {
     "data-state": selected ? "active" : "inactive",
     "data-index": String(ctx.props.index)
   };
-}
-function cleanKey(raw) {
-  return raw.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
 // src/mods/simian-space/bodies/moon.ts
@@ -43484,7 +43490,7 @@ var segmentedControlPrimitive = definePrimitive({
         const selected = s.value === key;
         const disabled = api.isItemDisabled(key, props2.disabled);
         return {
-          id: `${id}-segment-${key.replace(/[^A-Za-z0-9_-]/g, "_")}`,
+          id: `${id}-segment-${idPart(key)}`,
           tabindex: String(api.roving.tabIndexFor(s, key, disabled)),
           "aria-checked": selected ? "true" : "false",
           "aria-posinset": String(props2.index + 1),
@@ -74495,9 +74501,9 @@ var accordionPrimitive = definePrimitive({
         const locked = api.isLockedOpen(key);
         const panelMounted = open || (props2.keepMounted ?? s.keepMounted);
         return {
-          id: `${id}-trigger-${sanitizeKey2(key)}`,
+          id: `${id}-trigger-${idPart(key)}`,
           "aria-expanded": open ? "true" : "false",
-          ...panelMounted ? { "aria-controls": `${id}-panel-${sanitizeKey2(key)}` } : {},
+          ...panelMounted ? { "aria-controls": `${id}-panel-${idPart(key)}` } : {},
           ...disabled || locked ? { "aria-disabled": "true" } : {},
           ...props2.pending === true ? { "aria-busy": "true", "data-pending": "" } : {},
           ...props2.selected === true ? { "data-selected": "" } : {},
@@ -74550,8 +74556,8 @@ var accordionPrimitive = definePrimitive({
       attrs: (s, { id, key }) => {
         const open = s.value.includes(key);
         return {
-          id: `${id}-panel-${sanitizeKey2(key)}`,
-          "aria-labelledby": `${id}-trigger-${sanitizeKey2(key)}`,
+          id: `${id}-panel-${idPart(key)}`,
+          "aria-labelledby": `${id}-trigger-${idPart(key)}`,
           ...!open ? { "aria-hidden": "true" } : {},
           "data-state": open ? "open" : "closed"
         };
@@ -74726,9 +74732,6 @@ function projectAccordionItemState(storeState, ctx) {
     locked: ctx.api.isLockedOpen(ctx.key),
     focused: storeState.focusedKey === ctx.key
   };
-}
-function sanitizeKey2(raw) {
-  return raw.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
@@ -76379,7 +76382,7 @@ var autocompletePrimitive = definePrimitive({
           const highlighted = activeHighlightId(s, api.getMatches()) === key;
           const disabled = s.disabled || props2.disabled === true;
           return {
-            id: `${id}-suggestion-${sanitizeKey3(key)}`,
+            id: `${id}-suggestion-${idPart(key)}`,
             "aria-selected": highlighted ? "true" : "false",
             ...props2.posInSet !== void 0 ? { "aria-posinset": String(props2.posInSet) } : {},
             ...props2.setSize !== void 0 ? { "aria-setsize": String(props2.setSize) } : {},
@@ -76394,13 +76397,13 @@ var autocompletePrimitive = definePrimitive({
       suggestionLabel: sug({
         props: SUGGESTION_PROPS,
         state: projectSuggestionState,
-        attrs: (_s, { id, key }) => ({ id: `${id}-suggestionLabel-${sanitizeKey3(key)}` })
+        attrs: (_s, { id, key }) => ({ id: `${id}-suggestionLabel-${idPart(key)}` })
       }),
       suggestionMeta: sug({
         props: SUGGESTION_PROPS,
         present: (_s, { props: props2 }) => props2.meta !== void 0 && props2.meta.length > 0,
         state: projectSuggestionState,
-        attrs: (_s, { id, key }) => ({ id: `${id}-suggestionMeta-${sanitizeKey3(key)}` })
+        attrs: (_s, { id, key }) => ({ id: `${id}-suggestionMeta-${idPart(key)}` })
       }),
       freeTextNotice: own({
         role: "status",
@@ -76594,7 +76597,7 @@ function buildEditorAttrs2(s, id, matches) {
     "aria-expanded": show ? "true" : "false",
     "aria-autocomplete": "list",
     ...show ? { "aria-controls": `${id}-list` } : {},
-    ...activeId !== null ? { "aria-activedescendant": `${id}-suggestion-${sanitizeKey3(activeId)}` } : {},
+    ...activeId !== null ? { "aria-activedescendant": `${id}-suggestion-${idPart(activeId)}` } : {},
     ...s.ariaLabel !== void 0 ? { "aria-label": s.ariaLabel } : {},
     ...s.ariaLabelledBy !== void 0 ? { "aria-labelledby": s.ariaLabelledBy } : {},
     ...s.ariaDescribedBy !== void 0 ? { "aria-describedby": s.ariaDescribedBy } : {},
@@ -76642,9 +76645,6 @@ function rankMatch(item, needle) {
   if (label3.includes(needle) || value.includes(needle) || keywords.some((k) => k.includes(needle)))
     return 2;
   return null;
-}
-function sanitizeKey3(raw) {
-  return raw.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
 // src/lib/simian-herdr-ui/components/autocomplete/scene.ts
@@ -79094,12 +79094,12 @@ var tabsPrimitive = definePrimitive({
         const selected = s.value === key;
         const disabled = api.isTabDisabled(key, props2.disabled);
         const panelMounted = selected || (props2.keepMounted ?? s.keepMounted);
-        const safeKey2 = sanitizeKey4(key);
+        const safeKey = idPart(key);
         return {
-          id: `${id}-tab-${safeKey2}`,
+          id: `${id}-tab-${safeKey}`,
           tabindex: String(api.roving.tabIndexFor(s, key, disabled)),
           "aria-selected": selected ? "true" : "false",
-          ...panelMounted ? { "aria-controls": `${id}-panel-${safeKey2}` } : {},
+          ...panelMounted ? { "aria-controls": `${id}-panel-${safeKey}` } : {},
           ...disabled ? { "aria-disabled": "true", "data-disabled": "" } : {},
           ...props2.pending === true ? { "aria-busy": "true", "data-pending": "" } : {},
           ...props2.ariaLabel !== void 0 && props2.ariaLabel.length > 0 ? { "aria-label": props2.ariaLabel } : {},
@@ -79131,10 +79131,10 @@ var tabsPrimitive = definePrimitive({
       }),
       attrs: (s, { id, key }) => {
         const selected = s.value === key;
-        const safeKey2 = sanitizeKey4(key);
+        const safeKey = idPart(key);
         return {
-          id: `${id}-panel-${safeKey2}`,
-          "aria-labelledby": `${id}-tab-${safeKey2}`,
+          id: `${id}-panel-${safeKey}`,
+          "aria-labelledby": `${id}-tab-${safeKey}`,
           ...!selected ? { "aria-hidden": "true" } : {},
           "data-state": selected ? "active" : "inactive",
           "data-orientation": s.orientation
@@ -79239,9 +79239,6 @@ function projectTriggerState(s, ctx) {
 }
 function resolveInitialTabValue(items) {
   return items.find((item) => item.disabled !== true)?.value ?? items[0]?.value ?? "";
-}
-function sanitizeKey4(raw) {
-  return raw.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
 // src/lib/simian-herdr-ui/components/carousel/scene.ts
@@ -80555,7 +80552,7 @@ var comboboxPrimitive = definePrimitive({
             "aria-autocomplete": "list",
             "aria-haspopup": "listbox",
             ...s.open ? { "aria-controls": `${id}-list` } : {},
-            ...activeKey !== null ? { "aria-activedescendant": `${id}-option-${sanitizeKey5(activeKey)}` } : {},
+            ...activeKey !== null ? { "aria-activedescendant": `${id}-option-${idPart(activeKey)}` } : {},
             ...s.ariaLabelledBy !== void 0 ? { "aria-labelledby": s.ariaLabelledBy } : { "aria-label": s.ariaLabel },
             ...s.ariaDescribedBy !== void 0 ? { "aria-describedby": s.ariaDescribedBy } : {},
             ...s.readOnly ? { "aria-readonly": "true" } : {},
@@ -80634,7 +80631,7 @@ var comboboxPrimitive = definePrimitive({
         props: { value: "string" },
         present: (s) => s.open,
         state: projectControlState,
-        attrs: (_s, { id, key }) => ({ id: `${id}-group-${sanitizeKey5(key)}` })
+        attrs: (_s, { id, key }) => ({ id: `${id}-group-${idPart(key)}` })
       }),
       option: slot({
         role: "option",
@@ -80645,7 +80642,7 @@ var comboboxPrimitive = definePrimitive({
           const active = api.getActiveHighlightedKey() === key;
           const disabled = s.disabled || props2.disabled === true;
           return {
-            id: `${id}-option-${sanitizeKey5(key)}`,
+            id: `${id}-option-${idPart(key)}`,
             "aria-selected": selected ? "true" : "false",
             ...props2.posInSet !== void 0 ? { "aria-posinset": String(props2.posInSet) } : {},
             ...props2.setSize !== void 0 ? { "aria-setsize": String(props2.setSize) } : {},
@@ -81004,9 +81001,6 @@ function projectOptionState(s, ctx) {
     disabled: s.disabled || ctx.props.disabled === true,
     readOnly: s.readOnly
   };
-}
-function sanitizeKey5(raw) {
-  return raw.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
 // src/lib/simian-herdr-ui/components/combobox/scene.ts
@@ -81403,13 +81397,13 @@ var commandPrimitive = definePrimitive({
         role: "group",
         props: { id: "string", label: "string" },
         state: projectRootState5,
-        attrs: (_s, { id, props: props2 }) => props2.label.length > 0 ? { "aria-labelledby": `${id}-groupLabel-${sanitizeKey6(props2.id)}` } : {}
+        attrs: (_s, { id, props: props2 }) => props2.label.length > 0 ? { "aria-labelledby": `${id}-groupLabel-${idPart(props2.id)}` } : {}
       }),
       groupLabel: slot({
         props: { id: "string", label: "string" },
         present: (_s, { props: props2 }) => props2.label.length > 0,
         state: projectRootState5,
-        attrs: (_s, { id, props: props2 }) => ({ id: `${id}-groupLabel-${sanitizeKey6(props2.id)}` })
+        attrs: (_s, { id, props: props2 }) => ({ id: `${id}-groupLabel-${idPart(props2.id)}` })
       }),
       item: slot({
         role: "option",
@@ -81587,7 +81581,7 @@ function renderCommand(context, options) {
             container: "row",
             children: scPart.present ? [
               renderKeyboardHint(context, {
-                id: `${options.id}-shortcut-${sanitizeKey6(item.id)}`,
+                id: `${options.id}-shortcut-${idPart(item.id)}`,
                 keys,
                 joiner: item.shortcutJoiner,
                 disabled: s.disabled || item.disabled === true,
@@ -81701,10 +81695,7 @@ function projectItemState2(s, ctx) {
   return { active, selected: active, disabled };
 }
 function itemDomId(instanceId, itemId) {
-  return `${instanceId}-item-${sanitizeKey6(itemId)}`;
-}
-function sanitizeKey6(raw) {
-  return raw.replace(/[^A-Za-z0-9_-]/g, "_");
+  return `${instanceId}-item-${idPart(itemId)}`;
 }
 
 // src/lib/simian-herdr-ui/components/command/scene.ts
@@ -93057,7 +93048,7 @@ var listboxPrimitive = definePrimitive({
       groupLabel: slot({
         props: { value: "string" },
         state: projectRootState8,
-        attrs: (_s, { id, key }) => ({ id: `${id}-group-${sanitizeKey7(key)}` })
+        attrs: (_s, { id, key }) => ({ id: `${id}-group-${idPart(key)}` })
       }),
       option: slot({
         role: "option",
@@ -93078,7 +93069,7 @@ var listboxPrimitive = definePrimitive({
           const selected = api.isSelected(key);
           const disabled = api.isOptionDisabled(key, props2.disabled);
           return {
-            id: `${id}-option-${sanitizeKey7(key)}`,
+            id: `${id}-option-${idPart(key)}`,
             tabindex: String(api.roving.tabIndexFor(s, key, disabled)),
             "aria-selected": selected ? "true" : "false",
             ...props2.posInSet !== void 0 ? { "aria-posinset": String(props2.posInSet) } : {},
@@ -93245,9 +93236,6 @@ function projectOptionState2(s, ctx) {
     disabled: ctx.api.isOptionDisabled(ctx.key, ctx.props.disabled),
     readOnly: s.readOnly
   };
-}
-function sanitizeKey7(raw) {
-  return raw.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
 // src/lib/simian-herdr-ui/components/listbox/scene.ts
@@ -93830,7 +93818,7 @@ function renderMenubar(context, options) {
     }
     const popupEl = renderAnchoredPopup({
       motion: { owner: instance, env },
-      id: `${instance.id}-popup-${sanitizeKey8(heading.id)}`,
+      id: `${instance.id}-popup-${idPart(heading.id)}`,
       trigger: triggerEl,
       open: isOpen,
       surface: surfaceEl,
@@ -93889,10 +93877,7 @@ function resolveMenuEdgeItemId(items, edge) {
   return edge === "last" ? enabled[enabled.length - 1]?.id : enabled[0]?.id;
 }
 function formatSubmenuId(instanceId, headingId) {
-  return `${instanceId}-menu-${sanitizeKey8(headingId)}`;
-}
-function sanitizeKey8(raw) {
-  return raw.replace(/[^A-Za-z0-9_-]/g, "_");
+  return `${instanceId}-menu-${idPart(headingId)}`;
 }
 
 // src/lib/simian-herdr-ui/components/menubar/scene.ts
@@ -94578,7 +94563,7 @@ var navigationMenuPrimitive = definePrimitive({
         attrs: (s, { id, key, props: props2, api }) => {
           const disabled = s.disabled || props2.disabled === true;
           return {
-            id: `${id}-link-${sanitizeKey9(key)}`,
+            id: `${id}-link-${idPart(key)}`,
             tabindex: String(api.roving.tabIndexFor(s, key, disabled)),
             ...s.value === key ? { "aria-current": "page", "data-current": "" } : {},
             ...disabled ? { "aria-disabled": "true", "data-disabled": "" } : {},
@@ -94606,12 +94591,12 @@ var navigationMenuPrimitive = definePrimitive({
         attrs: (s, { id, key, props: props2, api }) => {
           const disabled = s.disabled || props2.disabled === true;
           const open = s.openId === key;
-          const safeKey2 = sanitizeKey9(key);
+          const safeKey = idPart(key);
           return {
-            id: `${id}-trigger-${safeKey2}`,
+            id: `${id}-trigger-${safeKey}`,
             tabindex: String(api.roving.tabIndexFor(s, key, disabled)),
             "aria-expanded": open ? "true" : "false",
-            ...open ? { "aria-controls": `${id}-viewport-${safeKey2}` } : {},
+            ...open ? { "aria-controls": `${id}-viewport-${safeKey}` } : {},
             ...s.value === key ? { "aria-current": "page", "data-current": "" } : api.isSectionSelected(key) ? { "aria-current": "true", "data-current": "" } : {},
             ...disabled ? { "aria-disabled": "true", "data-disabled": "" } : {},
             ...props2.ariaLabel ? { "aria-label": props2.ariaLabel } : {},
@@ -94659,7 +94644,7 @@ var navigationMenuPrimitive = definePrimitive({
         keys: ["Escape"],
         state: (s, { key }) => ({ open: s.openId === key, disabled: s.disabled }),
         attrs: (s, { id, key }) => ({
-          id: `${id}-viewport-${sanitizeKey9(key)}`,
+          id: `${id}-viewport-${idPart(key)}`,
           "data-state": s.openId === key ? "open" : "closed",
           "data-orientation": s.orientation
         }),
@@ -94678,8 +94663,8 @@ var navigationMenuPrimitive = definePrimitive({
         present: (s, { key }) => s.openId === key,
         state: (s, { key }) => ({ open: s.openId === key, disabled: s.disabled }),
         attrs: (_s, { id, key }) => ({
-          id: `${id}-sublist-${sanitizeKey9(key)}`,
-          "aria-labelledby": `${id}-trigger-${sanitizeKey9(key)}`
+          id: `${id}-sublist-${idPart(key)}`,
+          "aria-labelledby": `${id}-trigger-${idPart(key)}`
         })
       }),
       subItem: slot({
@@ -94708,7 +94693,7 @@ var navigationMenuPrimitive = definePrimitive({
         attrs: (s, { id, key, props: props2 }) => {
           const disabled = s.disabled || props2.disabled === true;
           return {
-            id: `${id}-sublink-${sanitizeKey9(key)}`,
+            id: `${id}-sublink-${idPart(key)}`,
             ...s.value === key ? { "aria-current": "page", "data-current": "" } : {},
             ...disabled ? { "aria-disabled": "true", "data-disabled": "" } : {},
             ...props2.ariaLabel ? { "aria-label": props2.ariaLabel } : {}
@@ -94883,8 +94868,8 @@ function renderNavigationMenu(context, options) {
     const groupChildren = s.panelMode === "anchored" ? [
       renderAnchoredPopup({
         motion: { owner: instance, env },
-        id: `${instance.id}-popup-${sanitizeKey9(item.id)}`,
-        trigger: triggerEl ?? div177().id(`${instance.id}-trigger-fallback-${sanitizeKey9(item.id)}`),
+        id: `${instance.id}-popup-${idPart(item.id)}`,
+        trigger: triggerEl ?? div177().id(`${instance.id}-trigger-fallback-${idPart(item.id)}`),
         open,
         surface: viewportEl,
         anchor: "bottom_left",
@@ -94995,9 +94980,6 @@ function enabledSubIds(items, parentId) {
   const parent = items.find((i) => i.id === parentId);
   if (parent === void 0 || parent.disabled === true || parent.items === void 0) return [];
   return parent.items.filter((sub) => sub.disabled !== true).map((sub) => sub.id);
-}
-function sanitizeKey9(raw) {
-  return raw.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
 // src/lib/simian-herdr-ui/components/navigation-menu/scene.ts
@@ -97904,7 +97886,7 @@ var selectPrimitive = definePrimitive({
           "aria-haspopup": "listbox",
           "aria-expanded": s.open ? "true" : "false",
           ...s.open ? { "aria-controls": `${id}-listbox` } : {},
-          ...s.open && s.highlightedKey !== null && api.hasOption(s.highlightedKey) ? { "aria-activedescendant": `${id}-listbox-option-${sanitizeKey10(s.highlightedKey)}` } : {},
+          ...s.open && s.highlightedKey !== null && api.hasOption(s.highlightedKey) ? { "aria-activedescendant": `${id}-listbox-option-${idPart(s.highlightedKey)}` } : {},
           ...s.ariaLabel ? { "aria-label": s.ariaLabel } : {},
           ...s.ariaLabelledBy ? { "aria-labelledby": s.ariaLabelledBy } : {},
           ...s.invalidMessage.length > 0 ? { "aria-describedby": `${id}-status` } : {},
@@ -98184,9 +98166,6 @@ function getListboxBridge(instance) {
   }
   return bridge;
 }
-function sanitizeKey10(raw) {
-  return raw.replace(/[^A-Za-z0-9_-]/g, "_");
-}
 
 // src/lib/simian-herdr-ui/components/preferences/preferences.ts
 var SETTING_ROW_PROPS = {
@@ -98415,7 +98394,7 @@ function renderPreferences(context, options) {
   const tabItems = groups.map((group2, idx) => {
     const gDirty = groupDirtyCounts[idx] ?? 0;
     const isActive = group2.id === s.activeGroupId;
-    const safeGroup = sanitizeKey11(group2.id);
+    const safeGroup = idPart(group2.id);
     return {
       value: group2.id,
       label: gDirty > 0 ? `${group2.title} (${gDirty})` : group2.title,
@@ -98471,7 +98450,7 @@ function renderPreferences(context, options) {
   }) ?? div187().id(id);
 }
 function buildActiveGroupBody(context, env, instance, s, group2, id, density) {
-  const safeGroup = sanitizeKey11(group2.id);
+  const safeGroup = idPart(group2.id);
   const shared2 = { instance, context, density };
   const bodyChildren = [];
   if (group2.description !== void 0 && group2.description.trim().length > 0) {
@@ -98490,7 +98469,7 @@ function buildActiveGroupBody(context, env, instance, s, group2, id, density) {
         })
       );
     }
-    const safeSetting = sanitizeKey11(setting.id);
+    const safeSetting = idPart(setting.id);
     const committed = s.values[setting.id] ?? setting.defaultValue;
     const draft = s.draftValues[setting.id] ?? committed;
     const dirty = !Object.is(draft, committed);
@@ -98866,9 +98845,6 @@ function projectRootPartState(s) {
     disabled: s.disabled,
     readOnly: s.readOnly
   };
-}
-function sanitizeKey11(raw) {
-  return raw.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
 // src/lib/simian-herdr-ui/components/preferences/scene.ts
@@ -100547,7 +100523,7 @@ var radioPrimitive = definePrimitive({
           const checked = s.value === key;
           const disabled = api.isItemDisabled(key, props2.disabled);
           return {
-            id: `${id}-item-${key.replace(/[^A-Za-z0-9_-]/g, "_")}`,
+            id: `${id}-item-${idPart(key)}`,
             tabindex: String(api.roving.tabIndexFor(s, key, disabled)),
             "aria-checked": checked ? "true" : "false",
             ...props2.posInSet !== void 0 ? { "aria-posinset": String(props2.posInSet) } : {},
@@ -104250,7 +104226,7 @@ var tablePrimitive = definePrimitive({
         props: LEAF_SCHEMA,
         state: (s, { props: props2 }) => partState4(s.disabled || Boolean(props2.disabled), { missing: Boolean(props2.missing) }),
         attrs: (_s, { id, props: props2 }) => ({
-          id: `${id}-${prefix}-${safeKey(props2.value)}`,
+          id: `${id}-${prefix}-${idPart(props2.value)}`,
           ...props2.missing ? { "data-missing": "" } : {}
         })
       };
@@ -104295,7 +104271,7 @@ var tablePrimitive = definePrimitive({
         props: COL_SCHEMA,
         state: (s, { props: props2 }) => partState4(s.disabled, { active: isSorted(s, props2.value) }),
         attrs: (s, { id, props: props2 }) => ({
-          id: `${id}-col-${safeKey(props2.value)}`,
+          id: `${id}-col-${idPart(props2.value)}`,
           "aria-colindex": String(props2.colIndex),
           ...props2.sortable ? {
             "aria-sort": isSorted(s, props2.value) ? s.sortDirection === "asc" ? "ascending" : "descending" : "none"
@@ -104309,7 +104285,7 @@ var tablePrimitive = definePrimitive({
         present: (_s, { props: props2 }) => props2.sortable === true,
         state: (s, { props: props2 }) => partState4(s.disabled, { active: isSorted(s, props2.value) }),
         attrs: (s, { id, props: props2 }) => ({
-          id: `${id}-sort-${safeKey(props2.value)}`,
+          id: `${id}-sort-${idPart(props2.value)}`,
           "aria-label": `Sort by ${props2.label}`,
           ...s.disabled ? { "aria-disabled": "true", "data-disabled": "" } : {}
         }),
@@ -104325,7 +104301,7 @@ var tablePrimitive = definePrimitive({
         props: COL_SCHEMA,
         present: (_s, { props: props2 }) => props2.sortable === true,
         state: (s, { props: props2 }) => partState4(s.disabled, { active: isSorted(s, props2.value) }),
-        attrs: (_s, { id, props: props2 }) => ({ id: `${id}-sort-indicator-${safeKey(props2.value)}` })
+        attrs: (_s, { id, props: props2 }) => ({ id: `${id}-sort-indicator-${idPart(props2.value)}` })
       }),
       body: slot({
         role: "rowgroup",
@@ -104340,7 +104316,7 @@ var tablePrimitive = definePrimitive({
         attrs: (s, { id, props: props2, api }) => {
           const selected = s.selectionMode !== "none" && api.isRowSelected(props2.value);
           return {
-            id: `${id}-row-${safeKey(props2.value)}`,
+            id: `${id}-row-${idPart(props2.value)}`,
             "aria-rowindex": String(props2.rowIndex),
             ...s.selectionMode !== "none" ? { "aria-selected": selected ? "true" : "false" } : {},
             ...selected ? { "data-selected": "" } : {},
@@ -104361,7 +104337,7 @@ var tablePrimitive = definePrimitive({
           });
         },
         attrs: (s, { id, props: props2, api }) => ({
-          id: `${id}-select-${safeKey(props2.value)}`,
+          id: `${id}-select-${idPart(props2.value)}`,
           "aria-checked": props2.isHeader ? headerCheck(s, api.getSelectedKeys()) : api.isRowSelected(props2.value) ? "true" : "false",
           "aria-label": props2.ariaLabel,
           ...s.disabled || props2.disabled ? { "aria-disabled": "true", "data-disabled": "" } : {}
@@ -104391,7 +104367,7 @@ var tablePrimitive = definePrimitive({
           const dis = s.disabled || Boolean(props2.disabled);
           const stop = dis ? null : api.getStopCell();
           return {
-            id: `${id}-cell-${safeKey(props2.rowKey)}-${safeKey(props2.colKey)}`,
+            id: `${id}-cell-${idPart(props2.rowKey)}-${idPart(props2.colKey)}`,
             "aria-colindex": String(props2.colIndex),
             tabindex: !dis && stop?.rowKey === props2.rowKey && stop?.colKey === props2.colKey ? "0" : "-1",
             ...dis ? { "aria-disabled": "true", "data-disabled": "" } : {}
@@ -104520,7 +104496,7 @@ function renderTable(context, options) {
   const bodyRows = sortedRows.map((row2, rowIdx) => {
     const rowDisabled = s.disabled || Boolean(row2.disabled);
     const rowCb = s.showSelectionCheckbox ? wrapCheckCell(
-      `${instance.id}-row-select-col-${safeKey(row2.id)}`,
+      `${instance.id}-row-select-col-${idPart(row2.id)}`,
       cbWidth,
       renderCheck(
         shared2,
@@ -104615,7 +104591,7 @@ function buildCellNodes(context, tokens4, shared2, instance, rowId, col, cellKey
     const act = cell.action;
     return [
       renderButton(context, {
-        id: act.id ?? `${instance.id}-action-${safeKey(rowId)}-${safeKey(col.key)}`,
+        id: act.id ?? `${instance.id}-action-${idPart(rowId)}-${idPart(col.key)}`,
         label: act.label,
         ariaLabel: act.ariaLabel ?? `${act.label} ${rowId}`,
         leadingText: act.glyph,
@@ -104837,18 +104813,6 @@ function partState4(disabled, patch) {
     indeterminate: patch.indeterminate === true,
     missing: patch.missing === true
   };
-}
-var SAFE_KEY_CACHE = /* @__PURE__ */ new Map();
-var MAX_SAFE_KEY_CACHE_SIZE = 2048;
-function safeKey(raw) {
-  const cached = SAFE_KEY_CACHE.get(raw);
-  if (cached !== void 0) return cached;
-  const cleaned = raw.replace(/[^A-Za-z0-9_-]/g, "_");
-  if (SAFE_KEY_CACHE.size >= MAX_SAFE_KEY_CACHE_SIZE) {
-    SAFE_KEY_CACHE.clear();
-  }
-  SAFE_KEY_CACHE.set(raw, cleaned);
-  return cleaned;
 }
 
 // src/lib/simian-herdr-ui/components/table/scene.ts
@@ -106765,7 +106729,7 @@ var timelinePrimitive = definePrimitive({
         const selected = s.selectable && s.value === key;
         const disabled = api.isItemDisabled(key, props2.disabled);
         return {
-          id: `${id}-entry-${key.replace(/[^A-Za-z0-9_-]/g, "_")}`,
+          id: `${id}-entry-${idPart(key)}`,
           ...s.selectable ? { tabindex: String(api.roving.tabIndexFor(s, key, disabled)) } : {},
           ...selected ? { "aria-current": "true", "data-selected": "" } : {},
           ...disabled ? { "aria-disabled": "true", "data-disabled": "" } : {},
@@ -109624,7 +109588,7 @@ var treePrimitive = definePrimitive({
           const selected = api.isSelected(key);
           const disabled = s.disabled || props2.disabled;
           return {
-            id: `${id}-item-${sanitizeKey12(key)}`,
+            id: `${id}-item-${idPart(key)}`,
             tabindex: String(api.tabIndexFor(s, key, disabled)),
             "aria-level": String(props2.level),
             "aria-posinset": String(props2.posInSet),
@@ -109928,9 +109892,6 @@ function toTreeKeyEvent(ev, cx) {
     },
     isPropagationStopped: () => stopped
   };
-}
-function sanitizeKey12(raw) {
-  return raw.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
 // src/lib/simian-herdr-ui/components/tree/scene.ts

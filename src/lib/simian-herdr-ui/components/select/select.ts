@@ -18,6 +18,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import {
   createPopup,
   initialPopupState,
@@ -368,7 +369,7 @@ export const selectPrimitive = definePrimitive({
           'aria-expanded': s.open ? 'true' : 'false',
           ...(s.open ? { 'aria-controls': `${id}-listbox` } : {}),
           ...(s.open && s.highlightedKey !== null && api.hasOption(s.highlightedKey)
-            ? { 'aria-activedescendant': `${id}-listbox-option-${sanitizeKey(s.highlightedKey)}` }
+            ? { 'aria-activedescendant': `${id}-listbox-option-${idPart(s.highlightedKey)}` }
             : {}),
           ...(s.ariaLabel ? { 'aria-label': s.ariaLabel } : {}),
           ...(s.ariaLabelledBy ? { 'aria-labelledby': s.ariaLabelledBy } : {}),
@@ -716,8 +717,4 @@ function getListboxBridge(instance: SelectPrimitiveInstance): ListboxBridge {
     listboxBridges.set(instance, bridge);
   }
   return bridge;
-}
-
-function sanitizeKey(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9_-]/g, '_');
 }

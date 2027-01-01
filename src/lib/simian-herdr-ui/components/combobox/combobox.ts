@@ -27,6 +27,7 @@ import {
   isHostedEditorFocused,
   renderHostedInputEditor,
 } from '../../adapter/text-host.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import {
   createPopup,
   initialPopupState,
@@ -572,7 +573,7 @@ export const comboboxPrimitive = definePrimitive({
             'aria-haspopup': 'listbox',
             ...(s.open ? { 'aria-controls': `${id}-list` } : {}),
             ...(activeKey !== null
-              ? { 'aria-activedescendant': `${id}-option-${sanitizeKey(activeKey)}` }
+              ? { 'aria-activedescendant': `${id}-option-${idPart(activeKey)}` }
               : {}),
             ...(s.ariaLabelledBy !== undefined
               ? { 'aria-labelledby': s.ariaLabelledBy }
@@ -660,7 +661,7 @@ export const comboboxPrimitive = definePrimitive({
         props: { value: 'string' },
         present: (s) => s.open,
         state: projectControlState,
-        attrs: (_s, { id, key }) => ({ id: `${id}-group-${sanitizeKey(key)}` }),
+        attrs: (_s, { id, key }) => ({ id: `${id}-group-${idPart(key)}` }),
       }),
       option: slot<OptionSlotProps, OptionPartState>({
         role: 'option',
@@ -671,7 +672,7 @@ export const comboboxPrimitive = definePrimitive({
           const active = api.getActiveHighlightedKey() === key;
           const disabled = s.disabled || props.disabled === true;
           return {
-            id: `${id}-option-${sanitizeKey(key)}`,
+            id: `${id}-option-${idPart(key)}`,
             'aria-selected': selected ? 'true' : 'false',
             ...(props.posInSet !== undefined ? { 'aria-posinset': String(props.posInSet) } : {}),
             ...(props.setSize !== undefined ? { 'aria-setsize': String(props.setSize) } : {}),
@@ -1129,8 +1130,4 @@ function projectOptionState(
     disabled: s.disabled || ctx.props.disabled === true,
     readOnly: s.readOnly,
   };
-}
-
-function sanitizeKey(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9_-]/g, '_');
 }

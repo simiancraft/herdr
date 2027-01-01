@@ -21,6 +21,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import { createRovingFocus, type RovingFocusBehavior } from '../../behaviors/roving-focus.ts';
 import {
   type BaseSlotProps,
@@ -503,7 +504,7 @@ export const navigationMenuPrimitive = definePrimitive({
         attrs: (s, { id, key, props, api }) => {
           const disabled = s.disabled || props.disabled === true;
           return {
-            id: `${id}-link-${sanitizeKey(key)}`,
+            id: `${id}-link-${idPart(key)}`,
             tabindex: String(api.roving.tabIndexFor(s, key, disabled)),
             ...(s.value === key ? { 'aria-current': 'page', 'data-current': '' } : {}),
             ...(disabled ? { 'aria-disabled': 'true' as const, 'data-disabled': '' } : {}),
@@ -531,7 +532,7 @@ export const navigationMenuPrimitive = definePrimitive({
         attrs: (s, { id, key, props, api }) => {
           const disabled = s.disabled || props.disabled === true;
           const open = s.openId === key;
-          const safeKey = sanitizeKey(key);
+          const safeKey = idPart(key);
           return {
             id: `${id}-trigger-${safeKey}`,
             tabindex: String(api.roving.tabIndexFor(s, key, disabled)),
@@ -591,7 +592,7 @@ export const navigationMenuPrimitive = definePrimitive({
         keys: ['Escape'],
         state: (s, { key }) => ({ open: s.openId === key, disabled: s.disabled }),
         attrs: (s, { id, key }) => ({
-          id: `${id}-viewport-${sanitizeKey(key)}`,
+          id: `${id}-viewport-${idPart(key)}`,
           'data-state': s.openId === key ? 'open' : 'closed',
           'data-orientation': s.orientation,
         }),
@@ -613,8 +614,8 @@ export const navigationMenuPrimitive = definePrimitive({
         present: (s, { key }) => s.openId === key,
         state: (s, { key }) => ({ open: s.openId === key, disabled: s.disabled }),
         attrs: (_s, { id, key }) => ({
-          id: `${id}-sublist-${sanitizeKey(key)}`,
-          'aria-labelledby': `${id}-trigger-${sanitizeKey(key)}`,
+          id: `${id}-sublist-${idPart(key)}`,
+          'aria-labelledby': `${id}-trigger-${idPart(key)}`,
         }),
       }),
       subItem: slot<SubLinkProps, { readonly selected: boolean; readonly disabled: boolean }>({
@@ -643,7 +644,7 @@ export const navigationMenuPrimitive = definePrimitive({
         attrs: (s, { id, key, props }) => {
           const disabled = s.disabled || props.disabled === true;
           return {
-            id: `${id}-sublink-${sanitizeKey(key)}`,
+            id: `${id}-sublink-${idPart(key)}`,
             ...(s.value === key ? { 'aria-current': 'page', 'data-current': '' } : {}),
             ...(disabled ? { 'aria-disabled': 'true' as const, 'data-disabled': '' } : {}),
             ...(props.ariaLabel ? { 'aria-label': props.ariaLabel } : {}),
@@ -853,9 +854,8 @@ export function renderNavigationMenu(
         ? [
             renderAnchoredPopup({
               motion: { owner: instance, env },
-              id: `${instance.id}-popup-${sanitizeKey(item.id)}`,
-              trigger:
-                triggerEl ?? div().id(`${instance.id}-trigger-fallback-${sanitizeKey(item.id)}`),
+              id: `${instance.id}-popup-${idPart(item.id)}`,
+              trigger: triggerEl ?? div().id(`${instance.id}-trigger-fallback-${idPart(item.id)}`),
               open,
               surface: viewportEl,
               anchor: 'bottom_left',
@@ -995,8 +995,4 @@ function enabledSubIds(items: readonly NavigationMenuItem[], parentId: string): 
   const parent = items.find((i) => i.id === parentId);
   if (parent === undefined || parent.disabled === true || parent.items === undefined) return [];
   return parent.items.filter((sub) => sub.disabled !== true).map((sub) => sub.id);
-}
-
-function sanitizeKey(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9_-]/g, '_');
 }
