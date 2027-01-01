@@ -156,6 +156,39 @@ def collect_descendants(root_pid):
                 visited.append(ch)
     return visited
 
+def find_open_rollouts(pid):
+    """The Codex records that this process or one below it has open."""
+    pids = collect_descendants(pid)
+    found = set()
+    if HAS_PROC:
+        for p in pids:
+            fd_dir = os.path.join(PROC_ROOT, str(p), "fd")
+            try:
+                names = os.listdir(fd_dir)
+            except Exception:
+                continue
+            for n in names:
+                try:
+                    target = os.readlink(os.path.join(fd_dir, n))
+                except Exception:
+                    continue
+                if target.endswith(" (deleted)"):
+                    continue
+                if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
+                    found.add(os.path.realpath(target))
+    elif IS_DARWIN:
+        try:
+            csv = ",".join(str(p) for p in pids)
+            out = subprocess.check_output(["lsof", "-Fn", "-p", csv], stderr=subprocess.DEVNULL, text=True)
+            for ln in out.splitlines():
+                if ln.startswith("n"):
+                    target = ln[1:]
+                    if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
+                        found.add(os.path.realpath(target))
+        except Exception:
+            pass
+    return found
+
 def extract_opening_hc_talks(text):
     if not isinstance(text, str) or "<hc" not in text:
         return []

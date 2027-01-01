@@ -70783,6 +70783,39 @@ def collect_descendants(root_pid):
                 visited.append(ch)
     return visited
 
+def find_open_rollouts(pid):
+    """The Codex records that this process or one below it has open."""
+    pids = collect_descendants(pid)
+    found = set()
+    if HAS_PROC:
+        for p in pids:
+            fd_dir = os.path.join(PROC_ROOT, str(p), "fd")
+            try:
+                names = os.listdir(fd_dir)
+            except Exception:
+                continue
+            for n in names:
+                try:
+                    target = os.readlink(os.path.join(fd_dir, n))
+                except Exception:
+                    continue
+                if target.endswith(" (deleted)"):
+                    continue
+                if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
+                    found.add(os.path.realpath(target))
+    elif IS_DARWIN:
+        try:
+            csv = ",".join(str(p) for p in pids)
+            out = subprocess.check_output(["lsof", "-Fn", "-p", csv], stderr=subprocess.DEVNULL, text=True)
+            for ln in out.splitlines():
+                if ln.startswith("n"):
+                    target = ln[1:]
+                    if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
+                        found.add(os.path.realpath(target))
+        except Exception:
+            pass
+    return found
+
 def extract_opening_hc_talks(text):
     if not isinstance(text, str) or "<hc" not in text:
         return []
@@ -70921,35 +70954,7 @@ def is_own_codex_meta(first_obj):
     return isinstance(src, str) and bool(src.strip()) and payload.get("parent_thread_id") is None
 
 def find_codex_own_record(pid):
-    pids = collect_descendants(pid)
-    found = set()
-    if HAS_PROC:
-        for p in pids:
-            fd_dir = os.path.join(PROC_ROOT, str(p), "fd")
-            try:
-                names = os.listdir(fd_dir)
-            except Exception:
-                continue
-            for n in names:
-                try:
-                    target = os.readlink(os.path.join(fd_dir, n))
-                except Exception:
-                    continue
-                if target.endswith(" (deleted)"):
-                    continue
-                if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
-                    found.add(os.path.realpath(target))
-    elif IS_DARWIN:
-        try:
-            csv = ",".join(str(p) for p in pids)
-            out = subprocess.check_output(["lsof", "-Fn", "-p", csv], stderr=subprocess.DEVNULL, text=True)
-            for ln in out.splitlines():
-                if ln.startswith("n"):
-                    target = ln[1:]
-                    if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
-                        found.add(os.path.realpath(target))
-        except Exception:
-            pass
+    found = find_open_rollouts(pid)
     if not found:
         return None
     own_paths = []
@@ -72083,35 +72088,7 @@ def is_own_codex_rollout(path):
         return False
 
 def find_codex_records(pid):
-    pids = collect_descendants(pid)
-    found = set()
-    if HAS_PROC:
-        for p in pids:
-            fd_dir = os.path.join(PROC_ROOT, str(p), "fd")
-            try:
-                names = os.listdir(fd_dir)
-            except Exception:
-                continue
-            for n in names:
-                try:
-                    target = os.readlink(os.path.join(fd_dir, n))
-                except Exception:
-                    continue
-                if target.endswith(" (deleted)"):
-                    continue
-                if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
-                    found.add(os.path.realpath(target))
-    elif IS_DARWIN:
-        try:
-            csv = ",".join(str(p) for p in pids)
-            out = subprocess.check_output(["lsof", "-Fn", "-p", csv], stderr=subprocess.DEVNULL, text=True)
-            for ln in out.splitlines():
-                if ln.startswith("n"):
-                    target = ln[1:]
-                    if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
-                        found.add(os.path.realpath(target))
-        except Exception:
-            pass
+    found = find_open_rollouts(pid)
     if not found:
         return None
     own_paths = []
@@ -77370,7 +77347,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "8e8654cb50c2f2db" : "source";
+var BUILD_MARK = true ? "9c8d7791f2f75dde" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
