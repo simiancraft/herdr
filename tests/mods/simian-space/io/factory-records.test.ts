@@ -99,7 +99,7 @@ describe('record files', () => {
     });
   });
 
-  test('set a damaged file aside once and never delete it', async () => {
+  test('set every damaged file aside once and never delete it', async () => {
     const { files, deps, writes } = memory();
     files.set(PATH, '{"version":1');
     expect(await loadRecordFile('f-alpha', deps)).toEqual({
@@ -110,8 +110,10 @@ describe('record files', () => {
     expect(files.get(ASIDE)).toBe('{"version":1');
     files.set(PATH, '{"version":0}');
     await loadRecordFile('f-alpha', deps);
+    await loadRecordFile('f-alpha', deps);
     expect(files.get(ASIDE)).toBe('{"version":1');
-    expect(writes).toEqual([ASIDE]);
+    expect(writes).toHaveLength(2);
+    expect(files.get(writes[1] ?? '')).toBe('{"version":0}');
   });
 
   test('leave a file of a later version where it is, with no copy', async () => {

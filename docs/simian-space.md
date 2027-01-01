@@ -261,6 +261,8 @@ Answer what has been happening, and what every agent has been doing. Show one st
 
 **Hatched time was not observed.** It is never drawn as idle. When session records are off, a line says that they can fill the gap and leads to the switch in Settings.
 
+**The record of a day is never thrown away to go on writing.** A day is its file in `data/simian-space/history/` and the parts beside it; every chart reads them joined. A file that is damaged or full is kept as `<date>.part-<16 hex characters>.json` before a new one begins. A day that holds more than this build can read belongs to a later one: it is left alone, and this build writes to `<date>.v2.json`. One day has at most 16 parts, and a file holds at most 256 KB. Files go after 14 days, and only when 14 recorded days lie between them and today, so that a wrong clock cannot clear them. What cannot be read or saved is said with the day or the time that it concerns.
+
 Every number leads to its evidence. Choosing a count or a mark leaves only the entries that it counts and fades the rest of the chart. **Clear** or Escape ends that. **Review** opens the request, a lane opens its agent or factory, and a merge opens on GitHub. Back returns to the same time and the same place on the page.
 
 Point at a lane to read a time. With the keys, Tab reaches the lanes, Up and Down change the lane, Left and Right step through it, Home and End go to its ends, and Enter opens what is read there. Below 700 px of view width, the text at the end of a lane moves under its name.

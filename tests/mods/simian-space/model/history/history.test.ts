@@ -8,6 +8,10 @@ import {
   summarizeCombinedDayActivity,
 } from '../../../../../src/mods/simian-space/model/history/aggregate.ts';
 import {
+  deduplicateAndSortChanges,
+  joinChanges,
+} from '../../../../../src/mods/simian-space/model/history/observed.ts';
+import {
   createEmptyDayRecord,
   mergeDayRecords,
   parseDayJsonText,
@@ -63,6 +67,12 @@ describe('model/history/time calendar, midnight, and DST boundaries', () => {
     expect(dateKeyFromHistoryFileName('2026-03-08.json')).toBe('2026-03-08');
     expect(isOwnedHistoryFileName('2026-03-08.unreadable.json')).toBe(true);
     expect(dateKeyFromHistoryFileName('2026-03-08.unreadable.json')).toBe('2026-03-08');
+    for (const part of ['v2', 'v10', 'part-0123456789abcdef']) {
+      expect(dateKeyFromHistoryFileName(`2026-03-08.${part}.json`)).toBe('2026-03-08');
+    }
+    for (const other of ['v', 'v2x', 'part-0123', 'part-0123456789ABCDEF', 'copy']) {
+      expect(isOwnedHistoryFileName(`2026-03-08.${other}.json`)).toBe(false);
+    }
     expect(isOwnedHistoryFileName('2026-02-30.unreadable.json')).toBe(false);
     expect(isOwnedHistoryFileName('2026-02-30.json')).toBe(false);
     expect(isOwnedHistoryFileName('notes.json')).toBe(false);
@@ -116,6 +126,29 @@ describe('model/history/time calendar, midnight, and DST boundaries', () => {
 });
 
 describe('model/history/record merge, strict parsing, privacy, and 256 KB cap', () => {
+  test('joining ordered changes gives what sorting all of them gives, wherever the two overlap', () => {
+    const all = Array.from({ length: 60 }, (_, i) => ({
+      // Three agents at each moment, as at a first look.
+      atMs: 1_780_000_000_000 + Math.floor(i / 3) * 1000,
+      agent: { machine: null, terminal: `t${i % 3}`, startMs: 1 },
+      from: null,
+      to: 'working' as const,
+      turn: i,
+    }));
+    const sliced = [0, 1, 20, 31, 59, 60];
+    for (const from of sliced) {
+      for (const to of sliced.filter((end) => end >= from)) {
+        for (const other of [all.slice(0, 30), all.slice(30), all.slice(10, 40), all]) {
+          const one = all.slice(from, to);
+          const sorted = deduplicateAndSortChanges([...one, ...other]);
+          expect(joinChanges(one, other)).toEqual(sorted);
+          expect(joinChanges(other, one)).toEqual(sorted);
+          expect(joinChanges([...one].reverse(), other)).toEqual(sorted);
+        }
+      }
+    }
+  });
+
   test('merges concurrent two-window writes without dropping or duplicating entries', () => {
     const t0 = localMs(2026, 6, 15, 9, 0, 0);
     const t1 = localMs(2026, 6, 15, 9, 2, 0);

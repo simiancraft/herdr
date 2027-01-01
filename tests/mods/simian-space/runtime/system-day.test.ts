@@ -140,7 +140,7 @@ describe('runtime/system-day', () => {
     broken.view.close();
 
     const damaged = await readWith((_nowMs, onReadFailure) => {
-      onReadFailure('A local history record was invalid.', formatLocalDateKey(NOW));
+      onReadFailure('unreadable', formatLocalDateKey(NOW));
       return Promise.resolve([]);
     });
     expect(damaged.shown().band.readFailure).toBe('The record for Jan 15 cannot be read.');

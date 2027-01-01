@@ -200,7 +200,7 @@ test('only unreadable local days in the window flag observed totals, and recover
 test('a window ending at local midnight excludes the next record', async () => {
   const midnight = new Date(2026, 11, 21).getTime();
   const h = harness((_now, fail) => {
-    fail('bad', '2026-12-21');
+    fail('unreadable', '2026-12-21');
     return Promise.resolve([]);
   });
   h.tick(epoch, h.body, midnight);

@@ -125,7 +125,8 @@ describe('LiveData coordinator', () => {
     const trail = read();
     if (trail === null) throw new Error('no pull requests');
     // In order, whatever the board's order was.
-    const list = String(calls.at(-1)?.[1]);
+    // The reading of the usage runs beside it, has no arguments, and may come later.
+    const list = String(calls.findLast((args) => args.length > 0)?.[1]);
     const salt = list.split(',')[1] ?? '';
     expect(list).toBe(repositoriesArgument(salt, ['example/moon', 'example/sun']));
     expect(calls.join(' ')).not.toContain('example');

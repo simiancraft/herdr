@@ -24,7 +24,8 @@ export class HistoryHandover {
   /** Replaces what this recorder leaves, unless a later one has taken over. */
   leave(days: readonly HistoryDayRecord[]): void {
     if (Reflect.get(this.engine, KEY) !== this.mine) return;
-    this.mine = days.map((day) => serializeDayRecordBounded(day).text);
+    // The limit is for files: after a long failure there may be more, and all of it is wanted.
+    this.mine = days.map((day) => serializeDayRecordBounded(day, Infinity).text);
     Reflect.set(this.engine, KEY, this.mine);
   }
 }

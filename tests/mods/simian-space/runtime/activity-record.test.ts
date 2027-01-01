@@ -134,13 +134,13 @@ describe('runtime/activity-record', () => {
 
   test('says which days cannot be read, and says so when none can', async () => {
     const damaged = harness((_now, onReadFailure) => {
-      onReadFailure('damaged', '2026-06-15');
+      onReadFailure('partly', '2026-06-15');
       return Promise.resolve([today(...turn(now - HOUR, 1))]);
     });
     damaged.open();
     await damaged.settled();
     await damaged.turns();
-    expect(damaged.read().readFailure).toBe('The record for Jun 15 cannot be read.');
+    expect(damaged.read().readFailure).toBe('Part of the record for Jun 15 cannot be read.');
     const broken = harness(() => Promise.reject(new Error('disk')));
     broken.open();
     await broken.settled();
