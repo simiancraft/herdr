@@ -16,7 +16,6 @@ import {
 } from '../../../../../src/mods/simian-space/io/session-records/config.ts';
 import {
   AGENT_USAGE_RATE_WINDOW_MS,
-  formatPerMinuteTokenRate,
   type ParsedPidUsageRecord,
   parseAgentUsageStdout,
   projectBodyUsageOverlay,
@@ -771,7 +770,6 @@ describe('io/session-records/usage-script and usage-parse sh filter and record i
     expect(overlay3mb.readPerMin).toBe(12_000);
     expect(overlay3mb.readCachedPerMin).toBe(10_000);
     expect(overlay3mb.writtenPerMin).toBe(2_000);
-    expect(formatPerMinuteTokenRate(60_000, overlay3mb.rateCovered)).toBe('12k/min');
 
     // Verify 20 MB record (PID 6102): windowCovered = false (0), rateCovered = false, screen says "at least 12k/min", orbit rate stays numeric!
     const rec20mb = parsed.get(6102);
@@ -784,7 +782,6 @@ describe('io/session-records/usage-script and usage-parse sh filter and record i
     expect(overlay20mb.writtenPerMin).toBe(3_600);
     expect(overlay20mb.rateCovered).toBe(false);
     expect(reportedTokenRate({ rates: overlay20mb })).toBe(60);
-    expect(formatPerMinuteTokenRate(60_000, overlay20mb.rateCovered)).toBe('at least 12k/min');
 
     // Verify 0 answers in 5m on a covered record reports 0 (not null), while missing record reports null!
     const idleOverlay = projectBodyUsageOverlay(

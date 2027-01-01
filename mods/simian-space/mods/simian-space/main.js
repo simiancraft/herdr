@@ -77664,7 +77664,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "1d0375f3839d4092" : "source";
+var BUILD_MARK = true ? "9f1d0e493f9d72b5" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -85215,14 +85215,6 @@ var FactoryLooksController = class {
       cx
     );
     cx?.notify();
-  }
-  /** Test and verification helper allowing broken-file state reload on demand. */
-  refreshBrokenFiles(cx) {
-    if (this.closed || isChecking()) return;
-    loaderHost(cx).spawn(async (task) => {
-      await this.checkPictures(this.liveDoc);
-      if (!this.closed) task.notify();
-    });
   }
   close() {
     this.closed = true;

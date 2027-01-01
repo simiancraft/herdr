@@ -308,15 +308,6 @@ export class FactoryLooksController {
     cx?.notify();
   }
 
-  /** Test and verification helper allowing broken-file state reload on demand. */
-  refreshBrokenFiles(cx: Context): void {
-    if (this.closed || isChecking()) return;
-    loaderHost(cx).spawn(async (task) => {
-      await this.checkPictures(this.liveDoc);
-      if (!this.closed) task.notify();
-    });
-  }
-
   close(): void {
     this.closed = true;
     this.busyFactoryId = null;
