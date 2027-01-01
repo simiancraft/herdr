@@ -20,7 +20,6 @@ const TO_DO: readonly string[] = [
   'runtime/registration-view.ts',
   'views/agents/parts/roster-controls.ts',
   'views/shell/top-bar.ts',
-  'views/universe/dock/shuttle.ts',
 ];
 
 // Arrows, technical signs, shapes, and dingbats; then signs that stand alone or open a text.

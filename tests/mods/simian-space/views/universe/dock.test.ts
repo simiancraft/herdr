@@ -13,6 +13,7 @@ import {
   installKitStandin,
   lastCallArg,
   type RecordedNode,
+  signsOf,
 } from '../../kit-standin.ts';
 
 await installKitStandin();
@@ -292,7 +293,7 @@ describe('views/universe/dock layout, dock columns, and shuttle links', () => {
       handlers,
       direction: 'forward',
     });
-    expect(collectText(inlineForward)).toContain('· · ▷');
+    expect(signsOf(inlineForward)).toContain('[chevron-right] · ·');
     expect(lastCallArg(inlineForward, 'bg')).toBe(t.panelBg);
 
     const inlineReverse = renderShuttleLink({
@@ -304,7 +305,7 @@ describe('views/universe/dock layout, dock columns, and shuttle links', () => {
       handlers,
       direction: 'reverse',
     });
-    expect(collectText(inlineReverse)).toContain('◁ · ·');
+    expect(signsOf(inlineReverse)).toContain('[chevron-left] · ·');
     expect(lastCallArg(inlineReverse, 'bg')).toBe(t.cyanFill);
     expect(inlineReverse.tooltipText).toBe(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`);
 

@@ -167,9 +167,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Demo dock open (System dock + Exchange & Workstation inspectors)',
     scene: 'Demo System canvas with dock & shuttles plus Exchange and Workstation inspectors',
-    measuredElements: 303,
+    measuredElements: 307,
     ceilingElements: 325,
-    measuredHostCalls: 1896,
+    measuredHostCalls: 1908,
     ceilingHostCalls: 2008,
     virtualViewport: null,
     render: () =>
