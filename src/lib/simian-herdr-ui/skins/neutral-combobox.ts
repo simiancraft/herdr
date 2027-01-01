@@ -8,9 +8,10 @@
  * keyboard-focused controls render a warm inset focus frame.
  */
 
-import type { ComponentSkinParts, SkinEdgeRules } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
 import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { neutralOptionRow } from './neutral-option-row.ts';
+import { neutralTextField } from './neutral-text-field.ts';
 import type { KitTokens } from './tokens.ts';
 
 const SURFACE_MIN_WIDTH_COMPACT = 220;
@@ -20,29 +21,12 @@ const SURFACE_MIN_WIDTH_REGULAR = 260;
 export function buildNeutralComboboxSkin(t: KitTokens): ComponentSkinParts {
   const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.sm });
-  const selectedEdge: SkinEdgeRules = {
-    left: { width: t.stroke.strong, color: t.colors.accent },
-  };
+  const text = neutralTextField(t, focusRing, invalidFocusRing);
 
   const row = neutralOptionRow(t);
 
   return {
-    root: {
-      base: {
-        width: 'full',
-        minWidth: t.space.s0,
-        gap: t.space.s4,
-        alignItems: 'stretch',
-      },
-      densities: {
-        compact: {
-          gap: t.space.s2,
-        },
-        regular: {
-          gap: t.space.s4,
-        },
-      },
-    },
+    root: text.root,
     committedReadout: {
       base: {
         alignItems: 'center',
@@ -82,140 +66,14 @@ export function buildNeutralComboboxSkin(t: KitTokens): ComponentSkinParts {
       },
     },
     control: {
-      base: {
-        position: 'relative',
-        width: 'full',
-        minWidth: t.space.s0,
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
-        alignItems: 'center',
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.regular,
-        hover: {
-          borderColor: t.colors.foreground,
-        },
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4,
-          textSize: t.fontSize.sm,
-          lineHeight: t.lineHeight.sm,
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6,
-          textSize: t.fontSize.md,
-          lineHeight: t.lineHeight.body,
-        },
-      },
-      tones: {
-        neutral: {},
-        accent: { borderColor: t.colors.accent },
-        info: { borderColor: t.colors.info },
-        success: { borderColor: t.colors.success },
-        warning: { borderColor: t.colors.warning },
-        danger: { borderColor: t.colors.danger },
-      },
-      states: {
-        open: {
-          borderColor: t.colors.accent,
-        },
-        readonly: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          cursor: 'default',
-          hover: null,
-        },
-        invalid: {
-          borderColor: t.colors.danger,
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.danger },
-          },
-          hover: {
-            borderColor: t.colors.danger,
-          },
-        },
-        focused: {
-          focusRing,
-        },
-        disabled: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled,
-          cursor: 'not-allowed',
-          hover: null,
-        },
-      },
-      whenStates: [
-        {
-          all: ['invalid', 'focused'],
-          style: {
-            focusRing: invalidFocusRing,
-          },
-        },
-      ],
+      ...text.field,
+      base: { ...text.field.base, radius: t.radius.sm },
+      states: { ...text.field.states, open: { borderColor: t.colors.accent } },
     },
-    editor: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        alignItems: 'center',
-        overflowHidden: true,
-        textColor: t.colors.foreground,
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled,
-        },
-      },
-    },
+    editor: text.editor,
     clearButton: {
-      base: {
-        position: 'relative',
-        width: t.control.xsH,
-        height: t.control.xsH,
-        flexShrink: t.space.s0,
-        alignItems: 'center',
-        justifyContent: 'center',
-        bg: t.colors.transparent,
-        radius: t.radius.xs,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: 'pointer',
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground,
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground,
-        },
-      },
-      states: {
-        focused: {
-          focusRing,
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: 'not-allowed',
-          hover: null,
-          active: null,
-        },
-      },
+      ...text.clear,
+      base: { ...text.clear.base, radius: t.radius.xs },
     },
     toggleButton: {
       base: {
@@ -290,79 +148,7 @@ export function buildNeutralComboboxSkin(t: KitTokens): ComponentSkinParts {
       },
     },
     groupLabel: row.groupLabel,
-    option: {
-      base: {
-        position: 'relative',
-        width: 'full',
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: 'center',
-        bg: t.colors.plate,
-        textColor: t.colors.foreground,
-        cursor: 'pointer',
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground,
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground,
-        },
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s6,
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s8,
-        },
-      },
-      states: {
-        selected: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: selectedEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground,
-          },
-        },
-        active: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground,
-        },
-        readonly: {
-          cursor: 'default',
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: 'not-allowed',
-          hover: null,
-          active: null,
-        },
-      },
-      whenStates: [
-        {
-          all: ['selected', 'active'],
-          style: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground,
-            edgeRules: selectedEdge,
-          },
-        },
-        {
-          all: ['selected', 'disabled'],
-          style: {
-            edgeRules: selectedEdge,
-          },
-        },
-      ],
-    },
+    option: row.option,
     indicator: {
       base: {
         flexShrink: t.space.s0,

@@ -1,8 +1,13 @@
 import { describe, expect, test } from 'bun:test';
+import {
+  bodyActions,
+  externalUrlAction,
+} from '../../../../../src/mods/simian-space/model/actions.ts';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import { eventsModePresentation } from '../../../../../src/mods/simian-space/model/mode.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type {
+  Body,
   ExchangeItem,
   SelectionTarget,
   WorkstationItem,
@@ -16,6 +21,7 @@ import {
   installKitStandin,
   makeFakeInputState,
   type RecordedNode,
+  signsOf,
 } from '../../kit-standin.ts';
 
 await installKitStandin();
@@ -27,6 +33,10 @@ const { renderExchangeInspector } = await importMod<{
 const { renderWorkstationInspector } = await importMod<{
   renderWorkstationInspector: (props: Record<string, unknown>, ws: WorkstationItem) => RecordedNode;
 }>('views/inspector/subjects/workstation.ts');
+
+const { renderInspector } = await importMod<{
+  renderInspector: (props: Record<string, unknown>) => RecordedNode;
+}>('views/inspector/index.ts');
 
 const NOW = 1_760_000_000_000;
 
@@ -47,13 +57,9 @@ function makeInspectorProps(selection: SelectionTarget) {
       snapshot,
       index,
       selection,
-      bodyActionsFor: () => ({
-        terminal: { enabled: true, reason: null },
-        focus: { enabled: true, reason: null },
-        pin: { enabled: true, reason: null },
-      }),
+      bodyActionsFor: (body: Body) => bodyActions(body, snapshot.mode, false),
       attentionTerminalFor: () => ({ enabled: true, reason: null }),
-      externalUrlActionFor: () => ({ enabled: true, reason: null }),
+      externalUrlActionFor: (url: string | null) => externalUrlAction(url, snapshot.mode, false),
       eventsPresentation: eventsModePresentation('demo'),
       nowMs: NOW,
       canvasHeight: 600,
@@ -185,4 +191,36 @@ describe('views/inspector exchange and workstation subjects', () => {
     expect(selectedPlanets).toEqual([firstBodyId]);
     expect(stopped()).toBe(1);
   });
+});
+
+test('a row that opens something says so after the icon of that thing', () => {
+  const { snapshot } = makeInspectorProps({ kind: 'attention' });
+  const rowOf = (selection: SelectionTarget, id: string) => {
+    const { props } = makeInspectorProps(selection);
+    return signsOf(findById(renderInspector(props), id) as RecordedNode);
+  };
+  const [machine] = snapshot.machines;
+  const [factory] = snapshot.factories;
+  const worker = snapshot.bodies.find((body) => body.factoryId && body.cardKey !== null);
+  const child = factory?.cards.find((card) => card.parentNumber !== null);
+  const decision = factory?.stations.find((station) => station.role === 'decision');
+  if (!(machine && factory && worker && child && decision)) throw new Error('Missing in Demo');
+  for (const [systemId, line] of [
+    [machine.systemIds[0], '1 needs you'],
+    [machine.systemIds[1], '1 idle'],
+  ]) {
+    const row = rowOf({ kind: 'machine', machineId: machine.id }, `insp-m-sys-${systemId}`);
+    expect(row).toContain(line as string);
+    expect(row).toEndWith('[solar-system] Open');
+  }
+  expect(rowOf({ kind: 'body', bodyId: worker.id }, 'insp-issue-link')).toEndWith('[card] Open');
+  expect(
+    rowOf(
+      { kind: 'card', factoryId: factory.id, cardId: child.id, fromStationId: child.stationId },
+      'issue-parent-btn',
+    ),
+  ).toEndWith('[card] Open');
+  expect(
+    rowOf({ kind: 'decisions', factoryId: factory.id }, `decisions-station-${decision.id}`),
+  ).toEndWith('[station] Open');
 });

@@ -278,6 +278,33 @@ describe('components/lane-chart', () => {
     }
   });
 
+  test('a count stays on the track: at its end it stands left of its mark, unless another mark is there', () => {
+    const many = (id: string, hour: number, count: number) =>
+      Array.from({ length: count }, (_, i) => moment(`${id}${i}`, hour));
+    for (const [hour, ...places] of [
+      [5, { left: 107 }, { right: 7 }],
+      [9, { left: 187 }, { left: 207 }],
+    ] as const) {
+      const moments = [...many('a', hour, 2), ...many('b', 10, 13)];
+      const lane = { id: 'north', label: 'North hall', stretches: [], moments };
+      const view = mountKit((ctx) => renderLaneChart(ctx, options({ lanes: [lane] })));
+      try {
+        const counts = nodeOf(view, 'lc-north-counts');
+        expect(counts.calls.some((call) => call.method === 'whitespace_nowrap')).toBe(true);
+        const sides = counts.childNodes.map(({ calls }) =>
+          calls.filter(({ method }) => method === 'left' || method === 'right'),
+        );
+        expect(
+          sides.map((side) =>
+            Object.fromEntries(side.map(({ method, args }) => [method, args[0]])),
+          ),
+        ).toEqual(places);
+      } finally {
+        view.dispose();
+      }
+    }
+  });
+
   test('without room for a tail beside the track, it goes under the head', () => {
     const view = mountKit((ctx) => {
       const rows = mountLaneChart(ctx, {

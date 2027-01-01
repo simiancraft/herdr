@@ -131,11 +131,11 @@ function hashRecordedTree(root: unknown): string {
 const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   [
     'Live narrow Universe workspace (870x535)',
-    '34d7cffa3e15c0eee948ae9141d6be1922d4ffc8a4a5805d9430dd0168794055',
+    '53ce549310ab7183e5f87daa220da4dc5dd0e0afa59014757b89e439042e22f1',
   ],
   [
     'Live narrow Galaxy workspace (870x535)',
-    'dd6b372085ed0efc638e8409dbe5a4b1f7c3c7470ddc01394ba0fc87f02fefa4',
+    '2f19e1d78f455bc30c9b4fae1c7a45cbc0450e557f2a0b7dcabe2aa2ce2f9ec9',
   ],
   [
     'Live narrow System workspace (870x535)',
@@ -208,11 +208,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Machine inspector (local machine with 3 systems)',
-    '720a45a6e1ae6a6bd7da04fe8d1c07486d2bce15e91c4bcc39ca72df47f95d70',
+    'cc6424ce0c71d8fa5006bebe0470e634c6a5541202626f253c4a9d9cc67677c5',
   ],
   [
     'Machine inspector (remote host with hosted-elsewhere helper row)',
-    'b42b807533e9df88aac21abc19a220b009edea5a42346f1d085d1963bf425e4b',
+    '7cb24fa28e23ded7ad63e1f396b0a060b1872ec0fa9d0d9c18ab04f8854b8945',
   ],
   [
     'System inspector (Space 0 with 3 planets + moons)',
@@ -224,11 +224,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Card inspector (card with parent link and blocker row)',
-    '1318246f5b4f44acce7ef71b0193977c469f8f0d08341597a9369c3aedfe11fb',
+    '689883c40be268b00d4d65b33ecfe87bfed69260a230f0ea6dff4353d7fcd99d',
   ],
   [
     'Decisions inspector (Demo factory decisions)',
-    'e50cbf765f9bb63a4617e59fc1480b2d3da49b21f4620f0c5f6259610d27c7b2',
+    '85e049bc64c71509f171ddc79159b29e832485912d93ac2e2f695d9b92e889bf',
   ],
   [
     'Event inspector (reported event)',

@@ -8,6 +8,7 @@ import {
   findById,
   importMod,
   installKitStandin,
+  lastCallArg,
   type RecordedNode,
 } from '../../../kit-standin.ts';
 
@@ -154,5 +155,21 @@ describe('cards keep their content', () => {
       'long-telescope-calibration failed',
     ]);
     expect(links(285)).toEqual(['1 helper needs you', '1 helper failed']);
+  });
+
+  test.each([
+    // The cards of a row share the room above the galaxy: three, two and one, and one in each row.
+    [744, [3 * 34, 3 * 34, 3 * 34], [78, 78, 78]],
+    [1122, [2 * 34, 2 * 34, 2 * 34], [58, 58, 58]],
+    [640, [2 * 34, 2 * 34, undefined], [78, 78, 26]],
+    [320, [undefined, 2 * 34, undefined], [26, 78, 26]],
+  ])('machine cards at %i px begin their galaxies at one height', (width, names, captions) => {
+    const data = fleet();
+    const root = draw(renderUniverseScale, data, 'all', width);
+    const zones = data.snapshot.machines.map(
+      (machine) => (findById(root, `machine-card-${machine.id}`) as RecordedNode).childNodes,
+    );
+    expect(zones.map(([name]) => lastCallArg(name as RecordedNode, 'h'))).toEqual(names);
+    expect(zones.map(([, caption]) => lastCallArg(caption as RecordedNode, 'h'))).toEqual(captions);
   });
 });

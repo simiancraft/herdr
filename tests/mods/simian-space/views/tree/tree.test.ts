@@ -452,6 +452,9 @@ describe('Tree canvas', () => {
         expect(label).not.toContain('0 need');
         expect(label.includes('[failed]')).toBe(Boolean(failures) && !questions);
       }
+      const told = (node.tooltipText ?? '').split('\n');
+      expect(told.filter((line) => line.includes('1 needs you'))).toHaveLength(questions);
+      expect(told.filter((line) => line.includes('1 failed'))).toHaveLength(failures);
       click('tree-more-down');
       const after = draw();
       const following = findById(after, 'tree-more-down');

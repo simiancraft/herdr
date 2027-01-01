@@ -38,6 +38,7 @@ import { separator } from '../../../ui/separator.ts';
 import { tailLine } from '../../../ui/text.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import { inspectorFrame } from '../parts/inspector-header.ts';
+import { openWord } from '../parts/open-word.ts';
 import type { InspectorProps } from '../types.ts';
 import { renderIssueReading } from './issue-reading.ts';
 
@@ -301,7 +302,7 @@ function appendCardRelationsSections(
           .text_color(t.familyHighlight)
           .truncate()
           .child(`Parent ${parentRefLabel} · ${parentCard.title}`),
-        metaZone: div().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child('Open'),
+        metaZone: openWord(ICONS.card, t.textMuted),
       }),
     );
   }

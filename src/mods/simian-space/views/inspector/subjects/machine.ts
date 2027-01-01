@@ -31,6 +31,7 @@ import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { inspectorFrame } from '../parts/inspector-header.ts';
+import { openWord } from '../parts/open-word.ts';
 import type { InspectorProps } from '../types.ts';
 import { MAX_INSPECTOR_ROWS } from '../types.ts';
 
@@ -154,7 +155,7 @@ function renderMachineSystemRow(
   machine: Machine,
   sys: System,
 ): NativeElement {
-  const { t, handlers } = props;
+  const { t, handlers, index } = props;
   return listItem(t, {
     id: `insp-m-sys-${sys.id}`,
     kind: 'row',
@@ -183,16 +184,17 @@ function renderMachineSystemRow(
             formatSystemActivityLine({
               attentionCount: sys.attentionCount,
               attentionLastKnown: isSystemAttentionLastKnown(sys),
+              failed: index.attention.bySystem.get(sys.id) ?? 0,
               working: {
                 live: sys.liveWorkingCount,
                 lastKnown: sys.lastKnownWorkingCount,
               },
-              bodyCount: sys.planetIds.length + sys.moonCount,
+              rest: index.restBySystem.get(sys.id),
               machineConnection: machine.connection,
             }),
           ),
       ),
-    metaZone: div().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child('Open'),
+    metaZone: openWord(DOORS.system.icon, t.textMuted),
   });
 }
 

@@ -32,7 +32,7 @@ export class ComponentsController implements ComponentsScreen {
 
   private readonly entries: typeof KIT_CATALOGUE;
   constructor(needs?: ComponentsNeeds) {
-    this.host = createKitHost(needs?.drawing);
+    this.host = createKitHost(needs?.drawing, needs?.onKeysGone);
     this.entries = needs
       ? withSpaceCatalogue(KIT_CATALOGUE, needs.worlds, needs.meter)
       : KIT_CATALOGUE;
@@ -76,6 +76,8 @@ export class ComponentsController implements ComponentsScreen {
   }
 
   syncScroll(cx?: Context): boolean {
+    // The look after a press ends with the next drawing, also when Herdr cuts that one short.
+    if (cx !== undefined) this.host.returnGoneKeys();
     return this.scrollTracker.syncScroll(this.visitScroll ?? this.scrollHandle, cx);
   }
 

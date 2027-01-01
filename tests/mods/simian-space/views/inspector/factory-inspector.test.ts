@@ -882,7 +882,7 @@ describe('Inspector and Factory views', () => {
     expect(ashWorkSys).not.toBeNull();
     expect(ashReqSys).not.toBeNull();
     expect(collectText(ashWorkSys as RecordedNode)).toContain('2 working · Last known');
-    expect(collectText(ashReqSys as RecordedNode)).toContain('1 needing input · Last known');
+    expect(collectText(ashReqSys as RecordedNode)).toContain('1 needs you · Last known');
 
     const helper = snap.bodies.find((b) => b.address === 'ash/t2');
     expect(helper).toBeDefined();
@@ -906,7 +906,7 @@ describe('Inspector and Factory views', () => {
     });
     expect(collectText(zeroAshRoot)).toContain('0 · Last known');
 
-    // Machine inspector bodyCount includes moonCount (moons-only system reads 'quiet', not 'no agents', beside a 0-body system reading 'no agents')
+    // Moons count as agents: a system with moons only reads '2 idle', beside an empty one that reads 'no agents'
     const moonsOnlySys: System = {
       id: 'sys-moons-only',
       machineId: 'local:',
@@ -933,13 +933,23 @@ describe('Inspector and Factory views', () => {
     const moonsSnap: SimianSpaceSnapshot = {
       ...snap,
       systems: [...snap.systems, moonsOnlySys, emptySys],
+      bodies: [
+        ...snap.bodies,
+        ...['moon-a', 'moon-b'].map((id) => ({
+          ...(helper as Body),
+          id,
+          systemId: moonsOnlySys.id,
+          machineId: 'local:',
+          status: 'idle' as const,
+        })),
+      ],
     };
     const moonsRoot = renderMachineInspector(makeInspectorProps(moonsSnap), localMachine);
     const moonsRow = findById(moonsRoot, 'insp-m-sys-sys-moons-only');
     const emptyRow = findById(moonsRoot, 'insp-m-sys-sys-truly-empty');
     expect(moonsRow).not.toBeNull();
     expect(emptyRow).not.toBeNull();
-    expect(collectText(moonsRow as RecordedNode)).toContain('quiet');
+    expect(collectText(moonsRow as RecordedNode)).toContain('2 idle');
     expect(collectText(moonsRow as RecordedNode)).not.toContain('no agents');
     expect(collectText(emptyRow as RecordedNode)).toContain('no agents');
 

@@ -95,9 +95,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     name: 'Live narrow Universe workspace (870x535)',
     scene:
       '4 machines, 12 systems, 48 agents (36 planets + 12 moons), full shell + Universe canvas',
-    measuredElements: 286,
+    measuredElements: 290,
     ceilingElements: 303,
-    measuredHostCalls: 1878,
+    measuredHostCalls: 1875,
     ceilingHostCalls: 1879,
     virtualViewport: null,
     render: () => renderLiveWorkspace('all', null),
@@ -107,7 +107,7 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     scene: 'Local machine zoomed to system cards (system-card-*), full shell + Galaxy canvas',
     measuredElements: 219,
     ceilingElements: 226,
-    measuredHostCalls: 1334,
+    measuredHostCalls: 1335,
     ceilingHostCalls: 1379,
     virtualViewport: null,
     render: () => renderLiveWorkspace('galaxy', null),
@@ -483,9 +483,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Machine inspector (local machine with 3 systems)',
     scene: 'Live fleet local machine listing its 3 systems, live working count, and needs-you row',
-    measuredElements: 42,
+    measuredElements: 45,
     ceilingElements: 48,
-    measuredHostCalls: 256,
+    measuredHostCalls: 268,
     ceilingHostCalls: 279,
     virtualViewport: null,
     render: () =>
@@ -498,9 +498,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Machine inspector (remote host with hosted-elsewhere helper row)',
     scene: 'Remote machine hosting a helper moon placed under a local planet (insp-m-remote-*)',
-    measuredElements: 48,
+    measuredElements: 49,
     ceilingElements: 50,
-    measuredHostCalls: 284,
+    measuredHostCalls: 288,
     ceilingHostCalls: 295,
     virtualViewport: null,
     render: () =>
@@ -545,9 +545,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Card inspector (card with parent link and blocker row)',
     scene: 'Factory card drawing issue-parent-btn and issue-blocker-0 rows',
-    measuredElements: 72,
+    measuredElements: 73,
     ceilingElements: 76,
-    measuredHostCalls: 449,
+    measuredHostCalls: 453,
     ceilingHostCalls: 471,
     virtualViewport: null,
     render: () =>
@@ -561,9 +561,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Decisions inspector (Demo factory decisions)',
     scene: 'Demo Factory Decisions panel listing cards across decision stations',
-    measuredElements: 24,
+    measuredElements: 26,
     ceilingElements: 27,
-    measuredHostCalls: 158,
+    measuredHostCalls: 162,
     ceilingHostCalls: 163,
     virtualViewport: null,
     render: () =>

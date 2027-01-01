@@ -27,6 +27,31 @@ const NOW = Date.UTC(2026, 4, 10, 12, 0, 0);
 const SEC = 1_000;
 const MIN = 60 * SEC;
 
+describe('what a system says of itself', () => {
+  const none = { unseen: 0, finished: 0, idle: 0, unknown: 0, reported: true };
+  test.each([
+    ['2 need you · 1 failed', 2, 1, 3, { ...none, unseen: 1 }],
+    ['1 failed', 0, 1, 3, { ...none, unseen: 1 }],
+    ['3 working', 0, 0, 3, { ...none, unseen: 1 }],
+    ['1 finished · unseen', 0, 0, 0, { ...none, unseen: 1, idle: 2 }],
+    ['1 finished · 2 idle', 0, 0, 0, { ...none, finished: 1, idle: 2 }],
+    ['2 idle · 1 unknown', 0, 0, 0, { ...none, idle: 2, unknown: 1 }],
+    ['2 idle · Last known', 0, 0, 0, { ...none, idle: 2, reported: false }],
+    ['no agents', 0, 0, 0, undefined],
+  ])('"%s"', (line, attentionCount, failed, live, rest) => {
+    expect(
+      formatSystemActivityLine({
+        attentionCount,
+        attentionLastKnown: false,
+        failed,
+        working: { live, lastKnown: 0 },
+        rest,
+        machineConnection: 'connected',
+      }),
+    ).toBe(line);
+  });
+});
+
 describe('formatConnection', () => {
   test('formats all four connection states and avoids "unknown ago"', () => {
     expect(formatConnection('connected', NOW, NOW)).toBe('Connected');
@@ -247,7 +272,8 @@ describe('attention badges and working tooltip', () => {
         attentionCount: 0,
         attentionLastKnown: false,
         working: { live: 0, lastKnown: 2 },
-        bodyCount: 2,
+        failed: 0,
+        rest: undefined,
         machineConnection: 'unavailable',
       }),
     ).toBe('2 working · Last known');
@@ -256,7 +282,8 @@ describe('attention badges and working tooltip', () => {
         attentionCount: 0,
         attentionLastKnown: false,
         working: { live: 1, lastKnown: 1 },
-        bodyCount: 2,
+        failed: 0,
+        rest: undefined,
         machineConnection: 'connected',
       }),
     ).toBe('1 working');
@@ -265,35 +292,39 @@ describe('attention badges and working tooltip', () => {
         attentionCount: 1,
         attentionLastKnown: true,
         working: { live: 0, lastKnown: 1 },
-        bodyCount: 2,
+        failed: 0,
+        rest: undefined,
         machineConnection: 'unavailable',
       }),
-    ).toBe('1 needing input · Last known');
+    ).toBe('1 needs you · Last known');
     expect(
       formatSystemActivityLine({
         attentionCount: 2,
         attentionLastKnown: false,
         working: { live: 1, lastKnown: 0 },
-        bodyCount: 3,
+        failed: 0,
+        rest: undefined,
         machineConnection: 'connected',
       }),
-    ).toBe('2 needing input');
+    ).toBe('2 need you');
     expect(
       formatSystemActivityLine({
         attentionCount: 0,
         attentionLastKnown: false,
         working: { live: 0, lastKnown: 0 },
-        bodyCount: 2,
+        failed: 0,
+        rest: { unseen: 0, finished: 0, idle: 2, unknown: 0, reported: false },
         machineConnection: 'unavailable',
       }),
-    ).toBe('quiet');
+    ).toBe('2 idle · Last known');
     // Zero bodies reads 'no agents reported' ONLY on an unavailable machine; all other states keep 'no agents'
     expect(
       formatSystemActivityLine({
         attentionCount: 0,
         attentionLastKnown: false,
         working: { live: 0, lastKnown: 0 },
-        bodyCount: 0,
+        failed: 0,
+        rest: undefined,
         machineConnection: 'connected',
       }),
     ).toBe('no agents');
@@ -302,7 +333,8 @@ describe('attention badges and working tooltip', () => {
         attentionCount: 0,
         attentionLastKnown: false,
         working: { live: 0, lastKnown: 0 },
-        bodyCount: 0,
+        failed: 0,
+        rest: undefined,
         machineConnection: 'loading',
       }),
     ).toBe('no agents');
@@ -311,7 +343,8 @@ describe('attention badges and working tooltip', () => {
         attentionCount: 0,
         attentionLastKnown: false,
         working: { live: 0, lastKnown: 0 },
-        bodyCount: 0,
+        failed: 0,
+        rest: undefined,
         machineConnection: 'unknown',
       }),
     ).toBe('no agents');
@@ -320,7 +353,8 @@ describe('attention badges and working tooltip', () => {
         attentionCount: 0,
         attentionLastKnown: false,
         working: { live: 0, lastKnown: 0 },
-        bodyCount: 0,
+        failed: 0,
+        rest: undefined,
         machineConnection: 'unavailable',
       }),
     ).toBe('no agents reported');

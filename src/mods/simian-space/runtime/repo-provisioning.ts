@@ -22,6 +22,7 @@ import {
   type RepositoryRegister,
   type RepositoryRegisterChange,
   readRepositoryRegister,
+  repositoryNamedBy,
 } from '../io/repository-register.ts';
 import { parseRepositoryAddress } from '../model/board-url.ts';
 import {
@@ -69,6 +70,9 @@ const ACTIVE_PROVISIONS = new Set<string>();
 /** Four 3 s pauses (five dry-run attempts over ~15 s) while waiting for GitHub project list lag. */
 const DEFAULT_POINTER_RETRY_DELAYS_MS: readonly number[] = [3_000, 3_000, 3_000, 3_000];
 
+const REGISTER_PATH = 'data/simian-space/repositories.json';
+const MAX_NAMED_PARTS = 3;
+
 /** Manages repository entries, dry-run confirmation, and single-flight board setup. */
 export class RepoProvisioning {
   readonly dialogHost = createKitHost();
@@ -76,6 +80,8 @@ export class RepoProvisioning {
   confirm: ProvisionConfirmState | null = null;
   copiedKey = '';
   lastWarning: ProvisionStopNotice | null = null;
+  /** True when the last read of `repositories.json` gave nothing at all. */
+  private isFileUnreadable = false;
   readonly stepByRepo = new Map<string, ProvisionActiveStep>();
   /** Repositories whose card waits for a read of GitHub (Check boards or a board read-back). */
   readonly checkingByRepo = new Set<string>();
@@ -95,6 +101,26 @@ export class RepoProvisioning {
     return this.register?.entries ?? [];
   }
 
+  /** What `repositories.json` holds that could not be read, in words for the screen. */
+  get fileWarning(): string | null {
+    const fix = 'Correct the file in this Herdr home, then press Reload list.';
+    if (this.isFileUnreadable) {
+      const shown = this.register
+        ? 'The repositories below are from the last time it could be read.'
+        : 'No repositories are shown.';
+      return `Could not read ${REGISTER_PATH}. ${shown} The file is unchanged. ${fix}`;
+    }
+    const parts = this.register?.unreadable ?? [];
+    if (!parts.length) return null;
+    const names = parts.slice(0, MAX_NAMED_PARTS).map(({ list, index, raw, reason }) => {
+      const name = list === 'entries' ? repositoryNamedBy(raw) : null;
+      const place = `${list === 'entries' ? 'repository' : 'skill folder'} ${index + 1}`;
+      return `${name ?? place} (${reason})`;
+    });
+    if (parts.length > names.length) names.push(`${parts.length - names.length} more`);
+    return `Could not read everything in ${REGISTER_PATH}: ${names.join('; ')}. Saving keeps these parts as they are. ${fix}`;
+  }
+
   isRunningLocally(id: string): boolean {
     return ACTIVE_PROVISIONS.has(id);
   }
@@ -108,6 +134,7 @@ export class RepoProvisioning {
     this.confirm = null;
     this.copiedKey = '';
     this.lastWarning = null;
+    this.isFileUnreadable = false;
     this.stepByRepo.clear();
     this.stopByRepo.clear();
     this.checkoutChoicesByRepo.clear();
@@ -118,7 +145,14 @@ export class RepoProvisioning {
   }
 
   async loadLocal(): Promise<RepositoryRegister> {
-    const reg = await readRepositoryRegister(this.deps.cache);
+    let reg: RepositoryRegister;
+    try {
+      reg = await readRepositoryRegister(this.deps.cache);
+    } catch (error) {
+      this.isFileUnreadable = true;
+      throw error;
+    }
+    this.isFileUnreadable = false;
     this.register = reg;
     for (const entry of reg.entries) {
       if (entry.folder) {

@@ -1906,7 +1906,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       view.close(cx);
     }
   });
-  test('retry shares the fixed art strip and each card pushes its action to the row bottom', () => {
+  test('the art strip has a fixed height, Demo offers no Retry, and each card pushes its action to the row bottom', () => {
     herdrMock.props = () => ({ demo: true, tab: 'factories' });
     const cx = makeFakeContext();
     const view = new SimianSpace();
@@ -1918,7 +1918,7 @@ describe('SimianSpace main.ts integration behavior', () => {
         const [art, body] = card.childNodes;
         if (!(art && body)) throw new Error(id);
         expect(lastCallArg(art, 'h')).toBe(116);
-        expect(!!findById(art, `factory-retry-${id}`)).toBe(id === 'tidal-archive');
+        expect(findById(card, `factory-retry-${id}`)).toBeNull();
         expect(lastCallArg(body, 'flex_grow')).toBe(1);
         expect(collectText(body)).toContain('Open cards by phase');
         expect(body.childNodes.at(-2)?.calls.some((c) => c.method === 'flex_1')).toBe(true);

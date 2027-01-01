@@ -157,12 +157,24 @@ export function recentEventsAsc(eventsDesc: readonly TimelineEvent[], limit = 6)
   });
 }
 
+/** How many agents of a system are in each state that neither works nor asks. */
+export interface SystemRest {
+  unseen: number;
+  /** Finished, and seen, or not known to be unseen. */
+  finished: number;
+  idle: number;
+  unknown: number;
+  /** Whether any of them is on a machine that still reports. */
+  reported: boolean;
+}
+
 export interface SnapshotIndex {
   attention: ReturnType<typeof attentionSummary>;
   usage: 'off' | 'on';
   machineById: ReadonlyMap<string, Machine>;
   systemById: ReadonlyMap<string, System>;
   systemsByMachine: ReadonlyMap<string, readonly System[]>;
+  restBySystem: ReadonlyMap<string, SystemRest>;
   bodyById: ReadonlyMap<string, Body>;
   attentionByBodyId: ReadonlyMap<string, AttentionItem>;
   moonsByParent: ReadonlyMap<string, readonly Body[]>;
@@ -296,6 +308,7 @@ export function indexSnapshot(snapshot: SimianSpaceSnapshot): SnapshotIndex {
     machineById,
     systemById,
     systemsByMachine,
+    restBySystem: restBySystem(snapshot.bodies, machineById),
     bodyById,
     attentionByBodyId,
     moonsByParent,
@@ -453,4 +466,24 @@ function attentionSummary(snapshot: SimianSpaceSnapshot) {
   }
   const hint = `${questions} ${questions === 1 ? 'needs' : 'need'} you, ${failed.length} failed`;
   return { questions, failed, bySystem, byMachine, hint };
+}
+
+function restBySystem(
+  bodies: readonly Body[],
+  machineById: ReadonlyMap<string, Machine>,
+): Map<string, SystemRest> {
+  const rests = new Map<string, SystemRest>();
+  for (const body of bodies) {
+    const { status } = body;
+    if (status !== 'done' && status !== 'idle' && status !== 'unknown') continue;
+    let rest = rests.get(body.systemId);
+    if (rest === undefined) {
+      rest = { unseen: 0, finished: 0, idle: 0, unknown: 0, reported: false };
+      rests.set(body.systemId, rest);
+    }
+    const isUnseen = status === 'done' && body.unreadCompletion === true;
+    rest[isUnseen ? 'unseen' : status === 'done' ? 'finished' : status] += 1;
+    rest.reported ||= machineById.get(body.machineId)?.connection !== 'unavailable';
+  }
+  return rests;
 }

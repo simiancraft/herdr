@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { div, svg } from 'gpui-kit';
 import type { Drawing } from '../../../../lib/simian-herdr-ui/adapter/cut-render.ts';
+import type { KeysGone } from '../../../../lib/simian-herdr-ui/adapter/host.ts';
 import type { KitRenderContext } from '../../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import { renderButton } from '../../../../lib/simian-herdr-ui/components/button/button.ts';
 import type { KitCatalogueEntry } from '../../../../lib/simian-herdr-ui/components/scene-types.ts';
@@ -24,6 +25,8 @@ export interface ComponentsNeeds {
   readonly meter: DrawingTimes;
   /** The render that runs now, which only `main.js` watches for cut ones. */
   readonly drawing: () => Drawing | null;
+  /** The part that had the keys is no longer drawn, so the page takes them. */
+  readonly onKeysGone: KeysGone;
 }
 
 const row = () => h_flex().flex_wrap().items_center().gap(SPACE.s12);

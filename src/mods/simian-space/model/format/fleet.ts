@@ -5,6 +5,7 @@
  */
 
 import { ICONS } from '../assets.ts';
+import type { SystemRest } from '../select/snapshot-index.ts';
 import type { ConnectionState, Machine } from '../types.ts';
 import { formatCountNoun } from './grammar.ts';
 import { formatAgeAgo } from './time.ts';
@@ -115,32 +116,40 @@ export function formatSystemWorkingPill(counts: {
 }
 
 /**
- * Formats a system's activity summary line using the same host-based rule as the system card:
- * 1. Requests first: `'N needing input'`, with `' · Last known'` when every counted request is hosted on an unavailable machine.
- * 2. Otherwise working via `formatSystemWorkingPill`.
- * 3. Otherwise `'quiet'` when bodies exist.
- * 4. Otherwise (zero bodies): `'no agents reported'` on an unavailable machine (absence of rows
- *    cannot prove current absence), or `'no agents'` on connected, loading, or unknown machines.
+ * One line that says how a system stands, in the words of the legend. The first that is true:
+ * 1. Who needs the person and what failed, in the words of `attentionWords`.
+ * 2. Who works, as `formatSystemWorkingPill` says it.
+ * 3. `'N finished · unseen'`.
+ * 4. Every agent in its state: `'N finished · N idle · N unknown'`.
+ * 5. Without agents `'no agents'`; on an unavailable machine `'no agents reported'`, for a missing
+ *    row does not prove that there is none.
+ * `Last known` follows where the agents that the line counts are all on unavailable machines.
  */
 export function formatSystemActivityLine(opts: {
   readonly attentionCount: number;
   readonly attentionLastKnown: boolean;
+  readonly failed: number;
   readonly working: { readonly live: number; readonly lastKnown: number };
-  readonly bodyCount: number;
+  readonly rest: SystemRest | undefined;
   readonly machineConnection: ConnectionState;
 }): string {
-  if (opts.attentionCount > 0) {
-    return opts.attentionLastKnown
-      ? `${opts.attentionCount} needing input · Last known`
-      : `${opts.attentionCount} needing input`;
+  const { failed, working, rest } = opts;
+  const attention = attentionWords(opts.attentionCount, opts.attentionLastKnown, { failed });
+  if (attention) return attention.text;
+  if (working.live > 0 || working.lastKnown > 0) return formatSystemWorkingPill(working).text;
+  if (rest === undefined) {
+    return opts.machineConnection === 'unavailable' ? 'no agents reported' : 'no agents';
   }
-  if (opts.working.live > 0 || opts.working.lastKnown > 0) {
-    return formatSystemWorkingPill(opts.working).text;
+  const parts: string[] = [];
+  if (rest.unseen > 0) {
+    parts.push(`${rest.unseen} finished`, 'unseen');
+  } else {
+    if (rest.finished > 0) parts.push(`${rest.finished} finished`);
+    if (rest.idle > 0) parts.push(`${rest.idle} idle`);
+    if (rest.unknown > 0) parts.push(`${rest.unknown} unknown`);
   }
-  if (opts.bodyCount > 0) {
-    return 'quiet';
-  }
-  return opts.machineConnection === 'unavailable' ? 'no agents reported' : 'no agents';
+  if (!rest.reported) parts.push('Last known');
+  return parts.join(' · ');
 }
 
 /**

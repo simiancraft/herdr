@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "2f7b417ee6bacff6" : "source";
+var BUILD_MARK = true ? "b37e4f358ca3dcda" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -814,27 +814,250 @@ function buildNeutralAlertDialogSkin(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-autocomplete.ts
-var AUTOCOMPLETE_SURFACE_MIN_W_COMPACT = 220;
-var AUTOCOMPLETE_SURFACE_MIN_W_REGULAR = 260;
-var AUTOCOMPLETE_SURFACE_MAX_W_COMPACT = 320;
-var AUTOCOMPLETE_SURFACE_MAX_W_REGULAR = 380;
-function buildNeutralAutocompleteSkin(t) {
-  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
-  const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
-  const highlightedEdge = {
+// src/lib/simian-herdr-ui/skins/neutral-option-row.ts
+function neutralOptionRow(t) {
+  const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
   return {
-    root: {
+    groupLabel: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.semibold
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 }
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 }
+        }
+      }
+    },
+    option: {
       base: {
         position: "relative",
         width: "full",
-        minWidth: t.space.s0,
-        alignItems: "stretch"
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+        gap: t.space.s8,
+        alignItems: "center",
+        bg: t.colors.plate,
+        textColor: t.colors.foreground,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
+          gap: t.space.s6
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+          gap: t.space.s8
+        }
+      },
+      states: {
+        selected: {
+          bg: t.colors.selected,
+          textColor: t.colors.foreground,
+          edgeRules: selectedEdge,
+          hover: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground
+          }
+        },
+        active: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        readonly: {
+          cursor: "default"
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      },
+      whenStates: [
+        {
+          all: ["selected", "active"],
+          style: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground,
+            edgeRules: selectedEdge
+          }
+        },
+        {
+          all: ["selected", "disabled"],
+          style: {
+            edgeRules: selectedEdge
+          }
+        }
+      ]
+    },
+    glyph: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.glyph,
+        height: t.density.regular.glyph,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.glyph,
+          height: t.density.compact.glyph,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          width: t.density.regular.glyph,
+          height: t.density.regular.glyph,
+          textSize: t.fontSize.sm
+        }
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
       }
     },
-    control: {
+    label: {
+      base: {
+        minWidth: t.space.s0,
+        truncate: true,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.body,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground,
+          fontWeight: t.fontWeight.semibold
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    description: {
+      base: {
+        minWidth: t.space.s0,
+        truncate: "end",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    meta: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "end",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    empty: {
+      base: {
+        width: "full",
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
+        }
+      }
+    }
+  };
+}
+function neutralFocusableOption(t, focusRing) {
+  const { option } = neutralOptionRow(t);
+  const { selected } = option.states;
+  const ringPastEdge = { ...focusRing, inset: t.stroke.strong };
+  return {
+    ...option,
+    states: {
+      ...option.states,
+      selected: {
+        ...selected,
+        active: { bg: t.colors.press, textColor: t.colors.foreground }
+      },
+      focused: { focusRing }
+    },
+    whenStates: [
+      ...option.whenStates,
+      {
+        all: ["selected", "focused"],
+        style: { edgeRules: selected.edgeRules, focusRing: ringPastEdge }
+      }
+    ]
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-text-field.ts
+function neutralTextField(t, focusRing, invalidFocusRing) {
+  return {
+    root: {
+      base: {
+        width: "full",
+        minWidth: t.space.s0,
+        gap: t.space.s4,
+        alignItems: "stretch"
+      },
+      densities: {
+        compact: {
+          gap: t.space.s2
+        },
+        regular: {
+          gap: t.space.s4
+        }
+      }
+    },
+    field: {
       base: {
         position: "relative",
         width: "full",
@@ -880,9 +1103,6 @@ function buildNeutralAutocompleteSkin(t) {
         danger: { borderColor: t.colors.danger }
       },
       states: {
-        open: {
-          borderColor: t.colors.accent
-        },
         readonly: {
           bg: t.colors.surface,
           borderColor: t.colors.rule,
@@ -950,7 +1170,7 @@ function buildNeutralAutocompleteSkin(t) {
         }
       }
     },
-    clearButton: {
+    clear: {
       base: {
         position: "relative",
         width: t.control.xsH,
@@ -986,6 +1206,59 @@ function buildNeutralAutocompleteSkin(t) {
         }
       }
     },
+    message: {
+      base: {
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      },
+      tones: {
+        neutral: { textColor: t.colors.muted },
+        accent: { textColor: t.colors.accent },
+        info: { textColor: t.colors.info },
+        success: { textColor: t.colors.success },
+        warning: { textColor: t.colors.warning },
+        danger: { textColor: t.colors.danger }
+      },
+      states: {
+        invalid: {
+          textColor: t.colors.danger
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-autocomplete.ts
+var AUTOCOMPLETE_SURFACE_MIN_W_COMPACT = 220;
+var AUTOCOMPLETE_SURFACE_MIN_W_REGULAR = 260;
+var AUTOCOMPLETE_SURFACE_MAX_W_COMPACT = 320;
+var AUTOCOMPLETE_SURFACE_MAX_W_REGULAR = 380;
+function buildNeutralAutocompleteSkin(t) {
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
+  const text = neutralTextField(t, focusRing, invalidFocusRing);
+  const row3 = neutralOptionRow(t);
+  return {
+    root: {
+      base: {
+        position: "relative",
+        width: "full",
+        minWidth: t.space.s0,
+        alignItems: "stretch"
+      }
+    },
+    control: {
+      ...text.field,
+      states: { ...text.field.states, open: { borderColor: t.colors.accent } }
+    },
+    leading: text.leading,
+    editor: text.editor,
+    clearButton: text.clear,
     surface: {
       base: {
         minWidth: AUTOCOMPLETE_SURFACE_MIN_W_REGULAR,
@@ -1035,54 +1308,15 @@ function buildNeutralAutocompleteSkin(t) {
     },
     suggestion: {
       base: {
-        position: "relative",
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: "center",
+        ...row3.option.base,
         justifyContent: "between",
         bg: t.colors.transparent,
-        radius: t.radius.xs,
-        textColor: t.colors.foreground,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
+        radius: t.radius.xs
       },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s6
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s8
-        }
-      },
+      densities: row3.option.densities,
       states: {
-        highlighted: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: highlightedEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground
-          }
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
+        highlighted: row3.option.states.selected,
+        disabled: row3.option.states.disabled
       }
     },
     suggestionLabel: {
@@ -1104,22 +1338,7 @@ function buildNeutralAutocompleteSkin(t) {
         }
       }
     },
-    suggestionMeta: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    suggestionMeta: row3.meta,
     freeTextNotice: {
       base: {
         width: "full",
@@ -3952,158 +4171,16 @@ function buildNeutralColorPickerSkin(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-option-row.ts
-function neutralOptionRow(t) {
-  return {
-    groupLabel: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.semibold
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 }
-        }
-      }
-    },
-    glyph: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    label: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    description: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    meta: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
-        }
-      }
-    }
-  };
-}
-
 // src/lib/simian-herdr-ui/skins/neutral-combobox.ts
 var SURFACE_MIN_WIDTH_COMPACT = 220;
 var SURFACE_MIN_WIDTH_REGULAR = 260;
 function buildNeutralComboboxSkin(t) {
   const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.sm });
-  const selectedEdge = {
-    left: { width: t.stroke.strong, color: t.colors.accent }
-  };
+  const text = neutralTextField(t, focusRing, invalidFocusRing);
   const row3 = neutralOptionRow(t);
   return {
-    root: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        gap: t.space.s4,
-        alignItems: "stretch"
-      },
-      densities: {
-        compact: {
-          gap: t.space.s2
-        },
-        regular: {
-          gap: t.space.s4
-        }
-      }
-    },
+    root: text.root,
     committedReadout: {
       base: {
         alignItems: "center",
@@ -4143,140 +4220,14 @@ function buildNeutralComboboxSkin(t) {
       }
     },
     control: {
-      base: {
-        position: "relative",
-        width: "full",
-        minWidth: t.space.s0,
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
-        alignItems: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.regular,
-        hover: {
-          borderColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4,
-          textSize: t.fontSize.sm,
-          lineHeight: t.lineHeight.sm
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6,
-          textSize: t.fontSize.md,
-          lineHeight: t.lineHeight.body
-        }
-      },
-      tones: {
-        neutral: {},
-        accent: { borderColor: t.colors.accent },
-        info: { borderColor: t.colors.info },
-        success: { borderColor: t.colors.success },
-        warning: { borderColor: t.colors.warning },
-        danger: { borderColor: t.colors.danger }
-      },
-      states: {
-        open: {
-          borderColor: t.colors.accent
-        },
-        readonly: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          cursor: "default",
-          hover: null
-        },
-        invalid: {
-          borderColor: t.colors.danger,
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.danger }
-          },
-          hover: {
-            borderColor: t.colors.danger
-          }
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null
-        }
-      },
-      whenStates: [
-        {
-          all: ["invalid", "focused"],
-          style: {
-            focusRing: invalidFocusRing
-          }
-        }
-      ]
+      ...text.field,
+      base: { ...text.field.base, radius: t.radius.sm },
+      states: { ...text.field.states, open: { borderColor: t.colors.accent } }
     },
-    editor: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        alignItems: "center",
-        overflowHidden: true,
-        textColor: t.colors.foreground
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    editor: text.editor,
     clearButton: {
-      base: {
-        position: "relative",
-        width: t.control.xsH,
-        height: t.control.xsH,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        radius: t.radius.xs,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      states: {
-        focused: {
-          focusRing
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
+      ...text.clear,
+      base: { ...text.clear.base, radius: t.radius.xs }
     },
     toggleButton: {
       base: {
@@ -4351,79 +4302,7 @@ function buildNeutralComboboxSkin(t) {
       }
     },
     groupLabel: row3.groupLabel,
-    option: {
-      base: {
-        position: "relative",
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: "center",
-        bg: t.colors.plate,
-        textColor: t.colors.foreground,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s6
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s8
-        }
-      },
-      states: {
-        selected: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: selectedEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground
-          }
-        },
-        active: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        readonly: {
-          cursor: "default"
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      },
-      whenStates: [
-        {
-          all: ["selected", "active"],
-          style: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground,
-            edgeRules: selectedEdge
-          }
-        },
-        {
-          all: ["selected", "disabled"],
-          style: {
-            edgeRules: selectedEdge
-          }
-        }
-      ]
-    },
+    option: row3.option,
     indicator: {
       base: {
         flexShrink: t.space.s0,
@@ -4575,9 +4454,8 @@ var COMMAND_MAX_WIDTH_REGULAR = 520;
 function buildNeutralCommandSkin(t) {
   const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const field = neutralSearchField(t, focusRing);
-  const activeEdge = {
-    left: { width: t.stroke.strong, color: t.colors.accent }
-  };
+  const row3 = neutralOptionRow(t);
+  const highlighted = row3.option.states.selected;
   return {
     root: {
       base: {
@@ -4708,157 +4586,34 @@ function buildNeutralCommandSkin(t) {
       }
     },
     groupLabel: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight,
-        fontWeight: t.fontWeight.semibold
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 }
-        }
-      }
+      ...row3.groupLabel,
+      base: { ...row3.groupLabel.base, lineHeight: t.lineHeight.tight }
     },
     item: {
-      base: {
-        position: "relative",
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: "center",
-        bg: t.colors.transparent,
-        textColor: t.colors.foreground,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s6
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s8
-        }
-      },
+      base: { ...row3.option.base, bg: t.colors.transparent },
+      densities: row3.option.densities,
       states: {
         selected: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: activeEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground
-          },
-          active: {
-            bg: t.colors.press,
-            textColor: t.colors.foreground
-          }
+          ...highlighted,
+          active: { bg: t.colors.press, textColor: t.colors.foreground }
         },
-        active: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: activeEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground
-          }
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
+        active: highlighted,
+        disabled: row3.option.states.disabled
       }
     },
     itemGlyph: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm
-        }
-      },
+      ...row3.glyph,
       states: {
-        selected: {
-          textColor: t.colors.accent
-        },
-        active: {
-          textColor: t.colors.accent
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
+        selected: { textColor: t.colors.accent },
+        active: { textColor: t.colors.accent },
+        disabled: row3.glyph.states.disabled
       }
     },
     itemLabel: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold
-        },
-        active: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
+      ...row3.label,
+      states: { ...row3.label.states, active: row3.label.states.selected }
     },
-    itemDescription: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    itemDescription: row3.description,
     itemShortcut: {
       base: {
         flexShrink: t.space.s0,
@@ -6767,149 +6522,6 @@ function buildNeutralImageCropperSkin(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-text-field.ts
-function neutralTextField(t, focusRing, invalidFocusRing) {
-  return {
-    root: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        gap: t.space.s4,
-        alignItems: "stretch"
-      },
-      densities: {
-        compact: {
-          gap: t.space.s2
-        },
-        regular: {
-          gap: t.space.s4
-        }
-      }
-    },
-    field: {
-      base: {
-        position: "relative",
-        width: "full",
-        minWidth: t.space.s0,
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
-        alignItems: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.none,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.regular,
-        hover: {
-          borderColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4,
-          textSize: t.fontSize.sm,
-          lineHeight: t.lineHeight.sm
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6,
-          textSize: t.fontSize.md,
-          lineHeight: t.lineHeight.body
-        }
-      },
-      tones: {
-        neutral: {},
-        accent: { borderColor: t.colors.accent },
-        info: { borderColor: t.colors.info },
-        success: { borderColor: t.colors.success },
-        warning: { borderColor: t.colors.warning },
-        danger: { borderColor: t.colors.danger }
-      },
-      states: {
-        readonly: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          cursor: "default",
-          hover: null
-        },
-        invalid: {
-          borderColor: t.colors.danger,
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.danger }
-          },
-          hover: {
-            borderColor: t.colors.danger
-          }
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null
-        }
-      },
-      whenStates: [
-        {
-          all: ["invalid", "focused"],
-          style: {
-            focusRing: invalidFocusRing
-          }
-        }
-      ]
-    },
-    editor: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        alignItems: "center",
-        overflowHidden: true,
-        textColor: t.colors.foreground
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    message: {
-      base: {
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      tones: {
-        neutral: { textColor: t.colors.muted },
-        accent: { textColor: t.colors.accent },
-        info: { textColor: t.colors.info },
-        success: { textColor: t.colors.success },
-        warning: { textColor: t.colors.warning },
-        danger: { textColor: t.colors.danger }
-      },
-      states: {
-        invalid: {
-          textColor: t.colors.danger
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    }
-  };
-}
-
 // src/lib/simian-herdr-ui/skins/neutral-input.ts
 function buildNeutralInputSkin(t) {
   const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
@@ -6918,59 +6530,9 @@ function buildNeutralInputSkin(t) {
   return {
     root: text.root,
     field: text.field,
-    leading: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    leading: text.leading,
     editor: text.editor,
-    clear: {
-      base: {
-        position: "relative",
-        width: t.control.xsH,
-        height: t.control.xsH,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        radius: t.radius.none,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      states: {
-        focused: {
-          focusRing
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    },
+    clear: text.clear,
     trailing: {
       base: {
         flexShrink: t.space.s0,
@@ -7804,9 +7366,6 @@ function buildNeutralListItemSkin(t) {
 // src/lib/simian-herdr-ui/skins/neutral-listbox.ts
 function buildNeutralListboxSkin(t) {
   const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
-  const selectedEdge = {
-    left: { width: t.stroke.strong, color: t.colors.accent }
-  };
   const row3 = neutralOptionRow(t);
   return {
     root: {
@@ -7829,107 +7388,7 @@ function buildNeutralListboxSkin(t) {
       }
     },
     groupLabel: row3.groupLabel,
-    option: {
-      base: {
-        position: "relative",
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: "center",
-        bg: t.colors.plate,
-        textColor: t.colors.foreground,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s6
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s8
-        }
-      },
-      states: {
-        selected: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: selectedEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground
-          },
-          active: {
-            bg: t.colors.press,
-            textColor: t.colors.foreground
-          }
-        },
-        active: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        readonly: {
-          cursor: "default"
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      },
-      whenStates: [
-        {
-          all: ["selected", "active"],
-          style: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground,
-            edgeRules: selectedEdge
-          }
-        },
-        {
-          all: ["selected", "focused"],
-          style: {
-            edgeRules: selectedEdge,
-            focusRing: {
-              ...focusRing,
-              inset: t.stroke.strong
-            }
-          }
-        },
-        {
-          all: ["selected", "active", "focused"],
-          style: {
-            bg: t.colors.selectedHover,
-            edgeRules: selectedEdge,
-            focusRing: {
-              ...focusRing,
-              inset: t.stroke.strong
-            }
-          }
-        },
-        {
-          all: ["selected", "disabled"],
-          style: {
-            edgeRules: selectedEdge
-          }
-        }
-      ]
-    },
+    option: neutralFocusableOption(t, focusRing),
     indicator: {
       base: {
         flexShrink: t.space.s0,
@@ -9895,12 +9354,10 @@ function buildNeutralPasswordInputSkin(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-pie-chart.ts
+// src/lib/simian-herdr-ui/skins/neutral-series-chart.ts
 var EMPTY_MIN_HEIGHT_COMPACT = 112;
 var EMPTY_MIN_HEIGHT_REGULAR = 152;
-var LEGEND_MIN_WIDTH_COMPACT = 168;
-var LEGEND_MIN_WIDTH_REGULAR = 200;
-function buildNeutralPieChartSkin(t) {
+function buildNeutralSeriesChartSkin(t) {
   return {
     root: {
       base: {
@@ -9925,7 +9382,6 @@ function buildNeutralPieChartSkin(t) {
     plotFrame: {
       base: {
         position: "relative",
-        flexShrink: t.space.s0,
         bg: t.colors.well,
         borderWidth: t.stroke.hairline,
         borderColor: t.colors.rule,
@@ -9949,6 +9405,96 @@ function buildNeutralPieChartSkin(t) {
           }
         }
       }
+    },
+    legend: {
+      base: {
+        width: "full",
+        gap: t.space.s10,
+        alignItems: "center",
+        padding: { y: t.space.s2 }
+      },
+      densities: {
+        compact: {
+          gap: t.space.s8,
+          padding: { y: t.space.s1 }
+        },
+        regular: {
+          gap: t.space.s10,
+          padding: { y: t.space.s2 }
+        }
+      }
+    },
+    legendItem: {
+      base: {
+        gap: t.space.s4,
+        alignItems: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: {
+        compact: {
+          gap: t.space.s3
+        },
+        regular: {
+          gap: t.space.s4
+        }
+      }
+    },
+    tooltipSlot: {
+      base: {
+        width: "full",
+        padding: { top: t.space.s2 }
+      },
+      densities: {
+        compact: {
+          padding: { top: t.space.s1 }
+        },
+        regular: {
+          padding: { top: t.space.s2 }
+        }
+      }
+    },
+    empty: {
+      base: {
+        width: "full",
+        minHeight: EMPTY_MIN_HEIGHT_REGULAR,
+        padding: t.space.s16,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.rule,
+        radius: t.radius.xs,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: {
+        compact: {
+          minHeight: EMPTY_MIN_HEIGHT_COMPACT,
+          padding: t.space.s10
+        },
+        regular: {
+          minHeight: EMPTY_MIN_HEIGHT_REGULAR,
+          padding: t.space.s16
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-pie-chart.ts
+var LEGEND_MIN_WIDTH_COMPACT = 168;
+var LEGEND_MIN_WIDTH_REGULAR = 200;
+function buildNeutralPieChartSkin(t) {
+  const chart = buildNeutralSeriesChartSkin(t);
+  return {
+    ...chart,
+    plotFrame: {
+      ...chart.plotFrame,
+      base: { ...chart.plotFrame.base, flexShrink: t.space.s0 }
     },
     legend: {
       base: {
@@ -10004,47 +9550,6 @@ function buildNeutralPieChartSkin(t) {
           edgeRules: {
             left: { width: t.stroke.strong, color: t.colors.accent }
           }
-        }
-      }
-    },
-    tooltipSlot: {
-      base: {
-        width: "full",
-        padding: { top: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          padding: { top: t.space.s1 }
-        },
-        regular: {
-          padding: { top: t.space.s2 }
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR,
-        padding: t.space.s16,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT,
-          padding: t.space.s10
-        },
-        regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR,
-          padding: t.space.s16
         }
       }
     }
@@ -10550,59 +10055,15 @@ function buildNeutralProgressSkin(t) {
 }
 
 // src/lib/simian-herdr-ui/skins/neutral-radial-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT2 = 112;
-var EMPTY_MIN_HEIGHT_REGULAR2 = 152;
 var LEGEND_MIN_WIDTH_COMPACT2 = 156;
 var LEGEND_MIN_WIDTH_REGULAR2 = 180;
 function buildNeutralRadialChartSkin(t) {
+  const chart = buildNeutralSeriesChartSkin(t);
   return {
-    root: {
-      base: {
-        padding: t.space.s12,
-        gap: t.space.s8,
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm
-      },
-      densities: {
-        compact: {
-          padding: t.space.s8,
-          gap: t.space.s6
-        },
-        regular: {
-          padding: t.space.s12,
-          gap: t.space.s8
-        }
-      }
-    },
+    ...chart,
     plotFrame: {
-      base: {
-        position: "relative",
-        flexShrink: t.space.s0,
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.sm,
-        overflowHidden: true,
-        cursor: "pointer",
-        hover: {
-          borderColor: t.colors.edge
-        }
-      },
-      states: {
-        active: {
-          borderColor: t.colors.edge
-        },
-        focused: {
-          focusRing: {
-            frameColor: t.colors.focusRing,
-            frameWidth: t.stroke.focusFrame,
-            separatorColor: t.colors.focusSeparator,
-            separatorWidth: t.stroke.focusSeparator
-          }
-        }
-      }
+      ...chart.plotFrame,
+      base: { ...chart.plotFrame.base, flexShrink: t.space.s0, radius: t.radius.sm }
     },
     legend: {
       base: {
@@ -10656,47 +10117,6 @@ function buildNeutralRadialChartSkin(t) {
           edgeRules: {
             left: { width: t.stroke.strong, color: t.colors.accent }
           }
-        }
-      }
-    },
-    tooltipSlot: {
-      base: {
-        width: "full",
-        padding: { top: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          padding: { top: t.space.s1 }
-        },
-        regular: {
-          padding: { top: t.space.s2 }
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR2,
-        padding: t.space.s16,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT2,
-          padding: t.space.s10
-        },
-        regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR2,
-          padding: t.space.s16
         }
       }
     }
@@ -11700,19 +11120,9 @@ var SELECT_SURFACE_MAX_WIDTH_REGULAR = 320;
 function buildNeutralSelectSkin(t) {
   const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
+  const text = neutralTextField(t, focusRing, invalidFocusRing);
   return {
-    root: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        gap: t.space.s4,
-        alignItems: "stretch"
-      },
-      densities: {
-        compact: { gap: t.space.s2 },
-        regular: { gap: t.space.s4 }
-      }
-    },
+    root: text.root,
     controlRow: {
       base: {
         width: "full",
@@ -11753,31 +11163,10 @@ function buildNeutralSelectSkin(t) {
           bg: t.colors.hover
         }
       },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4,
-          textSize: t.fontSize.sm,
-          lineHeight: t.lineHeight.sm
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6,
-          textSize: t.fontSize.md,
-          lineHeight: t.lineHeight.body
-        }
-      },
-      tones: {
-        neutral: {},
-        accent: { borderColor: t.colors.accent },
-        info: { borderColor: t.colors.info },
-        success: { borderColor: t.colors.success },
-        warning: { borderColor: t.colors.warning },
-        danger: { borderColor: t.colors.danger }
-      },
+      densities: text.field.densities,
+      tones: text.field.tones,
       states: {
+        ...text.field.states,
         open: {
           bg: t.colors.raised,
           borderColor: t.colors.accent,
@@ -11786,43 +11175,10 @@ function buildNeutralSelectSkin(t) {
             borderColor: t.colors.accent
           }
         },
-        readonly: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          cursor: "default",
-          hover: null,
-          active: null
-        },
-        invalid: {
-          borderColor: t.colors.danger,
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.danger }
-          },
-          hover: {
-            borderColor: t.colors.danger
-          }
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
+        readonly: { ...text.field.states.readonly, active: null },
+        disabled: { ...text.field.states.disabled, active: null }
       },
-      whenStates: [
-        {
-          all: ["invalid", "focused"],
-          style: {
-            focusRing: invalidFocusRing
-          }
-        }
-      ]
+      whenStates: text.field.whenStates
     },
     valueGlyph: {
       base: {
@@ -12091,137 +11447,6 @@ function buildNeutralSeparatorSkin(t) {
       }
     },
     trailingRule: rulePart
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-series-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT3 = 112;
-var EMPTY_MIN_HEIGHT_REGULAR3 = 152;
-function buildNeutralSeriesChartSkin(t) {
-  return {
-    root: {
-      base: {
-        padding: t.space.s12,
-        gap: t.space.s8,
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm
-      },
-      densities: {
-        compact: {
-          padding: t.space.s8,
-          gap: t.space.s6
-        },
-        regular: {
-          padding: t.space.s12,
-          gap: t.space.s8
-        }
-      }
-    },
-    plotFrame: {
-      base: {
-        position: "relative",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        overflowHidden: true,
-        cursor: "pointer",
-        hover: {
-          borderColor: t.colors.edge
-        }
-      },
-      states: {
-        active: {
-          borderColor: t.colors.edge
-        },
-        focused: {
-          focusRing: {
-            frameColor: t.colors.focusRing,
-            frameWidth: t.stroke.focusFrame,
-            separatorColor: t.colors.focusSeparator,
-            separatorWidth: t.stroke.focusSeparator
-          }
-        }
-      }
-    },
-    legend: {
-      base: {
-        width: "full",
-        gap: t.space.s10,
-        alignItems: "center",
-        padding: { y: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          gap: t.space.s8,
-          padding: { y: t.space.s1 }
-        },
-        regular: {
-          gap: t.space.s10,
-          padding: { y: t.space.s2 }
-        }
-      }
-    },
-    legendItem: {
-      base: {
-        gap: t.space.s4,
-        alignItems: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          gap: t.space.s3
-        },
-        regular: {
-          gap: t.space.s4
-        }
-      }
-    },
-    tooltipSlot: {
-      base: {
-        width: "full",
-        padding: { top: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          padding: { top: t.space.s1 }
-        },
-        regular: {
-          padding: { top: t.space.s2 }
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
-        padding: t.space.s16,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT3,
-          padding: t.space.s10
-        },
-        regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
-          padding: t.space.s16
-        }
-      }
-    }
   };
 }
 
@@ -15551,10 +14776,8 @@ function buildNeutralTooltipSkin(t) {
 // src/lib/simian-herdr-ui/skins/neutral-tree.ts
 function buildNeutralTreeSkin(t) {
   const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
-  const selectedEdge = {
-    left: { width: t.stroke.strong, color: t.colors.accent }
-  };
   const row3 = neutralOptionRow(t);
+  const option = neutralFocusableOption(t, focusRing);
   return {
     root: {
       base: {
@@ -15644,105 +14867,16 @@ function buildNeutralTreeSkin(t) {
       }
     },
     item: {
-      base: {
-        position: "relative",
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s6,
-        alignItems: "center",
-        bg: t.colors.transparent,
-        textColor: t.colors.foreground,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
+      ...option,
+      base: { ...option.base, gap: t.space.s6, bg: t.colors.transparent },
       densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s4
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s6
-        }
+        compact: { ...option.densities.compact, gap: t.space.s4 },
+        regular: { ...option.densities.regular, gap: t.space.s6 }
       },
       states: {
-        selected: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: selectedEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground
-          },
-          active: {
-            bg: t.colors.press,
-            textColor: t.colors.foreground
-          }
-        },
-        active: {
-          bg: t.colors.plate,
-          textColor: t.colors.foreground
-        },
-        readonly: {
-          cursor: "default"
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      },
-      whenStates: [
-        {
-          all: ["selected", "active"],
-          style: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground,
-            edgeRules: selectedEdge
-          }
-        },
-        {
-          all: ["selected", "focused"],
-          style: {
-            edgeRules: selectedEdge,
-            focusRing: {
-              ...focusRing,
-              inset: t.stroke.strong
-            }
-          }
-        },
-        {
-          all: ["selected", "active", "focused"],
-          style: {
-            bg: t.colors.selectedHover,
-            edgeRules: selectedEdge,
-            focusRing: {
-              ...focusRing,
-              inset: t.stroke.strong
-            }
-          }
-        },
-        {
-          all: ["selected", "disabled"],
-          style: {
-            edgeRules: selectedEdge
-          }
-        }
-      ]
+        ...option.states,
+        active: { bg: t.colors.plate, textColor: t.colors.foreground }
+      }
     },
     chevron: {
       base: {
@@ -18140,6 +17274,7 @@ function currentDrawing() {
 }
 
 // src/lib/simian-herdr-ui/adapter/tab-order.ts
+var GONE_KEYS_MS = 300;
 var EMPTY_ADDRESSES = [];
 var EMPTY_ESCAPE_HANDLERS = [];
 var ELEMENT_TAB_STOPS = /* @__PURE__ */ new WeakMap();
@@ -18222,10 +17357,21 @@ function createTabOrderCoordinator(deps) {
   let drawnAddresses = /* @__PURE__ */ new Set();
   let shownAddress = null;
   let owedAddress = null;
+  let heldAddress = null;
+  let sureAtMs = Number.NEGATIVE_INFINITY;
+  let givenAfter = null;
+  let sureDrawing = null;
+  const noteGiven = () => {
+    sureAtMs = Date.now();
+    givenAfter = drawing;
+  };
   const settleDrawing = () => {
     if (drawing?.isFinished !== true) return;
+    if (drawing === sureDrawing) sureAtMs = drawing.finishedAtMs ?? sureAtMs;
     drawing = null;
     [tiedAddresses, drawnAddresses] = [drawnAddresses, tiedAddresses];
+    const isTiedField = owedAddress !== null && !pendingFocusSync && deps.hasNativeEditor(owedAddress) && tabStopIndices.has(owedAddress);
+    if (isTiedField) owedAddress = null;
     if (shownAddress === null) return;
     if (shownAddress === owedAddress) owedAddress = null;
     const isPressed = shownAddress === pressedAddress && shownAddress === activeFocusAddress;
@@ -18239,9 +17385,22 @@ function createTabOrderCoordinator(deps) {
     const next = deps.currentDrawing();
     if (next === null || next === drawing) return;
     settleDrawing();
+    if (drawing !== null && drawing !== givenAfter) sureAtMs = Number.NEGATIVE_INFINITY;
     drawing = next;
     drawnAddresses.clear();
     shownAddress = null;
+  };
+  const noteHeldKeys = () => {
+    const address = activeFocusAddress;
+    const isSure = address !== null && deps.getFocusHandle(address)?.is_focused() === true && (tiedAddresses.has(address) || sureAtMs !== Number.NEGATIVE_INFINITY);
+    const hasKeys = isSure || address !== null && address === owedAddress;
+    if (isSure) {
+      sureAtMs = Date.now();
+      sureDrawing = drawing;
+    }
+    if (hasKeys || address !== null && tabStopIndices.has(address)) {
+      heldAddress = hasKeys ? address : null;
+    }
   };
   const resolveActiveFocusAddress = () => {
     settleDrawing();
@@ -18294,6 +17453,7 @@ function createTabOrderCoordinator(deps) {
   };
   const requestFocus = (nextAddress) => {
     settleDrawing();
+    noteGiven();
     if (activeFocusAddress !== null && activeFocusAddress !== nextAddress) {
       pendingBlurAddress = activeFocusAddress;
     }
@@ -18359,6 +17519,7 @@ function createTabOrderCoordinator(deps) {
   };
   const focusPart = (partAddress, cx) => {
     settleDrawing();
+    noteGiven();
     pressedAddress = null;
     if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
       deps.blurNativeEditors(activeFocusAddress);
@@ -18415,6 +17576,7 @@ function createTabOrderCoordinator(deps) {
     hasFocusedPart: () => resolveActiveFocusAddress() !== null,
     beginTabOrderPass: () => {
       noteDrawing();
+      noteHeldKeys();
       passCount += 1;
       tabStops.length = 0;
       tabStopIndices.clear();
@@ -18436,6 +17598,7 @@ function createTabOrderCoordinator(deps) {
       tabStops.push(stop);
     },
     unregisterTabStops: (addresses) => {
+      for (const address of addresses) drawnAddresses.delete(address);
       if (addresses.length === 0 || tabStops.length === 0) {
         return;
       }
@@ -18554,7 +17717,20 @@ function createTabOrderCoordinator(deps) {
       return handlePartEscape();
     },
     handlePartEscape,
+    dropGoneFocus: () => {
+      settleDrawing();
+      const address = activeFocusAddress;
+      if (address === null || address !== heldAddress || drawing !== null) return null;
+      if (Date.now() - sureAtMs > GONE_KEYS_MS) return null;
+      if (tabStopIndices.has(address) || tiedAddresses.has(address)) return null;
+      const by = address === pressedAddress ? "press" : "keyboard";
+      clearFocus();
+      pendingFocusSync = false;
+      heldAddress = null;
+      return by;
+    },
     requestFocusSync: () => {
+      settleDrawing();
       pendingFocusSync = true;
     },
     isFocusSyncPending: () => {
@@ -18697,7 +17873,7 @@ var FOCUS_SYNC_MAX_WAITS = 12;
 function formatPartAddress(instanceId, slot, key) {
   return key.length > 0 ? `${instanceId}:${slot}:${key}` : `${instanceId}:${slot}`;
 }
-function createKitHost(drawing = currentDrawing) {
+function createKitHost(drawing = currentDrawing, onKeysGone) {
   const instances = /* @__PURE__ */ new Map();
   const focusHandles = /* @__PURE__ */ new Map();
   const inputStates = /* @__PURE__ */ new Map();
@@ -18729,6 +17905,11 @@ function createKitHost(drawing = currentDrawing) {
       textareaStates.get(partAddress)?.blur();
     }
   });
+  const returnGoneKeys = () => {
+    if (onKeysGone === void 0) return;
+    const by = tabOrder.dropGoneFocus();
+    if (by !== null) onKeysGone(by);
+  };
   const scheduleFocusSync = (cx) => {
     if (typeof cx.spawn !== "function") {
       return;
@@ -18749,6 +17930,7 @@ function createKitHost(drawing = currentDrawing) {
         tasks.delete(task);
         return;
       }
+      returnGoneKeys();
       if (tabOrder.consumePendingFocusSync(asyncCx)) {
         const trackedPass = tabOrder.renderPassCount() + 1;
         asyncCx.notify();
@@ -18857,6 +18039,7 @@ function createKitHost(drawing = currentDrawing) {
     settleFocusSync: tabOrder.settleFocusSync,
     consumePendingFocusSync: tabOrder.consumePendingFocusSync,
     scheduleFocusSync,
+    returnGoneKeys,
     focusBoundary: tabOrder.focusBoundary,
     moveFocus: tabOrder.moveFocus,
     recordInteraction: (target, source) => {
@@ -31267,7 +30450,7 @@ function renderCheckbox(context, options) {
     part: instance.part("spinner"),
     pendingIndicator: true
   });
-  const textColumn = labelEl !== null && descEl !== null ? v_flex15().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
+  const textColumn = labelEl !== null && descEl !== null ? v_flex15().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
@@ -31276,7 +30459,7 @@ function renderCheckbox(context, options) {
     tooltip: tooltip2,
     children: [boxEl, textColumn, spinnerEl]
   });
-  return rootEl ?? div32().id(options.id);
+  return rootEl?.max_w_full() ?? div32().id(options.id);
 }
 function projectCheckboxPartState(s) {
   return {
@@ -36749,7 +35932,7 @@ function renderSwitch(context, options) {
     part: instance.part("spinner"),
     pendingIndicator: true
   });
-  const textColumn = labelEl !== null && descEl !== null ? v_flex23().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
+  const textColumn = labelEl !== null && descEl !== null ? v_flex23().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
@@ -36759,7 +35942,7 @@ function renderSwitch(context, options) {
     tooltip: options.tooltip,
     children: [trackEl, textColumn, spinnerEl]
   });
-  return rootEl ?? div46().id(options.id);
+  return rootEl?.max_w_full() ?? div46().id(options.id);
 }
 function projectSwitchPartState(s) {
   return {
@@ -45681,7 +44864,7 @@ function renderTrackPicture(id, drawing, lines, size2, tokens, fade) {
   if (litMarks.marks.length > 0) {
     layers.push(renderMarks2(`${id}-lit`, litMarks, size2, tokens));
     if (litMarks.marks.some((mark) => mark.moments.length > 1)) {
-      layers.push(renderCounts(`${id}-counts`, litMarks.marks, tokens));
+      layers.push(renderCounts(`${id}-counts`, litMarks.marks, size2.width, tokens));
     }
   }
   return div64().absolute().inset_0().children(layers);
@@ -45878,12 +45061,18 @@ function strokeShape(id, outlines, strokeColor, strokeWidth) {
   const [points, ...moreLines] = outlines;
   return points === void 0 ? null : { id, points, moreLines, strokeColor, strokeWidth };
 }
-function renderCounts(id, marks, tokens) {
-  const counts = layer(id).font_family(READOUT_FONT).text_size(tokens.fontSize.nano).line_height(`${tokens.lineHeight.tight}px`).text_color(tokens.colors.foreground);
+function renderCounts(id, marks, width, tokens) {
+  const counts = layer(id).font_family(READOUT_FONT).text_size(tokens.fontSize.nano).line_height(`${tokens.lineHeight.tight}px`).text_color(tokens.colors.foreground).whitespace_nowrap();
+  let free = 0;
   for (const { moments, x } of marks) {
+    const room = markRoom(moments.length);
+    const isLeft = x + room > width && x - room >= free;
+    free = x + room;
     if (moments.length < 2) continue;
+    const count = div64().absolute().top(MARK_ROW_Y - COUNT_OFFSET_Y).child(String(moments.length));
+    const near = Math.round(x);
     counts.child(
-      div64().absolute().left(Math.round(x) + COUNT_OFFSET_X).top(MARK_ROW_Y - COUNT_OFFSET_Y).child(String(moments.length))
+      isLeft ? count.right(width - near + COUNT_OFFSET_X) : count.left(near + COUNT_OFFSET_X)
     );
   }
   return counts;
@@ -56216,7 +55405,7 @@ function renderRadio(context, options) {
       part: instance.part("description", props),
       children: item.description !== void 0 ? [item.description] : []
     });
-    const text = labelEl && descEl ? v_flex53().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
+    const text = labelEl && descEl ? v_flex53().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
     return renderPart({
       ...shared,
       part: instance.part("item", props),
@@ -56232,7 +55421,7 @@ function renderRadio(context, options) {
     container: orientation === "horizontal" ? "row" : "column",
     children
   });
-  return rootEl ?? div87().id(options.id);
+  return rootEl?.max_w_full() ?? div87().id(options.id);
 }
 function syncFields(o) {
   return {
@@ -78630,7 +77819,7 @@ var ComponentsController = class {
   scrollFollowUpTask = null;
   entries;
   constructor(needs) {
-    this.host = createKitHost(needs?.drawing);
+    this.host = createKitHost(needs?.drawing, needs?.onKeysGone);
     this.entries = needs ? withSpaceCatalogue(KIT_CATALOGUE, needs.worlds, needs.meter) : KIT_CATALOGUE;
   }
   init() {
@@ -78664,6 +77853,7 @@ var ComponentsController = class {
     });
   }
   syncScroll(cx) {
+    if (cx !== void 0) this.host.returnGoneKeys();
     return this.scrollTracker.syncScroll(this.visitScroll ?? this.scrollHandle, cx);
   }
   handleScrollActivity(cx) {

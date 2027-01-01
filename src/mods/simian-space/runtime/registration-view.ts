@@ -161,6 +161,9 @@ export function renderRegistration(
         .child(form);
     }
     const provisioning = state.provisioning;
+    const fileWarning = provisioning?.fileWarning;
+    if (fileWarning)
+      top.child(notice('registration-unreadable-repositories', 'amber', fileWarning));
     const warning = provisioning?.lastWarning;
     if (warning)
       top.child(

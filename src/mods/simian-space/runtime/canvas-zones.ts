@@ -221,7 +221,8 @@ export function renderActiveCanvasZone(
           budget.canvasHeight,
           deps.focusedMemberId ?? null,
           deps.handlers.shell.onSelectFactory,
-          deps.handlers.factory.onRetryFactory,
+          // Demo has no board to read, so its cards offer no Retry.
+          nav.demoMode ? undefined : deps.handlers.factory.onRetryFactory,
           (cx) => deps.handlers.settings.onSelectSection('factories', cx),
           deps.factorySkies,
           deps.handles.bandScroll,

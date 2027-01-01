@@ -4,6 +4,7 @@ const LONGEST_PAUSE = 32;
 export interface Drawing {
   /** Stays false when the host cut the render short, or when it failed: nobody has seen it then. */
   readonly isFinished: boolean;
+  readonly finishedAtMs?: number;
 }
 
 let current: Drawing | null = null;
@@ -37,12 +38,13 @@ export class CutRender {
     this.open = true;
     this.noticed = false;
     const around = current;
-    const drawing = { isFinished: false };
+    const drawing = { isFinished: false, finishedAtMs: 0 };
     current = drawing;
     try {
       const drawn = render();
       this.pause = 1;
       drawing.isFinished = true;
+      drawing.finishedAtMs = Date.now();
       return drawn;
     } finally {
       // A thrown error comes by here and a cut does not, so a fault is not drawn over and over.

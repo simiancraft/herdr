@@ -2,6 +2,7 @@ import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { ICONS } from '../../../model/assets.ts';
 import { stationCountLabel } from '../../../model/factory/totals.ts';
 import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory, Station } from '../../../model/types.ts';
@@ -9,6 +10,7 @@ import { card } from '../../../ui/card.ts';
 import { emptyState } from '../../../ui/empty.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { inspectorFrame } from '../parts/inspector-header.ts';
+import { openWord } from '../parts/open-word.ts';
 import type { InspectorProps } from '../types.ts';
 
 export function renderDecisionsInspector(
@@ -71,7 +73,6 @@ function renderDecisionStationCard(
   const topRow = h_flex()
     .w_full()
     .justify_between()
-    .items_center()
     .gap(SPACE.s8)
     .child(
       div()
@@ -95,7 +96,6 @@ function renderDecisionStationCard(
   const bottomRow = h_flex()
     .w_full()
     .justify_between()
-    .items_center()
     .gap(SPACE.s8)
     .child(
       div()
@@ -106,11 +106,9 @@ function renderDecisionStationCard(
         .child(detailText),
     )
     .child(
-      div()
-        .flex_none()
-        .text_size(TEXT_SIZE.compact)
-        .text_color(isUnavailable ? t.textDim : t.link)
-        .child(isUnavailable ? 'Details' : 'Open'),
+      isUnavailable
+        ? div().flex_none().text_size(TEXT_SIZE.compact).text_color(t.textDim).child('Details')
+        : openWord(ICONS.station, t.link, TEXT_SIZE.compact),
     );
 
   return card(t, {

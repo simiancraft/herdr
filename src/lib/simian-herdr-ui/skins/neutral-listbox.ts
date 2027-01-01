@@ -8,17 +8,14 @@
  * frame (inset past the 2px accent rule when both selected and focused).
  */
 
-import type { ComponentSkinParts, SkinEdgeRules } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
 import { neutralFocusRing } from './neutral-focus-ring.ts';
-import { neutralOptionRow } from './neutral-option-row.ts';
+import { neutralFocusableOption, neutralOptionRow } from './neutral-option-row.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin part map for `listbox`. */
 export function buildNeutralListboxSkin(t: KitTokens): ComponentSkinParts {
   const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
-  const selectedEdge: SkinEdgeRules = {
-    left: { width: t.stroke.strong, color: t.colors.accent },
-  };
 
   const row = neutralOptionRow(t);
 
@@ -43,107 +40,7 @@ export function buildNeutralListboxSkin(t: KitTokens): ComponentSkinParts {
       },
     },
     groupLabel: row.groupLabel,
-    option: {
-      base: {
-        position: 'relative',
-        width: 'full',
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: 'center',
-        bg: t.colors.plate,
-        textColor: t.colors.foreground,
-        cursor: 'pointer',
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground,
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground,
-        },
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s6,
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s8,
-        },
-      },
-      states: {
-        selected: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: selectedEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground,
-          },
-          active: {
-            bg: t.colors.press,
-            textColor: t.colors.foreground,
-          },
-        },
-        active: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground,
-        },
-        readonly: {
-          cursor: 'default',
-        },
-        focused: {
-          focusRing,
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: 'not-allowed',
-          hover: null,
-          active: null,
-        },
-      },
-      whenStates: [
-        {
-          all: ['selected', 'active'],
-          style: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground,
-            edgeRules: selectedEdge,
-          },
-        },
-        {
-          all: ['selected', 'focused'],
-          style: {
-            edgeRules: selectedEdge,
-            focusRing: {
-              ...focusRing,
-              inset: t.stroke.strong,
-            },
-          },
-        },
-        {
-          all: ['selected', 'active', 'focused'],
-          style: {
-            bg: t.colors.selectedHover,
-            edgeRules: selectedEdge,
-            focusRing: {
-              ...focusRing,
-              inset: t.stroke.strong,
-            },
-          },
-        },
-        {
-          all: ['selected', 'disabled'],
-          style: {
-            edgeRules: selectedEdge,
-          },
-        },
-      ],
-    },
+    option: neutralFocusableOption(t, focusRing),
     indicator: {
       base: {
         flexShrink: t.space.s0,

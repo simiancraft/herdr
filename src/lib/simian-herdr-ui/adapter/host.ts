@@ -53,6 +53,9 @@ export interface KeysTarget {
   readonly isTextField: boolean;
 }
 
+/** Gives the keys of a part that is gone to the page; `by` says how the part had got them. */
+export type KeysGone = (by: 'press' | 'keyboard') => void;
+
 const FOCUS_SYNC_SLEEP_MS = 8;
 const FOCUS_SYNC_MAX_WAITS = 12;
 
@@ -109,6 +112,8 @@ export interface KitHost {
   readonly settleFocusSync: (partAddress: string) => void;
   readonly consumePendingFocusSync: (cx: Context | AsyncContext) => boolean;
   readonly scheduleFocusSync: (cx: Context) => void;
+  /** Between drawings: gives the keys to the page when the part that had them is no longer drawn. */
+  readonly returnGoneKeys: () => void;
   readonly focusBoundary: (edge: 'first' | 'last', cx: Context | AsyncContext) => boolean;
   readonly moveFocus: (direction: 'next' | 'prev', cx: Context | AsyncContext) => KitTabMoveResult;
   readonly recordInteraction: (target: string, source: ChangeSource) => void;
@@ -128,9 +133,12 @@ export function formatPartAddress(instanceId: string, slot: string, key: string)
  * Creates a retained `KitHost` scoped to a view or controller lifetime.
  *
  * `drawing` names the render that runs now. Give it when that render is watched by another copy of
- * the kit.
+ * the kit. `onKeysGone` is called after a press that took the pressed part away.
  */
-export function createKitHost(drawing: () => Drawing | null = currentDrawing): KitHost {
+export function createKitHost(
+  drawing: () => Drawing | null = currentDrawing,
+  onKeysGone?: KeysGone,
+): KitHost {
   const instances = new Map<string, PrimitiveInstance>();
   const focusHandles = new Map<string, FocusHandle>();
   const inputStates = new Map<string, InputState>();
@@ -167,6 +175,12 @@ export function createKitHost(drawing: () => Drawing | null = currentDrawing): K
     },
   });
 
+  const returnGoneKeys = (): void => {
+    if (onKeysGone === undefined) return;
+    const by = tabOrder.dropGoneFocus();
+    if (by !== null) onKeysGone(by);
+  };
+
   const scheduleFocusSync = (cx: Context): void => {
     if (typeof cx.spawn !== 'function') {
       return;
@@ -187,6 +201,7 @@ export function createKitHost(drawing: () => Drawing | null = currentDrawing): K
         tasks.delete(task);
         return;
       }
+      returnGoneKeys();
       if (tabOrder.consumePendingFocusSync(asyncCx)) {
         const trackedPass = tabOrder.renderPassCount() + 1;
         asyncCx.notify();
@@ -312,6 +327,7 @@ export function createKitHost(drawing: () => Drawing | null = currentDrawing): K
     settleFocusSync: tabOrder.settleFocusSync,
     consumePendingFocusSync: tabOrder.consumePendingFocusSync,
     scheduleFocusSync,
+    returnGoneKeys,
     focusBoundary: tabOrder.focusBoundary,
     moveFocus: tabOrder.moveFocus,
     recordInteraction: (target: string, source: ChangeSource) => {

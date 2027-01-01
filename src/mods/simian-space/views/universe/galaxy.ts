@@ -9,7 +9,7 @@ import { emptyState } from '../../ui/empty.ts';
 import { iconWord } from '../../ui/icon-word.ts';
 import { ICON_SIZE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { universeScene } from './layout.ts';
-import { renderMachineCard } from './parts/machine-card.ts';
+import { renderMachineCards } from './parts/machine-card.ts';
 import {
   renderRemoteHelpersCard,
   renderSystemSummaryCard,
@@ -19,12 +19,10 @@ import type { UniverseCanvasProps } from './types.ts';
 
 /** Renders the Universe overview scale showing one galaxy card per reported machine. */
 export function renderUniverseScale(props: UniverseCanvasProps): NativeElement {
-  const { t, snapshot, index } = props;
+  const { t, snapshot } = props;
   const online = snapshot.machines.filter((m) => m.connection === 'connected').length;
   const detail = `${online} of ${formatCountNoun(snapshot.machines.length, 'machine', 'machines')} online`;
-  const cards = snapshot.machines.map((machine, idx) =>
-    renderMachineCard(props, machine, index.systemsByMachine.get(machine.id) ?? [], idx),
-  );
+  const cards = renderMachineCards(props);
   return buildUniverseScene(t, null, detail, cards, 'Waiting for Herdr to report a machine.');
 }
 

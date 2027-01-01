@@ -11,6 +11,7 @@ import {
   type HistoryDayRecord,
   parseHistoryAgentAddress,
 } from '../model/history/types.ts';
+import { remembered } from '../model/remembered.ts';
 import { isValidEpochMs } from '../model/time.ts';
 import type { Body, LiveInput } from '../model/types.ts';
 
@@ -33,6 +34,10 @@ export class FlowRecord {
   private bodies: readonly Body[] | null = null;
   private agents = new Map<string, HistoryAgentKey>();
   private ready = new Map<string, FlowWindows>();
+  private readonly idOf = remembered((body: Body) => {
+    const agent = agentKey(body.address, body.createdMs);
+    return agent && formatHistoryAgentKey(agent);
+  });
   private empty = flowWindows(0, []);
   private readAt = -Infinity;
   private readonly load: Load;
@@ -48,8 +53,8 @@ export class FlowRecord {
   /** A body is matched by its address and start time, so a newer snapshot of the same
    * agent keeps its reading and a restarted agent never inherits one. */
   summary(body: Body, range: FlowRange, nowMs: number): FlowSummary {
-    const agent = agentKey(body.address, body.createdMs);
-    const data = agent ? this.ready.get(formatHistoryAgentKey(agent)) : undefined;
+    const id = this.idOf(body);
+    const data = id === null ? undefined : this.ready.get(id);
     const at = Math.floor(nowMs / STEP_MS) * STEP_MS;
     if (this.empty[range].endMs !== at) {
       this.empty = flowWindows(nowMs, []);

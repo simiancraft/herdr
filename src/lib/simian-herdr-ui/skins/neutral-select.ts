@@ -9,6 +9,7 @@
 
 import type { ComponentSkinParts } from './contract.ts';
 import { neutralFocusRing } from './neutral-focus-ring.ts';
+import { neutralTextField } from './neutral-text-field.ts';
 import type { KitTokens } from './tokens.ts';
 
 const SELECT_SURFACE_MIN_WIDTH_COMPACT = 200;
@@ -20,20 +21,10 @@ const SELECT_SURFACE_MAX_WIDTH_REGULAR = 320;
 export function buildNeutralSelectSkin(t: KitTokens): ComponentSkinParts {
   const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
+  const text = neutralTextField(t, focusRing, invalidFocusRing);
 
   return {
-    root: {
-      base: {
-        width: 'full',
-        minWidth: t.space.s0,
-        gap: t.space.s4,
-        alignItems: 'stretch',
-      },
-      densities: {
-        compact: { gap: t.space.s2 },
-        regular: { gap: t.space.s4 },
-      },
-    },
+    root: text.root,
     controlRow: {
       base: {
         width: 'full',
@@ -74,31 +65,10 @@ export function buildNeutralSelectSkin(t: KitTokens): ComponentSkinParts {
           bg: t.colors.hover,
         },
       },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4,
-          textSize: t.fontSize.sm,
-          lineHeight: t.lineHeight.sm,
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6,
-          textSize: t.fontSize.md,
-          lineHeight: t.lineHeight.body,
-        },
-      },
-      tones: {
-        neutral: {},
-        accent: { borderColor: t.colors.accent },
-        info: { borderColor: t.colors.info },
-        success: { borderColor: t.colors.success },
-        warning: { borderColor: t.colors.warning },
-        danger: { borderColor: t.colors.danger },
-      },
+      densities: text.field.densities,
+      tones: text.field.tones,
       states: {
+        ...text.field.states,
         open: {
           bg: t.colors.raised,
           borderColor: t.colors.accent,
@@ -107,43 +77,10 @@ export function buildNeutralSelectSkin(t: KitTokens): ComponentSkinParts {
             borderColor: t.colors.accent,
           },
         },
-        readonly: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          cursor: 'default',
-          hover: null,
-          active: null,
-        },
-        invalid: {
-          borderColor: t.colors.danger,
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.danger },
-          },
-          hover: {
-            borderColor: t.colors.danger,
-          },
-        },
-        focused: {
-          focusRing,
-        },
-        disabled: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled,
-          cursor: 'not-allowed',
-          hover: null,
-          active: null,
-        },
+        readonly: { ...text.field.states.readonly, active: null },
+        disabled: { ...text.field.states.disabled, active: null },
       },
-      whenStates: [
-        {
-          all: ['invalid', 'focused'],
-          style: {
-            focusRing: invalidFocusRing,
-          },
-        },
-      ],
+      whenStates: text.field.whenStates,
     },
     valueGlyph: {
       base: {

@@ -32,8 +32,9 @@ import {
   textWidth,
   type UiTokens,
 } from '../../../ui/tokens.ts';
+import { SCENE_GAP, SCENE_PAD_X } from '../layout.ts';
 import type { UniverseCanvasProps, UniverseViewHandlers } from '../types.ts';
-import { drillButton, drillButtonRoom, requestMark } from './action-controls.ts';
+import { drillButton, drillButtonRoom, requestMark, requestMarkFit } from './action-controls.ts';
 
 const MAX_MACHINE_COLUMNS = 4;
 const PREVIEW_SYSTEM_LIMIT = 3;
@@ -46,51 +47,127 @@ const MACHINE_CARD_EXTRA_W_PX = 38;
 /** The card's edges, so what is left of its width for the content. */
 const MACHINE_CARD_EDGES_PX = 2 * SPACE.s10 + 2 * RULE.hairline;
 const MACHINE_NAME_LINES = 3;
-const MACHINE_CAPTION_MIN_H_PX = 24;
+const MACHINE_NAME_LINE_H = 34;
+const MACHINE_CAPTION_LINE_H_PX = 26;
 const MACHINE_PREVIEW_LIST_H_PX = 90;
 
-/** Renders one machine overview card with its galaxy disc, metrics, system preview, and drill footer. */
-export function renderMachineCard(
-  props: UniverseCanvasProps,
-  machine: Machine,
-  systems: readonly System[],
-  index: number,
-): NativeElement {
-  const { t, selection, handlers, scan, nowMs } = props;
-  const remoteHelpers = props.index.remoteHelpersByMachine.get(machine.id) ?? [];
-  const active = selection.kind === 'machine' && selection.machineId === machine.id;
-  const unavailable = machine.connection === 'unavailable';
-  const { byMachine, bySystem } = props.index.attention;
-  const failed = byMachine.get(machine.id) ?? 0;
-  const attentionSummary = summarizeMachineAttentionUnavailable(
-    machine,
-    props.snapshot.attentionQueue,
-    props.index,
-  );
-  const attentionTooltip = formatMachineNeedsYouRow(
-    machine.attentionCount,
-    attentionSummary,
-  ).tooltip;
-  const zoom = (cx: Context) => handlers.onZoomMachine(machine.id, cx);
-  const caption = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
-  const previewSystems = sampleWithPriority(
-    systems,
-    PREVIEW_SYSTEM_LIMIT,
-    (sys) => sys.attentionCount > 0 || bySystem.has(sys.id) || sys.active,
-  ).shown.slice(0, PREVIEW_SYSTEM_LIMIT);
-  const columns = Math.min(MAX_MACHINE_COLUMNS, Math.max(1, props.snapshot.machines.length));
+/** What stands above the galaxy on a machine's card. */
+interface MachineHead {
+  readonly machine: Machine;
+  readonly name: string;
+  readonly caption: string;
+  readonly failed: number;
+  readonly allUnavailable: boolean;
+  /** Whether the caption and the request mark stand on one line. */
+  readonly isOneLine: boolean;
+  readonly captionH: number;
+}
+
+/** The cards of one row have as much room above the galaxy as the fullest of them needs. */
+interface HeadRoom {
+  readonly nameLines: number;
+  readonly captionH: number;
+}
+
+/** One overview card for each machine, with the names and the galaxies of a row at one height. */
+export function renderMachineCards(props: UniverseCanvasProps): NativeElement[] {
+  const { snapshot, canvasWidth, index } = props;
+  const columns = Math.min(MAX_MACHINE_COLUMNS, Math.max(1, snapshot.machines.length));
   const available =
-    Math.floor((props.canvasWidth - MACHINE_CANVAS_GUTTER_PX) / columns) - MACHINE_CARD_CHROME_PX;
+    Math.floor((canvasWidth - MACHINE_CANVAS_GUTTER_PX) / columns) - MACHINE_CARD_CHROME_PX;
   const side =
     available >= MACHINE_DISC_MIN_AVAIL_PX
       ? Math.min(MACHINE_DISC_MAX_PX, available)
       : MACHINE_DISC_FALLBACK_PX;
   const room = side + MACHINE_CARD_EXTRA_W_PX - MACHINE_CARD_EDGES_PX;
-  const name = breakName(
-    machine.displayName,
-    charsPerLine(room, TEXT_SIZE.display),
-    MACHINE_NAME_LINES,
+  const heads = snapshot.machines.map((machine) => machineHead(props, machine, room));
+  const width = side + MACHINE_CARD_EXTRA_W_PX;
+  const perRow = Math.max(
+    1,
+    Math.floor((canvasWidth - 2 * SCENE_PAD_X + SCENE_GAP) / (width + SCENE_GAP)),
   );
+  return heads.map((head, slot) => {
+    const first = slot - (slot % perRow);
+    return renderMachineCard(
+      props,
+      head,
+      headRoom(heads.slice(first, first + perRow)),
+      index.systemsByMachine.get(head.machine.id) ?? [],
+      slot,
+      side,
+    );
+  });
+}
+
+function machineHead(props: UniverseCanvasProps, machine: Machine, room: number): MachineHead {
+  const { snapshot, index, nowMs } = props;
+  const failed = index.attention.byMachine.get(machine.id) ?? 0;
+  const { allUnavailable } = summarizeMachineAttentionUnavailable(
+    machine,
+    snapshot.attentionQueue,
+    index,
+  );
+  const caption = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
+  const mark =
+    machine.attentionCount > 0 || failed > 0
+      ? requestMarkFit(machine.attentionCount, allUnavailable, { failed, room })
+      : null;
+  const isOneLine =
+    mark === null || textWidth(caption, TEXT_SIZE.body) + SPACE.s6 + mark.width <= room;
+  return {
+    machine,
+    name: breakName(machine.displayName, charsPerLine(room, TEXT_SIZE.display), MACHINE_NAME_LINES),
+    caption,
+    failed,
+    allUnavailable,
+    isOneLine,
+    captionH:
+      (isOneLine ? 0 : MACHINE_CAPTION_LINE_H_PX + SPACE.s6) +
+      (mark?.height ?? MACHINE_CAPTION_LINE_H_PX),
+  };
+}
+
+function headRoom(heads: readonly MachineHead[]): HeadRoom {
+  return {
+    nameLines: Math.max(...heads.map((head) => head.name.split('\n').length)),
+    captionH: Math.max(...heads.map((head) => head.captionH)),
+  };
+}
+
+/** One machine with its galaxy disc, metrics, system preview, and drill footer. */
+function renderMachineCard(
+  props: UniverseCanvasProps,
+  head: MachineHead,
+  { nameLines, captionH }: HeadRoom,
+  systems: readonly System[],
+  index: number,
+  side: number,
+): NativeElement {
+  const { t, selection, handlers, scan } = props;
+  const { machine, name, failed } = head;
+  const remoteHelpers = props.index.remoteHelpersByMachine.get(machine.id) ?? [];
+  const active = selection.kind === 'machine' && selection.machineId === machine.id;
+  const unavailable = machine.connection === 'unavailable';
+  const { bySystem } = props.index.attention;
+  const zoom = (cx: Context) => handlers.onZoomMachine(machine.id, cx);
+  const previewSystems = sampleWithPriority(
+    systems,
+    PREVIEW_SYSTEM_LIMIT,
+    (sys) => sys.attentionCount > 0 || bySystem.has(sys.id) || sys.active,
+  ).shown.slice(0, PREVIEW_SYSTEM_LIMIT);
+  const room = side + MACHINE_CARD_EXTRA_W_PX - MACHINE_CARD_EDGES_PX;
+
+  const title = div()
+    .max_w(room)
+    .text_center()
+    .font_family(HEADING_FONT)
+    .text_size(TEXT_SIZE.display)
+    .text_color(t.text)
+    .child(name);
+  if (nameLines > 1) {
+    title.line_height(`${MACHINE_NAME_LINE_H}px`).h(nameLines * MACHINE_NAME_LINE_H);
+  }
+  if (name.includes('…')) title.tooltip(machine.displayName);
 
   return card(t, {
     id: `machine-card-${machine.id}`,
@@ -109,23 +186,8 @@ export function renderMachineCard(
     },
     onClick: (cx, event) => handlers.onClickMachine(machine.id, event.click_count, cx),
     itemZones: [
-      div()
-        .max_w(room)
-        .text_center()
-        .font_family(HEADING_FONT)
-        .text_size(TEXT_SIZE.display)
-        .text_color(t.text)
-        .when(name.includes('…'), (el) => el.tooltip(machine.displayName))
-        .child(name),
-      renderMachineCaptionRow(
-        t,
-        machine,
-        caption,
-        attentionSummary.allUnavailable,
-        attentionTooltip,
-        failed,
-        room,
-      ),
+      title,
+      renderMachineCaptionRow(props, head, captionH, room),
       galaxyBody(t, {
         diameter: side,
         discSrc:
@@ -153,35 +215,34 @@ export function renderMachineCard(
 }
 
 function renderMachineCaptionRow(
-  t: UiTokens,
-  machine: Machine,
-  caption: string,
-  allUnavailable: boolean,
-  attentionTooltip: string | null,
-  failed: number,
+  { t, snapshot, index }: UniverseCanvasProps,
+  { machine, caption, failed, allUnavailable, isOneLine }: MachineHead,
+  height: number,
   room: number,
 ): NativeElement {
-  return h_flex()
+  const attentionTooltip = formatMachineNeedsYouRow(
+    machine.attentionCount,
+    summarizeMachineAttentionUnavailable(machine, snapshot.attentionQueue, index),
+  ).tooltip;
+  // The first line of the caption is as high as that of the mark beside it.
+  const row = isOneLine ? h_flex().justify_center().items_start() : v_flex().items_center();
+  row
     .w_full()
-    .min_h(MACHINE_CAPTION_MIN_H_PX)
-    .flex_wrap()
-    .justify_center()
-    .items_center()
+    .h(height)
     .gap(SPACE.s6)
     .text_size(TEXT_SIZE.body)
     .text_color(t.textMuted)
-    .child(caption)
-    .when(machine.attentionCount > 0 || failed > 0, (el) =>
-      el.child(
-        requestMark(t, machine.attentionCount, allUnavailable, {
-          failed,
-          room,
-          ...(attentionTooltip !== null
-            ? { id: `machine-req-${machine.id}`, tooltip: attentionTooltip }
-            : {}),
-        }),
-      ),
-    );
+    .child(div().py(SPACE.s3).child(caption));
+  if (machine.attentionCount === 0 && failed === 0) return row;
+  return row.child(
+    requestMark(t, machine.attentionCount, allUnavailable, {
+      failed,
+      room,
+      ...(attentionTooltip !== null
+        ? { id: `machine-req-${machine.id}`, tooltip: attentionTooltip }
+        : {}),
+    }),
+  );
 }
 
 function renderMachineMetricsRow(

@@ -1538,6 +1538,13 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
         texts: [],
       } as unknown as RecordedNode;
 
+      // The repository and the read time stand on lines of their own, so neither cuts the other.
+      const cardTexts = collectText(
+        findById(demoRoot, 'registration-board-fac-nebula') as RecordedNode,
+      );
+      expect(cardTexts).toContain('example/nebula-factory');
+      expect(cardTexts.filter((text) => /^Read \d+\w ago$/.test(text))).toHaveLength(1);
+
       const ownBtn = findById(demoRoot, 'registration-own-picture-fac-nebula') as RecordedNode;
       expect(ownBtn).not.toBeNull();
       expect(ownBtn.tooltipText).toBe('Switch to Live to use your own picture');

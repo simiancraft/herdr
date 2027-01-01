@@ -8,8 +8,9 @@
  * focus frame on focusable controls.
  */
 
-import type { ComponentSkinParts, SkinEdgeRules } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
 import { neutralFocusRing } from './neutral-focus-ring.ts';
+import { neutralOptionRow } from './neutral-option-row.ts';
 import { neutralSearchField } from './neutral-search-field.ts';
 import { type KitTokens, READOUT_FONT } from './tokens.ts';
 
@@ -20,9 +21,8 @@ const COMMAND_MAX_WIDTH_REGULAR = 520;
 export function buildNeutralCommandSkin(t: KitTokens): ComponentSkinParts {
   const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const field = neutralSearchField(t, focusRing);
-  const activeEdge: SkinEdgeRules = {
-    left: { width: t.stroke.strong, color: t.colors.accent },
-  };
+  const row = neutralOptionRow(t);
+  const highlighted = row.option.states.selected;
 
   return {
     root: {
@@ -154,157 +154,34 @@ export function buildNeutralCommandSkin(t: KitTokens): ComponentSkinParts {
       },
     },
     groupLabel: {
-      base: {
-        width: 'full',
-        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight,
-        fontWeight: t.fontWeight.semibold,
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 },
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
-        },
-      },
+      ...row.groupLabel,
+      base: { ...row.groupLabel.base, lineHeight: t.lineHeight.tight },
     },
     item: {
-      base: {
-        position: 'relative',
-        width: 'full',
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: 'center',
-        bg: t.colors.transparent,
-        textColor: t.colors.foreground,
-        cursor: 'pointer',
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground,
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground,
-        },
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s6,
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s8,
-        },
-      },
+      base: { ...row.option.base, bg: t.colors.transparent },
+      densities: row.option.densities,
       states: {
         selected: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: activeEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground,
-          },
-          active: {
-            bg: t.colors.press,
-            textColor: t.colors.foreground,
-          },
+          ...highlighted,
+          active: { bg: t.colors.press, textColor: t.colors.foreground },
         },
-        active: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: activeEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground,
-          },
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: 'not-allowed',
-          hover: null,
-          active: null,
-        },
+        active: highlighted,
+        disabled: row.option.states.disabled,
       },
     },
     itemGlyph: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        alignItems: 'center',
-        justifyContent: 'center',
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs,
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm,
-        },
-      },
+      ...row.glyph,
       states: {
-        selected: {
-          textColor: t.colors.accent,
-        },
-        active: {
-          textColor: t.colors.accent,
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-        },
+        selected: { textColor: t.colors.accent },
+        active: { textColor: t.colors.accent },
+        disabled: row.glyph.states.disabled,
       },
     },
     itemLabel: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.medium,
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold,
-        },
-        active: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold,
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-        },
-      },
+      ...row.label,
+      states: { ...row.label.states, active: row.label.states.selected },
     },
-    itemDescription: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: 'end',
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled,
-        },
-      },
-    },
+    itemDescription: row.description,
     itemShortcut: {
       base: {
         flexShrink: t.space.s0,

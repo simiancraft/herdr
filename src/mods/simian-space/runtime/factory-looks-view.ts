@@ -134,7 +134,7 @@ export function createFactoryLooksRegistrationAdapter(options: {
             .text_size(TEXT_SIZE.body)
             .text_color(t.textMuted)
             .truncate()
-            .child(`${factory.repository} · ${status}`),
+            .child(factory.repository),
         });
         decorateCard(t, card, id);
         const editorOpen = controller.openEditorId === id;
@@ -142,8 +142,16 @@ export function createFactoryLooksRegistrationAdapter(options: {
           h_flex()
             .w_full()
             .items_center()
-            .justify_end()
             .gap(SPACE.s8)
+            .child(
+              div()
+                .flex_1()
+                .min_w(SPACE.s0)
+                .text_size(TEXT_SIZE.body)
+                .text_color(t.textMuted)
+                .truncate()
+                .child(status),
+            )
             .child(
               button(t, {
                 variant: 'compact',
