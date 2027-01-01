@@ -69,6 +69,9 @@ const { applyKeyboardFocusMark } = (await import(
     ariaRole?: string,
   ) => E;
 };
+const { iconWord } = (await import(
+  '../../../../src/mods/simian-space/ui/icon-word.ts'
+)) as unknown as { iconWord: OptionsOnlyFn };
 const { textInput } = (await import(
   '../../../../src/mods/simian-space/ui/input.ts'
 )) as unknown as { textInput: TokenFn };
@@ -864,6 +867,23 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
         label: 'focused list item',
         render: (tokens) =>
           applyKeyboardFocusMark(div().child('Focused list row'), tokens, true, 'list_item'),
+      },
+    ],
+  },
+  {
+    file: 'ui/icon-word.ts',
+    tier: 'ui',
+    name: 'iconWord',
+    variants: [
+      {
+        label: 'beside body text',
+        render: (tokens) =>
+          iconWord({ icon: ICONS.moon, word: 'Child agent', color: tokens.textMuted }),
+      },
+      {
+        label: 'before a heading',
+        render: (tokens) =>
+          iconWord({ icon: ICONS.machine, word: 'Workstation A', color: tokens.text, size: 18 }),
       },
     ],
   },
