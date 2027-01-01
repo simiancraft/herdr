@@ -19,7 +19,7 @@ export const ACTION_FOCUS_PREV = 'simian-space:focus-prev';
 export const ESCAPE_KEY = 'escape';
 export const ACTION_ESCAPE = 'simian-space:escape';
 
-interface ScopedKeyBinding {
+export interface ScopedKeyBinding {
   readonly keystroke: string;
   readonly action: string;
   readonly context: string;

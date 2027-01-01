@@ -550,7 +550,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
     }
   });
 
-  test('scoped key bindings are installed once per host lifetime and never multiply across view mounts', () => {
+  test('scoped key bindings are installed once per script engine and never multiply across view mounts', () => {
     const cx = makeFakeContext();
     const v1 = new SimianSpace();
     const v2 = new SimianSpace();

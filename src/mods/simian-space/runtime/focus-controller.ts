@@ -38,17 +38,9 @@ import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { SimianSpaceSnapshot, TopTab } from '../model/types.ts';
 import type { AgentRosterView } from '../views/agents/roster-view.ts';
 import { computeCanvasBudget, MAP_RAIL_W } from '../views/shell/layout.ts';
-
-const KEYS_BOUND_SESSION_KEY = 'simian-space:keys-bound:v1';
-const KEYS_BOUND_SESSION_VALUE = 'bound';
-
-let moduleKeysBound = false;
+import { bindKeysOnce } from './key-bindings.ts';
 
 interface HostWindowFocusBridge {
-  sessionStorage?: {
-    getItem?: (key: string) => string | null;
-    setItem?: (key: string, value: string) => void;
-  };
   focus_next?: () => void;
   focus_prev?: () => void;
 }
@@ -125,7 +117,7 @@ export class FocusController {
     this.pointerFocused = false;
     this.aboutError = null;
     if (!isChecking()) {
-      ensureScopedKeyBindings(cx);
+      bindKeysOnce(globalThis, SCOPED_KEY_BINDINGS, cx);
       if (options.isOverlay) {
         this.focusHandle.focus();
       }
@@ -757,25 +749,4 @@ function resolveCanvasNeighborStop(path: FocusPath, side: 'before' | 'after'): F
 
 function hostWindowBridge(): HostWindowFocusBridge | undefined {
   return (globalThis as { window?: HostWindowFocusBridge }).window;
-}
-
-/** Installs scoped keyboard actions once per host window lifetime. */
-function ensureScopedKeyBindings(cx: AsyncContext): void {
-  if (moduleKeysBound) return;
-  const win = hostWindowBridge();
-  try {
-    if (win?.sessionStorage?.getItem?.(KEYS_BOUND_SESSION_KEY) === KEYS_BOUND_SESSION_VALUE) {
-      moduleKeysBound = true;
-      return;
-    }
-  } catch {
-    // sessionStorage may be absent in unit-test stand-ins; fall back to module guard.
-  }
-  cx.bind_keys(SCOPED_KEY_BINDINGS.map((binding) => ({ ...binding })));
-  moduleKeysBound = true;
-  try {
-    win?.sessionStorage?.setItem?.(KEYS_BOUND_SESSION_KEY, KEYS_BOUND_SESSION_VALUE);
-  } catch {
-    // ignore storage write failures
-  }
 }

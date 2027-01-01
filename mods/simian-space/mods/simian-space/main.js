@@ -74676,7 +74676,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "f587b83c1403bb6f" : "source";
+var BUILD_MARK = true ? "d9d3855e32e506fa" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -79808,10 +79808,16 @@ function enterKeyboardState(rawState, defaultTab, path, nonEmptyStops) {
   return { state: rawState, effect: { kind: "none" } };
 }
 
+// src/mods/simian-space/runtime/key-bindings.ts
+var BOUND_KEY = "simianSpaceKeysBound";
+function bindKeysOnce(engine, bindings, cx) {
+  const wanted = JSON.stringify(bindings);
+  if (Reflect.get(engine, BOUND_KEY) === wanted) return;
+  cx.bind_keys(bindings.map((binding) => ({ ...binding })));
+  Reflect.set(engine, BOUND_KEY, wanted);
+}
+
 // src/mods/simian-space/runtime/focus-controller.ts
-var KEYS_BOUND_SESSION_KEY = "simian-space:keys-bound:v1";
-var KEYS_BOUND_SESSION_VALUE = "bound";
-var moduleKeysBound = false;
 var FocusController = class {
   deps;
   state = createInitialFocusState({ isOverlay: false, initialTab: "universe" });
@@ -79831,7 +79837,7 @@ var FocusController = class {
     this.pointerFocused = false;
     this.aboutError = null;
     if (!isChecking()) {
-      ensureScopedKeyBindings(cx);
+      bindKeysOnce(globalThis, SCOPED_KEY_BINDINGS, cx);
       if (options.isOverlay) {
         this.focusHandle.focus();
       }
@@ -80390,23 +80396,6 @@ function resolveCanvasNeighborStop(path, side) {
 }
 function hostWindowBridge() {
   return globalThis.window;
-}
-function ensureScopedKeyBindings(cx) {
-  if (moduleKeysBound) return;
-  const win = hostWindowBridge();
-  try {
-    if (win?.sessionStorage?.getItem?.(KEYS_BOUND_SESSION_KEY) === KEYS_BOUND_SESSION_VALUE) {
-      moduleKeysBound = true;
-      return;
-    }
-  } catch {
-  }
-  cx.bind_keys(SCOPED_KEY_BINDINGS.map((binding) => ({ ...binding })));
-  moduleKeysBound = true;
-  try {
-    win?.sessionStorage?.setItem?.(KEYS_BOUND_SESSION_KEY, KEYS_BOUND_SESSION_VALUE);
-  } catch {
-  }
 }
 
 // src/mods/simian-space/runtime/keyboard-hold.ts
