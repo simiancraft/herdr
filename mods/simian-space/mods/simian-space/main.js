@@ -54723,16 +54723,19 @@ function buildPhaseTrailingZones(props2, colors, { phaseTotal, openDecisions: op
       })
     );
   }
-  if (!allUnavailable) {
-    zones.push(renderPhaseFocusButton(props2, hasShortCounts(props2.box.width)));
-  }
   const difference = overviewDifference(props2.factory, phase.id, phaseTotal);
   const people = props2.stations.some((s) => s.role === "decision" || s.role === "parked");
   const deciding = openDecisions2 > 0;
   const words = people ? formatPeoplePhase(phaseTotal, openDecisions2) : String(phaseTotal);
   const total = people && hasShortCounts(props2.box.width) ? formatPeoplePhase(phaseTotal, openDecisions2, true) : words;
+  const countSize = deciding ? TEXT_SIZE.body : TEXT_SIZE.lead;
+  if (!allUnavailable) {
+    const besideExits = textWidth(total, countSize) + (difference ? SPACE.s4 + ICON_SIZE.sm : 0) + (familyBadgeText === null ? 0 : FAMILY_BADGE_W + textWidth(familyBadgeText, TEXT_SIZE.tag));
+    const wordFits = HEADER_W + textWidth(phase.label, TEXT_SIZE.compact) + besideExits <= props2.box.width;
+    zones.push(renderPhaseFocusButton(props2, !wordFits));
+  }
   const countColor = deciding ? t.decision : people ? t.text : colors.total;
-  const count = h_flex40().items_center().gap(SPACE.s4).font_family(HEADING_FONT).text_size(deciding ? TEXT_SIZE.body : TEXT_SIZE.lead).font_semibold().text_color(countColor).child(total);
+  const count = h_flex40().items_center().gap(SPACE.s4).font_family(HEADING_FONT).text_size(countSize).font_semibold().text_color(countColor).child(total);
   const notes2 = [total === words ? null : words, difference].filter((note) => note !== null);
   if (notes2.length > 0) count.tooltip(notes2.join(". "));
   if (difference)
@@ -54742,13 +54745,17 @@ function buildPhaseTrailingZones(props2, colors, { phaseTotal, openDecisions: op
   );
   return zones;
 }
+var EXITS_WORD = "Exits";
+var EXITS_W = 2 * (RULE.hairline + SPACE.s5) + ICON_SIZE.xs + SPACE.s4 + textWidth(EXITS_WORD, TEXT_SIZE.mini);
+var HEADER_W = 2 * (RULE.hairline + SPACE.s10) + ICON_SIZE.sm + 3 * SPACE.s6 + EXITS_W;
+var FAMILY_BADGE_W = 2 * (RULE.hairline + SPACE.s5) + ICON_SIZE.sm + SPACE.s3 + SPACE.s6;
 function renderPhaseFocusButton({ t, phase, focusedPhase, handlers }, iconOnly) {
   return button2(t, {
     variant: "compact",
     id: `phase-focus-${phase.id}`,
     icon: ICONS.exits,
     iconOnly,
-    label: "Exits",
+    label: EXITS_WORD,
     tone: "panel-dim",
     size: "mini",
     layout: "intrinsic",
@@ -78022,7 +78029,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "4ea763f7f4f1dece" : "source";
+var BUILD_MARK = true ? "d1b675136c945f4c" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

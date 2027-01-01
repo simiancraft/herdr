@@ -150,6 +150,23 @@ describe('Registered Factory load states and registration form', () => {
     expect(signsOf(needs)).toContain('kind-');
   });
 
+  test('the button for exits keeps its word wherever the heading stands whole beside it', () => {
+    const texts = (canvasWidth: number, phase: string) => {
+      const root = renderFactoryCanvas(
+        makeCanvasProps(
+          { kind: 'ready', current: { factory: demoFac, fetchedAtMs: NOW } },
+          { canvasWidth, narrowBranch: 'decisions' },
+        ),
+      );
+      return collectText(findById(root, `phase-header-phase-${phase}`) as RecordedNode);
+    };
+    // The same box: a short heading leaves the word its room, and a long one takes it.
+    expect(texts(286, 'parked')).toEqual(['PARKED HOLDS', 'Exits', '7']);
+    expect(texts(286, 'human')).toEqual(['HUMAN DECISIONS', '5']);
+    // A wider box whose count is still short.
+    expect(texts(310, 'human')).toEqual(['HUMAN DECISIONS', 'Exits', '5']);
+  });
+
   test('keep overview counts during the first read and failure, then leave without stale cards', () => {
     const { calls, handlers } = makeHandlers();
     const summaryFactory = {
