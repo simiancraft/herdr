@@ -61,6 +61,34 @@ export function deduplicateAndSortChanges(
   });
 }
 
+/**
+ * Joins two lists of changes, each in the order that `deduplicateAndSortChanges` gives. Only the time
+ * that both of them know is sorted again: a day of many files must not cost more with each of them.
+ */
+export function joinChanges(
+  a: readonly HistoryAgentChange[],
+  b: readonly HistoryAgentChange[],
+): HistoryAgentChange[] {
+  const [firstA, firstB, lastA, lastB] = [a[0], b[0], a.at(-1), b.at(-1)];
+  if (firstA === undefined || firstB === undefined || lastA === undefined || lastB === undefined) {
+    return deduplicateAndSortChanges([...a, ...b]);
+  }
+  if (!(isInTimeOrder(a) && isInTimeOrder(b))) return deduplicateAndSortChanges([...a, ...b]);
+  const bothFromMs = Math.max(firstA.atMs, firstB.atMs);
+  const bothToMs = Math.min(lastA.atMs, lastB.atMs);
+  const before: HistoryAgentChange[] = [];
+  const shared: HistoryAgentChange[] = [];
+  const after: HistoryAgentChange[] = [];
+  for (const list of [a, b]) {
+    for (const change of list) {
+      if (change.atMs < bothFromMs) before.push(change);
+      else if (change.atMs > bothToMs) after.push(change);
+      else shared.push(change);
+    }
+  }
+  return [...before, ...deduplicateAndSortChanges(shared), ...after];
+}
+
 export function cutLegacyFullFileAtNextSpan(
   coalescedSpans: readonly HistoryCoverageSpan[],
   dedupedChanges: readonly HistoryAgentChange[],
@@ -174,4 +202,8 @@ export function sliceChangesAndSpans(
 
 function changeDedupKey(change: HistoryAgentChange): string {
   return `${change.atMs}|${formatHistoryAgentKey(change.agent)}|${change.from ?? ''}|${change.to}|${change.turn ?? ''}`;
+}
+
+function isInTimeOrder(changes: readonly HistoryAgentChange[]): boolean {
+  return changes.every((change, i) => i === 0 || (changes[i - 1]?.atMs ?? 0) <= change.atMs);
 }

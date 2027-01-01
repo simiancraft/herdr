@@ -9,8 +9,14 @@
 
 import type { AsyncContext, Context } from 'gpui-kit';
 import { isChecking } from '../io/herdr.ts';
-import { type HistoryIoDeps, mergeAndSaveHistoryDay, pruneOldHistoryFiles } from '../io/history.ts';
+import {
+  type HistoryIoDeps,
+  mergeAndSaveHistoryDay,
+  pruneOldHistoryFiles,
+  type SaveHistoryResult,
+} from '../io/history.ts';
 import { BURNDOWN_BLUEPRINT } from '../model/blueprint.data.ts';
+import { formatTooMuchSince, formatUnsavedSince } from '../model/format/history-days.ts';
 import { createEmptyDayRecord, mergeDayRecords } from '../model/history/record.ts';
 import {
   formatLocalDateKey,
@@ -83,7 +89,11 @@ export class HistoryRecorder {
   private lastPrunedDate: string | null = null;
   private activeFlush: Promise<void> | null = null;
   private flushBeganAtMs = 0;
-  private hasSaveFailed = false;
+  /** The start of what is waiting since a save failed; null while saving works. */
+  private unsavedSinceMs: number | null = null;
+  /** The start of a part that was too long for one file, so that its oldest entries are lost. */
+  private cutSinceMs: number | null = null;
+  private nowMs = 0;
   private closed = false;
   /** Counts the agent changes recorded so far, so a reader knows when to look again. */
   recordedChanges = 0;
@@ -144,6 +154,7 @@ export class HistoryRecorder {
     cx: Context | AsyncContext,
   ): void {
     if (this.closed || this.checkGuard()) return;
+    this.nowMs = nowMs;
     this.observe(input, factories, nowMs);
     this.leaveUnsaved();
     this.giveUpLostSave(nowMs);
@@ -187,9 +198,10 @@ export class HistoryRecorder {
     return [...this.inFlight, ...this.pendingRecords()];
   }
 
-  /** Says that the last save failed; what it held is kept and tried again. */
+  /** Says since when nothing could be saved; what is waiting is kept and tried again. */
   get saveFailure(): string | undefined {
-    return this.hasSaveFailed ? 'What is recorded now cannot be saved.' : undefined;
+    if (this.unsavedSinceMs !== null) return formatUnsavedSince(this.unsavedSinceMs, this.nowMs);
+    return this.cutSinceMs === null ? undefined : formatTooMuchSince(this.cutSinceMs, this.nowMs);
   }
 
   /** Ends the recording. What is not in the files yet stays with the handover. */
@@ -206,7 +218,12 @@ export class HistoryRecorder {
     this.activeFlush = null;
     this.inFlight = [];
     for (const day of lost) this.keepForLater(day);
-    this.hasSaveFailed = true;
+    this.noteFailure();
+  }
+
+  private noteFailure(): void {
+    const starts = this.unsavedRecords().flatMap((day) => day.spans.map((span) => span.startMs));
+    this.unsavedSinceMs = Math.min(this.nowMs, ...starts);
   }
 
   private shouldFlush(nowMs: number): boolean {
@@ -225,6 +242,7 @@ export class HistoryRecorder {
     if (snapshots.length === 0) return Promise.resolve();
     this.lastFlushAtMs = nowMs;
     this.flushBeganAtMs = nowMs;
+    this.nowMs = nowMs;
     this.inFlight = snapshots;
     const run: Promise<void> = this.saveDays(
       snapshots,
@@ -247,7 +265,7 @@ export class HistoryRecorder {
   ): Promise<void> {
     let hasFailed = false;
     for (const delta of days) {
-      const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
+      const res = await this.saveDay(delta);
       // Its days are with the next save by now, and that one speaks for itself.
       if (isGivenUp()) return;
       this.inFlight = this.inFlight.filter((record) => record !== delta);
@@ -255,13 +273,24 @@ export class HistoryRecorder {
         hasFailed = true;
         this.keepForLater(delta);
       }
+      if (res.saved && res.trimmed) this.cutSinceMs = delta.spans[0]?.startMs ?? nowMs;
       this.leaveUnsaved();
     }
-    this.hasSaveFailed = hasFailed;
+    if (hasFailed) this.noteFailure();
+    else this.unsavedSinceMs = null;
     const todayKey = formatLocalDateKey(nowMs);
     if (this.lastPrunedDate !== todayKey) {
       await pruneOldHistoryFiles(nowMs, this.retentionDays, this.ioDeps);
       this.lastPrunedDate = todayKey;
+    }
+  }
+
+  /** What a save throws is a failed save like any other: its day stays in memory. */
+  private async saveDay(delta: HistoryDayRecord): Promise<SaveHistoryResult> {
+    try {
+      return await mergeAndSaveHistoryDay(delta, this.ioDeps);
+    } catch {
+      return { saved: false, reason: 'io-error' };
     }
   }
 

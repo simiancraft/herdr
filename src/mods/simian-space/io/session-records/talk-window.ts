@@ -23,6 +23,8 @@ const AGENT_USAGE_TALK_WINDOW_MS = 24 * 60 * 60_000;
 
 export class SessionTalkWindow {
   private readonly talksByKey = new Map<string, HistoryTalk>();
+  /** Read and not in the history yet; known messages are never read as new again. */
+  private readonly unsavedTalksByDate = new Map<string, HistoryTalk[]>();
   private readonly talkCoverageByAddress = new Map<string, TalkReceiverCoverage>();
   private readonly liveCoveredUntilByAddress = new Map<string, number>();
   private historyTalksLoaded = false;
@@ -33,6 +35,7 @@ export class SessionTalkWindow {
 
   clear(): void {
     this.talksByKey.clear();
+    this.unsavedTalksByDate.clear();
     this.talkCoverageByAddress.clear();
     this.liveCoveredUntilByAddress.clear();
     this.historyTalksLoaded = false;
@@ -142,7 +145,6 @@ export class SessionTalkWindow {
   ): Promise<boolean> {
     let changed = false;
     const matchedAddresses = new Set<string>();
-    const newTalksByDate = new Map<string, HistoryTalk[]>();
 
     for (const [pid, addrs] of addressesByPid) {
       const rec = parsedByPid.get(pid);
@@ -154,22 +156,14 @@ export class SessionTalkWindow {
           recordByAddress.set(addr, rec);
           changed = true;
         }
-        if (
-          this.ingestPolledAddress(
-            addr,
-            rec,
-            pollStamp,
-            createdMsByAddress.get(addr) ?? null,
-            newTalksByDate,
-          )
-        ) {
+        if (this.ingestPolledAddress(addr, rec, pollStamp, createdMsByAddress.get(addr) ?? null)) {
           changed = true;
         }
       }
     }
 
     this.pruneBefore(pollStamp);
-    await this.persistNewTalks(newTalksByDate, mergeAndSaveHistoryDay, isChecking, isCancelled);
+    await this.persistNewTalks(mergeAndSaveHistoryDay, isChecking, isCancelled);
     if (isCancelled()) return false;
 
     for (const addr of polledAddresses) {
@@ -185,7 +179,6 @@ export class SessionTalkWindow {
     rec: ParsedPidUsageRecord,
     pollStamp: number,
     createdMs: number | null,
-    newTalksByDate: Map<string, HistoryTalk[]>,
   ): boolean {
     if (!isValidTalkAddress(addr)) return false;
     let changed = false;
@@ -203,9 +196,9 @@ export class SessionTalkWindow {
         this.talksByKey.set(tKey, talk);
         changed = true;
         const dateKey = formatLocalDateKey(talk.atMs);
-        const list = newTalksByDate.get(dateKey);
+        const list = this.unsavedTalksByDate.get(dateKey);
         if (list !== undefined) list.push(talk);
-        else newTalksByDate.set(dateKey, [talk]);
+        else this.unsavedTalksByDate.set(dateKey, [talk]);
       }
     }
     return changed;
@@ -221,29 +214,33 @@ export class SessionTalkWindow {
   }
 
   private async persistNewTalks(
-    newTalksByDate: ReadonlyMap<string, HistoryTalk[]>,
     mergeAndSaveHistoryDay:
       | ((delta: HistoryDayRecord) => Promise<{ readonly saved: boolean }>)
       | undefined,
     isChecking: boolean,
     isCancelled: () => boolean,
   ): Promise<void> {
-    if (newTalksByDate.size === 0 || mergeAndSaveHistoryDay === undefined || isChecking) {
+    if (mergeAndSaveHistoryDay === undefined || isChecking) {
+      this.unsavedTalksByDate.clear();
       return;
     }
-    for (const [dateKey, dayTalks] of [...newTalksByDate.entries()].sort((a, b) =>
+    for (const [dateKey, dayTalks] of [...this.unsavedTalksByDate.entries()].sort((a, b) =>
       a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0,
     )) {
       if (isCancelled()) return;
+      this.unsavedTalksByDate.delete(dateKey);
+      let isSaved = false;
       try {
-        await mergeAndSaveHistoryDay({
-          ...createEmptyDayRecord(dateKey),
-          talks: dayTalks,
-        });
+        const day = { ...createEmptyDayRecord(dateKey), talks: dayTalks };
+        isSaved = (await mergeAndSaveHistoryDay(day)).saved;
       } catch {
         // Transient save errors do not block live projection.
       }
       if (isCancelled()) return;
+      if (isSaved) continue;
+      // The next poll tries again, with what came in meanwhile.
+      const since = this.unsavedTalksByDate.get(dateKey) ?? [];
+      this.unsavedTalksByDate.set(dateKey, [...dayTalks, ...since]);
     }
   }
 

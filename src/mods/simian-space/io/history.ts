@@ -1,46 +1,57 @@
 /**
- * Local daily history persistence under `${appHome()}/data/simian-space/history/<YYYY-MM-DD>.json`.
+ * The days of the local history under `${appHome()}/data/simian-space/history/`.
+ *
+ * A day is its file `<YYYY-MM-DD>.json` and the parts beside it. Every reader gets them joined;
+ * the join is made while reading and never written, so nothing can cut it off or count twice.
+ * - `<date>.part-<16 hex>.json`: a file that was full or damaged, kept as it was under a name
+ *   made from its content.
+ * - `<date>.v2.json`: what this build records while the day's file is not its to replace, because
+ *   it cannot read all of it. Two builds in turns would otherwise undo each other every minute.
+ * - `<date>.unreadable.json`: what older builds set aside.
  *
  * Guarantees:
- * - One file per local calendar day, strictly bounded to 256 KB (`HISTORY_MAX_BYTES_PER_DAY`).
- * - Retention of 14 local days (`HISTORY_RETENTION_DAYS`); older files are removed strictly
- *   by exact owned filename (`YYYY-MM-DD.json` with a valid calendar date).
- * - Safe with two windows on one Herdr home: reads, merges (deduplicating changes and
- *   coalescing spans), and writes with compare-and-swap retry so no entry is lost or
- *   counted twice.
+ * - A file is replaced only by a text that holds everything that was in it, or after a copy.
+ * - Two windows on one Herdr home merge with compare-and-swap: no entry is lost or counted twice.
  * - A save cut off at any point leaves the day as it was or as it should be, never half of it.
+ * - 256 KB per file (`HISTORY_MAX_BYTES_PER_DAY`), 16 parts per day, 14 days.
  * - Zero titles, names, prompts, or free text are ever persisted.
  */
 
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr exposes the bare module.
 import { mkdir, readdir, unlink } from 'fs/promises';
-import { appHome, checking } from 'herdr';
+import { appHome, checking, readTextFile } from 'herdr';
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr exposes the bare module.
 import { join } from 'path';
 import {
+  type DayReading,
   mergeDayRecords,
-  parseDayJsonText,
+  readDayText,
   serializeDayRecordBounded,
 } from '../model/history/record.ts';
 import {
   dateKeyFromHistoryFileName,
+  formatLocalDateKey,
   isOwnedHistoryFileName,
   parseLocalDateKey,
   recentLocalDateKeys,
 } from '../model/history/time.ts';
 import {
+  type DayProblem,
+  fingerprint,
   HISTORY_MAX_BYTES_PER_DAY,
+  HISTORY_MAX_PARTS_PER_DAY,
   HISTORY_RETENTION_DAYS,
+  HISTORY_SCHEMA_VERSION,
   type HistoryDayRecord,
 } from '../model/history/types.ts';
-import { setAside } from './set-aside.ts';
+import { keepAt } from './set-aside.ts';
 import { readWholeFile, writeWholeFile } from './whole-file.ts';
 
 const HISTORY_SUBDIR = 'data/simian-space/history';
 const MAX_CAS_ATTEMPTS = 4;
 
 export interface HistoryIoDeps {
-  readonly onReadFailure?: (reason: string, dateKey: string) => void;
+  readonly onReadFailure?: (problem: DayProblem, dateKey: string) => void;
   readonly appHome?: () => string;
   readonly checking?: () => boolean;
   readonly readTextFile?: (path: string) => Promise<string | null>;
@@ -63,13 +74,20 @@ export type SaveHistoryResult =
       readonly reason: 'checking' | 'invalid-date' | 'conflict' | 'io-error';
     };
 
-type DaySavedListener = (record: HistoryDayRecord) => void;
+/** Everything there is of one day. */
+export interface StoredDay {
+  /** Its file and all parts that can be read, joined; null when there is none. */
+  readonly record: HistoryDayRecord | null;
+  readonly problem: DayProblem | null;
+}
+
+type DaySavedListener = (record: HistoryDayRecord, problem: DayProblem | null) => void;
 
 const daySavedListeners = new Set<DaySavedListener>();
 
 /**
- * Tells `listener` every day this window writes, as it stands in the file afterwards, so a
- * reader of the stored days never has to read them again. Returns the way to stop.
+ * Tells `listener` every day this window writes, as a reader would get it afterwards, parts
+ * included, so that it never has to be read again. Returns the way to stop.
  */
 export function onHistoryDaySaved(listener: DaySavedListener): () => void {
   daySavedListeners.add(listener);
@@ -90,58 +108,50 @@ export function resolveHistoryFilePath(dateKey: string, deps?: HistoryIoDeps): s
   return join(resolveHistoryDir(deps), `${dateKey}.json`);
 }
 
-/** Resolves the aside backup path (`<YYYY-MM-DD>.unreadable.json`) for an unreadable daily file. */
-export function resolveUnreadableHistoryFilePath(
-  dateKey: string,
-  deps?: HistoryIoDeps,
-): string | null {
-  if (parseLocalDateKey(dateKey) === null) return null;
-  return join(resolveHistoryDir(deps), `${dateKey}.unreadable.json`);
-}
-
-/** Loads and strictly validates one local day's history record, or returns null when absent/invalid. */
+/** Loads one whole local day, or null when there is nothing of it that can be read. */
 export async function loadHistoryDay(
   dateKey: string,
   deps?: HistoryIoDeps,
 ): Promise<HistoryDayRecord | null> {
-  const path = resolveHistoryFilePath(dateKey, deps);
-  if (path === null) return null;
-  let text: string | null;
-  try {
-    text = await readWholeFile(path, deps?.readTextFile);
-  } catch {
-    deps?.onReadFailure?.('The local history file could not be read.', dateKey);
-    return null;
-  }
-  if (text === null) return null;
-  const maxBytes = deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
-  const record = parseDayJsonText(text, dateKey, maxBytes);
-  if (!record) deps?.onReadFailure?.('A local history record was invalid.', dateKey);
+  const { record, problem } = await readStoredDay(dateKey, deps);
+  if (problem !== null) deps?.onReadFailure?.(problem, dateKey);
   return record;
 }
 
-/** Loads available daily records over the last `days` local days, ordered oldest first. */
+/** Loads the whole days among the last `days` local days, ordered oldest first. */
 export async function loadRecentHistory(
   nowMs: number,
   days = HISTORY_RETENTION_DAYS,
   deps?: HistoryIoDeps,
 ): Promise<readonly HistoryDayRecord[]> {
-  const keysNewestFirst = recentLocalDateKeys(nowMs, days);
-  const keysOldestFirst = [...keysNewestFirst].reverse();
   const out: HistoryDayRecord[] = [];
-  for (const key of keysOldestFirst) {
-    const rec = await loadHistoryDay(key, deps);
-    if (rec !== null) {
-      out.push(rec);
-    }
+  for (const key of [...recentLocalDateKeys(nowMs, days)].reverse()) {
+    const record = await loadHistoryDay(key, deps);
+    if (record !== null) out.push(record);
   }
   return out;
 }
 
+/** The one way to read a day: its file joined with every part beside it. */
+export async function readStoredDay(dateKey: string, deps?: HistoryIoDeps): Promise<StoredDay> {
+  if (parseLocalDateKey(dateKey) === null) return { record: null, problem: null };
+  // The file first: should it be full and begun anew meanwhile, its part is in the list already.
+  const file = await readFileOfDay(`${dateKey}.json`, dateKey, deps);
+  const parts = await listParts(dateKey, deps);
+  let day = joinPart(NOTHING_STORED, file);
+  for (const name of parts ?? []) day = joinPart(day, await readFileOfDay(name, dateKey, deps));
+  if (parts === null && file !== null) return { ...day, problem: problemOf(day.record) };
+  return day.problem === null && file === 'empty' ? { ...day, problem: 'empty' } : day;
+}
+
+/** What was found at a name; null when nothing is there. */
+type Found = DayReading | 'empty' | 'rejected' | null;
+
+const NOTHING_STORED: StoredDay = { record: null, problem: null };
+
 /**
- * Merges `delta` into `history/<delta.date>.json` using compare-and-swap retries so
- * two Simian Space windows on the same Herdr home never lose or double-count entries.
- * Strictly enforces the 256 KB per-day cap and skips writes during `herdr-app check`.
+ * Adds `delta` to its day using compare-and-swap retries so two Simian Space windows on the same
+ * Herdr home never lose or double-count entries. Skips writes during `herdr-app check`.
  */
 export async function mergeAndSaveHistoryDay(
   delta: HistoryDayRecord,
@@ -149,74 +159,30 @@ export async function mergeAndSaveHistoryDay(
 ): Promise<SaveHistoryResult> {
   const isChecking = deps?.checking ?? checking;
   if (isChecking()) return { saved: false, reason: 'checking' };
-
-  const path = resolveHistoryFilePath(delta.date, deps);
-  if (path === null) return { saved: false, reason: 'invalid-date' };
-
-  const dir = resolveHistoryDir(deps);
-  const ensureDir = deps?.mkdir ?? mkdir;
-  const read = (file: string) => readWholeFile(file, deps?.readTextFile);
-  const write = (file: string, text: string, expected: string | null) =>
-    writeWholeFile(file, text, expected, deps?.writeTextFile);
-  const maxBytes = deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
+  if (parseLocalDateKey(delta.date) === null) return { saved: false, reason: 'invalid-date' };
 
   try {
-    await ensureDir(dir, { recursive: true });
+    await (deps?.mkdir ?? mkdir)(resolveHistoryDir(deps), { recursive: true });
   } catch {
     return { saved: false, reason: 'io-error' };
   }
 
   for (let attempt = 1; attempt <= MAX_CAS_ATTEMPTS; attempt += 1) {
-    let priorRaw: string | null = null;
-    try {
-      priorRaw = await read(path);
-    } catch {
-      return { saved: false, reason: 'io-error' };
-    }
-
-    const priorRecord = priorRaw !== null ? parseDayJsonText(priorRaw, delta.date, maxBytes) : null;
-    if (priorRaw !== null && priorRecord === null) {
-      const asidePath = resolveUnreadableHistoryFilePath(delta.date, deps);
-      if (asidePath !== null) {
-        const keptAside = await setAside(asidePath, priorRaw, read, write);
-        if (!keptAside) return { saved: false, reason: 'io-error' };
-      }
-    }
-    const merged = priorRecord !== null ? mergeDayRecords(priorRecord, delta) : delta;
-    const { text, bytes, trimmed } = serializeDayRecordBounded(merged, maxBytes);
-
-    if (priorRaw === text) {
-      publishDaySaved(text, delta.date, maxBytes);
-      return { saved: true, bytes, trimmed, attempts: attempt };
-    }
-
-    try {
-      await write(path, text, priorRaw);
-      publishDaySaved(text, delta.date, maxBytes);
-      return { saved: true, bytes, trimmed, attempts: attempt };
-    } catch {
-      // Check whether another window updated the file concurrently; if so, re-read and re-merge.
-      if (attempt >= MAX_CAS_ATTEMPTS) {
-        return { saved: false, reason: 'conflict' };
-      }
-      let currentRaw: string | null = null;
-      try {
-        currentRaw = await read(path);
-      } catch {
-        return { saved: false, reason: 'io-error' };
-      }
-      if (currentRaw === priorRaw) {
-        return { saved: false, reason: 'io-error' };
-      }
-    }
+    const outcome = await saveOnce(delta, deps);
+    if (outcome === 'io-error') return { saved: false, reason: 'io-error' };
+    if (outcome !== 'changed') return { saved: true, ...outcome, attempts: attempt };
   }
-
   return { saved: false, reason: 'conflict' };
 }
 
+interface SavedText {
+  readonly bytes: number;
+  readonly trimmed: boolean;
+}
+
 /**
- * Removes owned `<YYYY-MM-DD>.json` and `<YYYY-MM-DD>.unreadable.json` files older than
- * `retentionDays` local days. Strictly ignores any non-matching file name or subdirectory.
+ * Removes the files of days older than `retentionDays`, but only those with as many recorded days
+ * between them and today: a clock that is wrong once cannot clear the history.
  */
 export async function pruneOldHistoryFiles(
   nowMs: number,
@@ -226,28 +192,32 @@ export async function pruneOldHistoryFiles(
   const isChecking = deps?.checking ?? checking;
   if (isChecking()) return [];
 
-  const keepKeys = recentLocalDateKeys(nowMs, retentionDays);
-  const oldestKeepDate = keepKeys[keepKeys.length - 1];
-  if (oldestKeepDate === undefined) return [];
-
-  const dir = resolveHistoryDir(deps);
-  const listDir = deps?.readdir ?? readdir;
-  const removeFile = deps?.unlink ?? unlink;
-
+  let dir: string;
   let entries: readonly string[];
   try {
-    entries = await listDir(dir);
+    dir = resolveHistoryDir(deps);
+    entries = await (deps?.readdir ?? readdir)(dir);
   } catch {
     return [];
   }
 
+  const owned = entries.filter((name) => isOwnedHistoryFileName(name));
+  const today = formatLocalDateKey(nowMs);
+  const recorded = new Set<string>();
+  for (const name of owned) {
+    const date = dateKeyFromHistoryFileName(name);
+    if (date !== null && date < today) recorded.add(date);
+  }
+  const oldestKept = recentLocalDateKeys(nowMs, retentionDays).at(-1);
+  const oldestRecorded = [...recorded].sort().at(-retentionDays);
+  if (oldestKept === undefined || oldestRecorded === undefined) return [];
+
   const removed: string[] = [];
-  for (const name of entries) {
-    if (!isOwnedHistoryFileName(name)) continue;
-    const dateKey = dateKeyFromHistoryFileName(name);
-    if (dateKey === null || dateKey >= oldestKeepDate) continue;
+  for (const name of owned) {
+    const date = dateKeyFromHistoryFileName(name);
+    if (date === null || date >= oldestKept || date >= oldestRecorded) continue;
     try {
-      await removeFile(join(dir, name));
+      await (deps?.unlink ?? unlink)(join(dir, name));
       removed.push(name);
     } catch {
       // Ignore individual unlink failures (for example another window already removed the file).
@@ -256,10 +226,133 @@ export async function pruneOldHistoryFiles(
   return removed.sort();
 }
 
-// Reads back the written text: a day over its size limit is stored without its oldest changes.
-function publishDaySaved(text: string, dateKey: string, maxBytes: number): void {
+// Reads back the written text: what did not fit into one file is not in it.
+function publishDaySaved(text: string, date: string, beside: StoredDay, maxBytes?: number): void {
   if (daySavedListeners.size === 0) return;
-  const record = parseDayJsonText(text, dateKey, maxBytes);
+  const { record, problem } = joinPart(beside, readDayText(text, date, maxBytes));
   if (record === null) return;
-  for (const listener of [...daySavedListeners]) listener(record);
+  for (const listener of [...daySavedListeners]) {
+    try {
+      listener(record, problem);
+    } catch {
+      // The day is saved; a reader that fails must not make it look unsaved.
+    }
+  }
+}
+
+/** One file more. Joined as each is read, since Herdr ends a script that computes for too long. */
+function joinPart(day: StoredDay, found: Found): StoredDay {
+  if (found === null || found === 'empty') return day;
+  const read = found === 'rejected' || found.kind === 'damaged' ? null : found.record;
+  const record =
+    day.record === null || read === null ? (day.record ?? read) : mergeDayRecords(day.record, read);
+  const isWhole = day.problem === null && found !== 'rejected' && found.kind === 'whole';
+  return { record, problem: isWhole ? null : problemOf(record) };
+}
+
+function problemOf(record: HistoryDayRecord | null): DayProblem {
+  return record === null ? 'unreadable' : 'partly';
+}
+
+async function readFileOfDay(name: string, dateKey: string, deps?: HistoryIoDeps): Promise<Found> {
+  try {
+    const text = await (deps?.readTextFile ?? readTextFile)(join(resolveHistoryDir(deps), name));
+    if (text === null) return null;
+    if (text === '') return 'empty';
+    return readDayText(text, dateKey, deps?.maxBytes);
+  } catch {
+    return 'rejected';
+  }
+}
+
+/** The names of the parts beside a day, or null when the folder cannot be listed. */
+async function listParts(dateKey: string, deps?: HistoryIoDeps): Promise<readonly string[] | null> {
+  try {
+    const names = await (deps?.readdir ?? readdir)(resolveHistoryDir(deps));
+    return names
+      .filter((name) => dateKeyFromHistoryFileName(name) === dateKey && name !== `${dateKey}.json`)
+      .sort();
+  } catch {
+    return null;
+  }
+}
+
+/** One attempt; `changed` when another window wrote in between. */
+async function saveOnce(
+  delta: HistoryDayRecord,
+  deps?: HistoryIoDeps,
+): Promise<SavedText | 'changed' | 'io-error'> {
+  const { date } = delta;
+  const dir = resolveHistoryDir(deps);
+  const read = (file: string) => readWholeFile(file, deps?.readTextFile);
+  const write = (file: string, text: string, expected: string | null) =>
+    writeWholeFile(file, text, expected, deps?.writeTextFile);
+  const parts = (await listParts(date, deps)) ?? [];
+
+  // The day's own file, or the part of this build while that one is not its to replace.
+  for (const name of [`${date}.json`, `${date}.v${HISTORY_SCHEMA_VERSION}.json`]) {
+    const path = join(dir, name);
+    let prior: string | null;
+    try {
+      prior = await read(path);
+    } catch {
+      continue;
+    }
+    const reading = prior === null ? null : readDayText(prior, date, deps?.maxBytes);
+    if (reading?.kind === 'foreign') continue;
+    const next = nextText(reading, delta, deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY);
+    let kept = parts;
+    if (prior !== null && !next.holdsPrior) {
+      const part = `${date}.part-${fingerprint(prior)}.json`;
+      if (!parts.includes(part)) {
+        if (parts.length >= HISTORY_MAX_PARTS_PER_DAY) continue;
+        kept = [...parts, part];
+      }
+      if (!(await keepAt(join(dir, part), prior, read, write))) return 'io-error';
+    }
+    // Read before the write, so that two saves tell their listeners in the order they wrote.
+    const beside = await readBeside(name, kept, date, deps);
+    if (prior !== next.text) {
+      try {
+        await write(path, next.text, prior);
+      } catch {
+        try {
+          return (await read(path)) === prior ? 'io-error' : 'changed';
+        } catch {
+          return 'io-error';
+        }
+      }
+    }
+    publishDaySaved(next.text, date, beside, deps?.maxBytes);
+    return { bytes: next.bytes, trimmed: next.trimmed };
+  }
+  return 'io-error';
+}
+
+/** The day's file with `delta` in it, or a new one when the prior is damaged or full. */
+function nextText(
+  prior: DayReading | null,
+  delta: HistoryDayRecord,
+  maxBytes: number,
+): SavedText & { readonly text: string; readonly holdsPrior: boolean } {
+  if (prior?.kind === 'whole') {
+    const whole = serializeDayRecordBounded(mergeDayRecords(prior.record, delta), Infinity);
+    if (whole.bytes <= maxBytes) return { ...whole, holdsPrior: true };
+  }
+  return { ...serializeDayRecordBounded(delta, maxBytes), holdsPrior: false };
+}
+
+/** What the other files of a day hold, for those who are told about a save. */
+async function readBeside(
+  saved: string,
+  parts: readonly string[],
+  date: string,
+  deps?: HistoryIoDeps,
+): Promise<StoredDay> {
+  let day = NOTHING_STORED;
+  if (daySavedListeners.size === 0) return day;
+  for (const name of [`${date}.json`, ...parts]) {
+    if (name !== saved) day = joinPart(day, await readFileOfDay(name, date, deps));
+  }
+  return day;
 }

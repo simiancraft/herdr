@@ -336,6 +336,9 @@ import {
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+function countOtherKeys(value, known) {
+  return Object.keys(value).filter((key) => !known.has(key)).length;
+}
 function readTrimmedNonEmpty(value) {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
@@ -889,7 +892,7 @@ import {
   window as herdrWindow,
   machines,
   panes,
-  readTextFile as readTextFile2,
+  readTextFile as readTextFile3,
   spaces,
   terminals,
   writeTextFile as writeTextFile2
@@ -897,7 +900,7 @@ import {
 
 // src/mods/simian-space/io/history.ts
 import { mkdir, readdir, unlink } from "fs/promises";
-import { appHome, checking } from "herdr";
+import { appHome, checking, readTextFile as readTextFile2 } from "herdr";
 import { join } from "path";
 
 // src/mods/simian-space/model/utf8-length.ts
@@ -929,6 +932,7 @@ var HISTORY_LEGACY_SCHEMA_VERSION = 1;
 var HISTORY_SCHEMA_VERSION = 2;
 var HISTORY_RETENTION_DAYS = 14;
 var HISTORY_MAX_BYTES_PER_DAY = 256 * 1024;
+var HISTORY_MAX_PARTS_PER_DAY = 16;
 var HISTORY_FLUSH_INTERVAL_MS = 6e4;
 var HISTORY_STEP_MS = 5 * 6e4;
 var HISTORY_MAX_CONTINUOUS_GAP_MS = 9e4;
@@ -973,9 +977,12 @@ function historyBoardKey(factoryIdOrKey) {
   if (OPAQUE_BOARD_KEY_PATTERN.test(factoryIdOrKey)) {
     return factoryIdOrKey;
   }
-  const h1 = fnv1a32(factoryIdOrKey, 2166136261);
-  const h2 = fnv1a32(`${factoryIdOrKey}\0simian-history`, 16777619);
-  return `b-${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
+  return `b-${fingerprint(factoryIdOrKey)}`;
+}
+function fingerprint(text3) {
+  const h1 = fnv1a32(text3, 2166136261);
+  const h2 = fnv1a32(`${text3}\0simian-history`, 16777619);
+  return `${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
 }
 function fnv1a32(input, offsetBasis) {
   let hash2 = offsetBasis >>> 0;
@@ -1028,6 +1035,26 @@ function deduplicateAndSortChanges(raw) {
     if (fx !== fy) return fx < fy ? -1 : 1;
     return x.to < y.to ? -1 : x.to > y.to ? 1 : 0;
   });
+}
+function joinChanges(a, b) {
+  const [firstA, firstB, lastA, lastB] = [a[0], b[0], a.at(-1), b.at(-1)];
+  if (firstA === void 0 || firstB === void 0 || lastA === void 0 || lastB === void 0) {
+    return deduplicateAndSortChanges([...a, ...b]);
+  }
+  if (!(isInTimeOrder(a) && isInTimeOrder(b))) return deduplicateAndSortChanges([...a, ...b]);
+  const bothFromMs = Math.max(firstA.atMs, firstB.atMs);
+  const bothToMs = Math.min(lastA.atMs, lastB.atMs);
+  const before = [];
+  const shared2 = [];
+  const after = [];
+  for (const list of [a, b]) {
+    for (const change of list) {
+      if (change.atMs < bothFromMs) before.push(change);
+      else if (change.atMs > bothToMs) after.push(change);
+      else shared2.push(change);
+    }
+  }
+  return [...before, ...deduplicateAndSortChanges(shared2), ...after];
 }
 function cutLegacyFullFileAtNextSpan(coalescedSpans, dedupedChanges) {
   const firstKept = dedupedChanges[0];
@@ -1120,10 +1147,13 @@ function sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep) {
 function changeDedupKey(change) {
   return `${change.atMs}|${formatHistoryAgentKey(change.agent)}|${change.from ?? ""}|${change.to}|${change.turn ?? ""}`;
 }
+function isInTimeOrder(changes) {
+  return changes.every((change, i) => i === 0 || (changes[i - 1]?.atMs ?? 0) <= change.atMs);
+}
 
 // src/mods/simian-space/model/history/time.ts
 var DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-var OWNED_FILE_PATTERN = /^(\d{4}-\d{2}-\d{2})(?:\.unreadable)?\.json$/;
+var OWNED_FILE_PATTERN = /^(\d{4}-\d{2}-\d{2})(?:\.unreadable|\.v\d{1,4}|\.part-[0-9a-f]{16})?\.json$/;
 function formatLocalDateKey(ms) {
   const d = new Date(ms);
   const year = String(d.getFullYear()).padStart(4, "0");
@@ -1201,6 +1231,8 @@ function recentLocalDateKeys(nowMs, days = HISTORY_RETENTION_DAYS) {
 }
 
 // src/mods/simian-space/model/history/wire.ts
+var LEGACY_SPAN_KEYS = /* @__PURE__ */ new Set(["startMs", "endMs"]);
+var LEGACY_CHANGE_KEYS = /* @__PURE__ */ new Set(["at", "m", "t", "s", "from", "to", "turn"]);
 function stringifyWireRecord(record) {
   const afterwards = record.readAfterwards;
   const agentsTable = [];
@@ -1313,27 +1345,34 @@ function parseWireSpansAndChanges(raw, parseSafeId) {
   const rawSpanStates = raw.version === HISTORY_SCHEMA_VERSION && Array.isArray(raw.spanStates) ? raw.spanStates : void 0;
   const spans = [];
   const changes = [];
+  let dropped = Math.max(0, (rawSpanStates?.length ?? 0) - raw.spans.length);
   for (let i = 0; i < raw.spans.length; i += 1) {
-    const parsedSpan = parseSpan(raw.spans[i]);
-    if (parsedSpan === null) continue;
+    const rawSpan = raw.spans[i];
+    const parsedSpan = parseSpan(rawSpan);
+    if (parsedSpan === null) {
+      dropped += 1;
+      continue;
+    }
+    if (isRecord(rawSpan)) dropped += countOtherKeys(rawSpan, LEGACY_SPAN_KEYS);
     spans.push(parsedSpan);
     const stateList = rawSpanStates?.[i];
     if (Array.isArray(stateList)) {
       for (const entry of stateList) {
         const sighting = parseSpanStateEntry(entry, parsedSpan.startMs, agentsTable);
-        if (sighting !== null) {
-          changes.push(sighting);
-        }
+        if (sighting === null) dropped += 1;
+        else changes.push(sighting);
       }
+    } else if (stateList !== void 0) {
+      dropped += 1;
     }
   }
   for (const item of raw.changes) {
     const parsed = raw.version === HISTORY_SCHEMA_VERSION && Array.isArray(item) ? parseChangeTuple(item, agentsTable) : parseLegacyChange(item, parseSafeId);
-    if (parsed !== null) {
-      changes.push(parsed);
-    }
+    if (parsed === null) dropped += 1;
+    else changes.push(parsed);
+    if (isRecord(item)) dropped += countOtherKeys(item, LEGACY_CHANGE_KEYS);
   }
-  return { spans, changes };
+  return { spans, changes, dropped };
 }
 function encodeAgentState(state) {
   switch (state) {
@@ -1496,6 +1535,21 @@ var BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
 var PHASE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
 var OBSERVED_TURN_MATCH_TOLERANCE_MS = 3e4;
 var LEGACY_FULL_FILE_SLACK_BYTES = 512;
+var DAY_KEYS = /* @__PURE__ */ new Set([
+  "version",
+  "date",
+  "spans",
+  "agents",
+  "spanStates",
+  "changes",
+  "boardHours",
+  "readAfterwards",
+  "talks"
+]);
+var BOARD_HOUR_KEYS = /* @__PURE__ */ new Set(["b", "h", "r", "p"]);
+var AFTERWARDS_KEYS = /* @__PURE__ */ new Set(["m", "sw", "st", "t", "s", "ra", "rf", "la", "turns", "q"]);
+var AFTERWARDS_TURN_KEYS = /* @__PURE__ */ new Set(["atMs", "durationMs"]);
+var TALK_KEYS = /* @__PURE__ */ new Set(["at", "from", "to"]);
 function createEmptyDayRecord(date) {
   return {
     version: HISTORY_SCHEMA_VERSION,
@@ -1507,13 +1561,13 @@ function createEmptyDayRecord(date) {
 }
 function mergeDayRecords(a, b) {
   const spans = coalesceSpans([...a.spans, ...b.spans]);
-  const changes = deduplicateAndSortChanges([...a.changes, ...b.changes]);
+  const changes = joinChanges(a.changes, b.changes);
   const boardHours = mergeBoardHours([...a.boardHours, ...b.boardHours]);
   const mergedAfterwards = mergeAfterwardsRecords([
     ...a.readAfterwards ?? [],
     ...b.readAfterwards ?? []
   ]);
-  const readAfterwards = filterAfterwardsAgainstObserved(mergedAfterwards, spans, changes);
+  const readAfterwards = dropObserved(mergedAfterwards, spans, changes);
   const talks = deduplicateAndSortTalks([...a.talks ?? [], ...b.talks ?? []]);
   return {
     version: HISTORY_SCHEMA_VERSION,
@@ -1527,101 +1581,24 @@ function mergeDayRecords(a, b) {
 }
 function filterAfterwardsAgainstObserved(records, spans, changes) {
   if (records.length === 0) return [];
-  const coalesced = coalesceSpans(spans);
-  const sortedChanges = deduplicateAndSortChanges(changes);
-  const observedTurnsByTerminal = collectObservedTurnTimesByTerminal(coalesced, sortedChanges);
-  const spansByMachine = collectObservedSpansByMachine(coalesced, sortedChanges);
-  const out = [];
-  for (const rec of records) {
-    const machineKey2 = rec.machine ?? "";
-    const machineSpans = spansByMachine.get(machineKey2) ?? [];
-    const termTurnTimes = rec.terminal !== null ? observedTurnsByTerminal.get(`${machineKey2}|${rec.terminal}`) ?? [] : [];
-    const keptTurns = [];
-    for (const turn of rec.turns) {
-      if (isTimestampInsideSpans(turn.atMs, machineSpans)) continue;
-      if (hasNearbyTimestamp(turn.atMs, termTurnTimes, OBSERVED_TURN_MATCH_TOLERANCE_MS)) continue;
-      keptTurns.push(turn);
-    }
-    const keptQuestions = [];
-    for (const qAt of rec.questions) {
-      if (isTimestampInsideSpans(qAt, machineSpans)) continue;
-      keptQuestions.push(qAt);
-    }
-    if (keptTurns.length === 0 && keptQuestions.length === 0) continue;
-    out.push({
-      ...rec,
-      turns: keptTurns,
-      questions: keptQuestions
-    });
-  }
-  return out;
+  return dropObserved(records, coalesceSpans(spans), deduplicateAndSortChanges(changes));
 }
 function parseDayJsonText(rawText, expectedDate, maxBytes = HISTORY_MAX_BYTES_PER_DAY) {
-  const rawBytes = utf8ByteLength(rawText);
-  let parsed;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    return null;
-  }
-  return parseDayRecord(parsed, expectedDate, { rawBytes, maxBytes });
+  const parsed = parseJson(rawText);
+  return parseDayRecord(parsed, expectedDate, { rawBytes: utf8ByteLength(rawText), maxBytes });
+}
+function readDayText(text3, date, maxBytes = HISTORY_MAX_BYTES_PER_DAY) {
+  const raw = parseJson(text3);
+  if (!isRecord(raw) || raw.date !== date) return { kind: "damaged" };
+  if (!isNonNegativeSafeInt(raw.version) || raw.version < HISTORY_LEGACY_SCHEMA_VERSION)
+    return { kind: "damaged" };
+  const tally = { dropped: 0 };
+  const record = decodeDay(raw, date, { rawBytes: utf8ByteLength(text3), maxBytes }, tally);
+  if (record === null || tally.dropped > 0) return { kind: "foreign", record };
+  return { kind: "whole", record };
 }
 function parseDayRecord(raw, expectedDate, options) {
-  if (!isRecord(raw)) return null;
-  const isLegacyV1 = raw.version === HISTORY_LEGACY_SCHEMA_VERSION;
-  if (!isLegacyV1 && raw.version !== HISTORY_SCHEMA_VERSION) return null;
-  if (typeof raw.date !== "string" || parseLocalDateKey(raw.date) === null) return null;
-  if (expectedDate !== void 0 && raw.date !== expectedDate) return null;
-  if (!Array.isArray(raw.boardHours)) {
-    return null;
-  }
-  const parsedSpansAndChanges = parseWireSpansAndChanges(raw, parseSafeIdentifier);
-  if (parsedSpansAndChanges === null) return null;
-  const boardHours = [];
-  for (const item of raw.boardHours) {
-    const parsed = parseBoardHour(item);
-    if (parsed !== null) boardHours.push(parsed);
-  }
-  const rawAfterwards = [];
-  if (Array.isArray(raw.readAfterwards)) {
-    for (const item of raw.readAfterwards) {
-      const parsed = parseAfterwardsRecord(item);
-      if (parsed !== null) rawAfterwards.push(parsed);
-    }
-  }
-  const rawTalks = [];
-  if (Array.isArray(raw.talks)) {
-    for (const item of raw.talks) {
-      const parsed = parseTalk(item);
-      if (parsed !== null) rawTalks.push(parsed);
-    }
-  }
-  let effectiveSpans = coalesceSpans(parsedSpansAndChanges.spans);
-  let effectiveChanges = deduplicateAndSortChanges(parsedSpansAndChanges.changes);
-  if (isLegacyV1 && options?.rawBytes !== void 0) {
-    const maxBytes = options.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
-    const slack = Math.min(LEGACY_FULL_FILE_SLACK_BYTES, Math.floor(maxBytes / 4));
-    if (options.rawBytes >= maxBytes - slack) {
-      const cut = cutLegacyFullFileAtNextSpan(effectiveSpans, effectiveChanges);
-      effectiveSpans = cut.spans;
-      effectiveChanges = cut.changes;
-    }
-  }
-  const readAfterwards = filterAfterwardsAgainstObserved(
-    mergeAfterwardsRecords(rawAfterwards),
-    effectiveSpans,
-    effectiveChanges
-  );
-  const talks = deduplicateAndSortTalks(rawTalks);
-  return {
-    version: HISTORY_SCHEMA_VERSION,
-    date: raw.date,
-    spans: effectiveSpans,
-    changes: effectiveChanges,
-    boardHours: mergeBoardHours(boardHours),
-    ...readAfterwards.length > 0 ? { readAfterwards } : {},
-    ...talks.length > 0 ? { talks } : {}
-  };
+  return decodeDay(raw, expectedDate, options, { dropped: 0 });
 }
 function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY) {
   const coalescedSpans = coalesceSpans(record.spans);
@@ -1728,6 +1705,19 @@ function writeDay(day) {
 function newest(entries, keep) {
   return entries.slice(entries.length - keep);
 }
+function parseEach(raw, parse, tally) {
+  if (!Array.isArray(raw)) {
+    if (raw !== void 0) tally.dropped += 1;
+    return [];
+  }
+  const out = [];
+  for (const item of raw) {
+    const parsed = parse(item, tally);
+    if (parsed === null) tally.dropped += 1;
+    else out.push(parsed);
+  }
+  return out;
+}
 function mergeBoardHours(raw) {
   const byKey = /* @__PURE__ */ new Map();
   for (const sample2 of raw) {
@@ -1752,16 +1742,16 @@ function parseSafeIdentifier(raw, maxLen) {
   }
   return trimmed;
 }
-function parseBoardHour(raw) {
+function parseBoardHour(raw, tally) {
   if (!isRecord(raw)) return null;
+  tally.dropped += countOtherKeys(raw, BOARD_HOUR_KEYS);
   if (typeof raw.b !== "string" || !BOARD_KEY_PATTERN.test(raw.b)) return null;
   if (!(isValidEpochMs(raw.h) && isValidEpochMs(raw.r))) return null;
   if (!isRecord(raw.p)) return null;
   const phases = /* @__PURE__ */ new Map();
   for (const [phaseId, count] of Object.entries(raw.p)) {
-    if (!PHASE_ID_PATTERN.test(phaseId)) continue;
-    if (!isNonNegativeSafeInt(count)) continue;
-    phases.set(phaseId, count);
+    if (PHASE_ID_PATTERN.test(phaseId) && isNonNegativeSafeInt(count)) phases.set(phaseId, count);
+    else tally.dropped += 1;
   }
   return {
     boardKey: raw.b,
@@ -1881,7 +1871,7 @@ function parseAfterwardsState(raw) {
   }
   return null;
 }
-function parseAfterwardsTurn(raw) {
+function parseAfterwardsTurn(raw, tally) {
   if (Array.isArray(raw) && (raw.length === 1 || raw.length === 2)) {
     const atMs = raw[0];
     if (!isValidEpochMs(atMs)) return null;
@@ -1892,6 +1882,7 @@ function parseAfterwardsTurn(raw) {
     return { atMs, durationMs: raw[1] };
   }
   if (isRecord(raw) && isValidEpochMs(raw.atMs)) {
+    tally.dropped += countOtherKeys(raw, AFTERWARDS_TURN_KEYS);
     if (raw.durationMs === null || raw.durationMs === void 0) {
       return { atMs: raw.atMs, durationMs: null };
     }
@@ -1901,8 +1892,9 @@ function parseAfterwardsTurn(raw) {
   }
   return null;
 }
-function parseAfterwardsRecord(raw) {
+function parseAfterwardsRecord(raw, tally) {
   if (!isRecord(raw)) return null;
+  tally.dropped += countOtherKeys(raw, AFTERWARDS_KEYS);
   const software = parseAfterwardsSoftware(raw.sw);
   const state = parseAfterwardsState(raw.st);
   if (software === null || state === null) return null;
@@ -1923,15 +1915,8 @@ function parseAfterwardsRecord(raw) {
     startMs = raw.s;
   }
   if (!(Array.isArray(raw.turns) && Array.isArray(raw.q))) return null;
-  const turns = [];
-  for (const item of raw.turns) {
-    const parsed = parseAfterwardsTurn(item);
-    if (parsed !== null) turns.push(parsed);
-  }
-  const questions = [];
-  for (const item of raw.q) {
-    if (isValidEpochMs(item)) questions.push(item);
-  }
+  const turns = parseEach(raw.turns, parseAfterwardsTurn, tally);
+  const questions = parseEach(raw.q, (at) => isValidEpochMs(at) ? at : null, tally);
   let readFromMs;
   if (raw.rf !== null && raw.rf !== void 0) {
     if (!isValidEpochMs(raw.rf)) return null;
@@ -2051,38 +2036,113 @@ function deduplicateAndSortTalks(raw) {
     return a.to < b.to ? -1 : a.to > b.to ? 1 : 0;
   });
 }
-function parseTalk(raw) {
+function parseTalk(raw, tally) {
   if (!isRecord(raw)) return null;
+  tally.dropped += countOtherKeys(raw, TALK_KEYS);
   const atMs = raw.at;
   if (!(isValidEpochMs(atMs) && isValidTalkAddress(raw.to))) return null;
   const from = isValidTalkAddress(raw.from) ? raw.from : null;
+  if (from === null && raw.from !== null && raw.from !== void 0) tally.dropped += 1;
   return {
     atMs,
     from,
     to: raw.to
   };
 }
+function dropObserved(records, spans, changes) {
+  if (records.length === 0) return [];
+  const observedTurnsByTerminal = collectObservedTurnTimesByTerminal(spans, changes);
+  const spansByMachine = collectObservedSpansByMachine(spans, changes);
+  const out = [];
+  for (const rec of records) {
+    const machineKey2 = rec.machine ?? "";
+    const machineSpans = spansByMachine.get(machineKey2) ?? [];
+    const termTurnTimes = rec.terminal !== null ? observedTurnsByTerminal.get(`${machineKey2}|${rec.terminal}`) ?? [] : [];
+    const keptTurns = [];
+    for (const turn of rec.turns) {
+      if (isTimestampInsideSpans(turn.atMs, machineSpans)) continue;
+      if (hasNearbyTimestamp(turn.atMs, termTurnTimes, OBSERVED_TURN_MATCH_TOLERANCE_MS)) continue;
+      keptTurns.push(turn);
+    }
+    const keptQuestions = [];
+    for (const qAt of rec.questions) {
+      if (isTimestampInsideSpans(qAt, machineSpans)) continue;
+      keptQuestions.push(qAt);
+    }
+    if (keptTurns.length === 0 && keptQuestions.length === 0) continue;
+    out.push({
+      ...rec,
+      turns: keptTurns,
+      questions: keptQuestions
+    });
+  }
+  return out;
+}
+function parseJson(text3) {
+  try {
+    return JSON.parse(text3);
+  } catch {
+    return null;
+  }
+}
+function decodeDay(raw, expectedDate, options, tally) {
+  if (!isRecord(raw)) return null;
+  tally.dropped += countOtherKeys(raw, DAY_KEYS);
+  const isLegacyV1 = raw.version === HISTORY_LEGACY_SCHEMA_VERSION;
+  if (!isLegacyV1 && raw.version !== HISTORY_SCHEMA_VERSION) return null;
+  if (typeof raw.date !== "string" || parseLocalDateKey(raw.date) === null) return null;
+  if (expectedDate !== void 0 && raw.date !== expectedDate) return null;
+  if (!Array.isArray(raw.boardHours)) {
+    return null;
+  }
+  const parsedSpansAndChanges = parseWireSpansAndChanges(raw, parseSafeIdentifier);
+  if (parsedSpansAndChanges === null) return null;
+  tally.dropped += parsedSpansAndChanges.dropped;
+  const boardHours = parseEach(raw.boardHours, parseBoardHour, tally);
+  const rawAfterwards = parseEach(raw.readAfterwards, parseAfterwardsRecord, tally);
+  const rawTalks = parseEach(raw.talks, parseTalk, tally);
+  let effectiveSpans = coalesceSpans(parsedSpansAndChanges.spans);
+  let effectiveChanges = deduplicateAndSortChanges(parsedSpansAndChanges.changes);
+  if (isLegacyV1 && options?.rawBytes !== void 0) {
+    const maxBytes = options.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
+    const slack = Math.min(LEGACY_FULL_FILE_SLACK_BYTES, Math.floor(maxBytes / 4));
+    if (options.rawBytes >= maxBytes - slack) {
+      const cut = cutLegacyFullFileAtNextSpan(effectiveSpans, effectiveChanges);
+      if (cut.changes.length < effectiveChanges.length) tally.dropped += 1;
+      effectiveSpans = cut.spans;
+      effectiveChanges = cut.changes;
+    }
+  }
+  const readAfterwards = filterAfterwardsAgainstObserved(
+    mergeAfterwardsRecords(rawAfterwards),
+    effectiveSpans,
+    effectiveChanges
+  );
+  const talks = deduplicateAndSortTalks(rawTalks);
+  return {
+    version: HISTORY_SCHEMA_VERSION,
+    date: raw.date,
+    spans: effectiveSpans,
+    changes: effectiveChanges,
+    boardHours: mergeBoardHours(boardHours),
+    ...readAfterwards.length > 0 ? { readAfterwards } : {},
+    ...talks.length > 0 ? { talks } : {}
+  };
+}
 
 // src/mods/simian-space/io/set-aside.ts
 async function setAside(path, content, read, write2) {
-  let existing;
+  if (await keepAt(path, content, read, write2)) return true;
+  return keepAt(path.replace(/(\.json)?$/, `.${fingerprint(content)}$1`), content, read, write2);
+}
+async function keepAt(path, content, read, write2) {
   try {
-    existing = await read(path);
+    const existing = await read(path);
+    if (existing !== null) return existing === content;
+    await write2(path, content, null).catch(() => null);
+    return await read(path) === content;
   } catch {
     return false;
-  }
-  if (existing !== null) return true;
-  try {
-    await write2(path, content, null);
-    return true;
-  } catch {
-    let afterRace;
-    try {
-      afterRace = await read(path);
-    } catch {
-      return false;
-    }
-    return afterRace !== null;
   }
 }
 
@@ -2112,132 +2172,174 @@ function resolveHistoryDir(deps) {
   const homeDir = (deps?.appHome ?? appHome)().replace(/[\\/]+$/, "");
   return join(homeDir, HISTORY_SUBDIR);
 }
-function resolveHistoryFilePath(dateKey, deps) {
-  if (parseLocalDateKey(dateKey) === null) return null;
-  return join(resolveHistoryDir(deps), `${dateKey}.json`);
-}
-function resolveUnreadableHistoryFilePath(dateKey, deps) {
-  if (parseLocalDateKey(dateKey) === null) return null;
-  return join(resolveHistoryDir(deps), `${dateKey}.unreadable.json`);
-}
 async function loadHistoryDay(dateKey, deps) {
-  const path = resolveHistoryFilePath(dateKey, deps);
-  if (path === null) return null;
-  let text3;
-  try {
-    text3 = await readWholeFile(path, deps?.readTextFile);
-  } catch {
-    deps?.onReadFailure?.("The local history file could not be read.", dateKey);
-    return null;
-  }
-  if (text3 === null) return null;
-  const maxBytes = deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
-  const record = parseDayJsonText(text3, dateKey, maxBytes);
-  if (!record) deps?.onReadFailure?.("A local history record was invalid.", dateKey);
+  const { record, problem } = await readStoredDay(dateKey, deps);
+  if (problem !== null) deps?.onReadFailure?.(problem, dateKey);
   return record;
 }
 async function loadRecentHistory(nowMs, days = HISTORY_RETENTION_DAYS, deps) {
-  const keysNewestFirst = recentLocalDateKeys(nowMs, days);
-  const keysOldestFirst = [...keysNewestFirst].reverse();
   const out = [];
-  for (const key of keysOldestFirst) {
-    const rec = await loadHistoryDay(key, deps);
-    if (rec !== null) {
-      out.push(rec);
-    }
+  for (const key of [...recentLocalDateKeys(nowMs, days)].reverse()) {
+    const record = await loadHistoryDay(key, deps);
+    if (record !== null) out.push(record);
   }
   return out;
 }
+async function readStoredDay(dateKey, deps) {
+  if (parseLocalDateKey(dateKey) === null) return { record: null, problem: null };
+  const file2 = await readFileOfDay(`${dateKey}.json`, dateKey, deps);
+  const parts = await listParts(dateKey, deps);
+  let day = joinPart(NOTHING_STORED, file2);
+  for (const name of parts ?? []) day = joinPart(day, await readFileOfDay(name, dateKey, deps));
+  if (parts === null && file2 !== null) return { ...day, problem: problemOf(day.record) };
+  return day.problem === null && file2 === "empty" ? { ...day, problem: "empty" } : day;
+}
+var NOTHING_STORED = { record: null, problem: null };
 async function mergeAndSaveHistoryDay(delta, deps) {
   const isChecking2 = deps?.checking ?? checking;
   if (isChecking2()) return { saved: false, reason: "checking" };
-  const path = resolveHistoryFilePath(delta.date, deps);
-  if (path === null) return { saved: false, reason: "invalid-date" };
-  const dir = resolveHistoryDir(deps);
-  const ensureDir = deps?.mkdir ?? mkdir;
-  const read = (file2) => readWholeFile(file2, deps?.readTextFile);
-  const write2 = (file2, text3, expected) => writeWholeFile(file2, text3, expected, deps?.writeTextFile);
-  const maxBytes = deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
+  if (parseLocalDateKey(delta.date) === null) return { saved: false, reason: "invalid-date" };
   try {
-    await ensureDir(dir, { recursive: true });
+    await (deps?.mkdir ?? mkdir)(resolveHistoryDir(deps), { recursive: true });
   } catch {
     return { saved: false, reason: "io-error" };
   }
   for (let attempt = 1; attempt <= MAX_CAS_ATTEMPTS; attempt += 1) {
-    let priorRaw = null;
-    try {
-      priorRaw = await read(path);
-    } catch {
-      return { saved: false, reason: "io-error" };
-    }
-    const priorRecord = priorRaw !== null ? parseDayJsonText(priorRaw, delta.date, maxBytes) : null;
-    if (priorRaw !== null && priorRecord === null) {
-      const asidePath = resolveUnreadableHistoryFilePath(delta.date, deps);
-      if (asidePath !== null) {
-        const keptAside = await setAside(asidePath, priorRaw, read, write2);
-        if (!keptAside) return { saved: false, reason: "io-error" };
-      }
-    }
-    const merged = priorRecord !== null ? mergeDayRecords(priorRecord, delta) : delta;
-    const { text: text3, bytes, trimmed } = serializeDayRecordBounded(merged, maxBytes);
-    if (priorRaw === text3) {
-      publishDaySaved(text3, delta.date, maxBytes);
-      return { saved: true, bytes, trimmed, attempts: attempt };
-    }
-    try {
-      await write2(path, text3, priorRaw);
-      publishDaySaved(text3, delta.date, maxBytes);
-      return { saved: true, bytes, trimmed, attempts: attempt };
-    } catch {
-      if (attempt >= MAX_CAS_ATTEMPTS) {
-        return { saved: false, reason: "conflict" };
-      }
-      let currentRaw = null;
-      try {
-        currentRaw = await read(path);
-      } catch {
-        return { saved: false, reason: "io-error" };
-      }
-      if (currentRaw === priorRaw) {
-        return { saved: false, reason: "io-error" };
-      }
-    }
+    const outcome = await saveOnce(delta, deps);
+    if (outcome === "io-error") return { saved: false, reason: "io-error" };
+    if (outcome !== "changed") return { saved: true, ...outcome, attempts: attempt };
   }
   return { saved: false, reason: "conflict" };
 }
 async function pruneOldHistoryFiles(nowMs, retentionDays = HISTORY_RETENTION_DAYS, deps) {
   const isChecking2 = deps?.checking ?? checking;
   if (isChecking2()) return [];
-  const keepKeys = recentLocalDateKeys(nowMs, retentionDays);
-  const oldestKeepDate = keepKeys[keepKeys.length - 1];
-  if (oldestKeepDate === void 0) return [];
-  const dir = resolveHistoryDir(deps);
-  const listDir = deps?.readdir ?? readdir;
-  const removeFile = deps?.unlink ?? unlink;
+  let dir;
   let entries;
   try {
-    entries = await listDir(dir);
+    dir = resolveHistoryDir(deps);
+    entries = await (deps?.readdir ?? readdir)(dir);
   } catch {
     return [];
   }
+  const owned = entries.filter((name) => isOwnedHistoryFileName(name));
+  const today = formatLocalDateKey(nowMs);
+  const recorded = /* @__PURE__ */ new Set();
+  for (const name of owned) {
+    const date = dateKeyFromHistoryFileName(name);
+    if (date !== null && date < today) recorded.add(date);
+  }
+  const oldestKept = recentLocalDateKeys(nowMs, retentionDays).at(-1);
+  const oldestRecorded = [...recorded].sort().at(-retentionDays);
+  if (oldestKept === void 0 || oldestRecorded === void 0) return [];
   const removed = [];
-  for (const name of entries) {
-    if (!isOwnedHistoryFileName(name)) continue;
-    const dateKey = dateKeyFromHistoryFileName(name);
-    if (dateKey === null || dateKey >= oldestKeepDate) continue;
+  for (const name of owned) {
+    const date = dateKeyFromHistoryFileName(name);
+    if (date === null || date >= oldestKept || date >= oldestRecorded) continue;
     try {
-      await removeFile(join(dir, name));
+      await (deps?.unlink ?? unlink)(join(dir, name));
       removed.push(name);
     } catch {
     }
   }
   return removed.sort();
 }
-function publishDaySaved(text3, dateKey, maxBytes) {
+function publishDaySaved(text3, date, beside, maxBytes) {
   if (daySavedListeners.size === 0) return;
-  const record = parseDayJsonText(text3, dateKey, maxBytes);
+  const { record, problem } = joinPart(beside, readDayText(text3, date, maxBytes));
   if (record === null) return;
-  for (const listener of [...daySavedListeners]) listener(record);
+  for (const listener of [...daySavedListeners]) {
+    try {
+      listener(record, problem);
+    } catch {
+    }
+  }
+}
+function joinPart(day, found) {
+  if (found === null || found === "empty") return day;
+  const read = found === "rejected" || found.kind === "damaged" ? null : found.record;
+  const record = day.record === null || read === null ? day.record ?? read : mergeDayRecords(day.record, read);
+  const isWhole3 = day.problem === null && found !== "rejected" && found.kind === "whole";
+  return { record, problem: isWhole3 ? null : problemOf(record) };
+}
+function problemOf(record) {
+  return record === null ? "unreadable" : "partly";
+}
+async function readFileOfDay(name, dateKey, deps) {
+  try {
+    const text3 = await (deps?.readTextFile ?? readTextFile2)(join(resolveHistoryDir(deps), name));
+    if (text3 === null) return null;
+    if (text3 === "") return "empty";
+    return readDayText(text3, dateKey, deps?.maxBytes);
+  } catch {
+    return "rejected";
+  }
+}
+async function listParts(dateKey, deps) {
+  try {
+    const names = await (deps?.readdir ?? readdir)(resolveHistoryDir(deps));
+    return names.filter((name) => dateKeyFromHistoryFileName(name) === dateKey && name !== `${dateKey}.json`).sort();
+  } catch {
+    return null;
+  }
+}
+async function saveOnce(delta, deps) {
+  const { date } = delta;
+  const dir = resolveHistoryDir(deps);
+  const read = (file2) => readWholeFile(file2, deps?.readTextFile);
+  const write2 = (file2, text3, expected) => writeWholeFile(file2, text3, expected, deps?.writeTextFile);
+  const parts = await listParts(date, deps) ?? [];
+  for (const name of [`${date}.json`, `${date}.v${HISTORY_SCHEMA_VERSION}.json`]) {
+    const path = join(dir, name);
+    let prior;
+    try {
+      prior = await read(path);
+    } catch {
+      continue;
+    }
+    const reading = prior === null ? null : readDayText(prior, date, deps?.maxBytes);
+    if (reading?.kind === "foreign") continue;
+    const next = nextText(reading, delta, deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY);
+    let kept2 = parts;
+    if (prior !== null && !next.holdsPrior) {
+      const part2 = `${date}.part-${fingerprint(prior)}.json`;
+      if (!parts.includes(part2)) {
+        if (parts.length >= HISTORY_MAX_PARTS_PER_DAY) continue;
+        kept2 = [...parts, part2];
+      }
+      if (!await keepAt(join(dir, part2), prior, read, write2)) return "io-error";
+    }
+    const beside = await readBeside(name, kept2, date, deps);
+    if (prior !== next.text) {
+      try {
+        await write2(path, next.text, prior);
+      } catch {
+        try {
+          return await read(path) === prior ? "io-error" : "changed";
+        } catch {
+          return "io-error";
+        }
+      }
+    }
+    publishDaySaved(next.text, date, beside, deps?.maxBytes);
+    return { bytes: next.bytes, trimmed: next.trimmed };
+  }
+  return "io-error";
+}
+function nextText(prior, delta, maxBytes) {
+  if (prior?.kind === "whole") {
+    const whole2 = serializeDayRecordBounded(mergeDayRecords(prior.record, delta), Infinity);
+    if (whole2.bytes <= maxBytes) return { ...whole2, holdsPrior: true };
+  }
+  return { ...serializeDayRecordBounded(delta, maxBytes), holdsPrior: false };
+}
+async function readBeside(saved, parts, date, deps) {
+  let day = NOTHING_STORED;
+  if (daySavedListeners.size === 0) return day;
+  for (const name of [`${date}.json`, ...parts]) {
+    if (name !== saved) day = joinPart(day, await readFileOfDay(name, date, deps));
+  }
+  return day;
 }
 
 // src/mods/simian-space/io/herdr.ts
@@ -2254,7 +2356,7 @@ function createHerdrAgentUsageDeps(callbacks) {
     isVisible: () => isWindowVisible(),
     isDemoMode: callbacks.isDemoMode,
     localPlatform: () => herdrWindow()?.platform ?? null,
-    readTextFile: (path) => readTextFile2(path),
+    readTextFile: (path) => readTextFile3(path),
     writeTextFile: (path, text3, expected) => writeTextFile2(path, text3, expected),
     hc: (args) => hc(args),
     exec: (cmd, args, options) => exec(cmd, args, options),
@@ -2284,7 +2386,7 @@ function createHerdrAgentAwayDeps(callbacks) {
     isVisible: () => isWindowVisible(),
     isDemoMode: callbacks.isDemoMode,
     localPlatform: () => herdrWindow()?.platform ?? null,
-    readTextFile: (path) => readTextFile2(path),
+    readTextFile: (path) => readTextFile3(path),
     hc: (args) => hc(args),
     exec: (cmd, args, options) => exec(cmd, args, options),
     now: () => Date.now(),
@@ -35494,7 +35596,7 @@ var ActivityController = class {
 };
 
 // src/mods/simian-space/io/agent-roster.ts
-import { appHome as appHome3, checking as checking3, readTextFile as readTextFile3 } from "herdr";
+import { appHome as appHome3, checking as checking3, readTextFile as readTextFile4 } from "herdr";
 import { join as join2 } from "path";
 
 // src/mods/simian-space/model/body/agent-palettes.ts
@@ -38506,13 +38608,13 @@ function blend(a, b, t) {
 // src/mods/simian-space/io/agent-roster.ts
 async function readAgentRoster() {
   if (checking3()) return [];
-  const raw = await readTextFile3(join2(appHome3(), "data", "simian-space", "agent-worlds.json"));
+  const raw = await readTextFile4(join2(appHome3(), "data", "simian-space", "agent-worlds.json"));
   return raw ? parseAgentRoster(JSON.parse(raw)) : [];
 }
 
 // src/mods/simian-space/io/svg-planet-assets.ts
 import { mkdir as mkdir2, readdir as readdir2, unlink as unlink2, writeFile } from "fs/promises";
-import { appHome as appHome4, checking as checking4, readTextFile as readTextFile4 } from "herdr";
+import { appHome as appHome4, checking as checking4, readTextFile as readTextFile5 } from "herdr";
 import { join as join3 } from "path";
 
 // src/mods/simian-space/model/body/picture-size.ts
@@ -38937,7 +39039,7 @@ var SvgPlanetAssetStore = class {
     } catch {
     }
     try {
-      const raw = await readTextFile4(join3(dir, BAKED_INDEX_FILE));
+      const raw = await readTextFile5(join3(dir, BAKED_INDEX_FILE));
       if (typeof raw === "string" && raw.length > 0) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
@@ -69172,13 +69274,13 @@ function isPresentNode(node) {
 }
 
 // src/mods/simian-space/io/repository-register.ts
-import { checking as checking7, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
+import { checking as checking7, readTextFile as readTextFile6, writeTextFile as writeTextFile3 } from "herdr";
 
 // src/mods/simian-space/io/cache.ts
 import { appHome as appHome6, checking as checking6 } from "herdr";
 
 // src/mods/simian-space/model/json.ts
-function parseJson(text3) {
+function parseJson2(text3) {
   try {
     return JSON.parse(text3);
   } catch {
@@ -69551,7 +69653,7 @@ async function readJsonFile(path, deps) {
     return null;
   }
   if (text3 === null) return null;
-  return parseJson(text3);
+  return parseJson2(text3);
 }
 async function writeCompactJsonFile(path, payload, deps) {
   const isChecking2 = deps?.checking ?? checking6;
@@ -69592,7 +69694,7 @@ function getSkillDirForMachine(register, machine) {
 async function readRepositoryRegister(deps) {
   const empty = { skillDirs: [], entries: [], revision: null };
   if ((deps?.checking ?? checking7)()) return empty;
-  const read = deps?.readTextFile ?? readTextFile5;
+  const read = deps?.readTextFile ?? readTextFile6;
   const revision = await read(resolveDataFile(FILE, deps));
   if (revision === null) return empty;
   const parsed = validateRegister(JSON.parse(revision));
@@ -71419,11 +71521,11 @@ async function loadAgentUsageEnabled(deps) {
 async function saveAgentUsageEnabled(enabled, deps) {
   if (deps.isChecking() || deps.writeTextFile === void 0) return false;
   const path = resolveAgentUsageConfigPath(deps.appHome());
-  const nextText = `${JSON.stringify({ version: AGENT_USAGE_CONFIG_VERSION, enabled })}
+  const nextText2 = `${JSON.stringify({ version: AGENT_USAGE_CONFIG_VERSION, enabled })}
 `;
   try {
     const prior = await deps.readTextFile(path);
-    await deps.writeTextFile(path, nextText, prior);
+    await deps.writeTextFile(path, nextText2, prior);
     return true;
   } catch {
     return false;
@@ -73428,6 +73530,8 @@ function computeOverlayTokenRates(recentAnswers, nowMs, rateCovered, hasUsageRec
 var AGENT_USAGE_TALK_WINDOW_MS = 24 * 60 * 6e4;
 var SessionTalkWindow = class {
   talksByKey = /* @__PURE__ */ new Map();
+  /** Read and not in the history yet; known messages are never read as new again. */
+  unsavedTalksByDate = /* @__PURE__ */ new Map();
   talkCoverageByAddress = /* @__PURE__ */ new Map();
   liveCoveredUntilByAddress = /* @__PURE__ */ new Map();
   historyTalksLoaded = false;
@@ -73436,6 +73540,7 @@ var SessionTalkWindow = class {
   }
   clear() {
     this.talksByKey.clear();
+    this.unsavedTalksByDate.clear();
     this.talkCoverageByAddress.clear();
     this.liveCoveredUntilByAddress.clear();
     this.historyTalksLoaded = false;
@@ -73522,7 +73627,6 @@ var SessionTalkWindow = class {
   async applyPolledBucket(addressesByPid, parsedByPid, polledAddresses, recordByAddress, createdMsByAddress, pollStamp, mergeAndSaveHistoryDay2, isChecking2, isCancelled) {
     let changed = false;
     const matchedAddresses = /* @__PURE__ */ new Set();
-    const newTalksByDate = /* @__PURE__ */ new Map();
     for (const [pid, addrs] of addressesByPid) {
       const rec = parsedByPid.get(pid);
       if (rec === void 0) continue;
@@ -73533,19 +73637,13 @@ var SessionTalkWindow = class {
           recordByAddress.set(addr, rec);
           changed = true;
         }
-        if (this.ingestPolledAddress(
-          addr,
-          rec,
-          pollStamp,
-          createdMsByAddress.get(addr) ?? null,
-          newTalksByDate
-        )) {
+        if (this.ingestPolledAddress(addr, rec, pollStamp, createdMsByAddress.get(addr) ?? null)) {
           changed = true;
         }
       }
     }
     this.pruneBefore(pollStamp);
-    await this.persistNewTalks(newTalksByDate, mergeAndSaveHistoryDay2, isChecking2, isCancelled);
+    await this.persistNewTalks(mergeAndSaveHistoryDay2, isChecking2, isCancelled);
     if (isCancelled()) return false;
     for (const addr of polledAddresses) {
       if (!matchedAddresses.has(addr) && recordByAddress.delete(addr)) {
@@ -73554,7 +73652,7 @@ var SessionTalkWindow = class {
     }
     return changed;
   }
-  ingestPolledAddress(addr, rec, pollStamp, createdMs, newTalksByDate) {
+  ingestPolledAddress(addr, rec, pollStamp, createdMs) {
     if (!isValidTalkAddress(addr)) return false;
     let changed = false;
     const minTalkAt = pollStamp - AGENT_USAGE_TALK_WINDOW_MS;
@@ -73571,9 +73669,9 @@ var SessionTalkWindow = class {
         this.talksByKey.set(tKey, talk);
         changed = true;
         const dateKey = formatLocalDateKey(talk.atMs);
-        const list = newTalksByDate.get(dateKey);
+        const list = this.unsavedTalksByDate.get(dateKey);
         if (list !== void 0) list.push(talk);
-        else newTalksByDate.set(dateKey, [talk]);
+        else this.unsavedTalksByDate.set(dateKey, [talk]);
       }
     }
     return changed;
@@ -73586,22 +73684,26 @@ var SessionTalkWindow = class {
       }
     }
   }
-  async persistNewTalks(newTalksByDate, mergeAndSaveHistoryDay2, isChecking2, isCancelled) {
-    if (newTalksByDate.size === 0 || mergeAndSaveHistoryDay2 === void 0 || isChecking2) {
+  async persistNewTalks(mergeAndSaveHistoryDay2, isChecking2, isCancelled) {
+    if (mergeAndSaveHistoryDay2 === void 0 || isChecking2) {
+      this.unsavedTalksByDate.clear();
       return;
     }
-    for (const [dateKey, dayTalks] of [...newTalksByDate.entries()].sort(
+    for (const [dateKey, dayTalks] of [...this.unsavedTalksByDate.entries()].sort(
       (a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0
     )) {
       if (isCancelled()) return;
+      this.unsavedTalksByDate.delete(dateKey);
+      let isSaved = false;
       try {
-        await mergeAndSaveHistoryDay2({
-          ...createEmptyDayRecord(dateKey),
-          talks: dayTalks
-        });
+        const day = { ...createEmptyDayRecord(dateKey), talks: dayTalks };
+        isSaved = (await mergeAndSaveHistoryDay2(day)).saved;
       } catch {
       }
       if (isCancelled()) return;
+      if (isSaved) continue;
+      const since2 = this.unsavedTalksByDate.get(dateKey) ?? [];
+      this.unsavedTalksByDate.set(dateKey, [...dayTalks, ...since2]);
     }
   }
   mergeReceiverCoverage(addr, incoming) {
@@ -77347,7 +77449,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "eca35408848478a5" : "source";
+var BUILD_MARK = true ? "87820a62746e5d43" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -84089,73 +84191,136 @@ function isSameRequest(a, b) {
 
 // src/mods/simian-space/model/format/history-days.ts
 var MONTHS4 = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
-function formatUnreadableDays(days, startMs, endMs) {
+function formatDayProblems(problems, startMs, endMs) {
   const first = formatLocalDateKey(startMs);
   const last = formatLocalDateKey(endMs - 1);
-  const affected = days.filter((day) => day >= first && day <= last);
+  const affected = [...problems].filter(([day]) => day >= first && day <= last).sort();
   const latest2 = affected.at(-1);
   if (!latest2) return void 0;
-  const label3 = `${MONTHS4[Number(latest2.slice(5, 7)) - 1]} ${Number(latest2.slice(8))}`;
-  return affected.length === 1 ? `The record for ${label3} cannot be read.` : `${affected.length} daily records cannot be read. The latest is ${label3}.`;
+  const [date, problem] = latest2;
+  const label3 = formatDay2(date);
+  if (affected.length > 1) {
+    const isAll = affected.every(([, each]) => each === "unreadable");
+    return `${affected.length} daily records ${isAll ? "cannot be read" : "are not whole"}. The latest is ${label3}.`;
+  }
+  switch (problem) {
+    case "unreadable":
+      return `The record for ${label3} cannot be read.`;
+    case "partly":
+      return `Part of the record for ${label3} cannot be read.`;
+    case "empty":
+      return `The record for ${label3} was found empty.`;
+  }
+}
+function formatUnsavedSince(sinceMs, nowMs) {
+  return `What is recorded since ${formatMoment2(sinceMs, nowMs)} cannot be saved.`;
+}
+function formatTooMuchSince(sinceMs, nowMs) {
+  return `What was recorded from ${formatMoment2(sinceMs, nowMs)} on was too much for one file. The oldest of it is lost.`;
+}
+function formatMoment2(atMs, nowMs) {
+  const day = formatLocalDateKey(atMs);
+  const label3 = day === formatLocalDateKey(nowMs) ? "" : `${formatDay2(day)}, `;
+  return `${label3}${formatClock(atMs)}`;
+}
+function formatDay2(dateKey) {
+  return `${MONTHS4[Number(dateKey.slice(5, 7)) - 1]} ${Number(dateKey.slice(8))}`;
 }
 
 // src/mods/simian-space/runtime/stored-days.ts
+var READ_AGAIN_AFTER_MS = 6e4;
 var StoredDays = class {
   /** Oldest first, and a new list after every change; null until they are read. */
   days = null;
   /** Grows with every new list. */
   revision = 0;
-  unreadableDays = [];
+  problems = /* @__PURE__ */ new Map();
   isUnreadable = false;
+  readAtMs = 0;
   stopListening = null;
   count;
   load;
+  loadAgain;
   /** Keeps the newest `count` days. */
-  constructor(count, load = (nowMs, onReadFailure) => loadRecentHistory(nowMs, count, { onReadFailure })) {
+  constructor(count, load = (nowMs, onReadFailure) => loadRecentHistory(nowMs, count, { onReadFailure }), loadAgain = (dateKey) => readStoredDay(dateKey)) {
     this.count = count;
     this.load = load;
+    this.loadAgain = loadAgain;
   }
-  /** Reads the days the first time they are needed; later calls do nothing. */
+  /** Reads the days the first time they are needed; later calls only see to what failed. */
   open(nowMs, cx) {
-    if (this.stopListening !== null) return;
+    if (this.stopListening !== null) {
+      this.readAgain(nowMs, cx);
+      return;
+    }
     const saved = /* @__PURE__ */ new Map();
-    this.stopListening = onHistoryDaySaved((record) => {
-      saved.set(record.date, record);
-      if (this.days !== null) this.keep(this.replaceDay(this.days, record));
+    this.stopListening = onHistoryDaySaved((record, problem) => {
+      saved.set(record.date, { record, problem });
+      if (this.days !== null) this.take(record.date, { record, problem });
     });
-    const { stopListening } = this;
-    cx.spawn(async (task) => {
-      const failed = [];
-      let days = [];
-      try {
-        days = await this.load(nowMs, (_reason, date) => failed.push(date));
-      } catch {
-        this.isUnreadable = true;
-      }
-      if (this.stopListening !== stopListening) return;
-      for (const record of saved.values()) days = this.replaceDay(days, record);
-      this.keep(days);
-      this.unreadableDays = failed.sort();
-      task.notify();
-    });
+    this.readAll(nowMs, cx, saved);
   }
-  /** What could not be read of the days from `fromMs` to `toMs`, in words. */
+  /** What is missing of the days from `fromMs` to `toMs`, in words. */
   readFailure(fromMs, toMs) {
     if (this.isUnreadable) return "Local history could not be loaded.";
-    return formatUnreadableDays(this.unreadableDays, fromMs, toMs);
+    return formatDayProblems(this.problems, fromMs, toMs);
   }
   close() {
     this.stopListening?.();
     this.stopListening = null;
     this.days = null;
+    this.problems.clear();
+  }
+  readAll(nowMs, cx, saved) {
+    const { stopListening } = this;
+    this.readAtMs = nowMs;
+    cx.spawn(async (task) => {
+      const failed = [];
+      let days = [];
+      let isUnreadable = false;
+      try {
+        days = await this.load(nowMs, (problem, date) => failed.push([date, problem]));
+      } catch {
+        isUnreadable = true;
+      }
+      if (this.stopListening !== stopListening) return;
+      this.isUnreadable = isUnreadable;
+      for (const [date, problem] of failed) this.problems.set(date, problem);
+      this.keep(days);
+      for (const [date, day] of saved) this.take(date, day);
+      task.notify();
+    });
+  }
+  readAgain(nowMs, cx) {
+    if (this.days === null || Math.abs(nowMs - this.readAtMs) < READ_AGAIN_AFTER_MS) return;
+    if (this.isUnreadable) {
+      this.readAll(nowMs, cx, /* @__PURE__ */ new Map());
+      return;
+    }
+    const dates = [...this.problems].filter(([, problem]) => problem !== "empty");
+    if (dates.length === 0) return;
+    this.readAtMs = nowMs;
+    const { stopListening } = this;
+    cx.spawn(async (task) => {
+      for (const [date] of dates) {
+        const { revision } = this;
+        const day = await this.loadAgain(date);
+        if (this.stopListening !== stopListening) return;
+        if (this.revision === revision) this.take(date, day);
+      }
+      task.notify();
+    });
+  }
+  take(date, { record, problem }) {
+    if (problem !== null) this.problems.set(date, problem);
+    else if (this.problems.get(date) !== "empty") this.problems.delete(date);
+    if (record === null || this.days === null) return;
+    const others = this.days.filter((day) => day.date !== date);
+    this.keep([...others, record].sort((a, b) => a.date < b.date ? -1 : 1).slice(-this.count));
   }
   keep(days) {
     this.days = days;
     this.revision += 1;
-  }
-  replaceDay(days, record) {
-    const others = days.filter((day) => day.date !== record.date);
-    return [...others, record].sort((a, b) => a.date < b.date ? -1 : 1).slice(-this.count);
   }
 };
 
@@ -86155,7 +86320,7 @@ async function readBoard(boardUrl, machine, current2, run2 = exec8) {
       extractFailureDetail(res.stderr, res.stdout) || "Could not read board card count."
     );
   }
-  const raw = parseJson(res.stdout);
+  const raw = parseJson2(res.stdout);
   const data = isRecord(raw) && !raw.errors && isRecord(raw.data) ? raw.data : null;
   const ownerNode = data?.[ownerField];
   const project4 = isRecord(ownerNode) ? ownerNode.projectV2 : null;
@@ -86213,7 +86378,7 @@ async function findOwnerBoardsByTitle(owner, title2, machine, current2, run2 = e
     if (!current2()) throw new Error("Incomplete board list.");
     if (res.code !== 0)
       throw new Error("Check the GitHub login and project permissions on this machine.");
-    const raw = parseJson(res.stdout);
+    const raw = parseJson2(res.stdout);
     const data = isRecord(raw) && !raw.errors && isRecord(raw.data) ? raw.data : null;
     const ownerNode = data?.repositoryOwner;
     const projects = isRecord(ownerNode) ? ownerNode.projectsV2 : null;
@@ -87727,7 +87892,7 @@ var FlowRecord = class {
   readAt = -Infinity;
   load;
   failure;
-  failedDays = [];
+  failedDays = /* @__PURE__ */ new Map();
   warnings = /* @__PURE__ */ new Map();
   constructor(load = (now, onReadFailure) => loadRecentHistory(now, void 0, { onReadFailure })) {
     this.load = load;
@@ -87745,11 +87910,11 @@ var FlowRecord = class {
     const known = data?.[range2];
     const age = known ? at - known.endMs : -1;
     const summary = known && age >= 0 && age <= STEP_MS ? known : this.empty[range2];
-    if (!(this.failure || this.failedDays.length)) return summary;
+    if (!(this.failure || this.failedDays.size)) return summary;
     if (!this.warnings.has(range2))
       this.warnings.set(
         range2,
-        this.failure ?? formatUnreadableDays(this.failedDays, this.empty[range2].startMs, this.empty[range2].endMs)
+        this.failure ?? formatDayProblems(this.failedDays, this.empty[range2].startMs, this.empty[range2].endMs)
       );
     const readFailure = this.warnings.get(range2);
     return readFailure ? { ...summary, readFailure } : summary;
@@ -87760,7 +87925,7 @@ var FlowRecord = class {
     this.agents.clear();
     this.ready.clear();
     this.failure = void 0;
-    this.failedDays = [];
+    this.failedDays = /* @__PURE__ */ new Map();
     this.warnings.clear();
     this.input = null;
     this.bodies = null;
@@ -87783,10 +87948,10 @@ var FlowRecord = class {
     cx.spawn(async (task) => {
       let records;
       let failure;
-      const days = /* @__PURE__ */ new Set();
+      const days = /* @__PURE__ */ new Map();
       try {
-        records = await this.load(nowMs, (_reason, day) => {
-          days.add(day);
+        records = await this.load(nowMs, (problem, day) => {
+          days.set(day, problem);
         });
       } catch {
         failure = "Local history could not be loaded.";
@@ -87810,7 +87975,7 @@ var FlowRecord = class {
       }
       if (this.generation !== generation) return;
       this.failure = failure;
-      this.failedDays = [...days].sort();
+      this.failedDays = days;
       this.warnings.clear();
       this.ready = next;
       task.notify();
@@ -87855,7 +88020,7 @@ var HistoryHandover = class {
   /** Replaces what this recorder leaves, unless a later one has taken over. */
   leave(days) {
     if (Reflect.get(this.engine, KEY) !== this.mine) return;
-    this.mine = days.map((day) => serializeDayRecordBounded(day).text);
+    this.mine = days.map((day) => serializeDayRecordBounded(day, Infinity).text);
     Reflect.set(this.engine, KEY, this.mine);
   }
 };
@@ -87888,7 +88053,11 @@ var HistoryRecorder = class {
   lastPrunedDate = null;
   activeFlush = null;
   flushBeganAtMs = 0;
-  hasSaveFailed = false;
+  /** The start of what is waiting since a save failed; null while saving works. */
+  unsavedSinceMs = null;
+  /** The start of a part that was too long for one file, so that its oldest entries are lost. */
+  cutSinceMs = null;
+  nowMs = 0;
   closed = false;
   /** Counts the agent changes recorded so far, so a reader knows when to look again. */
   recordedChanges = 0;
@@ -87933,6 +88102,7 @@ var HistoryRecorder = class {
    */
   tick(input, factories, nowMs, cx) {
     if (this.closed || this.checkGuard()) return;
+    this.nowMs = nowMs;
     this.observe(input, factories, nowMs);
     this.leaveUnsaved();
     this.giveUpLostSave(nowMs);
@@ -87972,9 +88142,10 @@ var HistoryRecorder = class {
   unsavedRecords() {
     return [...this.inFlight, ...this.pendingRecords()];
   }
-  /** Says that the last save failed; what it held is kept and tried again. */
+  /** Says since when nothing could be saved; what is waiting is kept and tried again. */
   get saveFailure() {
-    return this.hasSaveFailed ? "What is recorded now cannot be saved." : void 0;
+    if (this.unsavedSinceMs !== null) return formatUnsavedSince(this.unsavedSinceMs, this.nowMs);
+    return this.cutSinceMs === null ? void 0 : formatTooMuchSince(this.cutSinceMs, this.nowMs);
   }
   /** Ends the recording. What is not in the files yet stays with the handover. */
   close() {
@@ -87989,7 +88160,11 @@ var HistoryRecorder = class {
     this.activeFlush = null;
     this.inFlight = [];
     for (const day of lost) this.keepForLater(day);
-    this.hasSaveFailed = true;
+    this.noteFailure();
+  }
+  noteFailure() {
+    const starts = this.unsavedRecords().flatMap((day) => day.spans.map((span2) => span2.startMs));
+    this.unsavedSinceMs = Math.min(this.nowMs, ...starts);
   }
   shouldFlush(nowMs) {
     if (this.activeFlush !== null || this.pendingByDate.size === 0) return false;
@@ -88005,6 +88180,7 @@ var HistoryRecorder = class {
     if (snapshots.length === 0) return Promise.resolve();
     this.lastFlushAtMs = nowMs;
     this.flushBeganAtMs = nowMs;
+    this.nowMs = nowMs;
     this.inFlight = snapshots;
     const run2 = this.saveDays(
       snapshots,
@@ -88022,20 +88198,30 @@ var HistoryRecorder = class {
   async saveDays(days, nowMs, isGivenUp) {
     let hasFailed = false;
     for (const delta of days) {
-      const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
+      const res = await this.saveDay(delta);
       if (isGivenUp()) return;
       this.inFlight = this.inFlight.filter((record) => record !== delta);
       if (!res.saved && res.reason !== "checking") {
         hasFailed = true;
         this.keepForLater(delta);
       }
+      if (res.saved && res.trimmed) this.cutSinceMs = delta.spans[0]?.startMs ?? nowMs;
       this.leaveUnsaved();
     }
-    this.hasSaveFailed = hasFailed;
+    if (hasFailed) this.noteFailure();
+    else this.unsavedSinceMs = null;
     const todayKey = formatLocalDateKey(nowMs);
     if (this.lastPrunedDate !== todayKey) {
       await pruneOldHistoryFiles(nowMs, this.retentionDays, this.ioDeps);
       this.lastPrunedDate = todayKey;
+    }
+  }
+  /** What a save throws is a failed save like any other: its day stays in memory. */
+  async saveDay(delta) {
+    try {
+      return await mergeAndSaveHistoryDay(delta, this.ioDeps);
+    } catch {
+      return { saved: false, reason: "io-error" };
     }
   }
   observeAgents(input, nowMs) {
@@ -88531,7 +88717,7 @@ function serializeStoredRecord(record) {
   });
 }
 function parseStoredRecord(text3, factoryId) {
-  const raw = parseJson(text3);
+  const raw = parseJson2(text3);
   if (!isRecord(raw) || raw.version !== RECORD_FILE_VERSION || raw.factory !== factoryId || !isNonNegativeSafeInt(raw.written) || !(isNullableEpochMs(raw.paused) && isNullableEpochMs(raw.from)) || !isNames(raw.listed) || !Array.isArray(raw.repositories)) {
     return null;
   }
@@ -88556,7 +88742,7 @@ function parseStoredRecord(text3, factoryId) {
   };
 }
 function isNewerRecordFile(text3) {
-  const raw = parseJson(text3);
+  const raw = parseJson2(text3);
   return isRecord(raw) && isPositiveSafeInt(raw.version) && raw.version > RECORD_FILE_VERSION;
 }
 function newerRecord(a, b) {
@@ -88695,7 +88881,7 @@ function sizePoints(labels2) {
 }
 function parseRecordPage(result, request) {
   const answer = splitAnswer(result.stdout);
-  const raw = parseJson(answer.body);
+  const raw = parseJson2(answer.body);
   const serverMs = parseTime(answer.headers.get("date"));
   if (isRateLimited(answer.status, raw)) {
     return { kind: "rate-limited", retryInMs: retryIn(answer.headers, serverMs) };

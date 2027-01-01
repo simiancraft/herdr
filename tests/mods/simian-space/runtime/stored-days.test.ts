@@ -13,7 +13,11 @@ const { SystemDayView } =
   await importMod<typeof import('../../../../src/mods/simian-space/runtime/system-day.ts')>(
     'runtime/system-day.ts',
   );
-const { loadRecentHistory } =
+const { StoredDays } =
+  await importMod<typeof import('../../../../src/mods/simian-space/runtime/stored-days.ts')>(
+    'runtime/stored-days.ts',
+  );
+const { loadRecentHistory, mergeAndSaveHistoryDay, readStoredDay } =
   await importMod<typeof import('../../../../src/mods/simian-space/io/history.ts')>(
     'io/history.ts',
   );
@@ -33,7 +37,7 @@ function harness(): {
 } {
   const files = new Map<string, string>();
   const deps: HistoryIoDeps = {
-    appHome: () => '/home',
+    appHome: () => '/app-home',
     checking: () => false,
     mkdir: () => Promise.resolve(undefined),
     readdir: () => Promise.resolve([]),
@@ -140,3 +144,59 @@ async function worstShortfall(): Promise<number> {
 test('the chart of a system shows all the time that is recorded, saved or not', async () => {
   expect(await worstShortfall()).toBe(0);
 });
+
+test('a day that could not be read is read again, and an empty one stays named', async () => {
+  const { deps, cx, settle } = harness();
+  const date = '2026-01-15';
+  const path = `/app-home/data/simian-space/history/${date}.json`;
+  const look = (minute: number) => ({
+    version: 2 as const,
+    date,
+    spans: [{ startMs: START + minute * 60 * SECOND, endMs: START + minute * 60 * SECOND }],
+    changes: [],
+    boardHours: [],
+  });
+  await mergeAndSaveHistoryDay(look(0), deps);
+  let isRefused = true;
+  const io: HistoryIoDeps = {
+    ...deps,
+    readTextFile: (file) =>
+      isRefused ? Promise.reject(new Error('busy')) : (deps.readTextFile?.(file) ?? never()),
+  };
+  const open = (from: HistoryIoDeps) =>
+    new StoredDays(
+      2,
+      (nowMs, onReadFailure) => loadRecentHistory(nowMs, 2, { ...from, onReadFailure }),
+      (day) => readStoredDay(day, from),
+    );
+  const stored = open(io);
+  const openAt = async (seconds: number) => {
+    stored.open(START + seconds * SECOND, cx);
+    await settle();
+  };
+  const failure = (of = stored) => of.readFailure(START, START + 1);
+  await openAt(0);
+  expect(stored.days).toEqual([]);
+  expect(failure()).toBe('The record for Jan 15 cannot be read.');
+  isRefused = false;
+  await openAt(30);
+  expect(failure()).toBe('The record for Jan 15 cannot be read.');
+  await openAt(60);
+  expect(failure()).toBeUndefined();
+  expect(stored.days).toEqual([look(0)]);
+  stored.close();
+
+  await deps.writeTextFile?.(path, '', null);
+  const empty = open(deps);
+  empty.open(START, cx);
+  await settle();
+  expect(failure(empty)).toBe('The record for Jan 15 was found empty.');
+  await mergeAndSaveHistoryDay(look(1), deps);
+  expect(empty.days).toEqual([look(1)]);
+  expect(failure(empty)).toBe('The record for Jan 15 was found empty.');
+  empty.close();
+});
+
+function never(): Promise<null> {
+  return Promise.reject(new Error('no reader'));
+}

@@ -2,8 +2,9 @@ import type { Context } from 'gpui-kit';
 import { loadRecentHistory } from '../io/history.ts';
 import { type FlowWindows, flowWindows, liveWindows } from '../model/flow/live.ts';
 import { type FlowRange, type FlowSummary, STEP_MS } from '../model/flow/summary.ts';
-import { formatUnreadableDays } from '../model/format/history-days.ts';
+import { type DayProblems, formatDayProblems } from '../model/format/history-days.ts';
 import {
+  type DayProblem,
   formatHistoryAgentKey,
   HISTORY_FLUSH_INTERVAL_MS,
   type HistoryAgentKey,
@@ -15,7 +16,7 @@ import type { Body, LiveInput } from '../model/types.ts';
 
 type Load = (
   nowMs: number,
-  onReadFailure: (reason: string, dateKey: string) => void,
+  onReadFailure: (problem: DayProblem, dateKey: string) => void,
 ) => Promise<readonly HistoryDayRecord[]>;
 
 type Input = {
@@ -36,7 +37,7 @@ export class FlowRecord {
   private readAt = -Infinity;
   private readonly load: Load;
   private failure: string | undefined;
-  private failedDays: readonly string[] = [];
+  private failedDays: DayProblems = new Map();
   private warnings = new Map<FlowRange, string | undefined>();
   constructor(
     load: Load = (now, onReadFailure) => loadRecentHistory(now, undefined, { onReadFailure }),
@@ -58,12 +59,12 @@ export class FlowRecord {
     const known = data?.[range];
     const age = known ? at - known.endMs : -1;
     const summary = known && age >= 0 && age <= STEP_MS ? known : this.empty[range];
-    if (!(this.failure || this.failedDays.length)) return summary;
+    if (!(this.failure || this.failedDays.size)) return summary;
     if (!this.warnings.has(range))
       this.warnings.set(
         range,
         this.failure ??
-          formatUnreadableDays(this.failedDays, this.empty[range].startMs, this.empty[range].endMs),
+          formatDayProblems(this.failedDays, this.empty[range].startMs, this.empty[range].endMs),
       );
     const readFailure = this.warnings.get(range);
     return readFailure ? { ...summary, readFailure } : summary;
@@ -75,7 +76,7 @@ export class FlowRecord {
     this.agents.clear();
     this.ready.clear();
     this.failure = undefined;
-    this.failedDays = [];
+    this.failedDays = new Map();
     this.warnings.clear();
     this.input = null;
     this.bodies = null;
@@ -109,10 +110,10 @@ export class FlowRecord {
     cx.spawn(async (task) => {
       let records: readonly HistoryDayRecord[];
       let failure: string | undefined;
-      const days = new Set<string>();
+      const days = new Map<string, DayProblem>();
       try {
-        records = await this.load(nowMs, (_reason, day) => {
-          days.add(day);
+        records = await this.load(nowMs, (problem, day) => {
+          days.set(day, problem);
         });
       } catch {
         failure = 'Local history could not be loaded.';
@@ -136,7 +137,7 @@ export class FlowRecord {
       }
       if (this.generation !== generation) return;
       this.failure = failure;
-      this.failedDays = [...days].sort();
+      this.failedDays = days;
       this.warnings.clear();
       this.ready = next;
       task.notify();

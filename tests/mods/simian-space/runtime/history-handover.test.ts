@@ -24,13 +24,19 @@ function harness() {
   const files = new Map<string, string>();
   const tasks: Promise<unknown>[] = [];
   let gate: Promise<void> | null = null;
+  const host = { throws: 0, isFull: false };
   const deps: HistoryIoDeps = {
     appHome: () => '/home',
-    checking: () => false,
+    checking: () => {
+      if (host.throws === 0) return false;
+      host.throws -= 1;
+      throw new Error('the host gave no answer');
+    },
     mkdir: () => Promise.resolve(undefined),
     readdir: () => Promise.resolve([]),
     readTextFile: (path) => Promise.resolve(files.get(path) ?? null),
     writeTextFile: async (path, text, expected) => {
+      if (host.isFull) throw new Error('no space left');
       const waiting = text === '' ? null : gate;
       if (waiting !== null) {
         gate = null;
@@ -50,6 +56,8 @@ function harness() {
   } as unknown as Context;
   return {
     engine,
+    host,
+    cx,
     open: () => {
       const recorder = new HistoryRecorder({ ioDeps: deps, isChecking: () => false, engine });
       return {
@@ -173,7 +181,7 @@ test('a save that Herdr ended is given up, said, and made up for', async () => {
   for (let seconds = 0; seconds < 120; seconds += 15) look('working', seconds);
   expect(recorder.saveFailure).toBeUndefined();
   look('working', 120);
-  expect(recorder.saveFailure).toBe('What is recorded now cannot be saved.');
+  expect(recorder.saveFailure).toBe('What is recorded since 10:00 cannot be saved.');
   expect(recorder.unsavedRecords().flatMap((day) => day.spans)).toHaveLength(1);
   await until(() => recorder.saveFailure === undefined, 'the next save is through');
   expect((await space.saved()).spans).toEqual([[0, 120]]);
@@ -192,7 +200,7 @@ test('a save that ends after it was given up says nothing about the next one', a
   releaseOld();
   await space.settleFirst();
   expect((await space.saved()).spans).toEqual([[0, 0]]);
-  expect(recorder.saveFailure).toBe('What is recorded now cannot be saved.');
+  expect(recorder.saveFailure).toBe('What is recorded since 10:00 cannot be saved.');
   expect(recorder.unsavedRecords().flatMap((day) => day.spans)).toHaveLength(1);
 
   releaseNext();
@@ -215,4 +223,45 @@ test('leaves alone what another version left, and takes nothing it cannot read',
   expect(space.engine[other]).toEqual({ days: 'of a later build' });
   next.look('working', 15);
   expect(leftBy({ engine: { [key]: space.engine[key] } })).toHaveLength(1);
+});
+
+test('a save that throws leaves both of its days in memory, says so, and is made up for', async () => {
+  const space = harness();
+  const { recorder, look } = space.open();
+  const midnight = new Date(2026, 5, 16).getTime();
+  const beforeMidnight = (midnight - T0) / 1_000 - 30;
+  look('working', beforeMidnight - 60);
+  await space.settle();
+  for (const seconds of [45, 30, 15]) look('working', beforeMidnight - seconds);
+  space.host.throws = 2;
+  look('working', beforeMidnight + 45);
+  await space.settle();
+  expect(recorder.unsavedRecords().map((day) => day.date)).toEqual([DATE, '2026-06-16']);
+  expect(recorder.saveFailure).toBe('What is recorded since Jun 15, 23:58 cannot be saved.');
+
+  look('working', beforeMidnight + 105);
+  await space.settle();
+  expect(recorder.saveFailure).toBeUndefined();
+  expect(recorder.unsavedRecords()).toEqual([]);
+  expect((await space.saved()).spans).toEqual([[beforeMidnight - 60, beforeMidnight + 30]]);
+});
+
+test('a full disk keeps the whole time since it filled, also across builds', async () => {
+  const space = harness();
+  const first = space.open();
+  first.look('working', 0);
+  await space.settle();
+  space.host.isFull = true;
+  // More than one file may hold: 400 agents that all change at every look.
+  for (let look = 1; look <= 24; look += 1) {
+    const [row] = agent(look % 2 === 0 ? 'done' : 'working', look).terminals;
+    const terminals = Array.from({ length: 400 }, (_, i) => ({ ...row, address: `t${i + 1}` }));
+    first.recorder.tick({ ...agent('done', 1), terminals } as never, [], at(look * 15), space.cx);
+    await space.settle();
+  }
+  expect(first.recorder.saveFailure).toBe('What is recorded since 10:00 cannot be saved.');
+  const count = (recorder: typeof first.recorder) =>
+    recorder.unsavedRecords().flatMap((day) => day.changes).length;
+  expect(count(first.recorder)).toBe(24 * 400);
+  expect(count(space.open().recorder)).toBe(24 * 400);
 });

@@ -55,7 +55,6 @@ const {
   pruneOldHistoryFiles,
   resolveHistoryDir,
   resolveHistoryFilePath,
-  resolveUnreadableHistoryFilePath,
 } = await import('../../../../src/mods/simian-space/io/history.ts');
 const { HistoryRecorder } = await import(
   '../../../../src/mods/simian-space/runtime/history-recorder.ts'
@@ -195,20 +194,24 @@ describe('io/history daily storage, two-window CAS merge, 14-day prune, and 256 
     expect(loaded?.spans).toEqual([{ startMs: t0, endMs: t2 }]);
   });
 
-  test('prunes only owned YYYY-MM-DD.json files older than 14 days and leaves foreign files untouched', async () => {
+  test('prunes only owned files older than 14 days and leaves foreign files untouched', async () => {
     const fs = createMemoryFs();
     const dir = resolveHistoryDir(fs.deps);
     const now = localMs(2026, 6, 20, 14, 0);
 
     // Owned within 14 days (2026-06-07 .. 2026-06-20): keep.
-    // Owned older than 14 days (2026-06-06, 2026-05-01): delete.
+    // Owned and older, with 14 recorded days between it and today: delete. So 2026-06-06 stays
+    // one day longer: today is known from the clock alone.
     // Foreign or malformed names: NEVER delete.
     const seedNames = [
       '2026-06-20.json',
-      '2026-06-07.json',
+      ...Array.from({ length: 13 }, (_, i) => `2026-06-${String(i + 7).padStart(2, '0')}.json`),
       '2026-06-07.unreadable.json',
       '2026-06-06.json',
-      '2026-06-06.unreadable.json',
+      '2026-06-05.json',
+      '2026-06-05.unreadable.json',
+      '2026-06-05.v2.json',
+      '2026-06-05.part-0123456789abcdef.json',
       '2026-05-01.json',
       '2026-02-30.json',
       '2026-02-30.unreadable.json',
@@ -221,7 +224,14 @@ describe('io/history daily storage, two-window CAS merge, 14-day prune, and 256 
     }
 
     const removed = await pruneOldHistoryFiles(now, 14, fs.deps);
-    expect(removed).toEqual(['2026-05-01.json', '2026-06-06.json', '2026-06-06.unreadable.json']);
+    expect(removed).toEqual([
+      '2026-05-01.json',
+      '2026-06-05.json',
+      '2026-06-05.part-0123456789abcdef.json',
+      '2026-06-05.unreadable.json',
+      '2026-06-05.v2.json',
+    ]);
+    expect(fs.files.has(`${dir}/2026-06-06.json`)).toBe(true);
     expect(fs.files.has(`${dir}/2026-06-20.json`)).toBe(true);
     expect(fs.files.has(`${dir}/2026-06-07.json`)).toBe(true);
     expect(fs.files.has(`${dir}/2026-06-07.unreadable.json`)).toBe(true);
@@ -244,41 +254,44 @@ describe('io/history daily storage, two-window CAS merge, 14-day prune, and 256 
   };
 
   test.each([
-    ['making the file of a new day', 1, []],
-    ['filling the file of a new day', 2, []],
-    ['saving a day that has a file', 1, [oneMinuteFrom(10)]],
-  ])('a save cut off while %s leaves the old day, never half of one', async (_, cut, before) => {
-    const fs = createMemoryFs();
-    for (const day of before) await mergeAndSaveHistoryDay(day, fs.deps);
-    const cutOff = Promise.withResolvers<void>();
-    let writes = 0;
-    const saving = mergeAndSaveHistoryDay(oneMinuteFrom(12), {
-      ...fs.deps,
-      // As Herdr does: a new file grows in place, one that exists is replaced at the end.
-      writeTextFile: (path, text, expected) => {
-        writes += 1;
-        if (writes < cut) return writeWhole(fs, path, text, expected);
-        if (expected === null) fs.files.set(path, text.slice(0, text.length / 2));
-        cutOff.resolve();
-        return new Promise(() => {});
-      },
-    });
-    await Promise.race([saving, cutOff.promise]);
+    ['making the file of a new day', 1, [], ['empty']],
+    ['filling the file of a new day', 2, [], ['empty']],
+    ['saving a day that has a file', 1, [oneMinuteFrom(10)], []],
+  ])(
+    'a save cut off while %s leaves the old day, never half of one',
+    async (_, cut, before, found) => {
+      const fs = createMemoryFs();
+      for (const day of before) await mergeAndSaveHistoryDay(day, fs.deps);
+      const cutOff = Promise.withResolvers<void>();
+      let writes = 0;
+      const saving = mergeAndSaveHistoryDay(oneMinuteFrom(12), {
+        ...fs.deps,
+        // As Herdr does: a new file grows in place, one that exists is replaced at the end.
+        writeTextFile: (path, text, expected) => {
+          writes += 1;
+          if (writes < cut) return writeWhole(fs, path, text, expected);
+          if (expected === null) fs.files.set(path, text.slice(0, text.length / 2));
+          cutOff.resolve();
+          return new Promise(() => {});
+        },
+      });
+      await Promise.race([saving, cutOff.promise]);
 
-    const unreadable: string[] = [];
-    const left = await loadHistoryDay('2026-06-15', {
-      ...fs.deps,
-      onReadFailure: (reason) => unreadable.push(reason),
-    });
-    expect(unreadable).toEqual([]);
-    expect(left?.spans ?? []).toEqual(before.flatMap((day) => day.spans));
+      const problems: string[] = [];
+      const left = await loadHistoryDay('2026-06-15', {
+        ...fs.deps,
+        onReadFailure: (problem) => problems.push(problem),
+      });
+      expect(problems).toEqual(found);
+      expect(left?.spans ?? []).toEqual(before.flatMap((day) => day.spans));
 
-    expect((await mergeAndSaveHistoryDay(oneMinuteFrom(12), fs.deps)).saved).toBe(true);
-    expect((await loadHistoryDay('2026-06-15', fs.deps))?.spans).toEqual(
-      [...before, oneMinuteFrom(12)].flatMap((day) => day.spans),
-    );
-    expect(fs.files.size).toBe(1);
-  });
+      expect((await mergeAndSaveHistoryDay(oneMinuteFrom(12), fs.deps)).saved).toBe(true);
+      expect((await loadHistoryDay('2026-06-15', fs.deps))?.spans).toEqual(
+        [...before, oneMinuteFrom(12)].flatMap((day) => day.spans),
+      );
+      expect(fs.files.size).toBe(1);
+    },
+  );
 
   // The second window saves in full before each call of the first, also while the file is empty.
   test.each([
@@ -316,43 +329,6 @@ describe('io/history daily storage, two-window CAS merge, 14-day prune, and 256 
       expect([...fs.files.keys()]).toEqual([path]);
     }
     expect(meetings).toBe(3);
-  });
-
-  test('sets an unreadable or newer-version daily file aside once as <date>.unreadable.json before starting a new file', async () => {
-    const fs = createMemoryFs();
-    const date = '2026-06-15';
-    const t0 = localMs(2026, 6, 15, 9, 0);
-    const mainPath = resolveHistoryFilePath(date, fs.deps) as string;
-    const asidePath = resolveUnreadableHistoryFilePath(date, fs.deps) as string;
-
-    const firstBrokenContent = '{"version":99,"date":"2026-06-15","futurePayload":[1,2,3]}';
-    fs.files.set(mainPath, firstBrokenContent);
-
-    const delta1: HistoryDayRecord = {
-      version: HISTORY_SCHEMA_VERSION,
-      date,
-      spans: [{ startMs: t0, endMs: t0 + 30_000 }],
-      changes: [{ atMs: t0, agent: AGENT_1, from: null, to: 'working', turn: 1 }],
-      boardHours: [],
-    };
-    const res1 = await mergeAndSaveHistoryDay(delta1, fs.deps);
-    expect(res1.saved).toBe(true);
-    expect(fs.files.get(asidePath)).toBe(firstBrokenContent);
-    expect((await loadHistoryDay(date, fs.deps))?.changes).toHaveLength(1);
-
-    // If the daily file is later corrupted a second time on the same day, the first aside copy is NOT overwritten.
-    fs.files.set(mainPath, '{corrupted-second-time');
-    const delta2: HistoryDayRecord = {
-      version: HISTORY_SCHEMA_VERSION,
-      date,
-      spans: [{ startMs: t0 + 60_000, endMs: t0 + 90_000 }],
-      changes: [{ atMs: t0 + 60_000, agent: AGENT_2, from: null, to: 'done', turn: 4 }],
-      boardHours: [],
-    };
-    const res2 = await mergeAndSaveHistoryDay(delta2, fs.deps);
-    expect(res2.saved).toBe(true);
-    expect(fs.files.get(asidePath)).toBe(firstBrokenContent);
-    expect((await loadHistoryDay(date, fs.deps))?.changes).toHaveLength(1);
   });
 
   test('skips disk writes during checking() and enforces 256 KB cap', async () => {

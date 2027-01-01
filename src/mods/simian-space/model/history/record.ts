@@ -7,13 +7,14 @@
  * Imports ONLY from `model/` (zero `io/`, `ui/`, `herdr`, or `gpui-kit` imports).
  */
 
-import { isNonNegativeSafeInt, isRecord } from '../guards.ts';
+import { countOtherKeys, isNonNegativeSafeInt, isRecord } from '../guards.ts';
 import { isValidEpochMs } from '../time.ts';
 import { utf8ByteLength } from '../utf8-length.ts';
 import {
   coalesceSpans,
   cutLegacyFullFileAtNextSpan,
   deduplicateAndSortChanges,
+  joinChanges,
   SPAN_MERGE_EPSILON_MS,
   sliceChangesAndSpans,
 } from './observed.ts';
@@ -48,6 +49,35 @@ const PHASE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
 const OBSERVED_TURN_MATCH_TOLERANCE_MS = 30_000;
 const LEGACY_FULL_FILE_SLACK_BYTES = 512;
 
+const DAY_KEYS = new Set([
+  'version',
+  'date',
+  'spans',
+  'agents',
+  'spanStates',
+  'changes',
+  'boardHours',
+  'readAfterwards',
+  'talks',
+]);
+const BOARD_HOUR_KEYS = new Set(['b', 'h', 'r', 'p']);
+const AFTERWARDS_KEYS = new Set(['m', 'sw', 'st', 't', 's', 'ra', 'rf', 'la', 'turns', 'q']);
+const AFTERWARDS_TURN_KEYS = new Set(['atMs', 'durationMs']);
+const TALK_KEYS = new Set(['at', 'from', 'to']);
+
+/** What the text of a file is to this build. */
+export type DayReading =
+  /** `record` holds everything that is in the text. */
+  | { readonly kind: 'whole'; readonly record: HistoryDayRecord }
+  /** A day, but with more in it than this build can read: most likely a later one wrote it. */
+  | { readonly kind: 'foreign'; readonly record: HistoryDayRecord | null }
+  | { readonly kind: 'damaged' };
+
+/** Counts what is in a text and not in the record read from it. */
+interface Tally {
+  dropped: number;
+}
+
 export interface ParseDayRecordOptions {
   readonly rawBytes?: number;
   readonly maxBytes?: number;
@@ -71,13 +101,13 @@ export function createEmptyDayRecord(date: string): HistoryDayRecord {
  */
 export function mergeDayRecords(a: HistoryDayRecord, b: HistoryDayRecord): HistoryDayRecord {
   const spans = coalesceSpans([...a.spans, ...b.spans]);
-  const changes = deduplicateAndSortChanges([...a.changes, ...b.changes]);
+  const changes = joinChanges(a.changes, b.changes);
   const boardHours = mergeBoardHours([...a.boardHours, ...b.boardHours]);
   const mergedAfterwards = mergeAfterwardsRecords([
     ...(a.readAfterwards ?? []),
     ...(b.readAfterwards ?? []),
   ]);
-  const readAfterwards = filterAfterwardsAgainstObserved(mergedAfterwards, spans, changes);
+  const readAfterwards = dropObserved(mergedAfterwards, spans, changes);
   const talks = deduplicateAndSortTalks([...(a.talks ?? []), ...(b.talks ?? [])]);
   return {
     version: HISTORY_SCHEMA_VERSION,
@@ -100,41 +130,7 @@ export function filterAfterwardsAgainstObserved(
   changes: readonly HistoryAgentChange[],
 ): HistoryAfterwardsRecord[] {
   if (records.length === 0) return [];
-  const coalesced = coalesceSpans(spans);
-  const sortedChanges = deduplicateAndSortChanges(changes);
-  const observedTurnsByTerminal = collectObservedTurnTimesByTerminal(coalesced, sortedChanges);
-  const spansByMachine = collectObservedSpansByMachine(coalesced, sortedChanges);
-
-  const out: HistoryAfterwardsRecord[] = [];
-  for (const rec of records) {
-    const machineKey = rec.machine ?? '';
-    const machineSpans = spansByMachine.get(machineKey) ?? [];
-    const termTurnTimes =
-      rec.terminal !== null
-        ? (observedTurnsByTerminal.get(`${machineKey}|${rec.terminal}`) ?? [])
-        : [];
-
-    const keptTurns: HistoryAfterwardsTurn[] = [];
-    for (const turn of rec.turns) {
-      if (isTimestampInsideSpans(turn.atMs, machineSpans)) continue;
-      if (hasNearbyTimestamp(turn.atMs, termTurnTimes, OBSERVED_TURN_MATCH_TOLERANCE_MS)) continue;
-      keptTurns.push(turn);
-    }
-
-    const keptQuestions: number[] = [];
-    for (const qAt of rec.questions) {
-      if (isTimestampInsideSpans(qAt, machineSpans)) continue;
-      keptQuestions.push(qAt);
-    }
-
-    if (keptTurns.length === 0 && keptQuestions.length === 0) continue;
-    out.push({
-      ...rec,
-      turns: keptTurns,
-      questions: keptQuestions,
-    });
-  }
-  return out;
+  return dropObserved(records, coalesceSpans(spans), deduplicateAndSortChanges(changes));
 }
 
 /**
@@ -147,14 +143,24 @@ export function parseDayJsonText(
   expectedDate?: string,
   maxBytes = HISTORY_MAX_BYTES_PER_DAY,
 ): HistoryDayRecord | null {
-  const rawBytes = utf8ByteLength(rawText);
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawText) as unknown;
-  } catch {
-    return null;
-  }
-  return parseDayRecord(parsed, expectedDate, { rawBytes, maxBytes });
+  const parsed = parseJson(rawText);
+  return parseDayRecord(parsed, expectedDate, { rawBytes: utf8ByteLength(rawText), maxBytes });
+}
+
+/** Reads the text of a file of `date`, and says whether anything in it was left out. */
+export function readDayText(
+  text: string,
+  date: string,
+  maxBytes = HISTORY_MAX_BYTES_PER_DAY,
+): DayReading {
+  const raw = parseJson(text);
+  if (!isRecord(raw) || raw.date !== date) return { kind: 'damaged' };
+  if (!isNonNegativeSafeInt(raw.version) || raw.version < HISTORY_LEGACY_SCHEMA_VERSION)
+    return { kind: 'damaged' };
+  const tally: Tally = { dropped: 0 };
+  const record = decodeDay(raw, date, { rawBytes: utf8ByteLength(text), maxBytes }, tally);
+  if (record === null || tally.dropped > 0) return { kind: 'foreign', record };
+  return { kind: 'whole', record };
 }
 
 /**
@@ -167,69 +173,7 @@ export function parseDayRecord(
   expectedDate?: string,
   options?: ParseDayRecordOptions,
 ): HistoryDayRecord | null {
-  if (!isRecord(raw)) return null;
-  const isLegacyV1 = raw.version === HISTORY_LEGACY_SCHEMA_VERSION;
-  if (!isLegacyV1 && raw.version !== HISTORY_SCHEMA_VERSION) return null;
-  if (typeof raw.date !== 'string' || parseLocalDateKey(raw.date) === null) return null;
-  if (expectedDate !== undefined && raw.date !== expectedDate) return null;
-  if (!Array.isArray(raw.boardHours)) {
-    return null;
-  }
-
-  const parsedSpansAndChanges = parseWireSpansAndChanges(raw, parseSafeIdentifier);
-  if (parsedSpansAndChanges === null) return null;
-
-  const boardHours: HistoryBoardHourSample[] = [];
-  for (const item of raw.boardHours) {
-    const parsed = parseBoardHour(item);
-    if (parsed !== null) boardHours.push(parsed);
-  }
-
-  const rawAfterwards: HistoryAfterwardsRecord[] = [];
-  if (Array.isArray(raw.readAfterwards)) {
-    for (const item of raw.readAfterwards) {
-      const parsed = parseAfterwardsRecord(item);
-      if (parsed !== null) rawAfterwards.push(parsed);
-    }
-  }
-
-  const rawTalks: HistoryTalk[] = [];
-  if (Array.isArray(raw.talks)) {
-    for (const item of raw.talks) {
-      const parsed = parseTalk(item);
-      if (parsed !== null) rawTalks.push(parsed);
-    }
-  }
-
-  let effectiveSpans = coalesceSpans(parsedSpansAndChanges.spans);
-  let effectiveChanges = deduplicateAndSortChanges(parsedSpansAndChanges.changes);
-
-  if (isLegacyV1 && options?.rawBytes !== undefined) {
-    const maxBytes = options.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
-    const slack = Math.min(LEGACY_FULL_FILE_SLACK_BYTES, Math.floor(maxBytes / 4));
-    if (options.rawBytes >= maxBytes - slack) {
-      const cut = cutLegacyFullFileAtNextSpan(effectiveSpans, effectiveChanges);
-      effectiveSpans = cut.spans;
-      effectiveChanges = cut.changes;
-    }
-  }
-
-  const readAfterwards = filterAfterwardsAgainstObserved(
-    mergeAfterwardsRecords(rawAfterwards),
-    effectiveSpans,
-    effectiveChanges,
-  );
-  const talks = deduplicateAndSortTalks(rawTalks);
-
-  return {
-    version: HISTORY_SCHEMA_VERSION,
-    date: raw.date,
-    spans: effectiveSpans,
-    changes: effectiveChanges,
-    boardHours: mergeBoardHours(boardHours),
-    ...(readAfterwards.length > 0 ? { readAfterwards } : {}),
-    ...(talks.length > 0 ? { talks } : {}),
-  };
+  return decodeDay(raw, expectedDate, options, { dropped: 0 });
 }
 
 /**
@@ -378,6 +322,25 @@ function newest<T>(entries: readonly T[], keep: number): readonly T[] {
   return entries.slice(entries.length - keep);
 }
 
+/** The entries of `raw` that can be read; the others are counted. */
+function parseEach<T>(
+  raw: unknown,
+  parse: (item: unknown, tally: Tally) => T | null,
+  tally: Tally,
+): T[] {
+  if (!Array.isArray(raw)) {
+    if (raw !== undefined) tally.dropped += 1;
+    return [];
+  }
+  const out: T[] = [];
+  for (const item of raw as readonly unknown[]) {
+    const parsed = parse(item, tally);
+    if (parsed === null) tally.dropped += 1;
+    else out.push(parsed);
+  }
+  return out;
+}
+
 function mergeBoardHours(raw: readonly HistoryBoardHourSample[]): HistoryBoardHourSample[] {
   const byKey = new Map<string, HistoryBoardHourSample>();
   for (const sample of raw) {
@@ -404,17 +367,17 @@ function parseSafeIdentifier(raw: unknown, maxLen: number): string | null {
   return trimmed;
 }
 
-function parseBoardHour(raw: unknown): HistoryBoardHourSample | null {
+function parseBoardHour(raw: unknown, tally: Tally): HistoryBoardHourSample | null {
   if (!isRecord(raw)) return null;
+  tally.dropped += countOtherKeys(raw, BOARD_HOUR_KEYS);
   if (typeof raw.b !== 'string' || !BOARD_KEY_PATTERN.test(raw.b)) return null;
   if (!(isValidEpochMs(raw.h) && isValidEpochMs(raw.r))) return null;
   if (!isRecord(raw.p)) return null;
 
   const phases = new Map<string, number>();
   for (const [phaseId, count] of Object.entries(raw.p)) {
-    if (!PHASE_ID_PATTERN.test(phaseId)) continue;
-    if (!isNonNegativeSafeInt(count)) continue;
-    phases.set(phaseId, count);
+    if (PHASE_ID_PATTERN.test(phaseId) && isNonNegativeSafeInt(count)) phases.set(phaseId, count);
+    else tally.dropped += 1;
   }
   return {
     boardKey: raw.b,
@@ -563,7 +526,7 @@ function parseAfterwardsState(raw: unknown): HistoryAfterwardsState | null {
   return null;
 }
 
-function parseAfterwardsTurn(raw: unknown): HistoryAfterwardsTurn | null {
+function parseAfterwardsTurn(raw: unknown, tally: Tally): HistoryAfterwardsTurn | null {
   if (Array.isArray(raw) && (raw.length === 1 || raw.length === 2)) {
     const atMs = raw[0];
     if (!isValidEpochMs(atMs)) return null;
@@ -574,6 +537,7 @@ function parseAfterwardsTurn(raw: unknown): HistoryAfterwardsTurn | null {
     return { atMs, durationMs: raw[1] };
   }
   if (isRecord(raw) && isValidEpochMs(raw.atMs)) {
+    tally.dropped += countOtherKeys(raw, AFTERWARDS_TURN_KEYS);
     if (raw.durationMs === null || raw.durationMs === undefined) {
       return { atMs: raw.atMs, durationMs: null };
     }
@@ -584,8 +548,9 @@ function parseAfterwardsTurn(raw: unknown): HistoryAfterwardsTurn | null {
   return null;
 }
 
-function parseAfterwardsRecord(raw: unknown): HistoryAfterwardsRecord | null {
+function parseAfterwardsRecord(raw: unknown, tally: Tally): HistoryAfterwardsRecord | null {
   if (!isRecord(raw)) return null;
+  tally.dropped += countOtherKeys(raw, AFTERWARDS_KEYS);
   const software = parseAfterwardsSoftware(raw.sw);
   const state = parseAfterwardsState(raw.st);
   if (software === null || state === null) return null;
@@ -610,15 +575,8 @@ function parseAfterwardsRecord(raw: unknown): HistoryAfterwardsRecord | null {
   }
 
   if (!(Array.isArray(raw.turns) && Array.isArray(raw.q))) return null;
-  const turns: HistoryAfterwardsTurn[] = [];
-  for (const item of raw.turns) {
-    const parsed = parseAfterwardsTurn(item);
-    if (parsed !== null) turns.push(parsed);
-  }
-  const questions: number[] = [];
-  for (const item of raw.q) {
-    if (isValidEpochMs(item)) questions.push(item);
-  }
+  const turns = parseEach(raw.turns, parseAfterwardsTurn, tally);
+  const questions = parseEach(raw.q, (at) => (isValidEpochMs(at) ? at : null), tally);
 
   let readFromMs: number | undefined;
   if (raw.rf !== null && raw.rf !== undefined) {
@@ -770,14 +728,122 @@ function deduplicateAndSortTalks(raw: readonly HistoryTalk[]): HistoryTalk[] {
   });
 }
 
-function parseTalk(raw: unknown): HistoryTalk | null {
+function parseTalk(raw: unknown, tally: Tally): HistoryTalk | null {
   if (!isRecord(raw)) return null;
+  tally.dropped += countOtherKeys(raw, TALK_KEYS);
   const atMs = raw.at;
   if (!(isValidEpochMs(atMs) && isValidTalkAddress(raw.to))) return null;
   const from = isValidTalkAddress(raw.from) ? raw.from : null;
+  if (from === null && raw.from !== null && raw.from !== undefined) tally.dropped += 1;
   return {
     atMs,
     from,
     to: raw.to,
+  };
+}
+
+/** The same for `spans` and `changes` that are in order already. */
+function dropObserved(
+  records: readonly HistoryAfterwardsRecord[],
+  spans: readonly HistoryCoverageSpan[],
+  changes: readonly HistoryAgentChange[],
+): HistoryAfterwardsRecord[] {
+  if (records.length === 0) return [];
+  const observedTurnsByTerminal = collectObservedTurnTimesByTerminal(spans, changes);
+  const spansByMachine = collectObservedSpansByMachine(spans, changes);
+
+  const out: HistoryAfterwardsRecord[] = [];
+  for (const rec of records) {
+    const machineKey = rec.machine ?? '';
+    const machineSpans = spansByMachine.get(machineKey) ?? [];
+    const termTurnTimes =
+      rec.terminal !== null
+        ? (observedTurnsByTerminal.get(`${machineKey}|${rec.terminal}`) ?? [])
+        : [];
+
+    const keptTurns: HistoryAfterwardsTurn[] = [];
+    for (const turn of rec.turns) {
+      if (isTimestampInsideSpans(turn.atMs, machineSpans)) continue;
+      if (hasNearbyTimestamp(turn.atMs, termTurnTimes, OBSERVED_TURN_MATCH_TOLERANCE_MS)) continue;
+      keptTurns.push(turn);
+    }
+
+    const keptQuestions: number[] = [];
+    for (const qAt of rec.questions) {
+      if (isTimestampInsideSpans(qAt, machineSpans)) continue;
+      keptQuestions.push(qAt);
+    }
+
+    if (keptTurns.length === 0 && keptQuestions.length === 0) continue;
+    out.push({
+      ...rec,
+      turns: keptTurns,
+      questions: keptQuestions,
+    });
+  }
+  return out;
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function decodeDay(
+  raw: unknown,
+  expectedDate: string | undefined,
+  options: ParseDayRecordOptions | undefined,
+  tally: Tally,
+): HistoryDayRecord | null {
+  if (!isRecord(raw)) return null;
+  tally.dropped += countOtherKeys(raw, DAY_KEYS);
+  const isLegacyV1 = raw.version === HISTORY_LEGACY_SCHEMA_VERSION;
+  if (!isLegacyV1 && raw.version !== HISTORY_SCHEMA_VERSION) return null;
+  if (typeof raw.date !== 'string' || parseLocalDateKey(raw.date) === null) return null;
+  if (expectedDate !== undefined && raw.date !== expectedDate) return null;
+  if (!Array.isArray(raw.boardHours)) {
+    return null;
+  }
+
+  const parsedSpansAndChanges = parseWireSpansAndChanges(raw, parseSafeIdentifier);
+  if (parsedSpansAndChanges === null) return null;
+  tally.dropped += parsedSpansAndChanges.dropped;
+
+  const boardHours = parseEach(raw.boardHours, parseBoardHour, tally);
+  const rawAfterwards = parseEach(raw.readAfterwards, parseAfterwardsRecord, tally);
+  const rawTalks = parseEach(raw.talks, parseTalk, tally);
+
+  let effectiveSpans = coalesceSpans(parsedSpansAndChanges.spans);
+  let effectiveChanges = deduplicateAndSortChanges(parsedSpansAndChanges.changes);
+
+  if (isLegacyV1 && options?.rawBytes !== undefined) {
+    const maxBytes = options.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
+    const slack = Math.min(LEGACY_FULL_FILE_SLACK_BYTES, Math.floor(maxBytes / 4));
+    if (options.rawBytes >= maxBytes - slack) {
+      const cut = cutLegacyFullFileAtNextSpan(effectiveSpans, effectiveChanges);
+      if (cut.changes.length < effectiveChanges.length) tally.dropped += 1;
+      effectiveSpans = cut.spans;
+      effectiveChanges = cut.changes;
+    }
+  }
+
+  const readAfterwards = filterAfterwardsAgainstObserved(
+    mergeAfterwardsRecords(rawAfterwards),
+    effectiveSpans,
+    effectiveChanges,
+  );
+  const talks = deduplicateAndSortTalks(rawTalks);
+
+  return {
+    version: HISTORY_SCHEMA_VERSION,
+    date: raw.date,
+    spans: effectiveSpans,
+    changes: effectiveChanges,
+    boardHours: mergeBoardHours(boardHours),
+    ...(readAfterwards.length > 0 ? { readAfterwards } : {}),
+    ...(talks.length > 0 ? { talks } : {}),
   };
 }

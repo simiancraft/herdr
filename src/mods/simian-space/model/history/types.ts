@@ -11,9 +11,16 @@
 import type { AgentStatus } from '../types.ts';
 
 export const HISTORY_LEGACY_SCHEMA_VERSION = 1;
+/**
+ * May only go up once every home in use runs a build that reads the parts beside a day: an older
+ * one starts a newer day anew in its place. What a build would leave out needs a new number.
+ */
 export const HISTORY_SCHEMA_VERSION = 2;
 export const HISTORY_RETENTION_DAYS = 14;
+/** The limit of one file. A day that outgrows it goes on in a new one. */
 export const HISTORY_MAX_BYTES_PER_DAY = 256 * 1024;
+/** Files beside one day, so that one damaged again and again does not fill the disk. */
+export const HISTORY_MAX_PARTS_PER_DAY = 16;
 export const HISTORY_FLUSH_INTERVAL_MS = 60_000;
 export const HISTORY_STEP_MS = 5 * 60_000;
 export const HISTORY_MAX_CONTINUOUS_GAP_MS = 90_000;
@@ -102,6 +109,9 @@ export interface HistoryTalk {
   readonly from: string | null;
   readonly to: string;
 }
+
+/** What is wrong with the files of a day: some of it, or all of it, or its file held nothing. */
+export type DayProblem = 'partly' | 'unreadable' | 'empty';
 
 /** One local calendar day's persisted history file (`history/<YYYY-MM-DD>.json`). */
 export interface HistoryDayRecord {
@@ -227,9 +237,14 @@ export function historyBoardKey(factoryIdOrKey: string): string {
   if (OPAQUE_BOARD_KEY_PATTERN.test(factoryIdOrKey)) {
     return factoryIdOrKey;
   }
-  const h1 = fnv1a32(factoryIdOrKey, 0x811c9dc5);
-  const h2 = fnv1a32(`${factoryIdOrKey}\u0000simian-history`, 0x01000193);
-  return `b-${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+  return `b-${fingerprint(factoryIdOrKey)}`;
+}
+
+/** 16 hex characters that tell texts apart; no protection against someone who wants a double. */
+export function fingerprint(text: string): string {
+  const h1 = fnv1a32(text, 0x811c9dc5);
+  const h2 = fnv1a32(`${text}\u0000simian-history`, 0x01000193);
+  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
 }
 
 function fnv1a32(input: string, offsetBasis: number): number {

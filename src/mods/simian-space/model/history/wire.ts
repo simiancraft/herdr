@@ -8,7 +8,7 @@
  * Imports ONLY from `model/`.
  */
 
-import { isNonNegativeSafeInt, isRecord } from '../guards.ts';
+import { countOtherKeys, isNonNegativeSafeInt, isRecord } from '../guards.ts';
 import { isValidEpochMs } from '../time.ts';
 import {
   formatHistoryAgentKey,
@@ -19,6 +19,9 @@ import {
   type HistoryCoverageSpan,
   type HistoryDayRecord,
 } from './types.ts';
+
+const LEGACY_SPAN_KEYS = new Set(['startMs', 'endMs']);
+const LEGACY_CHANGE_KEYS = new Set(['at', 'm', 't', 's', 'from', 'to', 'turn']);
 
 type WireStateCode = 'w' | 'b' | 'd' | 'i' | 'e' | 'u';
 type WireAgentTuple = readonly [string | null, string, number | null];
@@ -137,11 +140,18 @@ export function stringifyWireRecord(record: HistoryDayRecord): string {
   });
 }
 
-/** Parses `spans`, `agents`, `spanStates`, and `changes` from a `version: 1` or `version: 2` object. */
+/**
+ * Parses `spans`, `agents`, `spanStates`, and `changes` from a `version: 1` or `version: 2` object.
+ * `dropped` counts the entries, and the named values in them, that are in `raw` only.
+ */
 export function parseWireSpansAndChanges(
   raw: Record<string, unknown>,
   parseSafeId: (value: unknown, maxLen: number) => string | null,
-): { readonly spans: HistoryCoverageSpan[]; readonly changes: HistoryAgentChange[] } | null {
+): {
+  readonly spans: HistoryCoverageSpan[];
+  readonly changes: HistoryAgentChange[];
+  readonly dropped: number;
+} | null {
   if (!(Array.isArray(raw.spans) && Array.isArray(raw.changes))) {
     return null;
   }
@@ -164,19 +174,26 @@ export function parseWireSpansAndChanges(
 
   const spans: HistoryCoverageSpan[] = [];
   const changes: HistoryAgentChange[] = [];
+  let dropped = Math.max(0, (rawSpanStates?.length ?? 0) - raw.spans.length);
 
   for (let i = 0; i < raw.spans.length; i += 1) {
-    const parsedSpan = parseSpan(raw.spans[i]);
-    if (parsedSpan === null) continue;
+    const rawSpan: unknown = raw.spans[i];
+    const parsedSpan = parseSpan(rawSpan);
+    if (parsedSpan === null) {
+      dropped += 1;
+      continue;
+    }
+    if (isRecord(rawSpan)) dropped += countOtherKeys(rawSpan, LEGACY_SPAN_KEYS);
     spans.push(parsedSpan);
     const stateList = rawSpanStates?.[i];
     if (Array.isArray(stateList)) {
       for (const entry of stateList) {
         const sighting = parseSpanStateEntry(entry, parsedSpan.startMs, agentsTable);
-        if (sighting !== null) {
-          changes.push(sighting);
-        }
+        if (sighting === null) dropped += 1;
+        else changes.push(sighting);
       }
+    } else if (stateList !== undefined) {
+      dropped += 1;
     }
   }
 
@@ -185,12 +202,12 @@ export function parseWireSpansAndChanges(
       raw.version === HISTORY_SCHEMA_VERSION && Array.isArray(item)
         ? parseChangeTuple(item, agentsTable)
         : parseLegacyChange(item, parseSafeId);
-    if (parsed !== null) {
-      changes.push(parsed);
-    }
+    if (parsed === null) dropped += 1;
+    else changes.push(parsed);
+    if (isRecord(item)) dropped += countOtherKeys(item, LEGACY_CHANGE_KEYS);
   }
 
-  return { spans, changes };
+  return { spans, changes, dropped };
 }
 
 function encodeAgentState(state: HistoryAgentState): WireStateCode {
