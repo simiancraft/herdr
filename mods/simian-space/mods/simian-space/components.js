@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "3fcbc19ce4aa0359" : "source";
+var BUILD_MARK = true ? "3e99123328dab131" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -10635,25 +10635,9 @@ function buildNeutralPieChartSkin(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-popover.ts
-var POPOVER_MAX_WIDTH_COMPACT = 260;
-var POPOVER_MAX_WIDTH_REGULAR = 300;
-function buildNeutralPopoverSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+// src/lib/simian-herdr-ui/skins/neutral-anchored-surface.ts
+function neutralAnchoredSurface(t) {
   return {
-    root: {
-      base: {
-        position: "relative",
-        alignItems: "center"
-      }
-    },
     trigger: {
       base: {
         minHeight: t.density.regular.hitH,
@@ -10689,7 +10673,45 @@ function buildNeutralPopoverSkin(t) {
           padding: { x: t.density.regular.insetX },
           gap: t.space.s6
         }
-      },
+      }
+    },
+    surface: {
+      variants: {
+        bottom_left: { margin: { top: t.space.s4 } },
+        bottom_right: { margin: { top: t.space.s4 } },
+        bottom_center: { margin: { top: t.space.s4 } },
+        top_left: { margin: { bottom: t.space.s4 } },
+        top_right: { margin: { bottom: t.space.s4 } },
+        top_center: { margin: { bottom: t.space.s4 } },
+        left_center: { margin: { right: t.space.s4 } },
+        right_center: { margin: { left: t.space.s4 } }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-popover.ts
+var POPOVER_MAX_WIDTH_COMPACT = 260;
+var POPOVER_MAX_WIDTH_REGULAR = 300;
+function buildNeutralPopoverSkin(t) {
+  const focusRing = {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.none
+  };
+  const anchored = neutralAnchoredSurface(t);
+  return {
+    root: {
+      base: {
+        position: "relative",
+        alignItems: "center"
+      }
+    },
+    trigger: {
+      ...anchored.trigger,
       variants: {
         default: {},
         custom: {
@@ -10753,16 +10775,7 @@ function buildNeutralPopoverSkin(t) {
           gap: t.space.s8
         }
       },
-      variants: {
-        bottom_left: { margin: { top: t.space.s4 } },
-        bottom_right: { margin: { top: t.space.s4 } },
-        bottom_center: { margin: { top: t.space.s4 } },
-        top_left: { margin: { bottom: t.space.s4 } },
-        top_right: { margin: { bottom: t.space.s4 } },
-        top_center: { margin: { bottom: t.space.s4 } },
-        left_center: { margin: { right: t.space.s4 } },
-        right_center: { margin: { left: t.space.s4 } }
-      }
+      ...anchored.surface
     },
     header: {
       base: {
@@ -16699,6 +16712,7 @@ function buildNeutralTriggerMenuSkin(t) {
     inset: t.space.s0,
     radius: t.radius.sm
   };
+  const anchored = neutralAnchoredSurface(t);
   return {
     root: {
       base: {
@@ -16707,41 +16721,7 @@ function buildNeutralTriggerMenuSkin(t) {
       }
     },
     trigger: {
-      base: {
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.raised,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.borderStrong
-        },
-        active: {
-          bg: t.colors.selected
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6
-        }
-      },
+      ...anchored.trigger,
       sizes: {
         xs: {
           minHeight: t.control.xsH,
@@ -16956,16 +16936,7 @@ function buildNeutralTriggerMenuSkin(t) {
       base: {
         cursor: "default"
       },
-      variants: {
-        bottom_left: { margin: { top: t.space.s4 } },
-        bottom_right: { margin: { top: t.space.s4 } },
-        bottom_center: { margin: { top: t.space.s4 } },
-        top_left: { margin: { bottom: t.space.s4 } },
-        top_right: { margin: { bottom: t.space.s4 } },
-        top_center: { margin: { bottom: t.space.s4 } },
-        left_center: { margin: { right: t.space.s4 } },
-        right_center: { margin: { left: t.space.s4 } }
-      }
+      ...anchored.surface
     }
   };
 }
