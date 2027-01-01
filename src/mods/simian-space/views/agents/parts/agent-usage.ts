@@ -1,7 +1,9 @@
 import { v_flex } from 'gpui-base';
 import { type Color, div } from 'gpui-kit';
+import { charsPerLine } from '../../../model/format/lines.ts';
 import {
   contextShare,
+  rateLine,
   totalRate,
   type usageSummary,
   usageText,
@@ -9,10 +11,15 @@ import {
 import type { Body } from '../../../model/types.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
+/** What the narrowest card and the narrowest tile leave for one line, at 360 px. */
+const CARD_ROOM_W = 230;
+
+/** Context and tokens, each with its bar. The rates are written so that `room` holds them whole. */
 export function agentUsage(
   t: UiTokens,
   body: Body,
   scale: ReturnType<typeof usageSummary> | undefined,
+  room: number = CARD_ROOM_W,
 ) {
   const share = contextShare(body);
   const total = totalRate(body);
@@ -37,7 +44,7 @@ export function agentUsage(
   const block = v_flex().min_w(SPACE.s0).gap(SPACE.s2).tooltip(`${copy.tip}\n${comparison}`);
   block.child(line(copy.context, ink));
   block.child(bar(share ?? 0, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
-  block.child(line(copy.compact, t.text));
+  block.child(line(rateLine(body, charsPerLine(room, TEXT_SIZE.caption)), t.text));
   block.child(bar(scale?.peak ? (total ?? 0) / scale.peak : 0, t.discrepancy));
   return block;
 }

@@ -119,7 +119,19 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
           .child(now.flex_1().tooltip(formatAgentNowCell(body).text)),
       );
     }
-    if (props.usage !== 'off') info.child(agentUsage(t, body, props.peak));
+    const usage = props.usage === 'off' ? null : agentUsage(t, body, props.peak);
+    // Beside the portrait, the line of the tokens would have no room.
+    if (usage && props.stacked)
+      return listItem(t, {
+        ...rowOptions,
+        titleZone: v_flex()
+          .flex_1()
+          .min_w(SPACE.s0)
+          .gap(SPACE.s2)
+          .child(h_flex().items_center().gap(SPACE.s8).child(thumb).child(info))
+          .child(usage),
+      });
+    if (usage) info.child(usage);
     return listItem(t, {
       ...rowOptions,
       gap: SPACE.s8,
@@ -169,7 +181,7 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
     cellZones.push(
       div()
         .w(AGENT_COL_WIDTH.context)
-        .child(agentUsage(t, body, props.peak)),
+        .child(agentUsage(t, body, props.peak, AGENT_COL_WIDTH.context)),
     );
   }
   if (props.flow) cellZones.push(props.flow(body, 'cell'));

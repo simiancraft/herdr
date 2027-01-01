@@ -29,6 +29,7 @@ import {
   renderActiveInspectorZone,
 } from './runtime/canvas-zones.ts';
 import { ComponentsLoader } from './runtime/components-loader.ts';
+import { CutRender } from './runtime/cut-render.ts';
 import { DrawingMeter } from './runtime/drawing-meter.ts';
 import { Explorer, explorerTargetAction } from './runtime/explorer.ts';
 import { FactoryLife } from './runtime/factory-life.ts';
@@ -107,6 +108,7 @@ export default class SimianSpace extends View {
     (tab, cx) => this.dispatch({ type: 'switch-tab', tab }, cx),
   );
   private readonly meter = new DrawingMeter();
+  private readonly cutRender = new CutRender(() => this.meter.noteCut());
   private readonly components = new ComponentsLoader(
     { worlds: this.worlds, meter: this.meter },
     // Stays an import of its own file, `components.js`; see `scripts/build.ts`.
@@ -261,6 +263,7 @@ export default class SimianSpace extends View {
           this.agentsView.leave();
           return;
         }
+        if (this.cutRender.look()) tickCx.notify();
         if (this.nav.camera.tab === 'agents' && this.agentsView.left) tickCx.notify();
         this.live.watch(this.nav, tickCx);
         this.focus.syncOwnership(tickCx);
@@ -456,7 +459,9 @@ export default class SimianSpace extends View {
     const moving =
       this.nav.camera.tab === 'universe' && !this.nav.reducedMotion && this.explorer.movingMap;
     const reading = this.systemDay.takeReadingMove();
-    return this.live.snapshots.frame(moving || reading, () => this.drawFrame());
+    return this.cutRender.draw(() =>
+      this.live.snapshots.frame(moving || reading, () => this.drawFrame()),
+    );
   }
 
   private drawFrame(): NativeElement {

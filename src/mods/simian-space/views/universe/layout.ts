@@ -16,12 +16,15 @@ export function universeScene(t: UiTokens, zones: UniverseSceneZones): NativeEle
     padding: { x: SPACE.s20, y: SPACE.s18 },
     gap: SPACE.s12,
     itemZones: [
+      // In a narrow window, what does not fit beside the title stands below it.
       h_flex()
         .w_full()
         .items_center()
         .justify_between()
+        .flex_wrap()
         .pb(SPACE.s9)
-        .gap(SPACE.s10)
+        .gap_x(SPACE.s10)
+        .gap_y(SPACE.s4)
         .border_b(RULE.hairline)
         .border_color(t.hairline)
         .child(zones.titleZone)

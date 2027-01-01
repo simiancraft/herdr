@@ -662,6 +662,33 @@ describe('the list in a narrow window', () => {
     expect(heights(1280, 'on')).toEqual([66, 66, 66]);
   });
 
+  test('the rates stand whole in their row, also where they are only a lower bound', () => {
+    const rates = { readPerMin: 182_400, readCachedPerMin: 0, writtenPerMin: 14_800 };
+    const line = (canvasWidth: number, rateCovered: boolean) => {
+      const source = crew(agent('a', 'working', { rates: { ...rates, rateCovered } }));
+      const root = renderAgentsTab({
+        agentsView: new AgentRosterView(),
+        t: uiTokens(),
+        index: { ...source, usage: 'on' },
+        selection: { kind: 'none' },
+        nowMs: 120000,
+        canvasWidth,
+        canvasHeight: 900,
+        handlers: { onClickAgentRow() {} },
+      });
+      const words = collectText(findById(root, 'agents-list') ?? root);
+      return words.find((word) => word.startsWith('Read '));
+    };
+    // 230 px under the portrait of a card, 198 px in the column of the table.
+    expect(line(306, true)).toBe('Read 182.4k · Written 14.8k / min');
+    expect(line(306, false)).toBe('Read ≥182k · Written ≥14k / min');
+    expect(line(1280, true)).toBe('Read 182k · Written 14k / min');
+    for (const covered of [true, false]) {
+      expect(textWidth(line(306, covered) ?? '', 11)).toBeLessThanOrEqual(230);
+      expect(textWidth(line(1280, covered) ?? '', 11)).toBeLessThanOrEqual(198);
+    }
+  });
+
   test('the line for the records that are off is whole, in one line or in two', () => {
     for (const width of [230, 306, 340, 460, 1280]) {
       const line = findById(draw(width, 'off'), 'agents-usage-off-link');

@@ -24,6 +24,8 @@ export interface RenderMeterSnapshot {
   readonly worstZone: RenderZoneName;
   readonly worstZoneMs: number;
   readonly tone: RenderMeterTone;
+  /** Renders the host cut short since the view opened. */
+  readonly cut: number;
 }
 
 interface RenderSample {
@@ -73,6 +75,11 @@ export class RenderMeter {
     worstZone: 'canvas',
     worstZoneMs: 0,
   };
+  private cut = 0;
+
+  noteCut(): void {
+    this.cut += 1;
+  }
 
   /** Records one timed render and returns the updated 5-second rolling snapshot. */
   record(timings: RenderZoneTimings, nowMs: number = Date.now()): RenderMeterSnapshot {
@@ -125,6 +132,7 @@ export class RenderMeter {
       worstZone: worst.worstZone,
       worstZoneMs: worst.worstZoneMs,
       tone: renderMeterToneFor(worst5sMs),
+      cut: this.cut,
     };
   }
 }

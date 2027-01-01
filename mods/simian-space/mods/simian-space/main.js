@@ -2748,6 +2748,7 @@ var ICONS = {
   replay: "mods/simian-space/replay.svg",
   live: "mods/simian-space/live.svg",
   info: "mods/simian-space/info.svg",
+  legend: "mods/simian-space/legend.svg",
   settings: "mods/simian-space/settings.svg",
   components: "mods/simian-space/components.svg",
   brandSimiancraft: "mods/simian-space/brand-simiancraft.svg",
@@ -17691,25 +17692,9 @@ function pieChart(t) {
   });
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-popover.ts
-var POPOVER_MAX_WIDTH_COMPACT = 260;
-var POPOVER_MAX_WIDTH_REGULAR = 300;
-function buildNeutralPopoverSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+// src/lib/simian-herdr-ui/skins/neutral-anchored-surface.ts
+function neutralAnchoredSurface(t) {
   return {
-    root: {
-      base: {
-        position: "relative",
-        alignItems: "center"
-      }
-    },
     trigger: {
       base: {
         minHeight: t.density.regular.hitH,
@@ -17745,7 +17730,45 @@ function buildNeutralPopoverSkin(t) {
           padding: { x: t.density.regular.insetX },
           gap: t.space.s6
         }
-      },
+      }
+    },
+    surface: {
+      variants: {
+        bottom_left: { margin: { top: t.space.s4 } },
+        bottom_right: { margin: { top: t.space.s4 } },
+        bottom_center: { margin: { top: t.space.s4 } },
+        top_left: { margin: { bottom: t.space.s4 } },
+        top_right: { margin: { bottom: t.space.s4 } },
+        top_center: { margin: { bottom: t.space.s4 } },
+        left_center: { margin: { right: t.space.s4 } },
+        right_center: { margin: { left: t.space.s4 } }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-popover.ts
+var POPOVER_MAX_WIDTH_COMPACT = 260;
+var POPOVER_MAX_WIDTH_REGULAR = 300;
+function buildNeutralPopoverSkin(t) {
+  const focusRing = {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.none
+  };
+  const anchored = neutralAnchoredSurface(t);
+  return {
+    root: {
+      base: {
+        position: "relative",
+        alignItems: "center"
+      }
+    },
+    trigger: {
+      ...anchored.trigger,
       variants: {
         default: {},
         custom: {
@@ -17809,16 +17832,7 @@ function buildNeutralPopoverSkin(t) {
           gap: t.space.s8
         }
       },
-      variants: {
-        bottom_left: { margin: { top: t.space.s4 } },
-        bottom_right: { margin: { top: t.space.s4 } },
-        bottom_center: { margin: { top: t.space.s4 } },
-        top_left: { margin: { bottom: t.space.s4 } },
-        top_right: { margin: { bottom: t.space.s4 } },
-        top_center: { margin: { bottom: t.space.s4 } },
-        left_center: { margin: { right: t.space.s4 } },
-        right_center: { margin: { left: t.space.s4 } }
-      }
+      ...anchored.surface
     },
     header: {
       base: {
@@ -21751,6 +21765,7 @@ function buildNeutralTriggerMenuSkin(t) {
     inset: t.space.s0,
     radius: t.radius.sm
   };
+  const anchored = neutralAnchoredSurface(t);
   return {
     root: {
       base: {
@@ -21759,41 +21774,7 @@ function buildNeutralTriggerMenuSkin(t) {
       }
     },
     trigger: {
-      base: {
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.raised,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.borderStrong
-        },
-        active: {
-          bg: t.colors.selected
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6
-        }
-      },
+      ...anchored.trigger,
       sizes: {
         xs: {
           minHeight: t.control.xsH,
@@ -22008,16 +21989,7 @@ function buildNeutralTriggerMenuSkin(t) {
       base: {
         cursor: "default"
       },
-      variants: {
-        bottom_left: { margin: { top: t.space.s4 } },
-        bottom_right: { margin: { top: t.space.s4 } },
-        bottom_center: { margin: { top: t.space.s4 } },
-        top_left: { margin: { bottom: t.space.s4 } },
-        top_right: { margin: { bottom: t.space.s4 } },
-        top_center: { margin: { bottom: t.space.s4 } },
-        left_center: { margin: { right: t.space.s4 } },
-        right_center: { margin: { left: t.space.s4 } }
-      }
+      ...anchored.surface
     }
   };
 }
@@ -42770,7 +42742,34 @@ function appendRowTrailing(root, headerGap, opts, isolate) {
 // src/mods/simian-space/views/agents/parts/agent-usage.ts
 import { v_flex as v_flex9 } from "gpui-base";
 import { div as div20 } from "gpui-kit";
-function agentUsage(t, body, scale) {
+
+// src/mods/simian-space/model/format/lines.ts
+var ADVANCE = 0.6;
+var ELLIPSIS = "…";
+function charsPerLine(widthPx, fontSizePx) {
+  return Math.max(1, Math.floor(widthPx / (fontSizePx * ADVANCE)));
+}
+function cutToLines(text3, perLine, lines) {
+  const plain = text3.trim().replace(/\s+/g, " ");
+  let from = 0;
+  for (let line = 1; ; line += 1) {
+    if (plain.length - from <= perLine) return plain;
+    const end = endOfLine(plain, from, perLine);
+    if (line === lines) {
+      const kept2 = plain.slice(0, Math.min(end, from + perLine - 1));
+      return `${kept2.replace(/[\s.,;:]+$/, "")}${ELLIPSIS}`;
+    }
+    from = plain[end] === " " ? end + 1 : end;
+  }
+}
+function endOfLine(text3, from, perLine) {
+  const gap2 = text3.lastIndexOf(" ", from + perLine);
+  return gap2 > from ? gap2 : from + perLine;
+}
+
+// src/mods/simian-space/views/agents/parts/agent-usage.ts
+var CARD_ROOM_W = 230;
+function agentUsage(t, body, scale, room = CARD_ROOM_W) {
   const share = contextShare(body);
   const total = totalRate(body);
   const copy = usageText(body);
@@ -42784,7 +42783,7 @@ function agentUsage(t, body, scale) {
 ${comparison}`);
   block.child(line(copy.context, ink));
   block.child(bar(share ?? 0, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
-  block.child(line(copy.compact, t.text));
+  block.child(line(rateLine(body, charsPerLine(room, TEXT_SIZE.caption)), t.text));
   block.child(bar(scale?.peak ? (total ?? 0) / scale.peak : 0, t.discrepancy));
   return block;
 }
@@ -42927,7 +42926,13 @@ function renderAgentRow(props2) {
         ).child(now.flex_1().tooltip(formatAgentNowCell(body).text))
       );
     }
-    if (props2.usage !== "off") info.child(agentUsage(t, body, props2.peak));
+    const usage = props2.usage === "off" ? null : agentUsage(t, body, props2.peak);
+    if (usage && props2.stacked)
+      return listItem2(t, {
+        ...rowOptions,
+        titleZone: v_flex10().flex_1().min_w(SPACE.s0).gap(SPACE.s2).child(h_flex11().items_center().gap(SPACE.s8).child(thumb).child(info)).child(usage)
+      });
+    if (usage) info.child(usage);
     return listItem2(t, {
       ...rowOptions,
       gap: SPACE.s8,
@@ -42952,7 +42957,7 @@ function renderAgentRow(props2) {
   ];
   if (props2.showContextCol) {
     cellZones.push(
-      div21().w(AGENT_COL_WIDTH.context).child(agentUsage(t, body, props2.peak))
+      div21().w(AGENT_COL_WIDTH.context).child(agentUsage(t, body, props2.peak, AGENT_COL_WIDTH.context))
     );
   }
   if (props2.flow) cellZones.push(props2.flow(body, "cell"));
@@ -52330,21 +52335,32 @@ function resolveToneColor(t, tone) {
   return tone !== void 0 ? map[tone] : t.colors.accent;
 }
 
+// src/mods/simian-space/views/factory/life/life-meter.ts
+var BESIDE_W = 300;
+function renderLifeMeter(kit, width, options) {
+  return renderMeter(kit, {
+    ...options,
+    density: "compact",
+    ...width < BESIDE_W ? { variant: "standalone" } : {}
+  });
+}
+
 // src/mods/simian-space/views/factory/life/flow.ts
-var BESIDE_W = 560;
+var BESIDE_W2 = 560;
 var CHART_H = 130;
 var COHORTS = 6;
+var CHART_FRAME_W = 2 * (SPACE.s12 + RULE.hairline);
 function renderLifeFlow(props2, width) {
   const { t, flow } = props2;
   const heading = (text3) => div49().text_size(TEXT_SIZE.caption).text_color(t.textMuted).whitespace_normal().child(text3);
   if (flow === null) return heading("No record yet.");
-  const beside = width >= BESIDE_W;
+  const beside = width >= BESIDE_W2;
   const half = beside ? Math.floor((width - SPACE.s16) / 2) : width;
   const weeks = flow.issues.filter((week) => week.opened !== null);
   const issues = v_flex27().w(half).gap(SPACE.s4).child(heading("Issues by week: opened, then closed")).child(
     renderBarChart(props2.kit, {
       id: "factory-life-flow",
-      width: half,
+      width: half - CHART_FRAME_W,
       height: CHART_H,
       integer: true,
       showValues: false,
@@ -52365,13 +52381,12 @@ function renderLifeFlow(props2, width) {
     const done = week.done ?? 0;
     const of = week.of ?? 0;
     merged.child(
-      renderMeter(props2.kit, {
+      renderLifeMeter(props2.kit, half, {
         id: `factory-life-cohort-${week.startMs}`,
         label: formatDay(week.startMs),
         value: done,
         max: of,
-        valueLabel: `${done} of ${of} ${week.ripe ? `(${Math.round(100 * done / of)}%)` : "so far"}`,
-        density: "compact"
+        valueLabel: `${done} of ${of} ${week.ripe ? `(${Math.round(100 * done / of)}%)` : "so far"}`
       })
     );
   }
@@ -53313,7 +53328,7 @@ var SHIFTS = [
   ["day", "Day"],
   ["evening", "Evening"]
 ];
-function renderLifeWeek(props2) {
+function renderLifeWeek(props2, width) {
   const { t, week } = props2;
   const quiet = (text3) => div52().text_size(TEXT_SIZE.caption).text_color(t.textMuted).whitespace_normal().child(text3);
   const title2 = (text3) => div52().text_size(TEXT_SIZE.lead).text_color(t.text).child(text3);
@@ -53331,7 +53346,7 @@ function renderLifeWeek(props2) {
     ...SHIFTS.map(([shift]) => Math.max(shifts[shift].count, shifts[shift].median ?? 0))
   );
   panel3.child(
-    h_flex35().w_full().justify_between().items_center().child(title2(heading)).child(quiet(`Through ${day}`))
+    h_flex35().w_full().flex_wrap().gap(SPACE.s8).justify_between().items_center().child(title2(heading)).child(quiet(`Through ${day}`))
   ).child(
     renderStat(props2.kit, {
       id: "factory-life-stat",
@@ -53346,14 +53361,13 @@ function renderLifeWeek(props2) {
   for (const [shift, label3] of SHIFTS) {
     const { count, median } = shifts[shift];
     panel3.child(
-      renderMeter(props2.kit, {
+      renderLifeMeter(props2.kit, width, {
         id: `factory-life-shift-${shift}`,
         label: label3,
         value: count,
         max: scale * 1.1,
         valueLabel: String(count),
-        ...median === null ? {} : { reference: { value: median, label: "Usually" } },
-        density: "compact"
+        ...median === null ? {} : { reference: { value: median, label: "Usually" } }
       })
     );
   }
@@ -53372,7 +53386,7 @@ function baseline({ report }, day) {
 }
 
 // src/mods/simian-space/views/factory/life/block.ts
-var BESIDE_W2 = 860;
+var BESIDE_W3 = 860;
 var PAD = SPACE.s12;
 var LIFE_BLOCK_H = 330;
 function renderLifeWaiting(t) {
@@ -53380,12 +53394,13 @@ function renderLifeWaiting(t) {
 }
 function renderLifeBlock(props2) {
   const { t, width } = props2;
-  const beside = width >= BESIDE_W2;
+  const beside = width >= BESIDE_W3;
   const plate = () => v_flex30().p(PAD).border(RULE.hairline).border_color(t.borderStrong).bg(t.panelDenseBg);
   const inner = 2 * PAD + 2 * RULE.hairline;
   const scoreWidth = beside ? Math.floor((width - SPACE.s12) * 2 / 3) : width;
   const score = plate().w(scoreWidth).flex_none().child(renderLifeScore(props2, scoreWidth - inner));
-  const week = plate().min_w(SPACE.s0).child(renderLifeWeek(props2));
+  const weekWidth = beside ? width - scoreWidth - SPACE.s12 : width;
+  const week = plate().min_w(SPACE.s0).child(renderLifeWeek(props2, weekWidth - inner));
   if (beside) {
     return h_flex36().w_full().flex_none().items_stretch().gap(SPACE.s12).child(score).child(week.flex_1());
   }
@@ -54855,8 +54870,8 @@ function renderReadyHeader(props2, factory, fetchedAtMs, focusStation, activeFoc
 }
 function renderHeaderToolbar(props2, focusStation, activeFocusedPhase) {
   const { t, handlers } = props2;
-  return h_flex44().flex_wrap().items_center().gap(SPACE.s8).child(
-    div64().text_size(TEXT_SIZE.compact).text_color(focusStation !== null || activeFocusedPhase !== null ? t.cyanMuted : t.textDim).child(
+  return h_flex44().max_w_full().flex_wrap().items_center().gap(SPACE.s8).child(
+    div64().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.compact).text_color(focusStation !== null || activeFocusedPhase !== null ? t.cyanMuted : t.textDim).child(
       focusStation !== null ? `Exits from ${focusStation.code} · ${focusStation.label}` : activeFocusedPhase !== null ? `Exits from ${activeFocusedPhase.label} phase` : "Selected routes · Inspect a station for all exits"
     )
   ).when(
@@ -60106,7 +60121,8 @@ function universeScene(t, zones) {
     padding: { x: SPACE.s20, y: SPACE.s18 },
     gap: SPACE.s12,
     itemZones: [
-      h_flex73().w_full().items_center().justify_between().pb(SPACE.s9).gap(SPACE.s10).border_b(RULE.hairline).border_color(t.hairline).child(zones.titleZone).child(zones.detailZone),
+      // In a narrow window, what does not fit beside the title stands below it.
+      h_flex73().w_full().items_center().justify_between().flex_wrap().pb(SPACE.s9).gap_x(SPACE.s10).gap_y(SPACE.s4).border_b(RULE.hairline).border_color(t.hairline).child(zones.titleZone).child(zones.detailZone),
       h_flex73().w_full().flex_wrap().flex_grow(1).flex_shrink(0).justify_center().items_center().gap(SPACE.s16).children(zones.contentZones)
     ]
   });
@@ -60718,7 +60734,7 @@ function buildUniverseScene(t, title2, detail2, cardZones, emptyText) {
       color: t.text,
       size: ICON_SIZE.xl,
       gap: SPACE.s8
-    }).flex_1().font_family(HEADING_FONT).text_size(TEXT_SIZE.displaySm),
+    }).max_w_full().font_family(HEADING_FONT).text_size(TEXT_SIZE.displaySm),
     detailZone: div107().font_family(HEADING_FONT).text_size(TEXT_SIZE.lead).text_color(t.textMuted).child(detail2),
     contentZones: cardZones.length > 0 ? cardZones : [emptyState2(t, { variant: "inline", tone: "muted", size: "md", description: emptyText })]
   });
@@ -60943,30 +60959,6 @@ function buildMoonOverflowPill(planetId, options) {
 // src/mods/simian-space/views/universe/parts/peer-card.ts
 import { h_flex as h_flex77, v_flex as v_flex71 } from "gpui-base";
 import { div as div109, svg as svg32 } from "gpui-kit";
-
-// src/mods/simian-space/model/format/lines.ts
-var ADVANCE = 0.6;
-var ELLIPSIS = "…";
-function charsPerLine(widthPx, fontSizePx) {
-  return Math.max(1, Math.floor(widthPx / (fontSizePx * ADVANCE)));
-}
-function cutToLines(text3, perLine, lines) {
-  const plain = text3.trim().replace(/\s+/g, " ");
-  let from = 0;
-  for (let line = 1; ; line += 1) {
-    if (plain.length - from <= perLine) return plain;
-    const end = endOfLine(plain, from, perLine);
-    if (line === lines) {
-      const kept2 = plain.slice(0, Math.min(end, from + perLine - 1));
-      return `${kept2.replace(/[\s.,;:]+$/, "")}${ELLIPSIS}`;
-    }
-    from = plain[end] === " " ? end + 1 : end;
-  }
-}
-function endOfLine(text3, from, perLine) {
-  const gap2 = text3.lastIndexOf(" ", from + perLine);
-  return gap2 > from ? gap2 : from + perLine;
-}
 
 // src/lib/simian-herdr-ui/adapter/chart-mark.ts
 var shapesOf = /* @__PURE__ */ new Map();
@@ -74688,7 +74680,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "035d22dd17eafa1a" : "source";
+var BUILD_MARK = true ? "edc8e9e491ffe938" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -74818,6 +74810,50 @@ var ComponentsLoader = class {
   }
 };
 
+// src/mods/simian-space/runtime/cut-render.ts
+var LONGEST_PAUSE = 32;
+var CutRender = class {
+  /** A render began and has not come to its end. */
+  open = false;
+  noticed = false;
+  /** Looks until the next try; none is left once the host was asked. */
+  left = 0;
+  pause = 1;
+  onCut;
+  constructor(onCut) {
+    this.onCut = onCut;
+  }
+  draw(render) {
+    this.notice();
+    this.open = true;
+    this.noticed = false;
+    try {
+      const drawn = render();
+      this.pause = 1;
+      return drawn;
+    } finally {
+      this.open = false;
+    }
+  }
+  /**
+   * The watch looks; true asks for one render. Scripts share one thread and a render has no await, so
+   * a look never falls inside one.
+   */
+  look() {
+    this.notice();
+    if (!this.open || this.left === 0) return false;
+    this.left -= 1;
+    return this.left === 0;
+  }
+  notice() {
+    if (!this.open || this.noticed) return;
+    this.noticed = true;
+    this.left = this.pause;
+    this.pause = Math.min(this.pause * 2, LONGEST_PAUSE);
+    this.onCut();
+  }
+};
+
 // src/mods/simian-space/runtime/drawing-meter.ts
 import { fps_monitor } from "gpui-fps";
 
@@ -74858,6 +74894,10 @@ var RenderMeter = class {
     worstZone: "canvas",
     worstZoneMs: 0
   };
+  cut = 0;
+  noteCut() {
+    this.cut += 1;
+  }
   /** Records one timed render and returns the updated 5-second rolling snapshot. */
   record(timings, nowMs = Date.now()) {
     const safeTotal = sanitizeMs(timings.totalMs);
@@ -74905,7 +74945,8 @@ var RenderMeter = class {
       worst5sMs,
       worstZone: worst.worstZone,
       worstZoneMs: worst.worstZoneMs,
-      tone: renderMeterToneFor(worst5sMs)
+      tone: renderMeterToneFor(worst5sMs),
+      cut: this.cut
     };
   }
 };
@@ -74935,7 +74976,7 @@ function renderMeterPill(t, snapshot) {
   const borderColor = snapshot.tone === "red" ? t.error : snapshot.tone === "amber" ? t.blocked : t.hairline;
   const textColor = snapshot.tone === "red" ? t.error : snapshot.tone === "amber" ? t.blocked : t.textMuted;
   return div134().id("shell-render-meter").w(METER_WIDTH_PX).px(SPACE.s8).py(SPACE.s4).bg(t.panelDenseBg).border(RULE.hairline).border_color(borderColor).text_size(TEXT_SIZE.tag).text_color(textColor).whitespace_nowrap().tooltip(
-    "Script render time: last render, worst in last 5 s, and slowest zone (amber >16 ms, red >35 ms; host limit 50 ms)"
+    `Script render time: last render, worst in last 5 s, and slowest zone (amber >16 ms, red >35 ms; host limit 50 ms, ${snapshot.cut} cut so far)`
   ).child(formatRenderMeterLabel(snapshot));
 }
 
@@ -74948,6 +74989,9 @@ var DrawingMeter = class {
   }
   isFpsHudEnabled() {
     return this.enabled;
+  }
+  noteCut() {
+    this.renderMeter.noteCut();
   }
   /** Builds the shell HUD render-meter + FPS overlay callback when FPS HUD is enabled. */
   hudOverlayBuilder(t, renderT0, canvasMs, inspectorMs) {
@@ -94198,7 +94242,7 @@ function renderLegendMark(t, legend, hasUnknownStatus, focused) {
   let closedByThisPress = false;
   const mark = button2(t, {
     id: LEGEND_MARK_ID,
-    icon: ICONS.card,
+    icon: ICONS.legend,
     tooltip: "Legend",
     selected: legend.open,
     focused,
@@ -94805,6 +94849,7 @@ var SimianSpace = class extends View5 {
     (tab, cx) => this.dispatch({ type: "switch-tab", tab }, cx)
   );
   meter = new DrawingMeter();
+  cutRender = new CutRender(() => this.meter.noteCut());
   components = new ComponentsLoader(
     { worlds: this.worlds, meter: this.meter },
     // Stays an import of its own file, `components.js`; see `scripts/build.ts`.
@@ -94940,6 +94985,7 @@ var SimianSpace = class extends View5 {
           this.agentsView.leave();
           return;
         }
+        if (this.cutRender.look()) tickCx.notify();
         if (this.nav.camera.tab === "agents" && this.agentsView.left) tickCx.notify();
         this.live.watch(this.nav, tickCx);
         this.focus.syncOwnership(tickCx);
@@ -95096,7 +95142,9 @@ var SimianSpace = class extends View5 {
     if (this.keyboardHold) return this.keyboardHold.render();
     const moving = this.nav.camera.tab === "universe" && !this.nav.reducedMotion && this.explorer.movingMap;
     const reading = this.systemDay.takeReadingMove();
-    return this.live.snapshots.frame(moving || reading, () => this.drawFrame());
+    return this.cutRender.draw(
+      () => this.live.snapshots.frame(moving || reading, () => this.drawFrame())
+    );
   }
   drawFrame() {
     const hudEnabled = this.meter.isFpsHudEnabled();

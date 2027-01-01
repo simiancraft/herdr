@@ -9,6 +9,7 @@
  */
 
 import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import { neutralAnchoredSurface } from './neutral-anchored-surface.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin part table for `trigger-menu`. */
@@ -22,6 +23,8 @@ export function buildNeutralTriggerMenuSkin(t: KitTokens): ComponentSkinParts {
     radius: t.radius.sm,
   };
 
+  const anchored = neutralAnchoredSurface(t);
+
   return {
     root: {
       base: {
@@ -30,41 +33,7 @@ export function buildNeutralTriggerMenuSkin(t: KitTokens): ComponentSkinParts {
       },
     },
     trigger: {
-      base: {
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
-        alignItems: 'center',
-        justifyContent: 'center',
-        bg: t.colors.raised,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: 'pointer',
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.borderStrong,
-        },
-        active: {
-          bg: t.colors.selected,
-        },
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4,
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6,
-        },
-      },
+      ...anchored.trigger,
       sizes: {
         xs: {
           minHeight: t.control.xsH,
@@ -279,16 +248,7 @@ export function buildNeutralTriggerMenuSkin(t: KitTokens): ComponentSkinParts {
       base: {
         cursor: 'default',
       },
-      variants: {
-        bottom_left: { margin: { top: t.space.s4 } },
-        bottom_right: { margin: { top: t.space.s4 } },
-        bottom_center: { margin: { top: t.space.s4 } },
-        top_left: { margin: { bottom: t.space.s4 } },
-        top_right: { margin: { bottom: t.space.s4 } },
-        top_center: { margin: { bottom: t.space.s4 } },
-        left_center: { margin: { right: t.space.s4 } },
-        right_center: { margin: { left: t.space.s4 } },
-      },
+      ...anchored.surface,
     },
   };
 }

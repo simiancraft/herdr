@@ -94,6 +94,14 @@ describe('RenderMeter rolling 5-second tracker and HUD pill', () => {
     expect(formatRenderMeterLabel(s5)).toBe('JS  41.0 ms · 5s  41.0 ms · canvas    ');
   });
 
+  test('keeps count of the renders the host cut short', () => {
+    const meter = new RenderMeter();
+    expect(meter.snapshot(0).cut).toBe(0);
+    meter.noteCut();
+    meter.noteCut();
+    expect(meter.snapshot(60_000).cut).toBe(2);
+  });
+
   test('renders fixed-width meter pill with and without the native monitor', () => {
     const t = uiTokens();
     const snap = {
@@ -102,6 +110,7 @@ describe('RenderMeter rolling 5-second tracker and HUD pill', () => {
       worstZone: 'canvas' as const,
       worstZoneMs: 14.0,
       tone: 'amber' as const,
+      cut: 0,
     };
 
     const meterOnly = measureRender(() => renderHudMeterOverlay({ t, snapshot: snap })).result;
