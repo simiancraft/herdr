@@ -318,6 +318,34 @@ describe('Universe atlas', () => {
     expect(lastCallArg(label(expired, msg.toId), 'border_color')).not.toBe(ink.cyan);
   });
 
+  test('a press goes to the message that shows its text, also below a galaxy or a name', () => {
+    const h = harness();
+    const msg = h.props.snapshot.exchanges[0];
+    if (!msg) throw new Error('Missing message fixture');
+    const message = `traffic-${msg.id}`;
+    const press = (above: string, hovered: string | null): SelectionTarget => {
+      Object.assign(h.props, { hoveredMessage: hovered, selection: { kind: 'none' } });
+      const root = h.draw();
+      // The host tells the topmost first, and then what lies below it.
+      const met = [above, message].map((id) => findById(root, id));
+      if (met.includes(null)) throw new Error(`Missing ${above} or the message`);
+      expect(met.filter((node) => node?.tooltipText).length).toBe(hovered ? 1 : 2);
+      const event = { button: 'left', position: { x: 9, y: 9 }, click_count: 1 };
+      for (const node of met) node?.mouseDown.get('left')?.(event, makeFakeContext());
+      for (const node of met) node?.mouseUp.get('left')?.(event, makeFakeContext());
+      for (const node of met) node?.click?.(event, makeFakeContext());
+      return h.props.selection;
+    };
+    for (const [above, target] of [
+      ['atlas-point-galaxy/mach-orbital', { kind: 'machine', machineId: 'mach-orbital' }],
+      ['atlas-label-galaxy/mach-orbital', { kind: 'machine', machineId: 'mach-orbital' }],
+      ['atlas-point-world/planet-arch', architect],
+    ] as const) {
+      expect(press(above, msg.id)).toEqual({ kind: 'exchange', exchangeId: msg.id });
+      expect(press(above, null)).toEqual(target);
+    }
+  });
+
   test('between two renders a message glides on, arrives at its receiver, and sets out at its sender', () => {
     const h = harness();
     const props = h.props as typeof h.props & { glideMs?: number };

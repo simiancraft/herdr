@@ -13,11 +13,7 @@ const ALLOWED = new Set([
 ]);
 
 /** Files that still draw a symbol where an icon belongs. This list only gets shorter. */
-const TO_DO: readonly string[] = [
-  'model/factory/activity.ts',
-  'views/agents/parts/roster-controls.ts',
-  'views/shell/top-bar.ts',
-];
+const TO_DO: readonly string[] = ['views/agents/parts/roster-controls.ts'];
 
 // Arrows, technical signs, shapes, and dingbats; then signs that stand alone or open a text.
 const SYMBOL =

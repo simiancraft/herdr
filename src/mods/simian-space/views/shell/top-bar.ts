@@ -365,7 +365,8 @@ function renderScanCluster(props: ShellProps, focusedId: string | null): NativeE
         .map((s) =>
           toggleChip(t, {
             id: `scan-${s.id}`,
-            label: cycleScans ? `${s.label} ›` : s.label,
+            label: s.label,
+            trailingIcon: cycleScans ? ICONS.chevronRight : undefined,
             active: scan === s.id,
             icon: iconOnly || s.id === 'activity' || s.id === 'attention' ? SCAN_ICONS[s.id] : null,
             iconOnly,

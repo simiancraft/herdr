@@ -9,12 +9,14 @@ import {
   FACTORY_LOOKS_DIR,
   type FactoryLooksDoc,
   isOwnedFactoryPictureFile,
-  looksReadable,
-  readFactoryLooks,
   referencedFactoryPictureFiles,
   sanitizeFactoryPictureToken,
-  serializeFactoryLooks,
 } from '../model/factory/looks.ts';
+import {
+  looksReadable,
+  readFactoryLooks,
+  serializeFactoryLooks,
+} from '../model/factory/looks-file.ts';
 import {
   hashPictureContentHex,
   inspectFactoryPictureBytes,

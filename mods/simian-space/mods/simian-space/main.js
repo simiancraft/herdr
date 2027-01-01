@@ -547,107 +547,6 @@ function layoutFactoryDiagram(blocks, width, edges, requestedBranch) {
   }
   return { boxes, routes, width, height };
 }
-var MOON_BASE_THETA = -0.66;
-var MOON_DIAMETER_CARD = 26;
-var MOON_MARK_OVERHANG_PX = 4;
-var MOON_CLEARANCE_PX = 4;
-var HELPER_PILL_HEIGHT_PX = 21;
-var HELPER_PILL_RESERVED_WIDTH_PX = 184;
-var MOON_LAYOUT_CACHE_MAX = 128;
-var MAX_ORBITAL_MOONS = 10;
-var MOON_BADGE_RADIUS_PX = 7;
-var MOON_BADGE_INSET_PX = 3;
-var FULL_CIRCLE = Math.PI * 2;
-var ARC_SAMPLES = 720;
-var ROTATION_STEP_RAD = Math.PI / 360;
-var moonLayoutCache = /* @__PURE__ */ new Map();
-function computeHelperPillRect(frameSize) {
-  const safeFrame = Math.max(0, Math.round(frameSize));
-  const width = Math.min(safeFrame, HELPER_PILL_RESERVED_WIDTH_PX);
-  const height = Math.min(safeFrame, HELPER_PILL_HEIGHT_PX);
-  return {
-    left: safeFrame - width,
-    top: safeFrame - height,
-    right: safeFrame,
-    bottom: safeFrame
-  };
-}
-function isMoonClearOfPill(pos, diameter, pill) {
-  const horizClear = pos.left + diameter + MOON_MARK_OVERHANG_PX + MOON_CLEARANCE_PX <= pill.left || pos.left >= pill.right + MOON_CLEARANCE_PX;
-  const vertClear = pos.top + diameter + MOON_CLEARANCE_PX <= pill.top || pos.top - MOON_MARK_OVERHANG_PX >= pill.bottom + MOON_CLEARANCE_PX;
-  return horizClear || vertClear;
-}
-function areMoonsClearOfEachOther(a, b, diameter) {
-  const half = diameter / 2;
-  const ax = a.left + half;
-  const ay = a.top + half;
-  const bx = b.left + half;
-  const by = b.top + half;
-  if (Math.hypot(ax - bx, ay - by) < diameter + MOON_CLEARANCE_PX) {
-    return false;
-  }
-  const aBadgeX = a.left + diameter - MOON_BADGE_INSET_PX;
-  const aBadgeY = a.top + MOON_BADGE_INSET_PX;
-  const bBadgeX = b.left + diameter - MOON_BADGE_INSET_PX;
-  const bBadgeY = b.top + MOON_BADGE_INSET_PX;
-  const badgeToMoonMin = MOON_BADGE_RADIUS_PX + half + MOON_CLEARANCE_PX;
-  if (Math.hypot(aBadgeX - bx, aBadgeY - by) < badgeToMoonMin) {
-    return false;
-  }
-  if (Math.hypot(bBadgeX - ax, bBadgeY - ay) < badgeToMoonMin) {
-    return false;
-  }
-  if (Math.hypot(aBadgeX - bBadgeX, aBadgeY - bBadgeY) < MOON_BADGE_RADIUS_PX * 2 + MOON_CLEARANCE_PX) {
-    return false;
-  }
-  return true;
-}
-function layoutPlanetMoons(opts) {
-  const diameter = MOON_DIAMETER_CARD;
-  const count = Math.min(MAX_ORBITAL_MOONS, Math.max(0, Math.floor(opts.moonCount)));
-  const frameSize = count === 0 ? 0 : Math.max(diameter, Math.round(opts.frameSize));
-  const hasPill = opts.hasHelperPill !== false;
-  const cacheKey = `${frameSize}:${count}:${hasPill ? 1 : 0}`;
-  const cached = moonLayoutCache.get(cacheKey);
-  if (cached !== void 0) {
-    return cached;
-  }
-  const computed = computePlanetMoons(frameSize, diameter, count, hasPill);
-  const frozen = freezeMoonLayout(computed);
-  if (moonLayoutCache.size >= MOON_LAYOUT_CACHE_MAX) {
-    const oldestKey = moonLayoutCache.keys().next().value;
-    if (oldestKey !== void 0) {
-      moonLayoutCache.delete(oldestKey);
-    }
-  }
-  moonLayoutCache.set(cacheKey, frozen);
-  return frozen;
-}
-function selectOrbitalMoons(moons, maxCount, isPriority, isSelected) {
-  const limit = Math.max(0, Math.floor(maxCount));
-  if (limit === 0 || moons.length === 0) return [];
-  if (moons.length <= limit) return [...moons];
-  const picked = /* @__PURE__ */ new Set();
-  const addMatching = (pred) => {
-    for (let i = 0; i < moons.length && picked.size < limit; i += 1) {
-      if (picked.has(i)) continue;
-      const item = moons[i];
-      if (item !== void 0 && pred(item)) {
-        picked.add(i);
-      }
-    }
-  };
-  if (isSelected) addMatching(isSelected);
-  addMatching(isPriority);
-  addMatching(() => true);
-  const orderedIndices = [...picked].sort((a, b) => a - b);
-  const result = [];
-  for (const idx of orderedIndices) {
-    const item = moons[idx];
-    if (item !== void 0) result.push(item);
-  }
-  return result;
-}
 function isValidViewportSize(size2) {
   return size2 !== null && size2 !== void 0 && Number.isFinite(size2.width) && Number.isFinite(size2.height) && size2.width > 0 && size2.height > 0;
 }
@@ -731,114 +630,6 @@ function waypoints(a, b, boxes, gutter) {
     [lane, by],
     [end - 3 * dir, by]
   ];
-}
-function freezeMoonLayout(layout) {
-  const frozenPill = layout.pillRect !== null ? Object.freeze({ ...layout.pillRect }) : null;
-  const frozenPositions = Object.freeze(layout.positions.map((p) => Object.freeze({ ...p })));
-  return Object.freeze({
-    diameter: layout.diameter,
-    pillRect: frozenPill,
-    positions: frozenPositions,
-    mode: layout.mode
-  });
-}
-function moonPositionAt(frameSize, diameter, theta) {
-  const radius2 = Math.max(0, (frameSize - diameter) / 2);
-  return {
-    left: Math.round(radius2 * (1 + Math.cos(theta))),
-    top: Math.round(radius2 * (1 + Math.sin(theta))),
-    theta
-  };
-}
-function allPairsClear(positions, diameter) {
-  for (let i = 0; i < positions.length; i += 1) {
-    const a = positions[i];
-    if (!a) continue;
-    for (let j = i + 1; j < positions.length; j += 1) {
-      const b = positions[j];
-      if (b && !areMoonsClearOfEachOther(a, b, diameter)) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-function positionsFit(positions, diameter, pill) {
-  if (pill !== null) {
-    for (const pos of positions) {
-      if (!isMoonClearOfPill(pos, diameter, pill)) {
-        return false;
-      }
-    }
-  }
-  return allPairsClear(positions, diameter);
-}
-function computePlanetMoons(frameSize, diameter, count, hasPill) {
-  if (count === 0) {
-    return { diameter, pillRect: null, positions: [], mode: "default" };
-  }
-  const pillRect = hasPill ? computeHelperPillRect(frameSize) : null;
-  const maxDelta = Math.PI / count;
-  const maxSteps = Math.ceil(maxDelta / ROTATION_STEP_RAD);
-  for (let step = 0; step <= maxSteps; step += 1) {
-    const absDelta = Math.min(maxDelta, step * ROTATION_STEP_RAD);
-    const deltas = step === 0 ? [0] : [-absDelta, absDelta];
-    for (const delta of deltas) {
-      const positions = [];
-      for (let i = 0; i < count; i += 1) {
-        positions.push(
-          moonPositionAt(frameSize, diameter, MOON_BASE_THETA + delta + i * FULL_CIRCLE / count)
-        );
-      }
-      if (positionsFit(positions, diameter, pillRect)) {
-        return {
-          diameter,
-          pillRect,
-          positions,
-          mode: step === 0 ? "default" : "rotated"
-        };
-      }
-    }
-  }
-  const clearFlags = [];
-  for (let i = 0; i < ARC_SAMPLES; i += 1) {
-    const theta = i * FULL_CIRCLE / ARC_SAMPLES;
-    const pos = moonPositionAt(frameSize, diameter, theta);
-    clearFlags.push(pillRect === null || isMoonClearOfPill(pos, diameter, pillRect));
-  }
-  let bestStart = -1;
-  let bestLen = 0;
-  for (let i = 0; i < ARC_SAMPLES; i += 1) {
-    if (clearFlags[i] && !clearFlags[(i - 1 + ARC_SAMPLES) % ARC_SAMPLES]) {
-      let len = 0;
-      while (len < ARC_SAMPLES && clearFlags[(i + len) % ARC_SAMPLES]) {
-        len += 1;
-      }
-      if (len > bestLen) {
-        bestLen = len;
-        bestStart = i;
-      }
-    }
-  }
-  if (bestLen === 0 && clearFlags[0]) {
-    bestStart = 0;
-    bestLen = ARC_SAMPLES;
-  }
-  if (bestLen > 0) {
-    const startRad = bestStart * FULL_CIRCLE / ARC_SAMPLES;
-    const spanRad = (bestLen - 1) * FULL_CIRCLE / ARC_SAMPLES;
-    for (let k = count; k >= 1; k -= 1) {
-      const positions = [];
-      for (let i = 0; i < k; i += 1) {
-        const theta = k === 1 ? startRad + spanRad / 2 : startRad + i * spanRad / (k - 1);
-        positions.push(moonPositionAt(frameSize, diameter, theta));
-      }
-      if (positionsFit(positions, diameter, pillRect)) {
-        return { diameter, pillRect, positions, mode: "arc" };
-      }
-    }
-  }
-  return { diameter, pillRect, positions: [], mode: "arc" };
 }
 function positive(value) {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
@@ -1181,6 +972,141 @@ function fnv1a32(input, offsetBasis) {
     hash2 = Math.imul(hash2, 16777619) >>> 0;
   }
   return hash2 >>> 0;
+}
+
+// src/mods/simian-space/model/history/observed.ts
+var SPAN_MERGE_EPSILON_MS = 1e3;
+function coalesceSpans(raw) {
+  const valid = raw.filter((s) => isValidEpochMs(s.startMs) && isValidEpochMs(s.endMs) && s.endMs >= s.startMs).sort((x, y) => x.startMs - y.startMs || x.endMs - y.endMs);
+  const out = [];
+  for (const span2 of valid) {
+    const prev = out[out.length - 1];
+    if (prev !== void 0 && span2.startMs <= prev.endMs + SPAN_MERGE_EPSILON_MS) {
+      out[out.length - 1] = {
+        startMs: prev.startMs,
+        endMs: Math.max(prev.endMs, span2.endMs)
+      };
+    } else {
+      out.push({ startMs: span2.startMs, endMs: span2.endMs });
+    }
+  }
+  return out;
+}
+function deduplicateAndSortChanges(raw) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const change of raw) {
+    const key = changeDedupKey(change);
+    if (!seen.has(key)) {
+      seen.set(key, change);
+    }
+  }
+  return [...seen.values()].sort((x, y) => {
+    if (x.atMs !== y.atMs) return x.atMs - y.atMs;
+    const kx = formatHistoryAgentKey(x.agent);
+    const ky = formatHistoryAgentKey(y.agent);
+    if (kx !== ky) return kx < ky ? -1 : 1;
+    const xInit = x.from === null ? 0 : 1;
+    const yInit = y.from === null ? 0 : 1;
+    if (xInit !== yInit) return xInit - yInit;
+    const tx = x.turn ?? -1;
+    const ty = y.turn ?? -1;
+    if (tx !== ty) return tx - ty;
+    const fx = x.from ?? "";
+    const fy = y.from ?? "";
+    if (fx !== fy) return fx < fy ? -1 : 1;
+    return x.to < y.to ? -1 : x.to > y.to ? 1 : 0;
+  });
+}
+function cutLegacyFullFileAtNextSpan(coalescedSpans, dedupedChanges) {
+  const firstKept = dedupedChanges[0];
+  if (firstKept === void 0) {
+    return { spans: [], changes: [] };
+  }
+  const nextSpan = coalescedSpans.find((s) => s.startMs > firstKept.atMs);
+  if (nextSpan === void 0) {
+    return { spans: [], changes: [] };
+  }
+  const cutMs = nextSpan.startMs;
+  return {
+    spans: coalescedSpans.filter((s) => s.startMs >= cutMs),
+    changes: dedupedChanges.filter((c) => c.atMs >= cutMs)
+  };
+}
+function sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep) {
+  if (keep <= 0) {
+    return {
+      spans: dedupedChanges.length > 0 ? [] : [...coalescedSpans],
+      changes: []
+    };
+  }
+  if (keep >= dedupedChanges.length) {
+    return { spans: [...coalescedSpans], changes: [...dedupedChanges] };
+  }
+  const splitIdx = dedupedChanges.length - keep;
+  const keptTail = dedupedChanges.slice(splitIdx);
+  const firstKept = keptTail[0];
+  if (firstKept === void 0) {
+    return { spans: [], changes: [] };
+  }
+  const cutMs = firstKept.atMs;
+  const cutSpans = [];
+  let splitSpan = null;
+  for (const span2 of coalescedSpans) {
+    if (span2.endMs < cutMs) continue;
+    if (span2.startMs <= cutMs) {
+      splitSpan = span2;
+      cutSpans.push({ startMs: cutMs, endMs: span2.endMs });
+    } else {
+      cutSpans.push(span2);
+    }
+  }
+  if (splitSpan === null) {
+    return { spans: cutSpans, changes: keptTail };
+  }
+  const activeAtCut = /* @__PURE__ */ new Map();
+  for (let i = 0; i < splitIdx; i += 1) {
+    const c = dedupedChanges[i];
+    if (c === void 0) continue;
+    if (c.atMs < splitSpan.startMs || c.atMs > splitSpan.endMs) continue;
+    const key = formatHistoryAgentKey(c.agent);
+    const prev = activeAtCut.get(key);
+    activeAtCut.set(key, {
+      agent: c.agent,
+      state: c.to,
+      turn: c.turn ?? prev?.turn ?? null
+    });
+  }
+  if (activeAtCut.size === 0) {
+    return { spans: cutSpans, changes: keptTail };
+  }
+  const sightedAtCut = /* @__PURE__ */ new Set();
+  for (const c of keptTail) {
+    if (c.atMs > cutMs) break;
+    if (c.atMs === cutMs && c.from === null) {
+      sightedAtCut.add(formatHistoryAgentKey(c.agent));
+    }
+  }
+  const rolled = [];
+  for (const [key, snap] of activeAtCut.entries()) {
+    if (sightedAtCut.has(key)) continue;
+    rolled.push({
+      atMs: cutMs,
+      agent: snap.agent,
+      from: null,
+      to: snap.state,
+      turn: snap.turn
+    });
+  }
+  if (rolled.length === 0) {
+    return { spans: cutSpans, changes: keptTail };
+  }
+  return {
+    spans: cutSpans,
+    changes: deduplicateAndSortChanges([...rolled, ...keptTail])
+  };
+}
+function changeDedupKey(change) {
+  return `${change.atMs}|${formatHistoryAgentKey(change.agent)}|${change.from ?? ""}|${change.to}|${change.turn ?? ""}`;
 }
 
 // src/mods/simian-space/model/history/time.ts
@@ -1556,7 +1482,6 @@ var VALID_AFTERWARDS_SOFTWARE = /* @__PURE__ */ new Set([
 var VALID_AFTERWARDS_STATES = /* @__PURE__ */ new Set(["live", "ended"]);
 var BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
 var PHASE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
-var SPAN_MERGE_EPSILON_MS = 1e3;
 var OBSERVED_TURN_MATCH_TOLERANCE_MS = 3e4;
 var LEGACY_FULL_FILE_SLACK_BYTES = 512;
 function createEmptyDayRecord(date) {
@@ -1790,138 +1715,6 @@ function writeDay(day) {
 }
 function newest(entries, keep) {
   return entries.slice(entries.length - keep);
-}
-function cutLegacyFullFileAtNextSpan(coalescedSpans, dedupedChanges) {
-  const firstKept = dedupedChanges[0];
-  if (firstKept === void 0) {
-    return { spans: [], changes: [] };
-  }
-  const nextSpan = coalescedSpans.find((s) => s.startMs > firstKept.atMs);
-  if (nextSpan === void 0) {
-    return { spans: [], changes: [] };
-  }
-  const cutMs = nextSpan.startMs;
-  return {
-    spans: coalescedSpans.filter((s) => s.startMs >= cutMs),
-    changes: dedupedChanges.filter((c) => c.atMs >= cutMs)
-  };
-}
-function sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep) {
-  if (keep <= 0) {
-    return {
-      spans: dedupedChanges.length > 0 ? [] : [...coalescedSpans],
-      changes: []
-    };
-  }
-  if (keep >= dedupedChanges.length) {
-    return { spans: [...coalescedSpans], changes: [...dedupedChanges] };
-  }
-  const splitIdx = dedupedChanges.length - keep;
-  const keptTail = dedupedChanges.slice(splitIdx);
-  const firstKept = keptTail[0];
-  if (firstKept === void 0) {
-    return { spans: [], changes: [] };
-  }
-  const cutMs = firstKept.atMs;
-  const cutSpans = [];
-  let splitSpan = null;
-  for (const span2 of coalescedSpans) {
-    if (span2.endMs < cutMs) continue;
-    if (span2.startMs <= cutMs) {
-      splitSpan = span2;
-      cutSpans.push({ startMs: cutMs, endMs: span2.endMs });
-    } else {
-      cutSpans.push(span2);
-    }
-  }
-  if (splitSpan === null) {
-    return { spans: cutSpans, changes: keptTail };
-  }
-  const activeAtCut = /* @__PURE__ */ new Map();
-  for (let i = 0; i < splitIdx; i += 1) {
-    const c = dedupedChanges[i];
-    if (c === void 0) continue;
-    if (c.atMs < splitSpan.startMs || c.atMs > splitSpan.endMs) continue;
-    const key = formatHistoryAgentKey(c.agent);
-    const prev = activeAtCut.get(key);
-    activeAtCut.set(key, {
-      agent: c.agent,
-      state: c.to,
-      turn: c.turn ?? prev?.turn ?? null
-    });
-  }
-  if (activeAtCut.size === 0) {
-    return { spans: cutSpans, changes: keptTail };
-  }
-  const sightedAtCut = /* @__PURE__ */ new Set();
-  for (const c of keptTail) {
-    if (c.atMs > cutMs) break;
-    if (c.atMs === cutMs && c.from === null) {
-      sightedAtCut.add(formatHistoryAgentKey(c.agent));
-    }
-  }
-  const rolled = [];
-  for (const [key, snap] of activeAtCut.entries()) {
-    if (sightedAtCut.has(key)) continue;
-    rolled.push({
-      atMs: cutMs,
-      agent: snap.agent,
-      from: null,
-      to: snap.state,
-      turn: snap.turn
-    });
-  }
-  if (rolled.length === 0) {
-    return { spans: cutSpans, changes: keptTail };
-  }
-  return {
-    spans: cutSpans,
-    changes: deduplicateAndSortChanges([...rolled, ...keptTail])
-  };
-}
-function coalesceSpans(raw) {
-  const valid = raw.filter((s) => isValidEpochMs(s.startMs) && isValidEpochMs(s.endMs) && s.endMs >= s.startMs).sort((x, y) => x.startMs - y.startMs || x.endMs - y.endMs);
-  const out = [];
-  for (const span2 of valid) {
-    const prev = out[out.length - 1];
-    if (prev !== void 0 && span2.startMs <= prev.endMs + SPAN_MERGE_EPSILON_MS) {
-      out[out.length - 1] = {
-        startMs: prev.startMs,
-        endMs: Math.max(prev.endMs, span2.endMs)
-      };
-    } else {
-      out.push({ startMs: span2.startMs, endMs: span2.endMs });
-    }
-  }
-  return out;
-}
-function changeDedupKey(change) {
-  return `${change.atMs}|${formatHistoryAgentKey(change.agent)}|${change.from ?? ""}|${change.to}|${change.turn ?? ""}`;
-}
-function deduplicateAndSortChanges(raw) {
-  const seen = /* @__PURE__ */ new Map();
-  for (const change of raw) {
-    const key = changeDedupKey(change);
-    if (!seen.has(key)) {
-      seen.set(key, change);
-    }
-  }
-  return [...seen.values()].sort((x, y) => {
-    if (x.atMs !== y.atMs) return x.atMs - y.atMs;
-    const kx = formatHistoryAgentKey(x.agent);
-    const ky = formatHistoryAgentKey(y.agent);
-    if (kx !== ky) return kx < ky ? -1 : 1;
-    const xInit = x.from === null ? 0 : 1;
-    const yInit = y.from === null ? 0 : 1;
-    if (xInit !== yInit) return xInit - yInit;
-    const tx = x.turn ?? -1;
-    const ty = y.turn ?? -1;
-    if (tx !== ty) return tx - ty;
-    const fx = x.from ?? "";
-    const fy = y.from ?? "";
-    if (fx !== fy) return fx < fy ? -1 : 1;
-    return x.to < y.to ? -1 : x.to > y.to ? 1 : 0;
-  });
 }
 function mergeBoardHours(raw) {
   const byKey = /* @__PURE__ */ new Map();
@@ -6371,7 +6164,7 @@ function factoryHome(snapshot, now) {
   if (status === "failed")
     return {
       line: "The list cannot be read",
-      detail: "Settings  →",
+      detail: "Settings",
       mark: { icon: ICONS.failed },
       hint: "The list cannot be read · Settings, Factories",
       settings: true
@@ -6379,7 +6172,7 @@ function factoryHome(snapshot, now) {
   if (!status)
     return {
       line: "No factories yet,",
-      detail: "add one  →",
+      detail: "add one",
       mark: { icon: ICONS.plus },
       hint: "No factories yet, add one",
       settings: true
@@ -42083,7 +41876,14 @@ function toggleChip(t, options) {
   const { second } = options;
   if (options.iconOnly === true && icon !== null) {
     pill.accessibility_label([options.label, ...second ? [second.label] : []].join(" · "));
-  } else pill.child(options.label);
+  } else {
+    pill.child(options.label);
+    if (options.trailingIcon !== void 0) {
+      pill.child(
+        svg5(options.trailingIcon).size(sizeSpec.iconSize).flex_none().text_color(textColor)
+      );
+    }
+  }
   if (second !== void 0) {
     pill.child(svg5(second.icon).size(sizeSpec.iconSize).flex_none().text_color(textColor)).child(second.label);
   }
@@ -46285,6 +46085,207 @@ function extractLinkedPr(prRefsField) {
   return { prNumber: null, prUrl: null };
 }
 
+// src/mods/simian-space/model/factory/board-stations.ts
+function buildStationsFromBlueprint(blueprint, boardStatusOptions) {
+  const laneIndex = indexBlueprintLanes(blueprint.lanes);
+  const { laneByOptionIndex, matchedLaneKeys } = matchOptionsToBlueprintLanes(
+    boardStatusOptions,
+    laneIndex
+  );
+  const usedStationIds = /* @__PURE__ */ new Set();
+  const stations = [];
+  const stationById = /* @__PURE__ */ new Map();
+  const boardStationByExactStatus = /* @__PURE__ */ new Map();
+  const boardOnlyLabels = [];
+  const blueprintOnlyLabels = [];
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const matchedLane = laneByOptionIndex.get(i) ?? null;
+    const station = matchedLane !== null ? buildMatchedStation(matchedLane, blueprint, laneIndex, usedStationIds) : buildBoardOnlyStation(optionName, usedStationIds, boardOnlyLabels);
+    stations.push(station);
+    stationById.set(station.id, station);
+    if (!boardStationByExactStatus.has(optionName)) {
+      boardStationByExactStatus.set(optionName, station.id);
+    }
+  }
+  for (const lane of blueprint.lanes) {
+    if (matchedLaneKeys.has(lane.key)) continue;
+    blueprintOnlyLabels.push(lane.name);
+    const station = {
+      id: lane.key,
+      code: lane.key,
+      label: lane.name,
+      phaseId: `phase-${lane.phase}`,
+      column: phaseToColumn(lane.phase),
+      presence: "blueprint-only",
+      role: lane.role,
+      cardIds: [],
+      oldestPlacedAtMs: null,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+    };
+    stations.push(station);
+    stationById.set(station.id, station);
+  }
+  return {
+    stations,
+    stationById,
+    boardStationByExactStatus,
+    boardOnlyLabels,
+    blueprintOnlyLabels
+  };
+}
+function slugify(raw) {
+  const slug = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return slug.length > 0 ? slug : "status";
+}
+function phaseToColumn(phaseKey) {
+  switch (phaseKey) {
+    case "carving":
+    case "waits":
+      return "carving";
+    case "panel":
+    case "human":
+    case "dead-letters":
+    case "board-only":
+      return "decisions";
+    case "appraisal":
+    case "ready":
+    case "work":
+    case "review":
+    case "landing":
+    case "terminal":
+      return "delivery";
+    default:
+      return "delivery";
+  }
+}
+function matchOptionsToBlueprintLanes(boardStatusOptions, laneIndex) {
+  const matchedLaneKeys = /* @__PURE__ */ new Set();
+  const laneByOptionIndex = /* @__PURE__ */ new Map();
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const exactLane = laneIndex.byExactLabel.get(optionName);
+    if (exactLane !== void 0 && !matchedLaneKeys.has(exactLane.key)) {
+      matchedLaneKeys.add(exactLane.key);
+      laneByOptionIndex.set(i, exactLane);
+    }
+  }
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    if (laneByOptionIndex.has(i)) continue;
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
+    if (matchedLane !== null) {
+      matchedLaneKeys.add(matchedLane.key);
+      laneByOptionIndex.set(i, matchedLane);
+    }
+  }
+  return { laneByOptionIndex, matchedLaneKeys };
+}
+function buildMatchedStation(matchedLane, blueprint, laneIndex, usedStationIds) {
+  usedStationIds.add(matchedLane.key);
+  const exits = blueprint.edges.filter((edge) => edge.from === matchedLane.key).map((edge) => ({
+    toStationId: edge.to,
+    label: laneIndex.byKey.get(edge.to)?.name ?? edge.to,
+    condition: edge.guard !== null && edge.guard.length > 0 ? `${edge.event} (${edge.guard})` : edge.event
+  }));
+  return {
+    id: matchedLane.key,
+    code: matchedLane.key,
+    label: matchedLane.name,
+    phaseId: `phase-${matchedLane.phase}`,
+    column: phaseToColumn(matchedLane.phase),
+    presence: "board-and-blueprint",
+    role: matchedLane.role,
+    cardIds: [],
+    oldestPlacedAtMs: null,
+    exits,
+    metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+  };
+}
+function buildBoardOnlyStation(optionName, usedStationIds, boardOnlyLabels) {
+  const baseSlug = slugify(optionName);
+  let candidateId = `board:${baseSlug}`;
+  let suffix = 2;
+  while (usedStationIds.has(candidateId)) {
+    candidateId = `board:${baseSlug}-${suffix}`;
+    suffix += 1;
+  }
+  usedStationIds.add(candidateId);
+  boardOnlyLabels.push(optionName);
+  const presence = "board-only";
+  return {
+    id: candidateId,
+    code: "B",
+    label: optionName,
+    phaseId: "phase-board-only",
+    column: "decisions",
+    presence,
+    role: "unknown",
+    cardIds: [],
+    oldestPlacedAtMs: null,
+    exits: [],
+    metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+  };
+}
+function stripLeadingEmoji(raw) {
+  return raw.replace(/^[^\p{L}\p{N}]+/u, "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+function indexBlueprintLanes(lanes) {
+  const byKey = /* @__PURE__ */ new Map();
+  const byExactLabel = /* @__PURE__ */ new Map();
+  const byLabel = /* @__PURE__ */ new Map();
+  const byName = /* @__PURE__ */ new Map();
+  const byStripped = /* @__PURE__ */ new Map();
+  for (const lane of lanes) {
+    byKey.set(lane.key, lane);
+    const exactLabel = lane.label.trim();
+    if (exactLabel.length > 0 && !byExactLabel.has(exactLabel)) {
+      byExactLabel.set(exactLabel, lane);
+    }
+    const labelKey = normalizeStatusKey(lane.label);
+    if (labelKey.length > 0 && !byLabel.has(labelKey)) {
+      byLabel.set(labelKey, lane);
+    }
+    const nameKey = normalizeStatusKey(lane.name);
+    if (nameKey.length > 0 && !byName.has(nameKey)) {
+      byName.set(nameKey, lane);
+    }
+    const strippedName = stripLeadingEmoji(lane.name);
+    if (strippedName.length > 0 && !byStripped.has(strippedName)) {
+      byStripped.set(strippedName, lane);
+    }
+    const strippedLabel = stripLeadingEmoji(lane.label);
+    if (strippedLabel.length > 0 && !byStripped.has(strippedLabel)) {
+      byStripped.set(strippedLabel, lane);
+    }
+  }
+  return { byKey, byExactLabel, byLabel, byName, byStripped };
+}
+function matchBlueprintLane(optionName, index, matchedKeys) {
+  const normalized = normalizeStatusKey(optionName);
+  if (normalized.length === 0) return null;
+  const byLabel = index.byLabel.get(normalized);
+  if (byLabel && !matchedKeys.has(byLabel.key)) {
+    return byLabel;
+  }
+  const byName = index.byName.get(normalized);
+  if (byName && !matchedKeys.has(byName.key)) {
+    return byName;
+  }
+  const stripped = stripLeadingEmoji(optionName);
+  if (stripped.length > 0) {
+    const byStripped = index.byStripped.get(stripped);
+    if (byStripped && !matchedKeys.has(byStripped.key)) {
+      return byStripped;
+    }
+  }
+  return null;
+}
+
 // src/mods/simian-space/model/factory/snapshot.ts
 function formatBlueprintVersion(blueprint) {
   const machine = blueprint.source.machine.slice(0, 8);
@@ -46384,126 +46385,6 @@ function buildFactorySnapshot(pages, rawBlueprint, fetchedAtMs, options) {
     unclassifiedCardIds,
     decisionCount,
     discrepancyCount
-  };
-}
-function matchOptionsToBlueprintLanes(boardStatusOptions, laneIndex) {
-  const matchedLaneKeys = /* @__PURE__ */ new Set();
-  const laneByOptionIndex = /* @__PURE__ */ new Map();
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    const optionName = boardStatusOptions[i];
-    if (optionName === void 0) continue;
-    const exactLane = laneIndex.byExactLabel.get(optionName);
-    if (exactLane !== void 0 && !matchedLaneKeys.has(exactLane.key)) {
-      matchedLaneKeys.add(exactLane.key);
-      laneByOptionIndex.set(i, exactLane);
-    }
-  }
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    if (laneByOptionIndex.has(i)) continue;
-    const optionName = boardStatusOptions[i];
-    if (optionName === void 0) continue;
-    const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
-    if (matchedLane !== null) {
-      matchedLaneKeys.add(matchedLane.key);
-      laneByOptionIndex.set(i, matchedLane);
-    }
-  }
-  return { laneByOptionIndex, matchedLaneKeys };
-}
-function buildStationsFromBlueprint(blueprint, boardStatusOptions) {
-  const laneIndex = indexBlueprintLanes(blueprint.lanes);
-  const { laneByOptionIndex, matchedLaneKeys } = matchOptionsToBlueprintLanes(
-    boardStatusOptions,
-    laneIndex
-  );
-  const usedStationIds = /* @__PURE__ */ new Set();
-  const stations = [];
-  const stationById = /* @__PURE__ */ new Map();
-  const boardStationByExactStatus = /* @__PURE__ */ new Map();
-  const boardOnlyLabels = [];
-  const blueprintOnlyLabels = [];
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    const optionName = boardStatusOptions[i];
-    if (optionName === void 0) continue;
-    const matchedLane = laneByOptionIndex.get(i) ?? null;
-    const station = matchedLane !== null ? buildMatchedStation(matchedLane, blueprint, laneIndex, usedStationIds) : buildBoardOnlyStation(optionName, usedStationIds, boardOnlyLabels);
-    stations.push(station);
-    stationById.set(station.id, station);
-    if (!boardStationByExactStatus.has(optionName)) {
-      boardStationByExactStatus.set(optionName, station.id);
-    }
-  }
-  for (const lane of blueprint.lanes) {
-    if (matchedLaneKeys.has(lane.key)) continue;
-    blueprintOnlyLabels.push(lane.name);
-    const station = {
-      id: lane.key,
-      code: lane.key,
-      label: lane.name,
-      phaseId: `phase-${lane.phase}`,
-      column: phaseToColumn(lane.phase),
-      presence: "blueprint-only",
-      role: lane.role,
-      cardIds: [],
-      oldestPlacedAtMs: null,
-      exits: [],
-      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-    };
-    stations.push(station);
-    stationById.set(station.id, station);
-  }
-  return {
-    stations,
-    stationById,
-    boardStationByExactStatus,
-    boardOnlyLabels,
-    blueprintOnlyLabels
-  };
-}
-function buildMatchedStation(matchedLane, blueprint, laneIndex, usedStationIds) {
-  usedStationIds.add(matchedLane.key);
-  const exits = blueprint.edges.filter((edge) => edge.from === matchedLane.key).map((edge) => ({
-    toStationId: edge.to,
-    label: laneIndex.byKey.get(edge.to)?.name ?? edge.to,
-    condition: edge.guard !== null && edge.guard.length > 0 ? `${edge.event} (${edge.guard})` : edge.event
-  }));
-  return {
-    id: matchedLane.key,
-    code: matchedLane.key,
-    label: matchedLane.name,
-    phaseId: `phase-${matchedLane.phase}`,
-    column: phaseToColumn(matchedLane.phase),
-    presence: "board-and-blueprint",
-    role: matchedLane.role,
-    cardIds: [],
-    oldestPlacedAtMs: null,
-    exits,
-    metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-  };
-}
-function buildBoardOnlyStation(optionName, usedStationIds, boardOnlyLabels) {
-  const baseSlug = slugify(optionName);
-  let candidateId = `board:${baseSlug}`;
-  let suffix = 2;
-  while (usedStationIds.has(candidateId)) {
-    candidateId = `board:${baseSlug}-${suffix}`;
-    suffix += 1;
-  }
-  usedStationIds.add(candidateId);
-  boardOnlyLabels.push(optionName);
-  const presence = "board-only";
-  return {
-    id: candidateId,
-    code: "B",
-    label: optionName,
-    phaseId: "phase-board-only",
-    column: "decisions",
-    presence,
-    role: "unknown",
-    cardIds: [],
-    oldestPlacedAtMs: null,
-    exits: [],
-    metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
   };
 }
 function placeItemsIntoCards(rawItems, boardStationByExactStatus, stationById) {
@@ -46658,85 +46539,6 @@ function summarizeFactoryTotals(stations, cards, blueprintOnlyLabels, boardOnlyL
     blueprintMismatchNote = `Board has extra status(es) not in blueprint: ${boardOnlyLabels.join(", ")}`;
   }
   return { decisionCount, discrepancyCount, blueprintMismatchNote };
-}
-function stripLeadingEmoji(raw) {
-  return raw.replace(/^[^\p{L}\p{N}]+/u, "").trim().replace(/\s+/g, " ").toLowerCase();
-}
-function slugify(raw) {
-  const slug = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  return slug.length > 0 ? slug : "status";
-}
-function phaseToColumn(phaseKey) {
-  switch (phaseKey) {
-    case "carving":
-    case "waits":
-      return "carving";
-    case "panel":
-    case "human":
-    case "dead-letters":
-    case "board-only":
-      return "decisions";
-    case "appraisal":
-    case "ready":
-    case "work":
-    case "review":
-    case "landing":
-    case "terminal":
-      return "delivery";
-    default:
-      return "delivery";
-  }
-}
-function indexBlueprintLanes(lanes) {
-  const byKey = /* @__PURE__ */ new Map();
-  const byExactLabel = /* @__PURE__ */ new Map();
-  const byLabel = /* @__PURE__ */ new Map();
-  const byName = /* @__PURE__ */ new Map();
-  const byStripped = /* @__PURE__ */ new Map();
-  for (const lane of lanes) {
-    byKey.set(lane.key, lane);
-    const exactLabel = lane.label.trim();
-    if (exactLabel.length > 0 && !byExactLabel.has(exactLabel)) {
-      byExactLabel.set(exactLabel, lane);
-    }
-    const labelKey = normalizeStatusKey(lane.label);
-    if (labelKey.length > 0 && !byLabel.has(labelKey)) {
-      byLabel.set(labelKey, lane);
-    }
-    const nameKey = normalizeStatusKey(lane.name);
-    if (nameKey.length > 0 && !byName.has(nameKey)) {
-      byName.set(nameKey, lane);
-    }
-    const strippedName = stripLeadingEmoji(lane.name);
-    if (strippedName.length > 0 && !byStripped.has(strippedName)) {
-      byStripped.set(strippedName, lane);
-    }
-    const strippedLabel = stripLeadingEmoji(lane.label);
-    if (strippedLabel.length > 0 && !byStripped.has(strippedLabel)) {
-      byStripped.set(strippedLabel, lane);
-    }
-  }
-  return { byKey, byExactLabel, byLabel, byName, byStripped };
-}
-function matchBlueprintLane(optionName, index, matchedKeys) {
-  const normalized = normalizeStatusKey(optionName);
-  if (normalized.length === 0) return null;
-  const byLabel = index.byLabel.get(normalized);
-  if (byLabel && !matchedKeys.has(byLabel.key)) {
-    return byLabel;
-  }
-  const byName = index.byName.get(normalized);
-  if (byName && !matchedKeys.has(byName.key)) {
-    return byName;
-  }
-  const stripped = stripLeadingEmoji(optionName);
-  if (stripped.length > 0) {
-    const byStripped = index.byStripped.get(stripped);
-    if (byStripped && !matchedKeys.has(byStripped.key)) {
-      return byStripped;
-    }
-  }
-  return null;
 }
 function extractBoardOwner(url) {
   const match = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/(\d+)/i.exec(url);
@@ -52514,41 +52316,6 @@ function sanitizeFactoryPictureToken(factoryId) {
 function swatchForHex(hex) {
   return SWATCH_BY_HEX.get(hex.trim().toLowerCase()) ?? null;
 }
-function looksReadable(raw) {
-  if (raw === null) return true;
-  return parseFactoryLooks(raw) !== null;
-}
-function readFactoryLooks(raw) {
-  if (raw === null) return EMPTY_FACTORY_LOOKS;
-  return parseFactoryLooks(raw) ?? EMPTY_FACTORY_LOOKS;
-}
-function serializeFactoryLooks(doc) {
-  const pairs = [];
-  for (const [id, entry] of doc.entries) {
-    const wire = [
-      ["assignedColor", entry.assignedColor],
-      ["assignedSky", entry.assignedSky]
-    ];
-    if (entry.chosenColor !== void 0) {
-      wire.push(["chosenColor", entry.chosenColor]);
-      if (entry.chosenColorSky !== void 0) {
-        wire.push(["chosenColorSky", entry.chosenColorSky]);
-      }
-    }
-    if (entry.chosenPicture !== void 0) {
-      wire.push([
-        "chosenPicture",
-        entry.chosenPicture.kind === "sky" ? { kind: "sky", slot: entry.chosenPicture.slot } : { kind: "file", file: entry.chosenPicture.file }
-      ]);
-    }
-    pairs.push([id, Object.fromEntries(wire)]);
-  }
-  return JSON.stringify(
-    { version: FACTORY_LOOKS_VERSION, factories: Object.fromEntries(pairs) },
-    null,
-    2
-  );
-}
 function assignFactoryLooks(doc, orderedIds) {
   let nextEntries = null;
   for (const rawId of orderedIds) {
@@ -52770,6 +52537,12 @@ function fitFactoryNameFontSize(name, availableWidthPx, sizesDesc) {
   }
   return fallback;
 }
+function isValidSkySlot(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value < FACTORY_SKY_COUNT;
+}
+function isValidColorId(value) {
+  return typeof value === "string" && SWATCH_BY_ID.has(value);
+}
 function swatchForColorId(id) {
   return SWATCH_BY_ID.get(id) ?? DEFAULT_SWATCH;
 }
@@ -52882,70 +52655,6 @@ function estimateProportionalWidthEm(text3) {
     }
   }
   return total;
-}
-function isValidSkySlot(value) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value < FACTORY_SKY_COUNT;
-}
-function isValidColorId(value) {
-  return typeof value === "string" && SWATCH_BY_ID.has(value);
-}
-function parsePictureChoice(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const obj = raw;
-  if (obj.kind === "sky") {
-    return isValidSkySlot(obj.slot) ? { kind: "sky", slot: obj.slot } : null;
-  }
-  if (obj.kind === "file") {
-    return typeof obj.file === "string" && isOwnedFactoryPictureFile(obj.file) ? { kind: "file", file: obj.file } : null;
-  }
-  return null;
-}
-function parseFactoryLooks(raw) {
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    const root = parsed;
-    if (root.version !== FACTORY_LOOKS_VERSION) return null;
-    if (!root.factories || typeof root.factories !== "object" || Array.isArray(root.factories)) {
-      return null;
-    }
-    const entries = /* @__PURE__ */ new Map();
-    for (const [id, item] of Object.entries(root.factories)) {
-      if (id.trim().length === 0 || !item || typeof item !== "object" || Array.isArray(item)) {
-        return null;
-      }
-      const rec = item;
-      if (!(isValidColorId(rec.assignedColor) && isValidSkySlot(rec.assignedSky))) {
-        return null;
-      }
-      let chosenColor;
-      let chosenColorSky;
-      if (rec.chosenColor !== void 0) {
-        if (!isValidColorId(rec.chosenColor)) return null;
-        chosenColor = rec.chosenColor;
-        if (rec.chosenColorSky !== void 0) {
-          if (!isValidSkySlot(rec.chosenColorSky)) return null;
-          chosenColorSky = rec.chosenColorSky;
-        }
-      }
-      let chosenPicture;
-      if (rec.chosenPicture !== void 0) {
-        const choice = parsePictureChoice(rec.chosenPicture);
-        if (choice === null) return null;
-        chosenPicture = choice;
-      }
-      entries.set(id, {
-        assignedColor: rec.assignedColor,
-        assignedSky: rec.assignedSky,
-        ...chosenColor !== void 0 ? { chosenColor } : {},
-        ...chosenColorSky !== void 0 ? { chosenColorSky } : {},
-        ...chosenPicture !== void 0 ? { chosenPicture } : {}
-      });
-    }
-    return { version: FACTORY_LOOKS_VERSION, entries };
-  } catch {
-    return null;
-  }
 }
 function samePictureChoice(a, b) {
   if (a === b) return true;
@@ -64513,6 +64222,217 @@ function renderDirectoryTile(t, peer, handlers) {
 import { h_flex as h_flex92, v_flex as v_flex82 } from "gpui-base";
 import { div as div130, svg as svg37 } from "gpui-kit";
 
+// src/mods/simian-space/model/body/moon-layout.ts
+var MOON_BASE_THETA = -0.66;
+var MOON_DIAMETER_CARD = 26;
+var MOON_MARK_OVERHANG_PX = 4;
+var MOON_CLEARANCE_PX = 4;
+var HELPER_PILL_HEIGHT_PX = 21;
+var HELPER_PILL_RESERVED_WIDTH_PX = 184;
+var MOON_LAYOUT_CACHE_MAX = 128;
+var MAX_ORBITAL_MOONS = 10;
+var MOON_BADGE_RADIUS_PX = 7;
+var MOON_BADGE_INSET_PX = 3;
+var FULL_CIRCLE = Math.PI * 2;
+var ARC_SAMPLES = 720;
+var ROTATION_STEP_RAD = Math.PI / 360;
+var moonLayoutCache = /* @__PURE__ */ new Map();
+function computeHelperPillRect(frameSize) {
+  const safeFrame = Math.max(0, Math.round(frameSize));
+  const width = Math.min(safeFrame, HELPER_PILL_RESERVED_WIDTH_PX);
+  const height = Math.min(safeFrame, HELPER_PILL_HEIGHT_PX);
+  return {
+    left: safeFrame - width,
+    top: safeFrame - height,
+    right: safeFrame,
+    bottom: safeFrame
+  };
+}
+function isMoonClearOfPill(pos, diameter, pill) {
+  const horizClear = pos.left + diameter + MOON_MARK_OVERHANG_PX + MOON_CLEARANCE_PX <= pill.left || pos.left >= pill.right + MOON_CLEARANCE_PX;
+  const vertClear = pos.top + diameter + MOON_CLEARANCE_PX <= pill.top || pos.top - MOON_MARK_OVERHANG_PX >= pill.bottom + MOON_CLEARANCE_PX;
+  return horizClear || vertClear;
+}
+function areMoonsClearOfEachOther(a, b, diameter) {
+  const half = diameter / 2;
+  const ax = a.left + half;
+  const ay = a.top + half;
+  const bx = b.left + half;
+  const by = b.top + half;
+  if (Math.hypot(ax - bx, ay - by) < diameter + MOON_CLEARANCE_PX) {
+    return false;
+  }
+  const aBadgeX = a.left + diameter - MOON_BADGE_INSET_PX;
+  const aBadgeY = a.top + MOON_BADGE_INSET_PX;
+  const bBadgeX = b.left + diameter - MOON_BADGE_INSET_PX;
+  const bBadgeY = b.top + MOON_BADGE_INSET_PX;
+  const badgeToMoonMin = MOON_BADGE_RADIUS_PX + half + MOON_CLEARANCE_PX;
+  if (Math.hypot(aBadgeX - bx, aBadgeY - by) < badgeToMoonMin) {
+    return false;
+  }
+  if (Math.hypot(bBadgeX - ax, bBadgeY - ay) < badgeToMoonMin) {
+    return false;
+  }
+  if (Math.hypot(aBadgeX - bBadgeX, aBadgeY - bBadgeY) < MOON_BADGE_RADIUS_PX * 2 + MOON_CLEARANCE_PX) {
+    return false;
+  }
+  return true;
+}
+function layoutPlanetMoons(opts) {
+  const diameter = MOON_DIAMETER_CARD;
+  const count = Math.min(MAX_ORBITAL_MOONS, Math.max(0, Math.floor(opts.moonCount)));
+  const frameSize = count === 0 ? 0 : Math.max(diameter, Math.round(opts.frameSize));
+  const hasPill = opts.hasHelperPill !== false;
+  const cacheKey = `${frameSize}:${count}:${hasPill ? 1 : 0}`;
+  const cached = moonLayoutCache.get(cacheKey);
+  if (cached !== void 0) {
+    return cached;
+  }
+  const computed = computePlanetMoons(frameSize, diameter, count, hasPill);
+  const frozen = freezeMoonLayout(computed);
+  if (moonLayoutCache.size >= MOON_LAYOUT_CACHE_MAX) {
+    const oldestKey = moonLayoutCache.keys().next().value;
+    if (oldestKey !== void 0) {
+      moonLayoutCache.delete(oldestKey);
+    }
+  }
+  moonLayoutCache.set(cacheKey, frozen);
+  return frozen;
+}
+function selectOrbitalMoons(moons, maxCount, isPriority, isSelected) {
+  const limit = Math.max(0, Math.floor(maxCount));
+  if (limit === 0 || moons.length === 0) return [];
+  if (moons.length <= limit) return [...moons];
+  const picked = /* @__PURE__ */ new Set();
+  const addMatching = (pred) => {
+    for (let i = 0; i < moons.length && picked.size < limit; i += 1) {
+      if (picked.has(i)) continue;
+      const item = moons[i];
+      if (item !== void 0 && pred(item)) {
+        picked.add(i);
+      }
+    }
+  };
+  if (isSelected) addMatching(isSelected);
+  addMatching(isPriority);
+  addMatching(() => true);
+  const orderedIndices = [...picked].sort((a, b) => a - b);
+  const result = [];
+  for (const idx of orderedIndices) {
+    const item = moons[idx];
+    if (item !== void 0) result.push(item);
+  }
+  return result;
+}
+function freezeMoonLayout(layout) {
+  const frozenPill = layout.pillRect !== null ? Object.freeze({ ...layout.pillRect }) : null;
+  const frozenPositions = Object.freeze(layout.positions.map((p) => Object.freeze({ ...p })));
+  return Object.freeze({
+    diameter: layout.diameter,
+    pillRect: frozenPill,
+    positions: frozenPositions,
+    mode: layout.mode
+  });
+}
+function moonPositionAt(frameSize, diameter, theta) {
+  const radius2 = Math.max(0, (frameSize - diameter) / 2);
+  return {
+    left: Math.round(radius2 * (1 + Math.cos(theta))),
+    top: Math.round(radius2 * (1 + Math.sin(theta))),
+    theta
+  };
+}
+function allPairsClear(positions, diameter) {
+  for (let i = 0; i < positions.length; i += 1) {
+    const a = positions[i];
+    if (!a) continue;
+    for (let j = i + 1; j < positions.length; j += 1) {
+      const b = positions[j];
+      if (b && !areMoonsClearOfEachOther(a, b, diameter)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+function positionsFit(positions, diameter, pill) {
+  if (pill !== null) {
+    for (const pos of positions) {
+      if (!isMoonClearOfPill(pos, diameter, pill)) {
+        return false;
+      }
+    }
+  }
+  return allPairsClear(positions, diameter);
+}
+function computePlanetMoons(frameSize, diameter, count, hasPill) {
+  if (count === 0) {
+    return { diameter, pillRect: null, positions: [], mode: "default" };
+  }
+  const pillRect = hasPill ? computeHelperPillRect(frameSize) : null;
+  const maxDelta = Math.PI / count;
+  const maxSteps = Math.ceil(maxDelta / ROTATION_STEP_RAD);
+  for (let step = 0; step <= maxSteps; step += 1) {
+    const absDelta = Math.min(maxDelta, step * ROTATION_STEP_RAD);
+    const deltas = step === 0 ? [0] : [-absDelta, absDelta];
+    for (const delta of deltas) {
+      const positions = [];
+      for (let i = 0; i < count; i += 1) {
+        positions.push(
+          moonPositionAt(frameSize, diameter, MOON_BASE_THETA + delta + i * FULL_CIRCLE / count)
+        );
+      }
+      if (positionsFit(positions, diameter, pillRect)) {
+        return {
+          diameter,
+          pillRect,
+          positions,
+          mode: step === 0 ? "default" : "rotated"
+        };
+      }
+    }
+  }
+  const clearFlags = [];
+  for (let i = 0; i < ARC_SAMPLES; i += 1) {
+    const theta = i * FULL_CIRCLE / ARC_SAMPLES;
+    const pos = moonPositionAt(frameSize, diameter, theta);
+    clearFlags.push(pillRect === null || isMoonClearOfPill(pos, diameter, pillRect));
+  }
+  let bestStart = -1;
+  let bestLen = 0;
+  for (let i = 0; i < ARC_SAMPLES; i += 1) {
+    if (clearFlags[i] && !clearFlags[(i - 1 + ARC_SAMPLES) % ARC_SAMPLES]) {
+      let len = 0;
+      while (len < ARC_SAMPLES && clearFlags[(i + len) % ARC_SAMPLES]) {
+        len += 1;
+      }
+      if (len > bestLen) {
+        bestLen = len;
+        bestStart = i;
+      }
+    }
+  }
+  if (bestLen === 0 && clearFlags[0]) {
+    bestStart = 0;
+    bestLen = ARC_SAMPLES;
+  }
+  if (bestLen > 0) {
+    const startRad = bestStart * FULL_CIRCLE / ARC_SAMPLES;
+    const spanRad = (bestLen - 1) * FULL_CIRCLE / ARC_SAMPLES;
+    for (let k = count; k >= 1; k -= 1) {
+      const positions = [];
+      for (let i = 0; i < k; i += 1) {
+        const theta = k === 1 ? startRad + spanRad / 2 : startRad + i * spanRad / (k - 1);
+        positions.push(moonPositionAt(frameSize, diameter, theta));
+      }
+      if (positionsFit(positions, diameter, pillRect)) {
+        return { diameter, pillRect, positions, mode: "arc" };
+      }
+    }
+  }
+  return { diameter, pillRect, positions: [], mode: "arc" };
+}
+
 // src/mods/simian-space/bodies/planet.ts
 import { div as div129, image as image13 } from "gpui-kit";
 var PLANET_TONE_COLOR = {
@@ -75957,6 +75877,171 @@ function sameTask(a, b) {
   return a.id === b.id && a.app === b.app && a.title === b.title && a.state === b.state;
 }
 
+// src/mods/simian-space/model/live/machines.ts
+function resolveMachinesAndConnections(input, spaceById, bodyMap, machineByKey) {
+  const discoveredMachineKeys = /* @__PURE__ */ new Set();
+  for (const m of input.machines) discoveredMachineKeys.add(m.name);
+  for (const s of spaceById.values()) discoveredMachineKeys.add(s.machine);
+  for (const d of bodyMap.values()) discoveredMachineKeys.add(d.machineKey);
+  const orderedMachineKeys = [];
+  if (discoveredMachineKeys.has(null)) {
+    orderedMachineKeys.push(null);
+  }
+  for (const key of discoveredMachineKeys) {
+    if (key !== null) {
+      orderedMachineKeys.push(key);
+    }
+  }
+  const connectionByMachineId = /* @__PURE__ */ new Map();
+  for (const machineKey2 of orderedMachineKeys) {
+    connectionByMachineId.set(
+      machineIdOf(machineKey2),
+      connectionStateOf(machineByKey.get(machineKey2))
+    );
+  }
+  return { orderedMachineKeys, connectionByMachineId };
+}
+function aggregateCounts(allBodies, connectionByMachineId) {
+  const systemCounts = /* @__PURE__ */ new Map();
+  const machineCounts = /* @__PURE__ */ new Map();
+  const ensureSystemCounts = (systemId) => {
+    let sc = systemCounts.get(systemId);
+    if (sc === void 0) {
+      sc = {
+        planetIds: [],
+        moonCount: 0,
+        liveWorkingCount: 0,
+        lastKnownWorkingCount: 0,
+        attentionCount: 0,
+        unavailableAttentionCount: 0
+      };
+      systemCounts.set(systemId, sc);
+    }
+    return sc;
+  };
+  const ensureMachineCounts = (machineId) => {
+    let mc = machineCounts.get(machineId);
+    if (mc === void 0) {
+      mc = { liveWorkingCount: 0, lastKnownWorkingCount: 0, attentionCount: 0, totalAgents: 0 };
+      machineCounts.set(machineId, mc);
+    }
+    return mc;
+  };
+  for (const b of allBodies) {
+    const sc = ensureSystemCounts(b.systemId);
+    if (b.role === "planet") {
+      sc.planetIds.push(b.id);
+    } else {
+      sc.moonCount += 1;
+    }
+    const hostUnavailable = connectionByMachineId.get(b.machineId) === "unavailable";
+    if (b.status === "working") {
+      if (hostUnavailable) sc.lastKnownWorkingCount += 1;
+      else sc.liveWorkingCount += 1;
+    }
+    const ownMachine = ensureMachineCounts(b.machineId);
+    ownMachine.totalAgents += 1;
+    if (b.status === "working") {
+      if (hostUnavailable) ownMachine.lastKnownWorkingCount += 1;
+      else ownMachine.liveWorkingCount += 1;
+    }
+    if (b.status === "blocked") {
+      sc.attentionCount += 1;
+      if (hostUnavailable) {
+        sc.unavailableAttentionCount += 1;
+      }
+      ensureMachineCounts(b.placedMachineId).attentionCount += 1;
+    }
+  }
+  return { systemCounts, machineCounts };
+}
+function buildLiveSystems(spaceById, orderedMachineKeys, unassignedMachines, systemCounts) {
+  const systems = [];
+  for (const space of spaceById.values()) {
+    const sysId = spaceSystemIdOf(space.id);
+    const machineId = machineIdOf(space.machine);
+    const folder = space.folder !== null && space.folder.length > 0 ? space.folder : null;
+    systems.push(
+      makeSystem(
+        {
+          id: sysId,
+          machineId,
+          machineName: machineLabelOf(space.machine),
+          name: space.name,
+          named: space.named,
+          unassigned: false,
+          folder,
+          branch: space.branch,
+          active: space.active
+        },
+        systemCounts.get(sysId)
+      )
+    );
+  }
+  for (const machineKey2 of orderedMachineKeys) {
+    if (!unassignedMachines.has(machineKey2)) continue;
+    const machineId = machineIdOf(machineKey2);
+    const sysId = unassignedSystemIdOf(machineId);
+    systems.push(
+      makeSystem(
+        {
+          id: sysId,
+          machineId,
+          machineName: machineLabelOf(machineKey2),
+          name: "Unassigned",
+          named: false,
+          unassigned: true,
+          folder: null,
+          branch: null,
+          active: false
+        },
+        systemCounts.get(sysId)
+      )
+    );
+  }
+  return systems;
+}
+function buildLiveMachines(orderedMachineKeys, connectionByMachineId, systems, machineCounts) {
+  const systemIdsByMachine = /* @__PURE__ */ new Map();
+  for (const sys of systems) {
+    const list = systemIdsByMachine.get(sys.machineId);
+    if (list !== void 0) {
+      list.push(sys.id);
+    } else {
+      systemIdsByMachine.set(sys.machineId, [sys.id]);
+    }
+  }
+  return orderedMachineKeys.map((machineKey2) => {
+    const machineId = machineIdOf(machineKey2);
+    const connection = connectionByMachineId.get(machineId) ?? "unknown";
+    const counts = machineCounts.get(machineId);
+    return {
+      id: machineId,
+      machineKey: machineKey2,
+      displayName: machineLabelOf(machineKey2),
+      connection,
+      lastSeenMs: null,
+      systemIds: systemIdsByMachine.get(machineId) ?? [],
+      liveWorkingCount: counts?.liveWorkingCount ?? 0,
+      lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
+      attentionCount: counts?.attentionCount ?? 0,
+      totalAgents: counts?.totalAgents ?? 0,
+      gpuUtilization: null
+    };
+  });
+}
+function makeSystem(base, counts) {
+  return {
+    ...base,
+    planetIds: counts?.planetIds ?? [],
+    moonCount: counts?.moonCount ?? 0,
+    liveWorkingCount: counts?.liveWorkingCount ?? 0,
+    lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
+    attentionCount: counts?.attentionCount ?? 0,
+    unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0
+  };
+}
+
 // src/mods/simian-space/model/live/snapshot.ts
 function buildLiveSnapshot(input, nowMs, usageByAddress, usage = "on", talks, talkCoverageByAddress) {
   const indexes = indexLiveInputs(input);
@@ -76255,169 +76340,6 @@ function mapRootPlanets(allBodies, bodyById) {
     body.rootPlanetId = current.id;
   }
   return rootPlanetByBodyId;
-}
-function resolveMachinesAndConnections(input, spaceById, bodyMap, machineByKey) {
-  const discoveredMachineKeys = /* @__PURE__ */ new Set();
-  for (const m of input.machines) discoveredMachineKeys.add(m.name);
-  for (const s of spaceById.values()) discoveredMachineKeys.add(s.machine);
-  for (const d of bodyMap.values()) discoveredMachineKeys.add(d.machineKey);
-  const orderedMachineKeys = [];
-  if (discoveredMachineKeys.has(null)) {
-    orderedMachineKeys.push(null);
-  }
-  for (const key of discoveredMachineKeys) {
-    if (key !== null) {
-      orderedMachineKeys.push(key);
-    }
-  }
-  const connectionByMachineId = /* @__PURE__ */ new Map();
-  for (const machineKey2 of orderedMachineKeys) {
-    connectionByMachineId.set(
-      machineIdOf(machineKey2),
-      connectionStateOf(machineByKey.get(machineKey2))
-    );
-  }
-  return { orderedMachineKeys, connectionByMachineId };
-}
-function aggregateCounts(allBodies, connectionByMachineId) {
-  const systemCounts = /* @__PURE__ */ new Map();
-  const machineCounts = /* @__PURE__ */ new Map();
-  const ensureSystemCounts = (systemId) => {
-    let sc = systemCounts.get(systemId);
-    if (sc === void 0) {
-      sc = {
-        planetIds: [],
-        moonCount: 0,
-        liveWorkingCount: 0,
-        lastKnownWorkingCount: 0,
-        attentionCount: 0,
-        unavailableAttentionCount: 0
-      };
-      systemCounts.set(systemId, sc);
-    }
-    return sc;
-  };
-  const ensureMachineCounts = (machineId) => {
-    let mc = machineCounts.get(machineId);
-    if (mc === void 0) {
-      mc = { liveWorkingCount: 0, lastKnownWorkingCount: 0, attentionCount: 0, totalAgents: 0 };
-      machineCounts.set(machineId, mc);
-    }
-    return mc;
-  };
-  for (const b of allBodies) {
-    const sc = ensureSystemCounts(b.systemId);
-    if (b.role === "planet") {
-      sc.planetIds.push(b.id);
-    } else {
-      sc.moonCount += 1;
-    }
-    const hostUnavailable = connectionByMachineId.get(b.machineId) === "unavailable";
-    if (b.status === "working") {
-      if (hostUnavailable) sc.lastKnownWorkingCount += 1;
-      else sc.liveWorkingCount += 1;
-    }
-    const ownMachine = ensureMachineCounts(b.machineId);
-    ownMachine.totalAgents += 1;
-    if (b.status === "working") {
-      if (hostUnavailable) ownMachine.lastKnownWorkingCount += 1;
-      else ownMachine.liveWorkingCount += 1;
-    }
-    if (b.status === "blocked") {
-      sc.attentionCount += 1;
-      if (hostUnavailable) {
-        sc.unavailableAttentionCount += 1;
-      }
-      ensureMachineCounts(b.placedMachineId).attentionCount += 1;
-    }
-  }
-  return { systemCounts, machineCounts };
-}
-function makeSystem(base, counts) {
-  return {
-    ...base,
-    planetIds: counts?.planetIds ?? [],
-    moonCount: counts?.moonCount ?? 0,
-    liveWorkingCount: counts?.liveWorkingCount ?? 0,
-    lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
-    attentionCount: counts?.attentionCount ?? 0,
-    unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0
-  };
-}
-function buildLiveSystems(spaceById, orderedMachineKeys, unassignedMachines, systemCounts) {
-  const systems = [];
-  for (const space of spaceById.values()) {
-    const sysId = spaceSystemIdOf(space.id);
-    const machineId = machineIdOf(space.machine);
-    const folder = space.folder !== null && space.folder.length > 0 ? space.folder : null;
-    systems.push(
-      makeSystem(
-        {
-          id: sysId,
-          machineId,
-          machineName: machineLabelOf(space.machine),
-          name: space.name,
-          named: space.named,
-          unassigned: false,
-          folder,
-          branch: space.branch,
-          active: space.active
-        },
-        systemCounts.get(sysId)
-      )
-    );
-  }
-  for (const machineKey2 of orderedMachineKeys) {
-    if (!unassignedMachines.has(machineKey2)) continue;
-    const machineId = machineIdOf(machineKey2);
-    const sysId = unassignedSystemIdOf(machineId);
-    systems.push(
-      makeSystem(
-        {
-          id: sysId,
-          machineId,
-          machineName: machineLabelOf(machineKey2),
-          name: "Unassigned",
-          named: false,
-          unassigned: true,
-          folder: null,
-          branch: null,
-          active: false
-        },
-        systemCounts.get(sysId)
-      )
-    );
-  }
-  return systems;
-}
-function buildLiveMachines(orderedMachineKeys, connectionByMachineId, systems, machineCounts) {
-  const systemIdsByMachine = /* @__PURE__ */ new Map();
-  for (const sys of systems) {
-    const list = systemIdsByMachine.get(sys.machineId);
-    if (list !== void 0) {
-      list.push(sys.id);
-    } else {
-      systemIdsByMachine.set(sys.machineId, [sys.id]);
-    }
-  }
-  return orderedMachineKeys.map((machineKey2) => {
-    const machineId = machineIdOf(machineKey2);
-    const connection = connectionByMachineId.get(machineId) ?? "unknown";
-    const counts = machineCounts.get(machineId);
-    return {
-      id: machineId,
-      machineKey: machineKey2,
-      displayName: machineLabelOf(machineKey2),
-      connection,
-      lastSeenMs: null,
-      systemIds: systemIdsByMachine.get(machineId) ?? [],
-      liveWorkingCount: counts?.liveWorkingCount ?? 0,
-      lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
-      attentionCount: counts?.attentionCount ?? 0,
-      totalAgents: counts?.totalAgents ?? 0,
-      gpuUtilization: null
-    };
-  });
 }
 function buildLiveAttentionQueue(allBodies, bodyById) {
   return allBodies.filter((b) => b.status === "blocked").sort((a, b) => {
@@ -77473,7 +77395,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "d1e1cea377d26d1e" : "source";
+var BUILD_MARK = true ? "7bbb08f207ba2088" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -79167,7 +79089,8 @@ function buttonAt(p, mark, side, id, place3 = {}) {
   const { left = mark.x - side / 2, top = mark.y - side / 2, height = side, suns } = place3;
   const elId = id + mark.site.key;
   const el = div152().absolute().left(left).top(top).w(side).h(height).id(elId).cursor_pointer();
-  if (place3.hint !== false && !p.hoveredMessage) el.tooltip(mark.tooltip ?? mark.site.name);
+  if (p.hoveredMessage) return el;
+  if (place3.hint !== false) el.tooltip(mark.tooltip ?? mark.site.name);
   return onPressClick(
     el,
     elId,
@@ -84350,6 +84273,101 @@ function agentsKey(agents3) {
 import { exists, mkdir as mkdir4, readdir as readdir3, readFile, unlink as unlink3, writeFile as writeFile2 } from "fs/promises";
 import { appHome as appHome7, checking as checking8, pickFiles } from "herdr";
 import { join as join5 } from "path";
+
+// src/mods/simian-space/model/factory/looks-file.ts
+function looksReadable(raw) {
+  if (raw === null) return true;
+  return parseFactoryLooks(raw) !== null;
+}
+function readFactoryLooks(raw) {
+  if (raw === null) return EMPTY_FACTORY_LOOKS;
+  return parseFactoryLooks(raw) ?? EMPTY_FACTORY_LOOKS;
+}
+function serializeFactoryLooks(doc) {
+  const pairs = [];
+  for (const [id, entry] of doc.entries) {
+    const wire = [
+      ["assignedColor", entry.assignedColor],
+      ["assignedSky", entry.assignedSky]
+    ];
+    if (entry.chosenColor !== void 0) {
+      wire.push(["chosenColor", entry.chosenColor]);
+      if (entry.chosenColorSky !== void 0) {
+        wire.push(["chosenColorSky", entry.chosenColorSky]);
+      }
+    }
+    if (entry.chosenPicture !== void 0) {
+      wire.push([
+        "chosenPicture",
+        entry.chosenPicture.kind === "sky" ? { kind: "sky", slot: entry.chosenPicture.slot } : { kind: "file", file: entry.chosenPicture.file }
+      ]);
+    }
+    pairs.push([id, Object.fromEntries(wire)]);
+  }
+  return JSON.stringify(
+    { version: FACTORY_LOOKS_VERSION, factories: Object.fromEntries(pairs) },
+    null,
+    2
+  );
+}
+function parsePictureChoice(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw;
+  if (obj.kind === "sky") {
+    return isValidSkySlot(obj.slot) ? { kind: "sky", slot: obj.slot } : null;
+  }
+  if (obj.kind === "file") {
+    return typeof obj.file === "string" && isOwnedFactoryPictureFile(obj.file) ? { kind: "file", file: obj.file } : null;
+  }
+  return null;
+}
+function parseFactoryLooks(raw) {
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const root = parsed;
+    if (root.version !== FACTORY_LOOKS_VERSION) return null;
+    if (!root.factories || typeof root.factories !== "object" || Array.isArray(root.factories)) {
+      return null;
+    }
+    const entries = /* @__PURE__ */ new Map();
+    for (const [id, item] of Object.entries(root.factories)) {
+      if (id.trim().length === 0 || !item || typeof item !== "object" || Array.isArray(item)) {
+        return null;
+      }
+      const rec = item;
+      if (!(isValidColorId(rec.assignedColor) && isValidSkySlot(rec.assignedSky))) {
+        return null;
+      }
+      let chosenColor;
+      let chosenColorSky;
+      if (rec.chosenColor !== void 0) {
+        if (!isValidColorId(rec.chosenColor)) return null;
+        chosenColor = rec.chosenColor;
+        if (rec.chosenColorSky !== void 0) {
+          if (!isValidSkySlot(rec.chosenColorSky)) return null;
+          chosenColorSky = rec.chosenColorSky;
+        }
+      }
+      let chosenPicture;
+      if (rec.chosenPicture !== void 0) {
+        const choice = parsePictureChoice(rec.chosenPicture);
+        if (choice === null) return null;
+        chosenPicture = choice;
+      }
+      entries.set(id, {
+        assignedColor: rec.assignedColor,
+        assignedSky: rec.assignedSky,
+        ...chosenColor !== void 0 ? { chosenColor } : {},
+        ...chosenColorSky !== void 0 ? { chosenColorSky } : {},
+        ...chosenPicture !== void 0 ? { chosenPicture } : {}
+      });
+    }
+    return { version: FACTORY_LOOKS_VERSION, entries };
+  } catch {
+    return null;
+  }
+}
 
 // src/mods/simian-space/model/utf8-decode.ts
 function decodeUtf8Strict(bytes) {
@@ -97057,7 +97075,10 @@ function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home) {
     focused: focusedId === "rail-board-setup",
     headerZone: sectionEyebrow(t, "Factories"),
     contentZone: div169().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home.line),
-    footerZone: div169().text_size(TEXT_SIZE.caption).text_color(home.settings ? t.link : t.textDim).truncate().child(home.detail),
+    footerZone: h_flex115().items_center().gap(SPACE.s4).text_size(TEXT_SIZE.caption).text_color(home.settings ? t.link : t.textDim).child(div169().min_w(SPACE.s0).truncate().child(home.detail)).when(
+      home.settings,
+      (row) => row.child(svg44(ICONS.chevronRight).size(ICON_SIZE.sm).flex_none().text_color(t.link))
+    ),
     onClick: (cx) => home.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
   });
 }
@@ -97463,7 +97484,8 @@ function renderScanCluster(props2, focusedId) {
     visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id).map(
       (s) => toggleChip(t, {
         id: `scan-${s.id}`,
-        label: cycleScans ? `${s.label} ›` : s.label,
+        label: s.label,
+        trailingIcon: cycleScans ? ICONS.chevronRight : void 0,
         active: scan === s.id,
         icon: iconOnly || s.id === "activity" || s.id === "attention" ? SCAN_ICONS[s.id] : null,
         iconOnly,

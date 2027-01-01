@@ -37,6 +37,8 @@ export interface ToggleChipOptions {
   badge?: ToggleChipBadge | null;
   /** A second count with its own icon, in the color of the label. */
   second?: { readonly icon: string; readonly label: string } | undefined;
+  /** An icon behind the label, for a chip whose press leads on to the next one. */
+  trailingIcon?: string | undefined;
   /** Backwards-compatible alias for `size: 'sm'`. */
   compact?: boolean;
   focused?: boolean;
@@ -87,7 +89,14 @@ export function toggleChip(t: UiTokens, options: ToggleChipOptions): NativeEleme
   const { second } = options;
   if (options.iconOnly === true && icon !== null) {
     pill.accessibility_label([options.label, ...(second ? [second.label] : [])].join(' · '));
-  } else pill.child(options.label);
+  } else {
+    pill.child(options.label);
+    if (options.trailingIcon !== undefined) {
+      pill.child(
+        svg(options.trailingIcon).size(sizeSpec.iconSize).flex_none().text_color(textColor),
+      );
+    }
+  }
   if (second !== undefined) {
     pill
       .child(svg(second.icon).size(sizeSpec.iconSize).flex_none().text_color(textColor))

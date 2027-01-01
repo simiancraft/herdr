@@ -502,7 +502,9 @@ function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string, place: 
   const { left = mark.x - side / 2, top = mark.y - side / 2, height = side, suns } = place;
   const elId = id + mark.site.key;
   const el = div().absolute().left(left).top(top).w(side).h(height).id(elId).cursor_pointer();
-  if (place.hint !== false && !p.hoveredMessage) el.tooltip(mark.tooltip ?? mark.site.name);
+  // A message that passes below this shows its text now, and a press means what shows its text.
+  if (p.hoveredMessage) return el;
+  if (place.hint !== false) el.tooltip(mark.tooltip ?? mark.site.name);
   return onPressClick(
     el,
     elId,
