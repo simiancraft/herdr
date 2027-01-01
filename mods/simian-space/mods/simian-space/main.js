@@ -39933,10 +39933,10 @@ var AgentTurning = class {
         this.streams.delete(key);
       }
     this.look();
-    const ranked = [...this.streams.values()].filter((s) => s.wanted && s.isInSight).sort(
+    const ranked2 = [...this.streams.values()].filter((s) => s.wanted && s.isInSight).sort(
       (a, b) => Number(b.selected) - Number(a.selected) || b.drawn - a.drawn || Number(b.running) - Number(a.running)
     );
-    const admitted = new Set(ranked.slice(0, MAX_STREAMS));
+    const admitted = new Set(ranked2.slice(0, MAX_STREAMS));
     for (const s of this.streams.values()) s.admitted = admitted.has(s);
     this.start(cx);
     const now = this.pipeline.now();
@@ -50078,15 +50078,15 @@ function describeTrendReading(options, plot, x) {
 }
 function renderTrendReading(context, options, plot, shapes, x, onRowPress) {
   const format = readingFormat(options, x);
-  const ranked = rankLines(options, plot, x);
-  const texts = ranked.map(({ line, value }) => format(value, line.id));
+  const ranked2 = rankLines(options, plot, x);
+  const texts = ranked2.map(({ line, value }) => format(value, line.id));
   const title2 = readingTitle(options, x);
   const note = options.readingNote?.(x);
   const guideX = xToColumn(plot, x);
   const events = eventTexts(plot, x);
   if (options.footnote !== void 0) events.push(options.footnote);
   const widest = (words) => words.reduce((most, word) => Math.max(most, word.length), 0) * SMALL_CHAR2;
-  const rowWidth2 = RANK + CHART_TOOLTIP_MARK_SIZE + 3 * COLUMN_SPACE + widest(ranked.map(({ line }) => line.label)) + widest(texts);
+  const rowWidth2 = RANK + CHART_TOOLTIP_MARK_SIZE + 3 * COLUMN_SPACE + widest(ranked2.map(({ line }) => line.label)) + widest(texts);
   const titleWidth = widest([note === void 0 ? title2 : `${title2}  ${note}`]);
   const beside = Math.max(guideX, plot.width - guideX) - OFFSET;
   const width = Math.floor(
@@ -50104,16 +50104,16 @@ function renderTrendReading(context, options, plot, shapes, x, onRowPress) {
   const frame3 = BORDERS + TITLE_BAR + LIST_PADDING;
   const room = plot.height - frame3;
   const eventText = events.join(" · ");
-  const roomy = ranked.length * ROW <= room - footerHeight(eventText);
-  const fits = roomy || ranked.length * DENSE_ROW <= room - footerHeight(eventText);
+  const roomy = ranked2.length * ROW <= room - footerHeight(eventText);
+  const fits = roomy || ranked2.length * DENSE_ROW <= room - footerHeight(eventText);
   const footerFor = (hidden) => [hidden > 0 ? `${hidden} more` : "", eventText].filter((text3) => text3 !== "").join(" · ");
-  const strong = ranked.findIndex(({ line }) => line.emphasis === "strong");
-  const ranks = fits ? ranked.map((_line, rank) => rank) : chooseReadingRows(
-    ranked.length,
-    (room - footerHeight(footerFor(ranked.length))) / DENSE_ROW,
+  const strong = ranked2.findIndex(({ line }) => line.emphasis === "strong");
+  const ranks = fits ? ranked2.map((_line, rank) => rank) : chooseReadingRows(
+    ranked2.length,
+    (room - footerHeight(footerFor(ranked2.length))) / DENSE_ROW,
     strong === -1 ? null : strong
   );
-  const footer = footerFor(ranked.length - ranks.length);
+  const footer = footerFor(ranked2.length - ranks.length);
   const withRanks = options.readingRanks === true || !fits;
   const placement = placeReadingPanel({
     guideX,
@@ -50134,7 +50134,7 @@ function renderTrendReading(context, options, plot, shapes, x, onRowPress) {
     footer,
     onRowPress,
     rows: ranks.flatMap((rank) => {
-      const entry = ranked[rank];
+      const entry = ranked2[rank];
       if (entry === void 0) return [];
       const { line } = entry;
       return [
@@ -50158,11 +50158,11 @@ function readingFormat(options, x) {
   return formatReading === void 0 ? (value) => format(value) : (value, lineId) => formatReading(value, x, lineId, "reading");
 }
 function rankLines(options, plot, x) {
-  const ranked = options.lines.flatMap((line, index) => {
+  const ranked2 = options.lines.flatMap((line, index) => {
     const vertex = readLineAt(line, plot, index, x);
     return vertex === null ? [] : [{ line, value: vertex.value }];
   });
-  return ranked.sort((a, b) => b.value - a.value);
+  return ranked2.sort((a, b) => b.value - a.value);
 }
 function readingTitle(options, x) {
   return (options.formatX ?? formatChartNumber)(x);
@@ -51296,7 +51296,7 @@ function historyStart({ record, completeFromMs }) {
 function createLifeScoreReader() {
   const scored = /* @__PURE__ */ new WeakMap();
   const passed = /* @__PURE__ */ new WeakMap();
-  let ranked = null;
+  let ranked2 = null;
   let may = OPEN;
   let pending2 = false;
   const keep2 = (store, key, make) => {
@@ -51336,8 +51336,8 @@ function createLifeScoreReader() {
   };
   const placeOf3 = (entries, self, axis) => {
     const key = [axis, self, ...entries];
-    if (ranked?.key.length === key.length && ranked.key.every((part2, i) => part2 === key[i])) {
-      return ranked.rank;
+    if (ranked2?.key.length === key.length && ranked2.key.every((part2, i) => part2 === key[i])) {
+      return ranked2.rank;
     }
     if (!may()) {
       pending2 = true;
@@ -51351,7 +51351,7 @@ function createLifeScoreReader() {
     const of = ranks.filter((rank) => rank.place !== null).length;
     const day = Math.floor((atMs - racer.birthMs) / DAY_MS2);
     const found = mine === null || of < 2 ? null : { place: mine, of, day, atMs };
-    ranked = { key, rank: found };
+    ranked2 = { key, rank: found };
     return found;
   };
   return (subjects, openedId, metric2, axis, gate = OPEN) => {
@@ -52769,6 +52769,10 @@ function renderLifeFlow(props2, width) {
 }
 
 // src/mods/simian-space/model/factory/looks.ts
+function pictureSignature(look) {
+  if (!look) return "auto";
+  return look.picture.kind === "file" ? `file:${look.picture.file}` : `sky:${look.picture.slot}`;
+}
 var FACTORY_LOOKS_VERSION = 1;
 var FACTORY_SKY_COUNT = 16;
 var FACTORY_LOOKS_DIR = "data/simian-space/looks";
@@ -77746,7 +77750,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "997321be98def1f1" : "source";
+var BUILD_MARK = true ? "29000d4dc43d2db8" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -93092,7 +93096,7 @@ function buildGlintSpecsFromStars(stars) {
 function pickColoredHeroIndices(stars, limit) {
   const chosen = /* @__PURE__ */ new Set();
   if (limit <= 0 || stars.length === 0) return chosen;
-  const ranked = stars.map((star2, index) => ({
+  const ranked2 = stars.map((star2, index) => ({
     index,
     spectrum: star2.spectrum,
     prominence: star2.radius * 0.6 + star2.brightness * 0.4
@@ -93100,10 +93104,10 @@ function pickColoredHeroIndices(stars, limit) {
   const preferredOrder = [4, 3, 0, 1, 2];
   for (const spec of preferredOrder) {
     if (chosen.size >= limit) break;
-    const hit = ranked.find((r) => r.spectrum === spec && !chosen.has(r.index));
+    const hit = ranked2.find((r) => r.spectrum === spec && !chosen.has(r.index));
     if (hit !== void 0) chosen.add(hit.index);
   }
-  for (const entry of ranked) {
+  for (const entry of ranked2) {
     if (chosen.size >= limit) break;
     chosen.add(entry.index);
   }
@@ -93428,6 +93432,53 @@ function factorySkySlotRecipe(slot) {
   };
 }
 
+// src/mods/simian-space/runtime/kept-skies.ts
+var KEPT = 8;
+var KeptSkies = class {
+  /** The longest unused first, as in `cards`. */
+  places = [];
+  cards = [];
+  prefs;
+  width = 0;
+  height = 0;
+  looks;
+  pictures = "";
+  /** Forgets every sky when the settings, the window's size, or a factory's picture changed. */
+  settle(prefs, width, height, looks2) {
+    const pictures = looks2 === this.looks ? this.pictures : signatures(looks2);
+    if (prefs !== this.prefs || width !== this.width || height !== this.height || pictures !== this.pictures)
+      this.clear();
+    this.prefs = prefs;
+    this.width = width;
+    this.height = height;
+    this.looks = looks2;
+    this.pictures = pictures;
+  }
+  /** Notes the skies on the screen, the top one last, and returns the others to keep unseen. */
+  besides(place3, cards) {
+    this.places = ranked(this.places, place3);
+    this.cards = ranked(this.cards, cards);
+    return [.../* @__PURE__ */ new Set([...this.places, ...this.cards])].filter(
+      (path) => !(place3.includes(path) || cards.includes(path))
+    );
+  }
+  clear() {
+    this.places = [];
+    this.cards = [];
+  }
+};
+function ranked(paths, shown) {
+  const now = [...new Set(shown)];
+  const others = paths.filter((path) => !now.includes(path));
+  const room = Math.max(0, KEPT - now.length);
+  return [...others.slice(Math.max(0, others.length - room)), ...now];
+}
+function signatures(looks2) {
+  let text3 = "";
+  for (const [id, look] of looks2 ?? []) text3 += `${id}/${pictureSignature(look)}|`;
+  return text3;
+}
+
 // src/mods/simian-space/runtime/place-skies.ts
 var defaults = readBackgrounds(null);
 var BASE_FADE_MS = Math.max(simianSpaceTokens().motion.skyMs, 360);
@@ -93449,6 +93500,7 @@ var PlaceSkies = class {
   overlays = [];
   starReveal = null;
   sequence = 0;
+  kept = new KeptSkies();
   cleanupAt = 0;
   pending = null;
   key = null;
@@ -93527,6 +93579,7 @@ var PlaceSkies = class {
         };
       }
     }
+    this.kept.settle(prefs, this.viewportWidth, this.viewportHeight, factoryLooks);
     const resolvedBase = this.base ?? (scene === "cygnus" ? "mods/simian-space/sky-cinder-base.svg" : null);
     const topPath = this.overlays.at(-1)?.path ?? resolvedBase;
     const anyCustom = isOwnFactoryPictureAsset(resolvedBase) || this.overlays.some((layer2) => isOwnFactoryPictureAsset(layer2.path));
@@ -93544,6 +93597,10 @@ var PlaceSkies = class {
       phase: this.meteor.phase,
       onMounted: (cx) => this.launchMeteor(this.meteor?.plan.sequence ?? 0, cx)
     } : null;
+    const plain = `mods/simian-space/sky-${scene}-base.svg`;
+    const shown = scene === "plain" ? [] : [resolvedBase ?? plain, ...this.overlays.map((layer2) => layer2.path ?? plain)];
+    const preload = image21?.preload ?? null;
+    if (preload !== null) shown.unshift(preload);
     return {
       scene,
       palette: this.activePalette,
@@ -93553,7 +93610,8 @@ var PlaceSkies = class {
       shootingStar,
       customPicture: anyCustom,
       topCustomPicture,
-      preload: image21?.preload ?? null,
+      kept: this.closed ? [] : this.kept.besides(shown, [...this.visit?.paths.values() ?? []]),
+      preload,
       loaded: (cx) => image21?.loaded(cx)
     };
   }
@@ -93800,6 +93858,7 @@ var PlaceSkies = class {
     this.closed = true;
     this.visit = null;
     this.slotGallery = null;
+    this.kept.clear();
     this.overlays = [];
     this.starReveal = null;
     this.meteor = null;
@@ -93809,10 +93868,6 @@ var PlaceSkies = class {
     this.path = null;
   }
 };
-function pictureSignature(look) {
-  if (!look) return "auto";
-  return look.picture.kind === "file" ? `file:${look.picture.file}` : `sky:${look.picture.slot}`;
-}
 function destination2(snapshot, camera, factoryLook) {
   if (camera.tab === "factories") {
     if (camera.factoryId === null) return null;
@@ -97826,6 +97881,7 @@ function renderCloseOverlayButton(props2, focusedId) {
 }
 
 // src/mods/simian-space/views/shell/index.ts
+var KEPT_SIZE = 1;
 function renderWorkspaceShell(props2) {
   const { shellProps, viewportWidth, viewportHeight, buildHudOverlay } = props2;
   const { t, narrowWindow } = shellProps;
@@ -97885,6 +97941,8 @@ function renderWorkspaceShell(props2) {
       );
     }
   }
+  for (const path of props2.placeSky?.kept ?? [])
+    skyZone.child(image20(path).id(`sky-kept-${path}`).absolute().size(KEPT_SIZE).invisible());
   const pending2 = props2.placeSky?.preload;
   if (pending2) {
     const hidden = 0;

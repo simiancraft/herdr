@@ -18,10 +18,15 @@ import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts'
 import { isWindowVisible } from '../io/herdr.ts';
 import { PlaceSkyStore } from '../io/place-skies.ts';
 import { type Backgrounds, ownSky, readBackgrounds } from '../model/backgrounds.ts';
-import { FACTORY_SKY_COUNT, type ResolvedFactoryLook } from '../model/factory/looks.ts';
+import {
+  FACTORY_SKY_COUNT,
+  pictureSignature,
+  type ResolvedFactoryLook,
+} from '../model/factory/looks.ts';
 import type { Camera } from '../model/nav/state.ts';
 import type { SimianSpaceSnapshot } from '../model/types.ts';
 import { isOwnFactoryPictureAsset } from './factory-looks-view.ts';
+import { KeptSkies } from './kept-skies.ts';
 
 const defaults = readBackgrounds(null);
 const BASE_FADE_MS = Math.max(simianSpaceTokens().motion.skyMs, 360);
@@ -63,6 +68,7 @@ export class PlaceSkies {
   private overlays: SkyBlendLayer[] = [];
   private starReveal: StarRevealBreath | null = null;
   private sequence = 0;
+  private readonly kept = new KeptSkies();
   private cleanupAt = 0;
   private pending: Request | null = null;
   private key: string | null = null;
@@ -162,6 +168,7 @@ export class PlaceSkies {
       }
     }
 
+    this.kept.settle(prefs, this.viewportWidth, this.viewportHeight, factoryLooks);
     const resolvedBase =
       this.base ?? (scene === 'cygnus' ? 'mods/simian-space/sky-cinder-base.svg' : null);
     const topPath = this.overlays.at(-1)?.path ?? resolvedBase;
@@ -190,6 +197,14 @@ export class PlaceSkies {
           }
         : null;
 
+    const plain = `mods/simian-space/sky-${scene}-base.svg`;
+    const shown =
+      scene === 'plain'
+        ? []
+        : [resolvedBase ?? plain, ...this.overlays.map((layer) => layer.path ?? plain)];
+    const preload = image?.preload ?? null;
+    if (preload !== null) shown.unshift(preload);
+
     return {
       scene,
       palette: this.activePalette,
@@ -199,7 +214,8 @@ export class PlaceSkies {
       shootingStar,
       customPicture: anyCustom,
       topCustomPicture,
-      preload: image?.preload ?? null,
+      kept: this.closed ? [] : this.kept.besides(shown, [...(this.visit?.paths.values() ?? [])]),
+      preload,
       loaded: (cx: Context) => image?.loaded(cx),
     };
   }
@@ -493,6 +509,7 @@ export class PlaceSkies {
     this.closed = true;
     this.visit = null;
     this.slotGallery = null;
+    this.kept.clear();
     this.overlays = [];
     this.starReveal = null;
     this.meteor = null;
@@ -501,11 +518,6 @@ export class PlaceSkies {
     this.pending = null;
     this.path = null;
   }
-}
-
-function pictureSignature(look: ResolvedFactoryLook | undefined): string {
-  if (!look) return 'auto';
-  return look.picture.kind === 'file' ? `file:${look.picture.file}` : `sky:${look.picture.slot}`;
 }
 
 function destination(
