@@ -16,7 +16,7 @@ import {
 } from './config.ts';
 import { newSalt, repositoriesArgument } from './repository-digests.ts';
 import { buildAgentTrail, mergeTrailFiles, type TrailFiles } from './trail-build.ts';
-import { type ParsedTrailFile, type ParsedTrailRun, parseTrailStdout } from './trail-parse.ts';
+import { type ParsedTrailFile, type ParsedTrailRun, parseTrailParts } from './trail-parse.ts';
 import {
   AGENT_TRAIL_BUDGET_MS,
   AGENT_TRAIL_MAX_AGENTS,
@@ -147,7 +147,7 @@ export class AgentTrailPoller {
       const generation = this.generation;
       host.spawn(async (asyncHost) => {
         try {
-          if (await this.read(batch, generation)) asyncHost.notify();
+          if (await this.read(batch, generation, asyncHost)) asyncHost.notify();
         } finally {
           // Held through a reset, so a machine never runs two at once.
           this.busy.delete(key);
@@ -200,7 +200,11 @@ export class AgentTrailPoller {
   }
 
   /** One run on one machine. True when a state changed. */
-  private async read(batch: readonly LiveAgentTarget[], generation: number): Promise<boolean> {
+  private async read(
+    batch: readonly LiveAgentTarget[],
+    generation: number,
+    host: FactoryLoaderHost,
+  ): Promise<boolean> {
     const resolved = await resolveDueMachinePidBuckets(batch, this.createdMs, this.deps.hc, () =>
       this.stale(generation),
     );
@@ -248,7 +252,7 @@ export class AgentTrailPoller {
           on: bucket.machineKey,
           timeout: EXEC_TIMEOUT_MS,
         });
-        if (result.code === 0) run = parseTrailStdout(result.stdout, sent);
+        if (result.code === 0) run = await parseSlowly(result.stdout, sent, host);
       } catch {
         // No `sh` there, as on Windows, unless the time ran out: that says nothing of the agent.
         noShell = this.deps.now() - startedMs < EXEC_TIMEOUT_MS;
@@ -347,6 +351,21 @@ export function trailArgument(pid: number, files: Iterable<ParsedTrailFile>): st
     ].join(':'),
   );
   return [pid, ...known].join(',');
+}
+
+/** The host stops a turn of the script that takes too long, so each file has one of its own. */
+async function parseSlowly(
+  stdout: string,
+  repositories: readonly string[],
+  host: FactoryLoaderHost,
+): Promise<ParsedTrailRun> {
+  const steps = parseTrailParts(stdout, repositories);
+  let step = steps.next();
+  while (step.done !== true) {
+    await host.sleep?.(0);
+    step = steps.next();
+  }
+  return step.value;
 }
 
 function lastTrail(state: AgentTrailState): AgentTrail | null {

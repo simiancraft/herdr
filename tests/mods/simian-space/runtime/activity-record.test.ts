@@ -30,6 +30,7 @@ const today = (...changes: HistoryAgentChange[]): HistoryDayRecord =>
   day([{ startMs: now - 2 * HOUR, endMs: now }], changes);
 const NOTHING_UNSAVED: Parameters<InstanceType<typeof ActivityRecord>['live']>[1] = {
   recordedChanges: 0,
+  saveFailure: undefined,
   unsavedRecords: () => [],
 };
 
@@ -92,7 +93,7 @@ describe('runtime/activity-record', () => {
       loads += 1;
       return Promise.resolve([today(...turn(now - HOUR, 1))]);
     });
-    expect(h.read()).toEqual({ view: null, readFailure: undefined });
+    expect(h.read()).toEqual({ view: null, readFailure: undefined, saveFailure: undefined });
     h.open();
     h.open();
     await h.settled();
@@ -107,6 +108,7 @@ describe('runtime/activity-record', () => {
     expect(await h.turns()).toBe(1);
     const unsaved = {
       recordedChanges: 2,
+      saveFailure: undefined,
       unsavedRecords: () => [today(...turn(now - 10 * MINUTE, 2))],
     };
     expect(await h.turns(unsaved)).toBe(2);
@@ -127,7 +129,7 @@ describe('runtime/activity-record', () => {
     await h.settled();
     expect(await h.turns()).toBe(2);
     h.record.close();
-    expect(h.read()).toEqual({ view: null, readFailure: undefined });
+    expect(h.read()).toEqual({ view: null, readFailure: undefined, saveFailure: undefined });
   });
 
   test('says which days cannot be read, and says so when none can', async () => {

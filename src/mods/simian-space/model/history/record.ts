@@ -259,185 +259,118 @@ export function serializeDayRecordBounded(
     ...(dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}),
   };
 
-  let text = stringifyWireRecord(normalized);
-  let bytes = utf8ByteLength(text);
-  if (bytes <= maxBytes) {
-    return { text, bytes, trimmed: false };
-  }
+  const whole = writeDay(normalized);
+  if (whole.bytes <= maxBytes) return { ...whole, trimmed: false };
 
-  // Binary-search how many newest changes fit within maxBytes, cutting spans to the first kept change.
-  const buildTrimmedChangesCandidate = (keep: number): HistoryDayRecord => {
-    const sliced = sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep);
-    const readAfterwards = filterAfterwardsAgainstObserved(
-      mergedAfterwards,
-      sliced.spans,
-      sliced.changes,
-    );
-    return {
-      version: HISTORY_SCHEMA_VERSION,
-      date: record.date,
-      spans: sliced.spans,
-      changes: sliced.changes,
-      boardHours: mergedBoardHours,
-      ...(readAfterwards.length > 0 ? { readAfterwards } : {}),
-      ...(dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}),
-    };
-  };
-
-  let lo = 0;
-  let hi = dedupedChanges.length - 1;
-  let bestKeep = -1;
-  let bestText: string | null = null;
-  let bestBytes = 0;
-  while (lo <= hi) {
-    const keep = Math.floor((lo + hi) / 2);
-    const candText = stringifyWireRecord(buildTrimmedChangesCandidate(keep));
-    const candBytes = utf8ByteLength(candText);
-    if (candBytes <= maxBytes) {
-      bestKeep = keep;
-      bestText = candText;
-      bestBytes = candBytes;
-      lo = keep + 1;
-    } else {
-      hi = keep - 1;
+  // Without any change their spans go too, so that no dropped time counts as observed.
+  const spans = dedupedChanges.length > 0 ? [] : coalescedSpans;
+  const readAfterwards = filterAfterwardsAgainstObserved(mergedAfterwards, spans, []);
+  const withoutChanges: HistoryDayRecord = { ...normalized, spans, changes: [], readAfterwards };
+  const withoutTalks: HistoryDayRecord = { ...withoutChanges, talks: [] };
+  const withoutAfterwards: HistoryDayRecord = { ...withoutTalks, readAfterwards: [] };
+  const afterwardsByEnd = [...readAfterwards].sort(
+    (x, y) => x.lastAtMs - y.lastAtMs || x.recordAtMs - y.recordAtMs,
+  );
+  const parts: readonly DayPart[] = [
+    {
+      count: dedupedChanges.length,
+      keepNewest: (keep) => {
+        const kept = sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep);
+        return {
+          ...normalized,
+          ...kept,
+          readAfterwards: filterAfterwardsAgainstObserved(
+            mergedAfterwards,
+            kept.spans,
+            kept.changes,
+          ),
+        };
+      },
+    },
+    {
+      count: dedupedTalks.length,
+      keepNewest: (keep) => ({ ...withoutChanges, talks: newest(dedupedTalks, keep) }),
+    },
+    {
+      count: afterwardsByEnd.length,
+      keepNewest: (keep) => ({
+        ...withoutTalks,
+        readAfterwards: mergeAfterwardsRecords(newest(afterwardsByEnd, keep)),
+      }),
+    },
+    {
+      count: mergedBoardHours.length,
+      keepNewest: (keep) => ({
+        ...withoutAfterwards,
+        boardHours: newest(mergedBoardHours, keep),
+      }),
+    },
+    {
+      count: spans.length,
+      keepNewest: (keep) => ({ ...withoutAfterwards, boardHours: [], spans: newest(spans, keep) }),
+    },
+  ];
+  let { bytes } = whole;
+  for (const part of parts) {
+    if (part.count === 0) continue;
+    const without = writeDay(part.keepNewest(0));
+    if (without.bytes <= maxBytes) {
+      return { ...fitNewest(part, bytes, without, maxBytes), trimmed: true };
     }
+    bytes = without.bytes;
   }
-  if (bestText !== null) {
-    for (
-      let probe = bestKeep + 1;
-      probe < dedupedChanges.length && probe <= bestKeep + 4;
-      probe += 1
-    ) {
-      const candText = stringifyWireRecord(buildTrimmedChangesCandidate(probe));
-      const candBytes = utf8ByteLength(candText);
-      if (candBytes <= maxBytes) {
-        bestText = candText;
-        bestBytes = candBytes;
-      }
-    }
-    return { text: bestText, bytes: bestBytes, trimmed: true };
-  }
+  return { ...writeDay(createEmptyDayRecord(record.date)), trimmed: true };
+}
 
-  // Next binary-search how many newest talks fit within maxBytes (with all dropped-change spans cleared).
-  const fallbackSpans = dedupedChanges.length > 0 ? [] : coalescedSpans;
-  const fallbackAfterwards = filterAfterwardsAgainstObserved(mergedAfterwards, fallbackSpans, []);
-  const withoutChanges: HistoryDayRecord = {
-    version: HISTORY_SCHEMA_VERSION,
-    date: record.date,
-    spans: fallbackSpans,
-    changes: [],
-    boardHours: mergedBoardHours,
-    ...(fallbackAfterwards.length > 0 ? { readAfterwards: fallbackAfterwards } : {}),
-    ...(dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}),
-  };
-  const talksList = withoutChanges.talks ?? [];
-  if (talksList.length > 0) {
-    let tLo = 0;
-    let tHi = talksList.length;
-    let bestTalkText: string | null = null;
-    let bestTalkBytes = 0;
-    while (tLo <= tHi) {
-      const keep = Math.floor((tLo + tHi) / 2);
-      const slicedTalks = talksList.slice(talksList.length - keep);
-      const candRecord: HistoryDayRecord = {
-        version: withoutChanges.version,
-        date: withoutChanges.date,
-        spans: withoutChanges.spans,
-        changes: [],
-        boardHours: withoutChanges.boardHours,
-        ...(withoutChanges.readAfterwards !== undefined
-          ? { readAfterwards: withoutChanges.readAfterwards }
-          : {}),
-        ...(slicedTalks.length > 0 ? { talks: slicedTalks } : {}),
-      };
-      const candText = stringifyWireRecord(candRecord);
-      const candBytes = utf8ByteLength(candText);
-      if (candBytes <= maxBytes) {
-        bestTalkText = candText;
-        bestTalkBytes = candBytes;
-        tLo = keep + 1;
-      } else {
-        tHi = keep - 1;
-      }
-    }
-    if (bestTalkText !== null) {
-      return { text: bestTalkText, bytes: bestTalkBytes, trimmed: true };
-    }
-  }
+interface WrittenDay {
+  readonly text: string;
+  readonly bytes: number;
+}
 
-  // Next trim oldest readAfterwards records (keeping newest by lastAtMs), then boardHours, then spans.
-  const withoutTalks: HistoryDayRecord = {
-    version: withoutChanges.version,
-    date: withoutChanges.date,
-    spans: withoutChanges.spans,
-    changes: [],
-    boardHours: withoutChanges.boardHours,
-    ...(withoutChanges.readAfterwards !== undefined
-      ? { readAfterwards: withoutChanges.readAfterwards }
-      : {}),
-  };
-  const afterwardsList = withoutTalks.readAfterwards ?? [];
-  if (afterwardsList.length > 0) {
-    const byNewest = [...afterwardsList].sort(
-      (x, y) => x.lastAtMs - y.lastAtMs || x.recordAtMs - y.recordAtMs,
-    );
-    let raKeep = byNewest.length;
-    while (raKeep > 0) {
-      raKeep -= 1;
-      const sliced = byNewest.slice(byNewest.length - raKeep);
-      const candRecord: HistoryDayRecord = {
-        version: withoutTalks.version,
-        date: withoutTalks.date,
-        spans: withoutTalks.spans,
-        changes: [],
-        boardHours: withoutTalks.boardHours,
-        ...(sliced.length > 0 ? { readAfterwards: mergeAfterwardsRecords(sliced) } : {}),
-      };
-      const candText = stringifyWireRecord(candRecord);
-      const candBytes = utf8ByteLength(candText);
-      if (candBytes <= maxBytes) {
-        return { text: candText, bytes: candBytes, trimmed: true };
-      }
-    }
-  }
+/** One kind of entry of a day over its limit, and the day with only the newest of them. */
+interface DayPart {
+  readonly count: number;
+  readonly keepNewest: (keep: number) => HistoryDayRecord;
+}
 
-  const withoutAfterwards: HistoryDayRecord = {
-    version: withoutTalks.version,
-    date: withoutTalks.date,
-    spans: withoutTalks.spans,
-    changes: [],
-    boardHours: withoutTalks.boardHours,
-  };
-  let bhKeep = withoutAfterwards.boardHours.length;
-  while (bhKeep > 0) {
-    bhKeep -= 1;
-    const candText = stringifyWireRecord({
-      ...withoutAfterwards,
-      boardHours: withoutAfterwards.boardHours.slice(withoutAfterwards.boardHours.length - bhKeep),
-    });
-    const candBytes = utf8ByteLength(candText);
-    if (candBytes <= maxBytes) {
-      return { text: candText, bytes: candBytes, trimmed: true };
-    }
-  }
+/**
+ * Writing a full day takes tens of milliseconds in Herdr, which ends a script after 500. So the
+ * number that fits is estimated from the sizes seen, not searched for.
+ */
+const FIT_TRIES = 3;
+/** Leaves some of the limit free, or every later save of the day would have to cut again. */
+const FIT_SHARE = 0.9;
+/** Above this share of the limit the entries kept are longer than estimated: try fewer. */
+const FULL_SHARE = 0.95;
 
-  let spanKeep = withoutAfterwards.spans.length;
-  while (spanKeep > 0) {
-    spanKeep -= 1;
-    const candText = stringifyWireRecord({
-      ...withoutAfterwards,
-      boardHours: [],
-      spans: withoutAfterwards.spans.slice(withoutAfterwards.spans.length - spanKeep),
-    });
-    const candBytes = utf8ByteLength(candText);
-    if (candBytes <= maxBytes) {
-      return { text: candText, bytes: candBytes, trimmed: true };
-    }
+function fitNewest(
+  { count, keepNewest }: DayPart,
+  wholeBytes: number,
+  without: WrittenDay,
+  maxBytes: number,
+): WrittenDay {
+  const room = (maxBytes - without.bytes) * FIT_SHARE;
+  let keep = count;
+  let bytes = wholeBytes;
+  let best = without;
+  for (let tries = 0; tries < FIT_TRIES; tries += 1) {
+    keep = Math.floor((keep * room) / (bytes - without.bytes));
+    if (keep === 0) break;
+    const day = writeDay(keepNewest(keep));
+    if (day.bytes <= maxBytes) best = day;
+    if (day.bytes <= maxBytes * FULL_SHARE) break;
+    bytes = day.bytes;
   }
+  return best;
+}
 
-  text = stringifyWireRecord(createEmptyDayRecord(record.date));
-  bytes = utf8ByteLength(text);
-  return { text, bytes, trimmed: true };
+function writeDay(day: HistoryDayRecord): WrittenDay {
+  const text = stringifyWireRecord(day);
+  return { text, bytes: utf8ByteLength(text) };
+}
+
+function newest<T>(entries: readonly T[], keep: number): readonly T[] {
+  return entries.slice(entries.length - keep);
 }
 
 function cutLegacyFullFileAtNextSpan(

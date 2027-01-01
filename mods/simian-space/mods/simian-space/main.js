@@ -1659,167 +1659,90 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
     ...fullReadAfterwards.length > 0 ? { readAfterwards: fullReadAfterwards } : {},
     ...dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}
   };
-  let text3 = stringifyWireRecord(normalized);
-  let bytes = utf8ByteLength(text3);
-  if (bytes <= maxBytes) {
-    return { text: text3, bytes, trimmed: false };
-  }
-  const buildTrimmedChangesCandidate = (keep2) => {
-    const sliced = sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep2);
-    const readAfterwards = filterAfterwardsAgainstObserved(
-      mergedAfterwards,
-      sliced.spans,
-      sliced.changes
-    );
-    return {
-      version: HISTORY_SCHEMA_VERSION,
-      date: record.date,
-      spans: sliced.spans,
-      changes: sliced.changes,
-      boardHours: mergedBoardHours,
-      ...readAfterwards.length > 0 ? { readAfterwards } : {},
-      ...dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}
-    };
-  };
-  let lo = 0;
-  let hi = dedupedChanges.length - 1;
-  let bestKeep = -1;
-  let bestText = null;
-  let bestBytes = 0;
-  while (lo <= hi) {
-    const keep2 = Math.floor((lo + hi) / 2);
-    const candText = stringifyWireRecord(buildTrimmedChangesCandidate(keep2));
-    const candBytes = utf8ByteLength(candText);
-    if (candBytes <= maxBytes) {
-      bestKeep = keep2;
-      bestText = candText;
-      bestBytes = candBytes;
-      lo = keep2 + 1;
-    } else {
-      hi = keep2 - 1;
-    }
-  }
-  if (bestText !== null) {
-    for (let probe = bestKeep + 1; probe < dedupedChanges.length && probe <= bestKeep + 4; probe += 1) {
-      const candText = stringifyWireRecord(buildTrimmedChangesCandidate(probe));
-      const candBytes = utf8ByteLength(candText);
-      if (candBytes <= maxBytes) {
-        bestText = candText;
-        bestBytes = candBytes;
+  const whole = writeDay(normalized);
+  if (whole.bytes <= maxBytes) return { ...whole, trimmed: false };
+  const spans = dedupedChanges.length > 0 ? [] : coalescedSpans;
+  const readAfterwards = filterAfterwardsAgainstObserved(mergedAfterwards, spans, []);
+  const withoutChanges = { ...normalized, spans, changes: [], readAfterwards };
+  const withoutTalks = { ...withoutChanges, talks: [] };
+  const withoutAfterwards = { ...withoutTalks, readAfterwards: [] };
+  const afterwardsByEnd = [...readAfterwards].sort(
+    (x, y) => x.lastAtMs - y.lastAtMs || x.recordAtMs - y.recordAtMs
+  );
+  const parts = [
+    {
+      count: dedupedChanges.length,
+      keepNewest: (keep2) => {
+        const kept2 = sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep2);
+        return {
+          ...normalized,
+          ...kept2,
+          readAfterwards: filterAfterwardsAgainstObserved(
+            mergedAfterwards,
+            kept2.spans,
+            kept2.changes
+          )
+        };
       }
+    },
+    {
+      count: dedupedTalks.length,
+      keepNewest: (keep2) => ({ ...withoutChanges, talks: newest(dedupedTalks, keep2) })
+    },
+    {
+      count: afterwardsByEnd.length,
+      keepNewest: (keep2) => ({
+        ...withoutTalks,
+        readAfterwards: mergeAfterwardsRecords(newest(afterwardsByEnd, keep2))
+      })
+    },
+    {
+      count: mergedBoardHours.length,
+      keepNewest: (keep2) => ({
+        ...withoutAfterwards,
+        boardHours: newest(mergedBoardHours, keep2)
+      })
+    },
+    {
+      count: spans.length,
+      keepNewest: (keep2) => ({ ...withoutAfterwards, boardHours: [], spans: newest(spans, keep2) })
     }
-    return { text: bestText, bytes: bestBytes, trimmed: true };
+  ];
+  let { bytes } = whole;
+  for (const part2 of parts) {
+    if (part2.count === 0) continue;
+    const without = writeDay(part2.keepNewest(0));
+    if (without.bytes <= maxBytes) {
+      return { ...fitNewest(part2, bytes, without, maxBytes), trimmed: true };
+    }
+    bytes = without.bytes;
   }
-  const fallbackSpans = dedupedChanges.length > 0 ? [] : coalescedSpans;
-  const fallbackAfterwards = filterAfterwardsAgainstObserved(mergedAfterwards, fallbackSpans, []);
-  const withoutChanges = {
-    version: HISTORY_SCHEMA_VERSION,
-    date: record.date,
-    spans: fallbackSpans,
-    changes: [],
-    boardHours: mergedBoardHours,
-    ...fallbackAfterwards.length > 0 ? { readAfterwards: fallbackAfterwards } : {},
-    ...dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}
-  };
-  const talksList = withoutChanges.talks ?? [];
-  if (talksList.length > 0) {
-    let tLo = 0;
-    let tHi = talksList.length;
-    let bestTalkText = null;
-    let bestTalkBytes = 0;
-    while (tLo <= tHi) {
-      const keep2 = Math.floor((tLo + tHi) / 2);
-      const slicedTalks = talksList.slice(talksList.length - keep2);
-      const candRecord = {
-        version: withoutChanges.version,
-        date: withoutChanges.date,
-        spans: withoutChanges.spans,
-        changes: [],
-        boardHours: withoutChanges.boardHours,
-        ...withoutChanges.readAfterwards !== void 0 ? { readAfterwards: withoutChanges.readAfterwards } : {},
-        ...slicedTalks.length > 0 ? { talks: slicedTalks } : {}
-      };
-      const candText = stringifyWireRecord(candRecord);
-      const candBytes = utf8ByteLength(candText);
-      if (candBytes <= maxBytes) {
-        bestTalkText = candText;
-        bestTalkBytes = candBytes;
-        tLo = keep2 + 1;
-      } else {
-        tHi = keep2 - 1;
-      }
-    }
-    if (bestTalkText !== null) {
-      return { text: bestTalkText, bytes: bestTalkBytes, trimmed: true };
-    }
+  return { ...writeDay(createEmptyDayRecord(record.date)), trimmed: true };
+}
+var FIT_TRIES = 3;
+var FIT_SHARE = 0.9;
+var FULL_SHARE = 0.95;
+function fitNewest({ count, keepNewest }, wholeBytes, without, maxBytes) {
+  const room = (maxBytes - without.bytes) * FIT_SHARE;
+  let keep2 = count;
+  let bytes = wholeBytes;
+  let best = without;
+  for (let tries = 0; tries < FIT_TRIES; tries += 1) {
+    keep2 = Math.floor(keep2 * room / (bytes - without.bytes));
+    if (keep2 === 0) break;
+    const day = writeDay(keepNewest(keep2));
+    if (day.bytes <= maxBytes) best = day;
+    if (day.bytes <= maxBytes * FULL_SHARE) break;
+    bytes = day.bytes;
   }
-  const withoutTalks = {
-    version: withoutChanges.version,
-    date: withoutChanges.date,
-    spans: withoutChanges.spans,
-    changes: [],
-    boardHours: withoutChanges.boardHours,
-    ...withoutChanges.readAfterwards !== void 0 ? { readAfterwards: withoutChanges.readAfterwards } : {}
-  };
-  const afterwardsList = withoutTalks.readAfterwards ?? [];
-  if (afterwardsList.length > 0) {
-    const byNewest = [...afterwardsList].sort(
-      (x, y) => x.lastAtMs - y.lastAtMs || x.recordAtMs - y.recordAtMs
-    );
-    let raKeep = byNewest.length;
-    while (raKeep > 0) {
-      raKeep -= 1;
-      const sliced = byNewest.slice(byNewest.length - raKeep);
-      const candRecord = {
-        version: withoutTalks.version,
-        date: withoutTalks.date,
-        spans: withoutTalks.spans,
-        changes: [],
-        boardHours: withoutTalks.boardHours,
-        ...sliced.length > 0 ? { readAfterwards: mergeAfterwardsRecords(sliced) } : {}
-      };
-      const candText = stringifyWireRecord(candRecord);
-      const candBytes = utf8ByteLength(candText);
-      if (candBytes <= maxBytes) {
-        return { text: candText, bytes: candBytes, trimmed: true };
-      }
-    }
-  }
-  const withoutAfterwards = {
-    version: withoutTalks.version,
-    date: withoutTalks.date,
-    spans: withoutTalks.spans,
-    changes: [],
-    boardHours: withoutTalks.boardHours
-  };
-  let bhKeep = withoutAfterwards.boardHours.length;
-  while (bhKeep > 0) {
-    bhKeep -= 1;
-    const candText = stringifyWireRecord({
-      ...withoutAfterwards,
-      boardHours: withoutAfterwards.boardHours.slice(withoutAfterwards.boardHours.length - bhKeep)
-    });
-    const candBytes = utf8ByteLength(candText);
-    if (candBytes <= maxBytes) {
-      return { text: candText, bytes: candBytes, trimmed: true };
-    }
-  }
-  let spanKeep = withoutAfterwards.spans.length;
-  while (spanKeep > 0) {
-    spanKeep -= 1;
-    const candText = stringifyWireRecord({
-      ...withoutAfterwards,
-      boardHours: [],
-      spans: withoutAfterwards.spans.slice(withoutAfterwards.spans.length - spanKeep)
-    });
-    const candBytes = utf8ByteLength(candText);
-    if (candBytes <= maxBytes) {
-      return { text: candText, bytes: candBytes, trimmed: true };
-    }
-  }
-  text3 = stringifyWireRecord(createEmptyDayRecord(record.date));
-  bytes = utf8ByteLength(text3);
-  return { text: text3, bytes, trimmed: true };
+  return best;
+}
+function writeDay(day) {
+  const text3 = stringifyWireRecord(day);
+  return { text: text3, bytes: utf8ByteLength(text3) };
+}
+function newest(entries, keep2) {
+  return entries.slice(entries.length - keep2);
 }
 function cutLegacyFullFileAtNextSpan(coalescedSpans, dedupedChanges) {
   const firstKept = dedupedChanges[0];
@@ -32279,8 +32202,8 @@ function formatStretchReading(stretch, nowMs) {
 function formatEntryText(entry, count, nowMs) {
   switch (entry.kind) {
     case "request": {
-      const since = entry.waitingSinceMs;
-      const wait = since === null ? "start not reported" : formatTimeSpan(nowMs - since);
+      const since2 = entry.waitingSinceMs;
+      const wait = since2 === null ? "start not reported" : formatTimeSpan(nowMs - since2);
       return `${entry.text ?? "Needs you"} · ${wait}`;
     }
     case "turns": {
@@ -33094,8 +33017,8 @@ var EventsScreenState = class {
     this.held = null;
   }
   /** The view that is to be drawn: the newest one, or the one that is held. */
-  viewToDraw(newest) {
-    return this.held?.view ?? newest;
+  viewToDraw(newest2) {
+    return this.held?.view ?? newest2;
   }
   content(view, notices) {
     const choice = this.held?.choice ?? this.choice();
@@ -41821,8 +41744,8 @@ function needsYouHint(index, tab) {
 }
 function compareNeeds(a, b) {
   if (a.failed !== b.failed) return a.failed ? 1 : -1;
-  const since = (a.sinceMs ?? Infinity) - (b.sinceMs ?? Infinity);
-  return since || a.address.localeCompare(b.address);
+  const since2 = (a.sinceMs ?? Infinity) - (b.sinceMs ?? Infinity);
+  return since2 || a.address.localeCompare(b.address);
 }
 
 // src/mods/simian-space/views/agents/roster-view.ts
@@ -44275,12 +44198,14 @@ function visibleRows(d) {
 function gap(height) {
   return div38().w_full().h(height).flex_none();
 }
-function activityNotices({ areRecordsOn, readFailure }, view) {
+function activityNotices({ areRecordsOn, readFailure, saveFailure }, view) {
   const notices = [];
   const { data } = view.tiles.finishedTurns;
   const hasGap = view.coverage.coverage !== "full" || !data.known || data.coverage.coverage !== "full";
   if (!areRecordsOn && hasGap) notices.push({ kind: "records-off" });
-  if (readFailure !== void 0) notices.push({ kind: "unreadable", text: readFailure });
+  for (const text3 of [readFailure, saveFailure]) {
+    if (text3 !== void 0) notices.push({ kind: "failure", text: text3 });
+  }
   return notices;
 }
 function chartFrame({ kit, pictures, otherWidth }, m) {
@@ -44449,7 +44374,7 @@ function renderSince({ t, kit, m, view, state, actions: actions2 }) {
 }
 function renderNotice({ t, kit, m, actions: actions2 }, notice) {
   const words = div38().text_size(TEXT_SIZE.body).text_color(t.text).whitespace_normal();
-  if (notice.kind === "unreadable") {
+  if (notice.kind === "failure") {
     return headingLayout({
       isStacked: false,
       titleZone: words.child(notice.text),
@@ -52835,11 +52760,11 @@ function notes(props2) {
   };
   for (const subject of subjects) {
     const drawn = score.lines.some((shown) => shown.id === subject.id);
-    const since = sinceWords(subject.state);
+    const since2 = sinceWords(subject.state);
     const empty = !drawn && keptOf(subject.state) !== null ? "no issue or pull request yet" : null;
-    const parts = [recordWords(subject.state), since, empty].filter((part2) => part2 !== null);
+    const parts = [recordWords(subject.state), since2, empty].filter((part2) => part2 !== null);
     if (parts.length === 0) continue;
-    if (subjects.length > 1 && (!drawn || since !== null)) parts.push("not ranked");
+    if (subjects.length > 1 && (!drawn || since2 !== null)) parts.push("not ranked");
     line(`${subject.name}: ${parts.join(" · ")}`, canRetry(subject.state) ? subject.id : void 0);
   }
   if (tab === "points" && score.unsizedShare !== null) {
@@ -69028,6 +68953,15 @@ function repositoriesArgument(salt, names) {
   return [REPOSITORIES_TAG, salt, ...names.map((name) => repositoryDigest(salt, name))].join(",");
 }
 
+// src/mods/simian-space/model/session/trail.ts
+var TRAIL_MAX_RESETS = 1e3;
+function trailContext(points) {
+  return {
+    atMs: Float64Array.from(points, ({ atMs }) => atMs),
+    used: Float64Array.from(points, ({ used }) => used)
+  };
+}
+
 // src/mods/simian-space/io/session-records/record-python.ts
 var RECORD_PYTHON = String.raw`
 def nonneg_int(v):
@@ -69280,7 +69214,12 @@ def find_codex_records(pid):
 // src/mods/simian-space/io/session-records/trail-script.ts
 var AGENT_TRAIL_BUDGET_MS = 8e3;
 var AGENT_TRAIL_MAX_AGENTS = 8;
-var AGENT_TRAIL_MAX_CONTEXT = 400;
+var AGENT_TRAIL_FINE_STRETCH_MS = 3e5;
+var AGENT_TRAIL_COARSE_STRETCHES_MS = [15, 30, 60, 120, 240].map(
+  (minutes) => minutes * 6e4
+);
+var AGENT_TRAIL_MAX_COARSE = 650;
+var AGENT_TRAIL_MAX_CONTEXT = 2 * (AGENT_TRAIL_MAX_COARSE + 300);
 var AGENT_TRAIL_MAX_LINKS = 500;
 var AGENT_TRAIL_MAX_SPAN_MS = 90 * 864e5;
 var AGENT_TRAIL_RESET_ECHO_MS = 1e4;
@@ -69296,7 +69235,10 @@ import bisect, signal
 CHUNK_BYTES = 4194304
 MAX_LINE_BYTES = 16777216
 MAX_CONTEXT = ${AGENT_TRAIL_MAX_CONTEXT}
-MAX_RESETS = 200
+MAX_RESETS = ${TRAIL_MAX_RESETS}
+FINE_STRETCH_MS = ${AGENT_TRAIL_FINE_STRETCH_MS}
+COARSE_STRETCHES_MS = (${AGENT_TRAIL_COARSE_STRETCHES_MS.join(", ")})
+MAX_COARSE = ${AGENT_TRAIL_MAX_COARSE}
 MAX_LINKS = ${AGENT_TRAIL_MAX_LINKS}
 # A pr-link line is some hundred bytes long.
 MAX_LINK_BYTES = 4096
@@ -69530,22 +69472,30 @@ def settle_offset(answers, stop, line_end):
     return max(stop, min(offset, line_end) if line_end is not None else offset)
 
 def thin(points, resets):
+    """Both ends, both sides of each reset, and the lowest and highest of each stretch of the clock."""
     points.sort()
-    if len(points) <= MAX_CONTEXT:
+    if len(resets) >= MAX_RESETS:
+        # Older resets are missing: a line before the first known one was never like that.
+        points = points[bisect.bisect_left(points, (resets[0],)):]
+    if len(points) <= MAX_CONTEXT + 2 * len(resets):
         return points
-    times = [p[0] for p in points]
     keep = {0, len(points) - 1}
-    for ms in resets[-100:]:
-        at = bisect.bisect_left(times, ms)
+    for ms in resets:
+        at = bisect.bisect_left(points, (ms,))
         keep.update(i for i in (at - 1, at) if 0 <= i < len(points))
-    bins = MAX_CONTEXT - len(keep)
-    span = max(1, times[-1] - times[0] + 1)
-    peaks = {}
+    fine_from = (points[-1][0] - 86400000) // HOUR_MS * HOUR_MS
+    span = fine_from - points[0][0]
+    coarse = next((ms for ms in COARSE_STRETCHES_MS if span <= ms * MAX_COARSE), span)
+    ends = {}
     for i, (ms, used) in enumerate(points):
-        slot = (ms - times[0]) * bins // span
-        if slot not in peaks or used >= points[peaks[slot]][1]:
-            peaks[slot] = i
-    keep.update(peaks.values())
+        size = coarse if ms < fine_from else FINE_STRETCH_MS
+        pair = ends.setdefault(ms - ms % size, [i, i])
+        if used < points[pair[0]][1]:
+            pair[0] = i
+        if used >= points[pair[1]][1]:
+            pair[1] = i
+    for pair in ends.values():
+        keep.update(pair)
     return [points[i] for i in sorted(keep)]
 
 def join(items):
@@ -69781,8 +69731,8 @@ ${PYTHON_HEREDOC_CLOSE}
 var FIVE_MS = 3e5;
 var HOUR_MS2 = 36e5;
 var DAY_MS3 = 864e5;
-var MAX_RESETS = 200;
-var EMPTY_PIECE = { context: [], resets: [], buckets: /* @__PURE__ */ new Map() };
+var NO_CONTEXT = { atMs: [], used: [] };
+var EMPTY_PIECE = { context: NO_CONTEXT, resets: [], buckets: /* @__PURE__ */ new Map() };
 var NOTHING = { written: 0, readNew: 0, readCached: 0, toolCalls: 0 };
 var HELPERS_ID = "0:0";
 function mergeTrailFiles(previous, incoming) {
@@ -69808,12 +69758,12 @@ function mergeTrailFiles(previous, incoming) {
 function buildAgentTrail(files, nowMs) {
   const own = [...files.values()].find((file2) => !file2.helper);
   if (own === void 0) return null;
-  const readFromMs = own.knownFromMs ?? own.done.context[0]?.atMs ?? own.tail.context[0]?.atMs ?? null;
+  const readFromMs = own.knownFromMs ?? own.done.context.atMs[0] ?? own.tail.context.atMs[0] ?? null;
   if (readFromMs === null) return null;
   const all = [...files.values()];
   const sum = addPieces(all.flatMap((file2) => [file2.done, file2.tail]));
   const flags = all.reduce((bits, file2) => bits | file2.flags, 0);
-  const untilMs = Math.max(nowMs, (sum.context.at(-1)?.atMs ?? -1) + 1);
+  const untilMs = Math.max(nowMs, (sum.context.atMs[sum.context.atMs.length - 1] ?? -1) + 1);
   const fromMs = Math.max(Math.min(readFromMs, untilMs), untilMs - AGENT_TRAIL_MAX_SPAN_MS);
   const helpersFromMs = files.get(HELPERS_ID)?.knownFromMs ?? null;
   return {
@@ -69822,7 +69772,7 @@ function buildAgentTrail(files, nowMs) {
     knownUntilMs: untilMs,
     sessionStartMs: own.sessionStartMs,
     contextLimit: own.contextLimit,
-    context: sum.context.filter((point) => point.atMs >= fromMs),
+    context: since(sum.context, fromMs),
     resets: sum.resets.filter((atMs) => atMs >= fromMs),
     buckets: fillBuckets(sum.buckets, fromMs, untilMs, flags),
     // From the joined flags: a run that only adds to a record does not say again what is missing.
@@ -69882,45 +69832,96 @@ function addPieces(pieces) {
     if (atMs - lastMs <= AGENT_TRAIL_RESET_ECHO_MS) return false;
     lastMs = atMs;
     return true;
-  }).slice(-MAX_RESETS);
+  }).slice(-TRAIL_MAX_RESETS);
   return {
-    context: thinContext(
-      pieces.flatMap((p) => p.context),
-      resets
-    ),
+    context: thinContext(joinContext(pieces), resets),
     resets,
     buckets
   };
 }
-function thinContext(points, resets) {
-  points.sort((a, b) => a.atMs - b.atMs);
-  const first = points[0];
-  const last = points.at(-1);
-  if (points.length <= AGENT_TRAIL_MAX_CONTEXT || first === void 0 || last === void 0) {
-    return points;
+function joinContext(pieces) {
+  const parts = pieces.map(({ context }) => context).filter((part2) => part2.atMs.length > 0);
+  const [only = NO_CONTEXT] = parts;
+  if (parts.length < 2) return only;
+  const length = parts.reduce((sum, part2) => sum + part2.atMs.length, 0);
+  const atMs = new Float64Array(length);
+  const used = new Float64Array(length);
+  let end = 0;
+  let isSorted = true;
+  for (const part2 of parts) {
+    isSorted &&= end === 0 || (atMs[end - 1] ?? 0) <= (part2.atMs[0] ?? 0);
+    atMs.set(part2.atMs, end);
+    used.set(part2.used, end);
+    end += part2.atMs.length;
   }
-  const keep2 = /* @__PURE__ */ new Set([0, points.length - 1]);
-  let at = 0;
-  for (const resetMs of resets.slice(-100)) {
-    while (at < points.length && (points[at]?.atMs ?? 0) < resetMs) at += 1;
-    if (at > 0) keep2.add(at - 1);
-    if (at < points.length) keep2.add(at);
+  if (isSorted) return { atMs, used };
+  const order = Uint32Array.from(atMs, (_ms, place2) => place2).sort(
+    (a, b) => (atMs[a] ?? 0) - (atMs[b] ?? 0) || a - b
+  );
+  return {
+    atMs: Float64Array.from(order, (place2) => atMs[place2] ?? 0),
+    used: Float64Array.from(order, (place2) => used[place2] ?? 0)
+  };
+}
+function since(context, fromMs) {
+  const { atMs } = context;
+  let first = 0;
+  while (first < atMs.length && (atMs[first] ?? 0) < fromMs) first += 1;
+  return first === 0 ? context : pick(context, (at) => at >= first);
+}
+function thinContext(all, resets) {
+  const context = resets.length < TRAIL_MAX_RESETS ? all : since(all, resets[0] ?? 0);
+  const { atMs, used } = context;
+  const count = atMs.length;
+  if (count <= AGENT_TRAIL_MAX_CONTEXT + 2 * resets.length) return context;
+  const keep2 = new Uint8Array(count);
+  const fineFromMs = Math.floor(((atMs[count - 1] ?? 0) - DAY_MS3) / HOUR_MS2) * HOUR_MS2;
+  const coarseMs = coarseStretch(fineFromMs - (atMs[0] ?? 0));
+  let reset = 0;
+  let stretch = -1;
+  let low = 0;
+  let high = 0;
+  keep2[0] = 1;
+  keep2[count - 1] = 1;
+  for (let at = 0; at < count; at += 1) {
+    const ms = atMs[at] ?? 0;
+    const resetsBefore = reset;
+    while (reset < resets.length && (resets[reset] ?? 0) <= ms) reset += 1;
+    if (reset > resetsBefore) {
+      keep2[at] = 1;
+      if (at > 0) keep2[at - 1] = 1;
+    }
+    const size2 = ms < fineFromMs ? coarseMs : AGENT_TRAIL_FINE_STRETCH_MS;
+    const start = ms - ms % size2;
+    if (start !== stretch) {
+      keep2[low] = 1;
+      keep2[high] = 1;
+      stretch = start;
+      low = at;
+      high = at;
+    }
+    if ((used[at] ?? 0) < (used[low] ?? 0)) low = at;
+    if ((used[at] ?? 0) >= (used[high] ?? 0)) high = at;
   }
-  const bins = AGENT_TRAIL_MAX_CONTEXT - keep2.size;
-  const span2 = Math.max(1, last.atMs - first.atMs + 1);
-  const peaks = /* @__PURE__ */ new Map();
-  points.forEach((point, index) => {
-    const slot = Math.floor((point.atMs - first.atMs) * bins / span2);
-    const best = peaks.get(slot);
-    if (best === void 0 || point.used >= (points[best]?.used ?? 0)) peaks.set(slot, index);
-  });
-  for (const index of peaks.values()) keep2.add(index);
-  return points.filter((_point, index) => keep2.has(index));
+  keep2[low] = 1;
+  keep2[high] = 1;
+  return pick(context, (at) => keep2[at] === 1);
+}
+function coarseStretch(spanMs) {
+  const fits = (ms) => spanMs <= ms * AGENT_TRAIL_MAX_COARSE;
+  return AGENT_TRAIL_COARSE_STRETCHES_MS.find(fits) ?? spanMs;
+}
+function pick({ atMs, used }, wanted) {
+  const isWanted = (_value, at) => wanted(at);
+  return {
+    atMs: Float64Array.from(atMs).filter(isWanted),
+    used: Float64Array.from(used).filter(isWanted)
+  };
 }
 
 // src/mods/simian-space/io/session-records/trail-parse.ts
 var FILE_LINE_RE = /^F(?: (?:-|[0-9][0-9:,]*)){21}$/;
-function parseTrailStdout(stdout, repositories = []) {
+function* parseTrailParts(stdout, repositories) {
   let nowMs = null;
   const files = /* @__PURE__ */ new Map();
   const unmatched = /* @__PURE__ */ new Set();
@@ -69942,6 +69943,7 @@ function parseTrailStdout(stdout, repositories = []) {
     const list = files.get(pid);
     if (list === void 0) files.set(pid, [file2]);
     else list.push(file2);
+    yield void 0;
   }
   return { nowMs, files, unmatched, unread };
 }
@@ -69986,6 +69988,22 @@ function rows(raw, ...widths2) {
   if (raw === void 0 || raw === "-") return [];
   return raw.split(",").map((row) => row.split(":").map(Number)).filter((row) => widths2.includes(row.length) && row.every(isNonNegativeSafeInt));
 }
+function parseContext(raw) {
+  const moments = raw === void 0 || raw === "-" ? [] : raw.split(",");
+  const atMs = new Float64Array(moments.length);
+  const used = new Float64Array(moments.length);
+  let count = 0;
+  for (const moment of moments) {
+    const cut = moment.indexOf(":");
+    const ms = Number(moment.slice(0, cut));
+    const tokens4 = Number(moment.slice(cut + 1));
+    if (cut < 1 || !isNonNegativeSafeInt(ms) || !isNonNegativeSafeInt(tokens4)) continue;
+    atMs[count] = ms;
+    used[count] = tokens4;
+    count += 1;
+  }
+  return count === moments.length ? { atMs, used } : { atMs: atMs.slice(0, count), used: used.slice(0, count) };
+}
 function parsePiece(context, resets, buckets) {
   const sums = /* @__PURE__ */ new Map();
   for (const [from = 0, ...row] of rows(buckets, 5, 9)) {
@@ -69993,7 +70011,7 @@ function parsePiece(context, resets, buckets) {
     sums.set(from, row.length > 4 ? { ...all, helpers: part(row.slice(4)) } : all);
   }
   return {
-    context: rows(context, 2).map(([atMs = 0, used = 0]) => ({ atMs, used })),
+    context: parseContext(context),
     resets: rows(resets, 1).map(([atMs = 0]) => atMs),
     buckets: sums
   };
@@ -70078,7 +70096,7 @@ var AgentTrailPoller = class {
       const generation = this.generation;
       host.spawn(async (asyncHost) => {
         try {
-          if (await this.read(batch, generation)) asyncHost.notify();
+          if (await this.read(batch, generation, asyncHost)) asyncHost.notify();
         } finally {
           this.busy.delete(key);
           this.lookAgainMs = 0;
@@ -70122,7 +70140,7 @@ var AgentTrailPoller = class {
     return this.closed || this.generation !== generation || this.deps.enabled() !== true;
   }
   /** One run on one machine. True when a state changed. */
-  async read(batch, generation) {
+  async read(batch, generation, host) {
     const resolved = await resolveDueMachinePidBuckets(
       batch,
       this.createdMs,
@@ -70169,7 +70187,7 @@ var AgentTrailPoller = class {
           on: bucket2.machineKey,
           timeout: EXEC_TIMEOUT_MS
         });
-        if (result.code === 0) run2 = parseTrailStdout(result.stdout, sent);
+        if (result.code === 0) run2 = await parseSlowly(result.stdout, sent, host);
       } catch {
         noShell = this.deps.now() - startedMs < EXEC_TIMEOUT_MS;
       }
@@ -70251,6 +70269,15 @@ function trailArgument(pid, files) {
     ].join(":")
   );
   return [pid, ...known].join(",");
+}
+async function parseSlowly(stdout, repositories, host) {
+  const steps = parseTrailParts(stdout, repositories);
+  let step = steps.next();
+  while (step.done !== true) {
+    await host.sleep?.(0);
+    step = steps.next();
+  }
+  return step.value;
 }
 function lastTrail(state) {
   if (state.kind === "ready") return state.trail;
@@ -73712,7 +73739,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
       };
       for (const [idx, b] of state.found.entries()) {
         const id = `registration-pick-${idx}`;
-        const pick = card2(t, {
+        const pick2 = card2(t, {
           layout: "row",
           align: "center",
           fullWidth: false,
@@ -73730,7 +73757,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
           contentZone: v_flex83().flex_1().min_w(SPACE.s0).gap(SPACE.s4).child(label3(b.name, true)).child(label3(b.otherOperator ? `${b.owner} · Board of ${b.otherOperator}` : b.owner))
         }).relative().py(SPACE.s8).w(Math.min(310, Math.max(210, width - 64))).flex_none();
         if (!state.busy)
-          pick.child(
+          pick2.child(
             onPressClick(
               div133().absolute().inset_0().id(id).role("button").cursor_pointer().tooltip(b.url),
               id,
@@ -73740,7 +73767,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
               }
             )
           );
-        cards2.child(pick);
+        cards2.child(pick2);
       }
       picks.child(cards2);
       if (selected.length > 0) {
@@ -74373,7 +74400,7 @@ function renderFactoryZone(frame3, deps) {
 function renderActivityZone({ t, nav, snapshot, index, budget, physicalWidth, nowMs }, deps) {
   const { activity, handlers } = deps;
   const { inspector } = handlers;
-  const { view, readFailure } = deps.readActivity(activity.state.range);
+  const { view, readFailure, saveFailure } = deps.readActivity(activity.state.range);
   const { narrowWindow, inspectorWidth } = budget;
   return renderActivity({
     t,
@@ -74381,6 +74408,7 @@ function renderActivityZone({ t, nav, snapshot, index, budget, physicalWidth, no
     state: activity.state,
     view,
     readFailure,
+    saveFailure,
     areRecordsOn: snapshot.usage !== "off",
     index,
     selection: nav.selection,
@@ -74438,7 +74466,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "f3b7a7cf2d5fb651" : "source";
+var BUILD_MARK = true ? "f223df83564b8297" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -78360,8 +78388,8 @@ function renderLifeRow(props2, pictures, counted2) {
   );
 }
 function ageWords(subject, nowMs) {
-  const since = sinceWords(subject.state);
-  if (since !== null) return since;
+  const since2 = sinceWords(subject.state);
+  if (since2 !== null) return since2;
   const kept2 = keptOf(subject.state);
   const start = kept2 === null ? null : historyStart(kept2);
   if (start !== null) return `${Math.max(0, Math.floor((nowMs - start) / DAY_MS2))}d`;
@@ -81103,9 +81131,9 @@ function presentState(body, nowMs) {
 }
 function waitingNow(body, nowMs) {
   if (body.status !== "blocked") return null;
-  const since = body.sinceMs;
-  if (since === null || !isValidEpochMs(since) || since > nowMs) return { startKnown: false };
-  return { startKnown: true, sinceMs: since, forMs: nowMs - since };
+  const since2 = body.sinceMs;
+  if (since2 === null || !isValidEpochMs(since2) || since2 > nowMs) return { startKnown: false };
+  return { startKnown: true, sinceMs: since2, forMs: nowMs - since2 };
 }
 
 // src/mods/simian-space/model/activity/axis.ts
@@ -81381,8 +81409,8 @@ function localDayStart(atMs, dayOffset) {
 
 // src/mods/simian-space/model/activity/tiles.ts
 function activityPeriod(axis, lastVisitMs, nowMs) {
-  const since = validLastVisit(lastVisitMs, nowMs);
-  return since !== null ? { kind: "since", fromMs: since, toMs: nowMs } : { kind: "range", range: axis.range, fromMs: axis.fromMs, toMs: axis.toMs };
+  const since2 = validLastVisit(lastVisitMs, nowMs);
+  return since2 !== null ? { kind: "since", fromMs: since2, toMs: nowMs } : { kind: "range", range: axis.range, fromMs: axis.fromMs, toMs: axis.toMs };
 }
 function buildTiles(agents3, spans, factories, period, nowMs) {
   return {
@@ -81701,7 +81729,8 @@ var ActivityRecord = class {
   }
   live(snapshot, unsaved, lastVisitMs, range2, nowMs) {
     const { days } = this.stored;
-    if (days === null) return { view: null, readFailure: void 0 };
+    const { saveFailure } = unsaved;
+    if (days === null) return { view: null, readFailure: void 0, saveFailure };
     const { bodies: agents3, factories } = snapshot;
     const parts = [
       clockStep(nowMs, range2),
@@ -81726,8 +81755,8 @@ var ActivityRecord = class {
         lastVisitMs
       })
     });
-    if (view === null) return { view, readFailure: void 0 };
-    return { view, readFailure: this.stored.readFailure(view.axis.fromMs, view.axis.toMs) };
+    const readFailure = view === null ? void 0 : this.stored.readFailure(view.axis.fromMs, view.axis.toMs);
+    return { view, readFailure, saveFailure };
   }
   demoReading(snapshot, range2, nowMs) {
     const { bodies: agents3, capturedAtMs, factories } = snapshot;
@@ -81742,7 +81771,7 @@ var ActivityRecord = class {
         range: range2
       })
     });
-    return { view, readFailure: void 0 };
+    return { view, readFailure: void 0, saveFailure: void 0 };
   }
   agentsKey(bodies) {
     if (this.agents?.bodies !== bodies) this.agents = { bodies, key: agentsKey(bodies) };
@@ -85282,17 +85311,46 @@ var FlowRecord = class {
     return changed;
   }
 };
-function agentKey(address, since) {
-  return isValidEpochMs(since) && since > 0 ? parseHistoryAgentAddress(address, since) : null;
+function agentKey(address, since2) {
+  return isValidEpochMs(since2) && since2 > 0 ? parseHistoryAgentAddress(address, since2) : null;
+}
+
+// src/mods/simian-space/runtime/history-handover.ts
+var KEY = `simianSpaceUnsavedHistory${HISTORY_SCHEMA_VERSION}`;
+var HistoryHandover = class {
+  /** What an earlier recorder left. */
+  taken;
+  engine;
+  mine = [];
+  constructor(engine) {
+    this.engine = engine;
+    this.taken = readDays(Reflect.get(engine, KEY));
+    Reflect.set(engine, KEY, this.mine);
+  }
+  /** Replaces what this recorder leaves, unless a later one has taken over. */
+  leave(days) {
+    if (Reflect.get(this.engine, KEY) !== this.mine) return;
+    this.mine = days.map((day) => serializeDayRecordBounded(day).text);
+    Reflect.set(this.engine, KEY, this.mine);
+  }
+};
+function readDays(left) {
+  if (!Array.isArray(left)) return [];
+  return left.flatMap((text3) => {
+    const day = typeof text3 === "string" ? parseDayJsonText(text3) : null;
+    return day === null ? [] : [day];
+  });
 }
 
 // src/mods/simian-space/runtime/history-recorder.ts
+var SAVE_GIVEN_UP_AFTER_MS = 2 * 6e4;
 var HistoryRecorder = class {
   ioDeps;
   flushIntervalMs;
   maxContinuousGapMs;
   retentionDays;
   checkGuard;
+  handover;
   pendingByDate = /* @__PURE__ */ new Map();
   /** Taken for the running flush and not in the file yet. */
   inFlight = [];
@@ -85304,7 +85362,8 @@ var HistoryRecorder = class {
   lastFlushAtMs = null;
   lastPrunedDate = null;
   activeFlush = null;
-  closeFlush = null;
+  flushBeganAtMs = 0;
+  hasSaveFailed = false;
   closed = false;
   /** Counts the agent changes recorded so far, so a reader knows when to look again. */
   recordedChanges = 0;
@@ -85314,6 +85373,10 @@ var HistoryRecorder = class {
     this.maxContinuousGapMs = options?.maxContinuousGapMs ?? HISTORY_MAX_CONTINUOUS_GAP_MS;
     this.retentionDays = options?.retentionDays ?? HISTORY_RETENTION_DAYS;
     this.checkGuard = options?.isChecking ?? isChecking;
+    const engine = this.checkGuard() ? void 0 : options?.engine;
+    this.handover = engine === void 0 ? null : new HistoryHandover(engine);
+    for (const day of this.handover?.taken ?? []) this.keepForLater(day);
+    this.leaveUnsaved();
   }
   /**
    * Records one live observation point in memory without touching disk.
@@ -85346,12 +85409,14 @@ var HistoryRecorder = class {
   tick(input, factories, nowMs, cx) {
     if (this.closed || this.checkGuard()) return;
     this.observe(input, factories, nowMs);
+    this.leaveUnsaved();
+    this.giveUpLostSave(nowMs);
     if (!this.shouldFlush(nowMs)) return;
     this.lastFlushAtMs = nowMs;
     this.spawnFlush(nowMs, cx);
   }
   /**
-   * Flushes all pending day deltas immediately (for tests or controlled shutdown).
+   * Flushes all pending day deltas immediately (for tests).
    * If a write is already running, waits for it to finish and then writes any newer deltas once.
    */
   async flushNow(nowMs) {
@@ -85364,11 +85429,7 @@ var HistoryRecorder = class {
         return;
       }
     }
-    await this.startSingleFlush(nowMs, !this.closed);
-  }
-  /** Resolves once any in-flight or close-triggered flush has finished. */
-  waitForFlush() {
-    return this.closeFlush ?? this.activeFlush ?? Promise.resolve();
+    await this.startSingleFlush(nowMs);
   }
   /** Returns a read-only view of buffered un-flushed day records (useful for unit tests). */
   pendingRecords() {
@@ -85386,55 +85447,24 @@ var HistoryRecorder = class {
   unsavedRecords() {
     return [...this.inFlight, ...this.pendingRecords()];
   }
-  /**
-   * Marks the recorder closed, waits for any in-flight write to finish, and writes
-   * remaining buffered entries once before dropping in-memory tracking.
-   */
-  close(cx, nowMs = Date.now()) {
-    if (this.closed) return;
+  /** Says that the last save failed; what it held is kept and tried again. */
+  get saveFailure() {
+    return this.hasSaveFailed ? "What is recorded now cannot be saved." : void 0;
+  }
+  /** Ends the recording. What is not in the files yet stays with the handover. */
+  close() {
     this.closed = true;
     this.lastAgents.clear();
     this.knownKeyByAddress.clear();
     this.lastBoardHourSig.clear();
-    if (this.checkGuard() || this.activeFlush === null && this.pendingByDate.size === 0) {
-      return;
-    }
-    const drainOnClose = async () => {
-      if (this.activeFlush !== null) {
-        await this.activeFlush;
-      }
-      if (!this.checkGuard() && this.pendingByDate.size > 0) {
-        await this.startSingleFlush(nowMs, false);
-      }
-    };
-    if (cx !== void 0) {
-      let spawnedPromise = null;
-      cx.spawn(() => {
-        const p2 = drainOnClose().finally(() => {
-          if (this.closeFlush === p2) {
-            this.closeFlush = null;
-          }
-        });
-        spawnedPromise = p2;
-        this.closeFlush = p2;
-        return p2;
-      });
-      if (spawnedPromise === null) {
-        const p2 = drainOnClose().finally(() => {
-          if (this.closeFlush === p2) {
-            this.closeFlush = null;
-          }
-        });
-        this.closeFlush = p2;
-      }
-      return;
-    }
-    const p = drainOnClose().finally(() => {
-      if (this.closeFlush === p) {
-        this.closeFlush = null;
-      }
-    });
-    this.closeFlush = p;
+  }
+  giveUpLostSave(nowMs) {
+    if (this.activeFlush === null || nowMs - this.flushBeganAtMs < SAVE_GIVEN_UP_AFTER_MS) return;
+    const lost = this.inFlight;
+    this.activeFlush = null;
+    this.inFlight = [];
+    for (const day of lost) this.keepForLater(day);
+    this.hasSaveFailed = true;
   }
   shouldFlush(nowMs) {
     if (this.activeFlush !== null || this.pendingByDate.size === 0) return false;
@@ -85442,30 +85472,20 @@ var HistoryRecorder = class {
     return nowMs - this.lastFlushAtMs >= this.flushIntervalMs;
   }
   spawnFlush(nowMs, cx) {
-    cx.spawn(async () => {
-      await this.startSingleFlush(nowMs, !this.closed);
-    });
+    cx.spawn(() => this.startSingleFlush(nowMs));
   }
-  startSingleFlush(nowMs, requeueOnFailure) {
+  startSingleFlush(nowMs) {
     if (this.activeFlush !== null) return this.activeFlush;
     const snapshots = this.takePendingSnapshots();
     if (snapshots.length === 0) return Promise.resolve();
     this.lastFlushAtMs = nowMs;
+    this.flushBeganAtMs = nowMs;
     this.inFlight = snapshots;
-    const run2 = (async () => {
-      for (const delta of snapshots) {
-        const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
-        this.inFlight = this.inFlight.filter((record) => record !== delta);
-        if (!res.saved && res.reason !== "checking" && requeueOnFailure && !this.closed) {
-          this.requeueFailedDelta(delta);
-        }
-      }
-      const todayKey = formatLocalDateKey(nowMs);
-      if (this.lastPrunedDate !== todayKey) {
-        await pruneOldHistoryFiles(nowMs, this.retentionDays, this.ioDeps);
-        this.lastPrunedDate = todayKey;
-      }
-    })().finally(() => {
+    const run2 = this.saveDays(
+      snapshots,
+      nowMs,
+      () => this.activeFlush !== run2
+    ).finally(() => {
       if (this.activeFlush === run2) {
         this.activeFlush = null;
         this.inFlight = [];
@@ -85473,6 +85493,25 @@ var HistoryRecorder = class {
     });
     this.activeFlush = run2;
     return run2;
+  }
+  async saveDays(days, nowMs, isGivenUp) {
+    let hasFailed = false;
+    for (const delta of days) {
+      const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
+      if (isGivenUp()) return;
+      this.inFlight = this.inFlight.filter((record) => record !== delta);
+      if (!res.saved && res.reason !== "checking") {
+        hasFailed = true;
+        this.keepForLater(delta);
+      }
+      this.leaveUnsaved();
+    }
+    this.hasSaveFailed = hasFailed;
+    const todayKey = formatLocalDateKey(nowMs);
+    if (this.lastPrunedDate !== todayKey) {
+      await pruneOldHistoryFiles(nowMs, this.retentionDays, this.ioDeps);
+      this.lastPrunedDate = todayKey;
+    }
   }
   observeAgents(input, nowMs) {
     const current = extractLiveAgents(input, this.knownKeyByAddress);
@@ -85559,7 +85598,10 @@ var HistoryRecorder = class {
     this.pendingByDate.clear();
     return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   }
-  requeueFailedDelta(delta) {
+  leaveUnsaved() {
+    this.handover?.leave(this.unsavedRecords());
+  }
+  keepForLater(delta) {
     const bucket2 = this.ensureBucket(delta.date);
     const merged = mergeDayRecords(delta, bucketToDayRecord(delta.date, bucket2));
     bucket2.spans.length = 0;
@@ -86437,7 +86479,7 @@ async function readRepositoryActivity(repositories, source) {
   });
   const first = days[0];
   if (first === void 0) throw new Error("Missing start day.");
-  const since = new Date(first).toISOString().replace(".000Z", "Z");
+  const since2 = new Date(first).toISOString().replace(".000Z", "Z");
   const result = {
     merged: days.map(() => 0),
     closed: days.map(() => 0),
@@ -86461,7 +86503,7 @@ async function readRepositoryActivity(repositories, source) {
     const seen = /* @__PURE__ */ new Set();
     for (const scope of scopes) {
       const filter = kind === "merged" ? "is:pr is:merged merged" : "is:issue is:closed closed";
-      const query = `${scope} ${filter}:>=${since}`;
+      const query = `${scope} ${filter}:>=${since2}`;
       let cursor = null;
       const initial = seen.size;
       let expected;
@@ -86893,11 +86935,11 @@ function applyUpdatePage(repo, kind, page) {
   const more = page.hasNextPage && oldestMs !== null && oldestMs >= floorMs;
   return { repo: mergeItems(repo, kind, changed), more, newestMs };
 }
-function finishUpdate(repo, newest, updatedMs, asOfMs) {
+function finishUpdate(repo, newest2, updatedMs, asOfMs) {
   return {
     ...repo,
-    pulls: { ...repo.pulls, sinceMs: laterOf(repo.pulls.sinceMs, newest.pulls) },
-    issues: { ...repo.issues, sinceMs: laterOf(repo.issues.sinceMs, newest.issues) },
+    pulls: { ...repo.pulls, sinceMs: laterOf(repo.pulls.sinceMs, newest2.pulls) },
+    issues: { ...repo.issues, sinceMs: laterOf(repo.issues.sinceMs, newest2.issues) },
     asOfMs,
     updatedMs
   };
@@ -87302,7 +87344,7 @@ var FactoryRecords = class {
     }
     const updateMs = this.now();
     if (!updateDue(repositoryOf(slot.stored, name), updateMs)) return "done";
-    const newest = { pulls: null, issues: null };
+    const newest2 = { pulls: null, issues: null };
     let asOfMs = null;
     for (const kind of KINDS) {
       let after = null;
@@ -87317,9 +87359,9 @@ var FactoryRecords = class {
         if (page.kind !== "page") return await this.refused(slot, page, current);
         asOfMs ??= page.serverMs;
         const applied = applyUpdatePage(repo, kind, page);
-        const seenMs = newest[kind];
+        const seenMs = newest2[kind];
         if (applied.newestMs !== null && (seenMs === null || applied.newestMs > seenMs)) {
-          newest[kind] = applied.newestMs;
+          newest2[kind] = applied.newestMs;
         }
         if (!await this.writePage(slot, applied.repo, page, current)) return "stop";
         notify();
@@ -87329,7 +87371,7 @@ var FactoryRecords = class {
       }
     }
     if (asOfMs === null) return "done";
-    const finished = finishUpdate(repositoryOf(slot.stored, name), newest, updateMs, asOfMs);
+    const finished = finishUpdate(repositoryOf(slot.stored, name), newest2, updateMs, asOfMs);
     if (!await this.writePage(slot, finished, null, current)) return "stop";
     notify();
     return "done";
@@ -87714,7 +87756,7 @@ var LiveData = class {
   snapshots = new SnapshotStore();
   factorySettings;
   factoryLooks = new FactoryLooksController();
-  history = new HistoryRecorder();
+  history = new HistoryRecorder({ engine: globalThis });
   onObserved;
   /** Live has been looked at since the opening or since Demo; the clock carries it on. */
   isRecording = false;
@@ -87878,7 +87920,7 @@ var LiveData = class {
     this.flow.reset();
     this.activityRecord.close();
     this.lastVisit.close(cx);
-    this.history.close(cx, Date.now());
+    this.history.close();
     this.factorySettings.close();
     this.factorySettings.visit(false, loaderHost(cx));
     this.factorySettings.visitGuide(false, loaderHost(cx));
@@ -87892,6 +87934,10 @@ var LiveData = class {
   /** Observed days the recorder has not stored yet. */
   unsavedHistory() {
     return this.history.unsavedRecords();
+  }
+  /** Says that the last save of the record failed. */
+  get saveFailure() {
+    return this.history.saveFailure;
   }
   flowSummary(body, range2, nowMs) {
     return this.flow.summary(body, range2, nowMs);
@@ -91252,7 +91298,7 @@ function demoTrail(address, capacity, nowMs, hasHelpers = false) {
     knownUntilMs: nowMs,
     sessionStartMs: nowMs - 26 * HOUR,
     contextLimit: limit,
-    context,
+    context: trailContext(context),
     resets,
     buckets,
     pullRequests: demoAgentWork(address, nowMs)?.pullRequests ?? null
@@ -91435,8 +91481,8 @@ function distance(a, b) {
 var SLOT_MS = 3 * 6e4;
 var MINUTE_MS6 = 6e4;
 function whyNoContext(trail2, toMs) {
-  if (trail2.context.length === 0) return trail2.buckets.length > 1 ? "not-reported" : "coming";
-  return trail2.context.some((point) => point.atMs > toMs) ? "coming" : "older";
+  if (trail2.context.atMs.length === 0) return trail2.buckets.length > 1 ? "not-reported" : "coming";
+  return (trail2.context.atMs[trail2.context.atMs.length - 1] ?? 0) > toMs ? "coming" : "older";
 }
 function whyNoTokens(trail2, fromMs) {
   if (trail2.knownUntilMs <= fromMs) return "older";
@@ -91452,19 +91498,18 @@ function contextPoints(trail2, limit, fromMs, toMs) {
   const kept2 = /* @__PURE__ */ new Map();
   let before = null;
   let reset = 0;
-  for (const point of trail2.context) {
+  for (let at = 0; at < trail2.context.atMs.length; at += 1) {
+    const atMs = trail2.context.atMs[at] ?? 0;
+    const used = trail2.context.used[at] ?? 0;
     const resetsBefore = reset;
-    while (reset < trail2.resets.length && (trail2.resets[reset] ?? 0) <= point.atMs) reset += 1;
-    if (point.atMs < fromMs) {
-      before = point.used;
+    while (reset < trail2.resets.length && (trail2.resets[reset] ?? 0) <= atMs) reset += 1;
+    if (atMs < fromMs) {
+      before = used;
       continue;
     }
-    if (point.atMs > toMs) break;
-    const slot = reset > resetsBefore ? "first" : Math.floor(point.atMs / SLOT_MS);
-    kept2.set(`${reset}/${slot}`, {
-      x: point.atMs,
-      y: fill(point.used)
-    });
+    if (atMs > toMs) break;
+    const slot = reset > resetsBefore ? "first" : Math.floor(atMs / SLOT_MS);
+    kept2.set(`${reset}/${slot}`, { x: atMs, y: fill(used) });
   }
   const points = [...kept2.values()];
   if (before !== null && trail2.knownFromMs <= fromMs) {
@@ -91543,10 +91588,10 @@ function dayFigures(day, chars) {
 function planetFacts(input) {
   const { day, isUnreadable, sinceMs, nowMs, repository, branch: branch2 } = input;
   const write2 = (worked) => day?.known === true ? `${day.atLeast ? "Recorded" : "24h"}: ${formatDuration(day.workedMs)}${worked} · ${formatCountNoun(day.turnCount, "turn", "turns")}` : isUnreadable ? "Record not readable" : "No record yet";
-  const since = sinceMs === null ? "start unknown" : `since ${formatSince(sinceMs, nowMs)}`;
+  const since2 = sinceMs === null ? "start unknown" : `since ${formatSince(sinceMs, nowMs)}`;
   const place2 = [repository, branch2].filter((part2) => part2 !== null);
   return {
-    day: [`${write2(" worked")} · ${since}`, write2(" worked"), write2("")],
+    day: [`${write2(" worked")} · ${since2}`, write2(" worked"), write2("")],
     place: place2.length > 0 ? place2.join(" · ") : "Repository not known"
   };
 }
@@ -91771,8 +91816,8 @@ function renderRanking(props2, grid) {
   const box = div149().id("system-band-ranking").w_full().h(grid.rows * RANK_ROW_H).flex_none().overflow_hidden();
   if (band.lines.length === 0) return box;
   const cells2 = h_flex101().w_full().flex_wrap().whitespace_nowrap().text_size(TEXT_SIZE.compact);
-  const newest = Math.max(...band.lines.map((line) => line.points.at(-1)?.x ?? 0));
-  const x = placeOf(band) ?? newest;
+  const newest2 = Math.max(...band.lines.map((line) => line.points.at(-1)?.x ?? 0));
+  const x = placeOf(band) ?? newest2;
   const rows3 = band.lines.flatMap((line) => {
     const value = valueAt(line, x, band.measure);
     return value === null ? [] : [{ line, value }];
@@ -92155,19 +92200,19 @@ var SystemDayView = class {
   drawBand() {
     const drawn = this.bandProps;
     if (drawn === null) return div150();
-    const newest = () => this.bandProps ?? drawn;
+    const newest2 = () => this.bandProps ?? drawn;
     return renderSystemBand({
       ...drawn,
       band: {
         ...drawn.band,
         readingX: this.readingX,
         pointedId: this.pointedId,
-        onMeasure: (next, cx) => newest().band.onMeasure(next, this.owner ?? cx),
-        onFold: (folded, cx) => newest().band.onFold(folded, this.owner ?? cx),
-        onShowChart: (cx) => newest().band.onShowChart(this.owner ?? cx)
+        onMeasure: (next, cx) => newest2().band.onMeasure(next, this.owner ?? cx),
+        onFold: (folded, cx) => newest2().band.onFold(folded, this.owner ?? cx),
+        onShowChart: (cx) => newest2().band.onShowChart(this.owner ?? cx)
       },
-      onSelect: (bodyId, cx) => newest().onSelect(bodyId, this.owner ?? cx),
-      onOpenData: (cx) => newest().onOpenData(this.owner ?? cx)
+      onSelect: (bodyId, cx) => newest2().onSelect(bodyId, this.owner ?? cx),
+      onOpenData: (cx) => newest2().onOpenData(this.owner ?? cx)
     });
   }
   /** Between renders: reads the record and names the shown agents. */
@@ -92325,6 +92370,8 @@ var SystemDayView = class {
     const notes2 = [...without].map(
       ([reason, names]) => names.length === 1 ? `${reason}: ${names[0]}` : `${reason} (${names.length}): ${names.join(", ")}`
     );
+    const saveFailure = input.demo ? void 0 : this.options.saveFailure?.();
+    if (ofRecord && saveFailure !== void 0) notes2.unshift(saveFailure);
     return {
       measure,
       contextInTokens,
@@ -94938,6 +94985,7 @@ var SimianSpace = class extends View5 {
   });
   systemDay = new SystemDayView({
     unsaved: () => this.live.unsavedHistory(),
+    saveFailure: () => this.live.saveFailure,
     trails: this.live,
     returnKeys: () => this.focus.takeFromPagePart()
   });

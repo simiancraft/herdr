@@ -29,7 +29,7 @@ export type EntryListRow =
   | { readonly kind: 'entry'; readonly entry: ActivityEntry };
 
 export type ActivityNotice =
-  { readonly kind: 'records-off' } | { readonly kind: 'unreadable'; readonly text: string };
+  { readonly kind: 'records-off' } | { readonly kind: 'failure'; readonly text: string };
 
 /** The entries of one local day; `firstRow` is the row of its heading. */
 interface EntryDay {

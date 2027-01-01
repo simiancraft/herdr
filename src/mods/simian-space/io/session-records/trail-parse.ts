@@ -1,7 +1,7 @@
 /** Strict parser of the numbers-only lines `AGENT_TRAIL_SH_SCRIPT` prints. */
 
 import { isNonNegativeSafeInt, isPositiveSafeInt } from '../../model/guards.ts';
-import type { TrailContextPoint, TrailPullRequests } from '../../model/session/trail.ts';
+import type { TrailContext, TrailPullRequests } from '../../model/session/trail.ts';
 import { isValidEpochMs } from '../../model/time.ts';
 
 type TrailPart = Omit<TrailSums, 'helpers'>;
@@ -17,7 +17,7 @@ export interface TrailSums {
 
 /** What one run found in one stretch of one file, keyed by each bucket's start. */
 export interface TrailPiece {
-  readonly context: readonly TrailContextPoint[];
+  readonly context: TrailContext;
   readonly resets: readonly number[];
   readonly buckets: ReadonlyMap<number, TrailSums>;
 }
@@ -70,6 +70,17 @@ export function parseTrailStdout(
   stdout: string,
   repositories: readonly string[] = [],
 ): ParsedTrailRun {
+  const steps = parseTrailParts(stdout, repositories);
+  let step = steps.next();
+  while (step.done !== true) step = steps.next();
+  return step.value;
+}
+
+/** The same with a break after each file: eight agents of some weeks are too much for one turn. */
+export function* parseTrailParts(
+  stdout: string,
+  repositories: readonly string[],
+): Generator<undefined, ParsedTrailRun> {
   let nowMs: number | null = null;
   const files = new Map<number, ParsedTrailFile[]>();
   const unmatched = new Set<number>();
@@ -91,6 +102,7 @@ export function parseTrailStdout(
     const list = files.get(pid);
     if (list === undefined) files.set(pid, [file]);
     else list.push(file);
+    yield undefined;
   }
   return { nowMs, files, unmatched, unread };
 }
@@ -157,6 +169,26 @@ function rows(raw: string | undefined, ...widths: readonly number[]): number[][]
     .filter((row) => widths.includes(row.length) && row.every(isNonNegativeSafeInt));
 }
 
+/** `rows` of two, without an array for each of some thousand. */
+function parseContext(raw: string | undefined): TrailContext {
+  const moments = raw === undefined || raw === '-' ? [] : raw.split(',');
+  const atMs = new Float64Array(moments.length);
+  const used = new Float64Array(moments.length);
+  let count = 0;
+  for (const moment of moments) {
+    const cut = moment.indexOf(':');
+    const ms = Number(moment.slice(0, cut));
+    const tokens = Number(moment.slice(cut + 1));
+    if (cut < 1 || !isNonNegativeSafeInt(ms) || !isNonNegativeSafeInt(tokens)) continue;
+    atMs[count] = ms;
+    used[count] = tokens;
+    count += 1;
+  }
+  return count === moments.length
+    ? { atMs, used }
+    : { atMs: atMs.slice(0, count), used: used.slice(0, count) };
+}
+
 function parsePiece(context?: string, resets?: string, buckets?: string): TrailPiece {
   const sums = new Map<number, TrailSums>();
   for (const [from = 0, ...row] of rows(buckets, 5, 9)) {
@@ -164,7 +196,7 @@ function parsePiece(context?: string, resets?: string, buckets?: string): TrailP
     sums.set(from, row.length > 4 ? { ...all, helpers: part(row.slice(4)) } : all);
   }
   return {
-    context: rows(context, 2).map(([atMs = 0, used = 0]) => ({ atMs, used })),
+    context: parseContext(context),
     resets: rows(resets, 1).map(([atMs = 0]) => atMs),
     buckets: sums,
   };

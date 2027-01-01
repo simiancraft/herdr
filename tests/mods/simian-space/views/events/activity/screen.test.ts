@@ -67,6 +67,7 @@ function mount(view: ActivityView | null, overrides: Partial<ActivityProps> = {}
         state,
         view,
         readFailure: undefined,
+        saveFailure: undefined,
         areRecordsOn: true,
         index,
         selection: { kind: 'none' },
@@ -250,11 +251,16 @@ describe('views/events/activity/screen', () => {
 
   test('with session records off a gap leads to the switch in Settings', () => {
     expect(mount(build()).text()).not.toContain('Turn on “Read session records”');
-    const ui = mount(build(), { areRecordsOn: false, readFailure: 'The record cannot be read.' });
+    const ui = mount(build(), {
+      areRecordsOn: false,
+      readFailure: 'The record cannot be read.',
+      saveFailure: 'What is recorded now cannot be saved.',
+    });
     expect(ui.text()).toContain(
       'Not observed. Turn on “Read session records” in Settings to fill this gap.',
     );
     expect(ui.text()).toContain('The record cannot be read.');
+    expect(ui.text()).toContain('What is recorded now cannot be saved.');
     expect(collectTooltips(ui.tree())).toContain('Open “Read session records” in Settings');
     ui.press('activity-records-settings');
     expect(calls).toEqual(['settings']);

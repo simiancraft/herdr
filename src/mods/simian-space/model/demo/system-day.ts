@@ -14,7 +14,12 @@ import {
   type HistoryDayRecord,
   parseHistoryAgentAddress,
 } from '../history/types.ts';
-import type { AgentTrail, TrailBucket, TrailContextPoint } from '../session/trail.ts';
+import {
+  type AgentTrail,
+  type TrailBucket,
+  type TrailContextPoint,
+  trailContext,
+} from '../session/trail.ts';
 import type { Body } from '../types.ts';
 import { demoAgentWork } from './agent-work.ts';
 
@@ -124,7 +129,7 @@ export function demoTrail(
     knownUntilMs: nowMs,
     sessionStartMs: nowMs - 26 * HOUR,
     contextLimit: limit,
-    context,
+    context: trailContext(context),
     resets,
     buckets,
     pullRequests: demoAgentWork(address, nowMs)?.pullRequests ?? null,

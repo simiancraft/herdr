@@ -425,6 +425,9 @@ export const resetHerdrMock = (): void => {
   hostRenderDepth = 0;
   clearClickGesture();
   Object.assign(herdrMock, defaultHerdrMock());
+  for (const key of Object.keys(globalThis)) {
+    if (key.startsWith('simianSpaceUnsavedHistory')) Reflect.deleteProperty(globalThis, key);
+  }
   scrollMock.offsetY = 0;
   scrollMock.contentHeight = 0;
   scrollMock.viewportHeight = 0;

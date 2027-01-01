@@ -54,6 +54,8 @@ interface TrailSource {
 export interface SystemDayOptions {
   /** The recorder's days that are not stored yet. */
   readonly unsaved: () => readonly HistoryDayRecord[];
+  /** Says that the recorder's last save failed. */
+  readonly saveFailure?: () => string | undefined;
   readonly trails: TrailSource;
   readonly load?: LoadDays;
   /** Gives the keyboard of a pressed part back to the window. */
@@ -451,6 +453,8 @@ export class SystemDayView {
         ? `${reason}: ${names[0]}`
         : `${reason} (${names.length}): ${names.join(', ')}`,
     );
+    const saveFailure = input.demo ? undefined : this.options.saveFailure?.();
+    if (ofRecord && saveFailure !== undefined) notes.unshift(saveFailure);
     return {
       measure,
       contextInTokens,

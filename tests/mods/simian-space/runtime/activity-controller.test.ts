@@ -87,6 +87,7 @@ function harness() {
       state: controller.state,
       view: controller.state.viewToDraw(view),
       readFailure: undefined,
+      saveFailure: undefined,
       areRecordsOn: true,
       index,
       selection: { kind: 'none' },

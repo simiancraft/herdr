@@ -1,8 +1,16 @@
 /** Adds what successive runs read of one agent's files into the trail a view shows. Pure. */
 
-import type { AgentTrail, TrailBucket, TrailContextPoint } from '../../model/session/trail.ts';
+import {
+  type AgentTrail,
+  TRAIL_MAX_RESETS,
+  type TrailBucket,
+  type TrailContext,
+} from '../../model/session/trail.ts';
 import type { ParsedTrailFile, TrailPiece, TrailSums } from './trail-parse.ts';
 import {
+  AGENT_TRAIL_COARSE_STRETCHES_MS,
+  AGENT_TRAIL_FINE_STRETCH_MS,
+  AGENT_TRAIL_MAX_COARSE,
   AGENT_TRAIL_MAX_CONTEXT,
   AGENT_TRAIL_MAX_SPAN_MS,
   AGENT_TRAIL_RESET_ECHO_MS,
@@ -11,8 +19,8 @@ import {
 const FIVE_MS = 300_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
-const MAX_RESETS = 200;
-const EMPTY_PIECE: TrailPiece = { context: [], resets: [], buckets: new Map() };
+const NO_CONTEXT: TrailContext = { atMs: [], used: [] };
+const EMPTY_PIECE: TrailPiece = { context: NO_CONTEXT, resets: [], buckets: new Map() };
 const NOTHING: TrailSums = { written: 0, readNew: 0, readCached: 0, toolCalls: 0 };
 
 /** The one entry for all sub-agent records of a Claude Code session. */
@@ -57,13 +65,13 @@ export function buildAgentTrail(files: TrailFiles, nowMs: number): AgentTrail | 
   if (own === undefined) return null;
   // Nothing dated the place where the first run stopped: the first answer after it does.
   const readFromMs =
-    own.knownFromMs ?? own.done.context[0]?.atMs ?? own.tail.context[0]?.atMs ?? null;
+    own.knownFromMs ?? own.done.context.atMs[0] ?? own.tail.context.atMs[0] ?? null;
   if (readFromMs === null) return null;
   const all = [...files.values()];
   const sum = addPieces(all.flatMap((file) => [file.done, file.tail]));
   const flags = all.reduce((bits, file) => bits | file.flags, 0);
   // A record stamped at this very moment still falls inside the last stretch.
-  const untilMs = Math.max(nowMs, (sum.context.at(-1)?.atMs ?? -1) + 1);
+  const untilMs = Math.max(nowMs, (sum.context.atMs[sum.context.atMs.length - 1] ?? -1) + 1);
   const fromMs = Math.max(Math.min(readFromMs, untilMs), untilMs - AGENT_TRAIL_MAX_SPAN_MS);
   const helpersFromMs = files.get(HELPERS_ID)?.knownFromMs ?? null;
   return {
@@ -72,7 +80,7 @@ export function buildAgentTrail(files: TrailFiles, nowMs: number): AgentTrail | 
     knownUntilMs: untilMs,
     sessionStartMs: own.sessionStartMs,
     contextLimit: own.contextLimit,
-    context: sum.context.filter((point) => point.atMs >= fromMs),
+    context: since(sum.context, fromMs),
     resets: sum.resets.filter((atMs) => atMs >= fromMs),
     buckets: fillBuckets(sum.buckets, fromMs, untilMs, flags),
     // From the joined flags: a run that only adds to a record does not say again what is missing.
@@ -151,40 +159,101 @@ function addPieces(pieces: readonly TrailPiece[]): TrailPiece {
       lastMs = atMs;
       return true;
     })
-    .slice(-MAX_RESETS);
+    .slice(-TRAIL_MAX_RESETS);
   return {
-    context: thinContext(
-      pieces.flatMap((p) => p.context),
-      resets,
-    ),
+    context: thinContext(joinContext(pieces), resets),
     resets,
     buckets,
   };
 }
 
-/** The same choice the script makes: ends, both sides of each reset, and each stretch's peak. */
-function thinContext(points: TrailContextPoint[], resets: readonly number[]): TrailContextPoint[] {
-  points.sort((a, b) => a.atMs - b.atMs);
-  const first = points[0];
-  const last = points.at(-1);
-  if (points.length <= AGENT_TRAIL_MAX_CONTEXT || first === undefined || last === undefined) {
-    return points;
+/** The moments of all pieces in the order of time. */
+function joinContext(pieces: readonly TrailPiece[]): TrailContext {
+  const parts = pieces.map(({ context }) => context).filter((part) => part.atMs.length > 0);
+  const [only = NO_CONTEXT] = parts;
+  if (parts.length < 2) return only;
+  const length = parts.reduce((sum, part) => sum + part.atMs.length, 0);
+  const atMs = new Float64Array(length);
+  const used = new Float64Array(length);
+  let end = 0;
+  let isSorted = true;
+  for (const part of parts) {
+    isSorted &&= end === 0 || (atMs[end - 1] ?? 0) <= (part.atMs[0] ?? 0);
+    atMs.set(part.atMs, end);
+    used.set(part.used, end);
+    end += part.atMs.length;
   }
-  const keep = new Set([0, points.length - 1]);
-  let at = 0;
-  for (const resetMs of resets.slice(-100)) {
-    while (at < points.length && (points[at]?.atMs ?? 0) < resetMs) at += 1;
-    if (at > 0) keep.add(at - 1);
-    if (at < points.length) keep.add(at);
+  if (isSorted) return { atMs, used };
+  const order = Uint32Array.from(atMs, (_ms, place) => place).sort(
+    (a, b) => (atMs[a] ?? 0) - (atMs[b] ?? 0) || a - b,
+  );
+  return {
+    atMs: Float64Array.from(order, (place) => atMs[place] ?? 0),
+    used: Float64Array.from(order, (place) => used[place] ?? 0),
+  };
+}
+
+function since(context: TrailContext, fromMs: number): TrailContext {
+  const { atMs } = context;
+  let first = 0;
+  while (first < atMs.length && (atMs[first] ?? 0) < fromMs) first += 1;
+  return first === 0 ? context : pick(context, (at) => at >= first);
+}
+
+/**
+ * The same choice the script makes: both ends, both sides of each reset, and the lowest and the
+ * highest moment of each stretch of the clock. Shorter stretches lie within longer ones, so a
+ * record that is thinned run after run ends like one that is thinned once. Where resets older than
+ * those kept are missing, the line begins at the first that is known.
+ */
+function thinContext(all: TrailContext, resets: readonly number[]): TrailContext {
+  const context = resets.length < TRAIL_MAX_RESETS ? all : since(all, resets[0] ?? 0);
+  const { atMs, used } = context;
+  const count = atMs.length;
+  if (count <= AGENT_TRAIL_MAX_CONTEXT + 2 * resets.length) return context;
+  const keep = new Uint8Array(count);
+  const fineFromMs = Math.floor(((atMs[count - 1] ?? 0) - DAY_MS) / HOUR_MS) * HOUR_MS;
+  const coarseMs = coarseStretch(fineFromMs - (atMs[0] ?? 0));
+  let reset = 0;
+  let stretch = -1;
+  let low = 0;
+  let high = 0;
+  keep[0] = 1;
+  keep[count - 1] = 1;
+  for (let at = 0; at < count; at += 1) {
+    const ms = atMs[at] ?? 0;
+    const resetsBefore = reset;
+    while (reset < resets.length && (resets[reset] ?? 0) <= ms) reset += 1;
+    if (reset > resetsBefore) {
+      keep[at] = 1;
+      if (at > 0) keep[at - 1] = 1;
+    }
+    const size = ms < fineFromMs ? coarseMs : AGENT_TRAIL_FINE_STRETCH_MS;
+    const start = ms - (ms % size);
+    if (start !== stretch) {
+      keep[low] = 1;
+      keep[high] = 1;
+      stretch = start;
+      low = at;
+      high = at;
+    }
+    if ((used[at] ?? 0) < (used[low] ?? 0)) low = at;
+    if ((used[at] ?? 0) >= (used[high] ?? 0)) high = at;
   }
-  const bins = AGENT_TRAIL_MAX_CONTEXT - keep.size;
-  const span = Math.max(1, last.atMs - first.atMs + 1);
-  const peaks = new Map<number, number>();
-  points.forEach((point, index) => {
-    const slot = Math.floor(((point.atMs - first.atMs) * bins) / span);
-    const best = peaks.get(slot);
-    if (best === undefined || point.used >= (points[best]?.used ?? 0)) peaks.set(slot, index);
-  });
-  for (const index of peaks.values()) keep.add(index);
-  return points.filter((_point, index) => keep.has(index));
+  keep[low] = 1;
+  keep[high] = 1;
+  return pick(context, (at) => keep[at] === 1);
+}
+
+function coarseStretch(spanMs: number): number {
+  const fits = (ms: number): boolean => spanMs <= ms * AGENT_TRAIL_MAX_COARSE;
+  return AGENT_TRAIL_COARSE_STRETCHES_MS.find(fits) ?? spanMs;
+}
+
+function pick({ atMs, used }: TrailContext, wanted: (at: number) => boolean): TrailContext {
+  const isWanted = (_value: number, at: number): boolean => wanted(at);
+  return {
+    atMs: Float64Array.from(atMs).filter(isWanted),
+    used: Float64Array.from(used).filter(isWanted),
+  };
 }
