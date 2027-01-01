@@ -64,7 +64,7 @@ function renderMeterPill(t: UiTokens, snapshot: RenderMeterSnapshot): NativeElem
     .text_color(textColor)
     .whitespace_nowrap()
     .tooltip(
-      'Script render time: last render, worst in last 5 s, and slowest zone (amber >16 ms, red >35 ms; host limit 50 ms)',
+      `Script render time: last render, worst in last 5 s, and slowest zone (amber >16 ms, red >35 ms; host limit 50 ms, ${snapshot.cut} cut so far)`,
     )
     .child(formatRenderMeterLabel(snapshot));
 }

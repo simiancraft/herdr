@@ -74680,7 +74680,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "98417cf441cdde0d" : "source";
+var BUILD_MARK = true ? "edc8e9e491ffe938" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -74810,6 +74810,50 @@ var ComponentsLoader = class {
   }
 };
 
+// src/mods/simian-space/runtime/cut-render.ts
+var LONGEST_PAUSE = 32;
+var CutRender = class {
+  /** A render began and has not come to its end. */
+  open = false;
+  noticed = false;
+  /** Looks until the next try; none is left once the host was asked. */
+  left = 0;
+  pause = 1;
+  onCut;
+  constructor(onCut) {
+    this.onCut = onCut;
+  }
+  draw(render) {
+    this.notice();
+    this.open = true;
+    this.noticed = false;
+    try {
+      const drawn = render();
+      this.pause = 1;
+      return drawn;
+    } finally {
+      this.open = false;
+    }
+  }
+  /**
+   * The watch looks; true asks for one render. Scripts share one thread and a render has no await, so
+   * a look never falls inside one.
+   */
+  look() {
+    this.notice();
+    if (!this.open || this.left === 0) return false;
+    this.left -= 1;
+    return this.left === 0;
+  }
+  notice() {
+    if (!this.open || this.noticed) return;
+    this.noticed = true;
+    this.left = this.pause;
+    this.pause = Math.min(this.pause * 2, LONGEST_PAUSE);
+    this.onCut();
+  }
+};
+
 // src/mods/simian-space/runtime/drawing-meter.ts
 import { fps_monitor } from "gpui-fps";
 
@@ -74850,6 +74894,10 @@ var RenderMeter = class {
     worstZone: "canvas",
     worstZoneMs: 0
   };
+  cut = 0;
+  noteCut() {
+    this.cut += 1;
+  }
   /** Records one timed render and returns the updated 5-second rolling snapshot. */
   record(timings, nowMs = Date.now()) {
     const safeTotal = sanitizeMs(timings.totalMs);
@@ -74897,7 +74945,8 @@ var RenderMeter = class {
       worst5sMs,
       worstZone: worst.worstZone,
       worstZoneMs: worst.worstZoneMs,
-      tone: renderMeterToneFor(worst5sMs)
+      tone: renderMeterToneFor(worst5sMs),
+      cut: this.cut
     };
   }
 };
@@ -74927,7 +74976,7 @@ function renderMeterPill(t, snapshot) {
   const borderColor = snapshot.tone === "red" ? t.error : snapshot.tone === "amber" ? t.blocked : t.hairline;
   const textColor = snapshot.tone === "red" ? t.error : snapshot.tone === "amber" ? t.blocked : t.textMuted;
   return div134().id("shell-render-meter").w(METER_WIDTH_PX).px(SPACE.s8).py(SPACE.s4).bg(t.panelDenseBg).border(RULE.hairline).border_color(borderColor).text_size(TEXT_SIZE.tag).text_color(textColor).whitespace_nowrap().tooltip(
-    "Script render time: last render, worst in last 5 s, and slowest zone (amber >16 ms, red >35 ms; host limit 50 ms)"
+    `Script render time: last render, worst in last 5 s, and slowest zone (amber >16 ms, red >35 ms; host limit 50 ms, ${snapshot.cut} cut so far)`
   ).child(formatRenderMeterLabel(snapshot));
 }
 
@@ -74940,6 +74989,9 @@ var DrawingMeter = class {
   }
   isFpsHudEnabled() {
     return this.enabled;
+  }
+  noteCut() {
+    this.renderMeter.noteCut();
   }
   /** Builds the shell HUD render-meter + FPS overlay callback when FPS HUD is enabled. */
   hudOverlayBuilder(t, renderT0, canvasMs, inspectorMs) {
@@ -94797,6 +94849,7 @@ var SimianSpace = class extends View5 {
     (tab, cx) => this.dispatch({ type: "switch-tab", tab }, cx)
   );
   meter = new DrawingMeter();
+  cutRender = new CutRender(() => this.meter.noteCut());
   components = new ComponentsLoader(
     { worlds: this.worlds, meter: this.meter },
     // Stays an import of its own file, `components.js`; see `scripts/build.ts`.
@@ -94932,6 +94985,7 @@ var SimianSpace = class extends View5 {
           this.agentsView.leave();
           return;
         }
+        if (this.cutRender.look()) tickCx.notify();
         if (this.nav.camera.tab === "agents" && this.agentsView.left) tickCx.notify();
         this.live.watch(this.nav, tickCx);
         this.focus.syncOwnership(tickCx);
@@ -95088,7 +95142,9 @@ var SimianSpace = class extends View5 {
     if (this.keyboardHold) return this.keyboardHold.render();
     const moving = this.nav.camera.tab === "universe" && !this.nav.reducedMotion && this.explorer.movingMap;
     const reading = this.systemDay.takeReadingMove();
-    return this.live.snapshots.frame(moving || reading, () => this.drawFrame());
+    return this.cutRender.draw(
+      () => this.live.snapshots.frame(moving || reading, () => this.drawFrame())
+    );
   }
   drawFrame() {
     const hudEnabled = this.meter.isFpsHudEnabled();

@@ -1,0 +1,55 @@
+/** The longest pause between two tries, counted in looks of the watch. */
+const LONGEST_PAUSE = 32;
+
+/**
+ * Notices a render that the host cut short, and says when to ask for one more.
+ *
+ * The host ends a render that takes too long without running its `catch` or `finally`, and shows an
+ * error until the next finished render, which on a page at rest can be many seconds away.
+ */
+export class CutRender {
+  /** A render began and has not come to its end. */
+  private open = false;
+  private noticed = false;
+  /** Looks until the next try; none is left once the host was asked. */
+  private left = 0;
+  private pause = 1;
+  private readonly onCut: () => void;
+
+  constructor(onCut: () => void) {
+    this.onCut = onCut;
+  }
+
+  draw<T>(render: () => T): T {
+    this.notice();
+    this.open = true;
+    this.noticed = false;
+    try {
+      const drawn = render();
+      this.pause = 1;
+      return drawn;
+    } finally {
+      // A thrown error comes by here and a cut does not, so a fault is not drawn over and over.
+      this.open = false;
+    }
+  }
+
+  /**
+   * The watch looks; true asks for one render. Scripts share one thread and a render has no await, so
+   * a look never falls inside one.
+   */
+  look(): boolean {
+    this.notice();
+    if (!this.open || this.left === 0) return false;
+    this.left -= 1;
+    return this.left === 0;
+  }
+
+  private notice(): void {
+    if (!this.open || this.noticed) return;
+    this.noticed = true;
+    this.left = this.pause;
+    this.pause = Math.min(this.pause * 2, LONGEST_PAUSE);
+    this.onCut();
+  }
+}

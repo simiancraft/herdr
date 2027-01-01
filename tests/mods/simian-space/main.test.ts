@@ -3,6 +3,7 @@ import { buildSynthetic100Factory } from '../../../src/mods/simian-space/model/d
 import type { FactoryLoadState } from '../../../src/mods/simian-space/model/factory/load.ts';
 import type { FocusPath } from '../../../src/mods/simian-space/model/focus/types.ts';
 import { indexSnapshot } from '../../../src/mods/simian-space/model/select/snapshot-index.ts';
+import { cutShort } from './cut-short.ts';
 import {
   collectText,
   findById,
@@ -1582,6 +1583,67 @@ describe('SimianSpace main.ts integration behavior', () => {
         '1 to 1 of 2',
       ]);
       expect(findById(root, 'exit-link-B1-0')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('a page at rest asks for one more render after a cut one, and for none otherwise', () => {
+    herdrMock.props = () => ({ demo: true });
+    herdrMock.window = () => ({ visible: true });
+    const watches: ((cx: unknown) => void)[] = [];
+    let asked = 0;
+    const cx = {
+      ...makeFakeContext(),
+      notify: () => {
+        asked += 1;
+      },
+      timer: {
+        every(ms: number, fn: (cx: unknown) => void) {
+          if (ms === 100) watches.push(fn);
+          return { cancel: () => {} };
+        },
+      },
+    };
+    const view = new SimianSpace();
+    view.init({}, cx);
+    /** Lets the watch look, draws what it asks for, and says how many renders that were. */
+    const rendersIn = (looks: number) => {
+      let renders = 0;
+      for (let n = 0; n < looks; n += 1) {
+        asked = 0;
+        for (const watch of watches) watch(cx);
+        if (asked === 0) continue;
+        renders += 1;
+        view.render();
+      }
+      return renders;
+    };
+    const now = Date.now;
+    const cut = () => {
+      try {
+        cutShort((hold) => {
+          Date.now = hold;
+          view.render();
+        });
+      } finally {
+        Date.now = now;
+      }
+    };
+    try {
+      findById(view.render(), 'nav-settings')?.onClick?.({ click_count: 1 }, cx);
+      view.render();
+      rendersIn(5);
+      expect(rendersIn(50)).toBe(0);
+
+      cut();
+      expect(rendersIn(50)).toBe(1);
+
+      herdrMock.window = () => ({ visible: false });
+      cut();
+      expect(rendersIn(50)).toBe(0);
+      herdrMock.window = () => ({ visible: true });
+      expect(rendersIn(50)).toBe(1);
     } finally {
       view.close(cx);
     }

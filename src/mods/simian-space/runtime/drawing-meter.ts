@@ -15,6 +15,10 @@ export class DrawingMeter {
     return this.enabled;
   }
 
+  noteCut(): void {
+    this.renderMeter.noteCut();
+  }
+
   /** Builds the shell HUD render-meter + FPS overlay callback when FPS HUD is enabled. */
   hudOverlayBuilder(
     t: UiTokens,
