@@ -691,7 +691,30 @@ describe('SimianSpace main.ts integration behavior', () => {
         }
         return said;
       };
-      return { click, scans, lookOf, hints, view, close: () => view.close(cx) };
+      const pressed = lastCallArg(findById(view.render(), 'spatial-atlas') as RecordedNode, 'bg');
+      const marked = () =>
+        scans().filter((id) => {
+          const chip = findById(view.render(), `scan-${id}`);
+          return chip !== null && lastCallArg(chip, 'bg') === pressed;
+        });
+      const key = (name: string) => {
+        view.render().onKeyDown?.({ key: name }, cx);
+        view.render().onKeyUp?.({ key: name }, cx);
+      };
+      /** Tab to the scans, then the arrows or, where one chip stands for all, Enter again and again. */
+      const chooseByKey = (id: string) => {
+        const hint = () => {
+          const node = findById(view.render(), 'keyboard-focus-hint');
+          return node ? collectText(node).join(' ') : '';
+        };
+        for (let step = 0; step < 40 && !/^(Next scan|Live working state)/.test(hint()); step++)
+          view.render().onActions.get('simian-space:focus-next')?.({}, cx);
+        const alone = scans().length === 1;
+        for (let step = 0; step < SCANS.indexOf(id); step++) key(alone ? 'enter' : 'right');
+        if (!alone) key('enter');
+      };
+      const close = () => view.close(cx);
+      return { click, scans, marked, lookOf, hints, key, chooseByKey, view, close };
     };
 
     test.each([
@@ -737,18 +760,89 @@ describe('SimianSpace main.ts integration behavior', () => {
         const shown = map.filter((id) => findById(h.view.render(), id) !== null);
         expect(shown.length).toBeGreaterThan(1);
         const plain = shown.map(h.lookOf);
-        for (const id of SCANS) {
+        for (const id of ['attention', 'activity']) {
           h.click('spatial-cards');
+          expect(h.scans()).toEqual(['activity', 'attention']);
           h.click(`scan-${id}`);
-          const chosen = h.lookOf(`scan-${id}`);
+          expect(h.marked()).toEqual([id]);
           h.click('spatial-atlas');
           expect(shown.map(h.lookOf), id).toEqual(plain);
           h.click('spatial-cards');
-          expect(h.lookOf(`scan-${id}`), id).toBe(chosen);
-          const other = id === 'context' ? 'ownership' : 'context';
-          expect(h.lookOf(`scan-${other}`), id).not.toBe(chosen.replace(id, other));
+          expect(h.marked()).toEqual([id]);
           h.click('spatial-atlas');
         }
+      } finally {
+        h.close();
+      }
+    });
+
+    test.each([
+      ['the pointer', 1440, 'All'],
+      ['the keyboard', 1440, 'All'],
+      ['the keyboard', 360, 'All'],
+      ['the pointer', 1440, 'Back'],
+      ['the keyboard', 360, 'Back'],
+    ])(
+      'Context, chosen on a system with %s at %p px, is Activity on the cards it leaves for by %s',
+      (by, width, way) => {
+        const h = open(true, width);
+        const pointer = by === 'the pointer';
+        const SYSTEM = 'system-page-sys-nav';
+        try {
+          h.click('spatial-cards');
+          const cards = h.lookOf('universe-scene-scroll');
+          h.click('m-sys-sys-nav');
+          expect(h.marked()).toEqual(['activity']);
+          const plain = h.lookOf(SYSTEM);
+          if (pointer) h.click('scan-context');
+          else h.chooseByKey('context');
+          expect(h.marked()).toEqual(['context']);
+          const context = h.lookOf(SYSTEM);
+          expect(context).not.toBe(plain);
+          if (way === 'Back') {
+            if (pointer) h.click('top-back');
+            else h.key('backspace');
+          } else if (pointer) h.click('crumb-universe');
+          else {
+            // Key 1 leads to the map, which has no scans.
+            h.key('1');
+            expect(h.scans()).toEqual([]);
+            h.click('spatial-cards');
+          }
+          expect(h.scans()).toEqual(['activity', 'attention']);
+          expect(h.marked()).toEqual(['activity']);
+          expect(h.lookOf('universe-scene-scroll')).toBe(cards);
+          h.click('m-sys-sys-nav');
+          // Back restores all that was there before, the scan too; any other way keeps the choice.
+          expect(h.marked()).toEqual([way === 'Back' ? 'activity' : 'context']);
+          expect(h.lookOf(SYSTEM)).toBe(way === 'Back' ? plain : context);
+        } finally {
+          h.close();
+        }
+      },
+    );
+
+    test('Context, chosen in Demo, neither dims a system in Live nor marks a chip there', () => {
+      seedLiveLead('live');
+      const h = open(true, 1440);
+      try {
+        h.click('spatial-cards');
+        h.click('m-sys-sys-nav');
+        h.click('scan-context');
+        h.click('top-demo-toggle');
+        h.click('spatial-cards');
+        expect(h.marked()).toEqual(['activity']);
+        const [live] = findNodes(h.view.render(), (node) => /^m-sys-/.test(node.idName ?? ''));
+        if (!live?.idName) throw new Error('Expected the live system');
+        const page = live.idName.replace('m-sys-', 'system-page-');
+        h.click(live.idName);
+        expect(h.scans()).toEqual(['activity', 'attention']);
+        expect(h.marked()).toEqual(['activity']);
+        const hidden = h.lookOf(page);
+        h.click('scan-attention');
+        expect(h.lookOf(page)).not.toBe(hidden);
+        h.click('scan-activity');
+        expect(h.lookOf(page)).toBe(hidden);
       } finally {
         h.close();
       }

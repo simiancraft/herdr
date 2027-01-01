@@ -141,9 +141,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     name: 'Zoomed Planet workspace (870x535)',
     scene:
       'Space 0 first planet on its own screen: picture with moons, facts, moon list, and the sections of its record',
-    measuredElements: 247,
+    measuredElements: 242,
     ceilingElements: 258,
-    measuredHostCalls: 1842,
+    measuredHostCalls: 1792,
     ceilingHostCalls: 1919,
     virtualViewport: null,
     render: () =>
@@ -154,9 +154,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Moon workspace (870x535, jump to parent)',
     scene: 'Space 0 helper moon on its own screen with the way back to its planet',
-    measuredElements: 222,
+    measuredElements: 217,
     ceilingElements: 231,
-    measuredHostCalls: 1619,
+    measuredHostCalls: 1569,
     ceilingHostCalls: 1685,
     virtualViewport: null,
     render: () =>

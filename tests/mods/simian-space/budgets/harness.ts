@@ -810,7 +810,7 @@ export function renderLiveWorkspace(
     inspectorOpen: false,
     replayEventId: null,
     reducedMotion: false,
-    modePresentation: shellModePresentation(mode),
+    modePresentation: shellModePresentation(mode, scale),
     nowMs: LIVE_NOW_MS,
     handlers: SHELL_HANDLERS,
   };

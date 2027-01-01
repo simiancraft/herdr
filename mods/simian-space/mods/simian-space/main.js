@@ -6544,7 +6544,13 @@ var DEMO_SCAN_IDS = /* @__PURE__ */ new Set([
   "context",
   "ownership"
 ]);
-var MAP_SCAN_IDS = /* @__PURE__ */ new Set();
+var ANSWERING_SCANS = {
+  map: [],
+  all: ["activity", "attention"],
+  galaxy: ["activity", "attention"],
+  system: ["activity", "attention", "communication", "consumption", "context", "ownership"],
+  planet: []
+};
 var AGENT_STATUS_LABELS = {
   working: "Working",
   idle: "Idle",
@@ -6663,17 +6669,33 @@ var DEMO_SHELL_PRESENTATION = {
   footerEmptyText: DEMO_EVENTS_PRESENTATION.footerEmptyText,
   footerTimePrefix: DEMO_EVENTS_PRESENTATION.timePrefix
 };
-var LIVE_MAP_PRESENTATION = {
-  ...LIVE_SHELL_PRESENTATION,
-  allowedScanIds: MAP_SCAN_IDS
+var SHELL_PRESENTATIONS = {
+  live: atEveryPlace(LIVE_SHELL_PRESENTATION),
+  demo: atEveryPlace(DEMO_SHELL_PRESENTATION)
 };
-var DEMO_MAP_PRESENTATION = {
-  ...DEMO_SHELL_PRESENTATION,
-  allowedScanIds: MAP_SCAN_IDS
-};
-function shellModePresentation(mode, onMap = false) {
-  if (onMap) return mode === "demo" ? DEMO_MAP_PRESENTATION : LIVE_MAP_PRESENTATION;
-  return mode === "demo" ? DEMO_SHELL_PRESENTATION : LIVE_SHELL_PRESENTATION;
+function shellModePresentation(mode, place3 = "system") {
+  return SHELL_PRESENTATIONS[mode][place3];
+}
+function drawnScan(shell, chosen) {
+  return shell.allowedScanIds.has(chosen) ? chosen : "activity";
+}
+function atEveryPlace(shell) {
+  const at = (place3) => {
+    const ids = ANSWERING_SCANS[place3].filter((id) => shell.allowedScanIds.has(id));
+    return {
+      ...shell,
+      allowedScanIds: new Set(ids),
+      // Two stand side by side in any header.
+      cycleScansOnNarrow: shell.cycleScansOnNarrow && ids.length > 2
+    };
+  };
+  return {
+    map: at("map"),
+    all: at("all"),
+    galaxy: at("galaxy"),
+    system: at("system"),
+    planet: at("planet")
+  };
 }
 
 // src/mods/simian-space/model/format/activity.ts
@@ -39775,6 +39797,7 @@ function buildFrameContext(params) {
     INSPECTOR_W,
     cam.tab === "universe" || cam.tab === "tree" && nav.selection.kind !== "none"
   );
+  const modePresentation = shellModePresentation(snapshot.mode, onMap ? "map" : cam.scale);
   const physicalWidth = Math.max(0, viewportWidth - budget.railWidth - budget.inspectorWidth);
   if (cam.tab === "agents") budget.canvasWidth = physicalWidth;
   return {
@@ -39785,7 +39808,8 @@ function buildFrameContext(params) {
     currentFactory: activeFactory(snapshot, index, cam.factoryId),
     factoryState,
     expandedSet: new Set(nav.expandedLists),
-    modePresentation: shellModePresentation(snapshot.mode, onMap),
+    modePresentation,
+    scan: drawnScan(modePresentation, nav.scan),
     eventsPresentation: eventsModePresentation(snapshot.mode, {
       hasUnknownStatus: index.hasUnknownStatus
     }),
@@ -77037,7 +77061,7 @@ function buildShellProps(frame3, options) {
     tab: cam.tab,
     systemFromTree: systemFromTree(frame3.nav),
     scale: cam.scale,
-    scan: frame3.nav.scan,
+    scan: frame3.scan,
     machineId: cam.machineId,
     systemId: cam.systemId,
     planetId: cam.planetId,
@@ -77108,7 +77132,7 @@ function renderActiveCanvasZone(frame3, deps) {
         snapshot,
         index,
         scale: cam.scale,
-        scan: nav.scan,
+        scan: frame3.scan,
         machineId: cam.machineId,
         systemId: cam.systemId,
         planetId: cam.planetId,
@@ -77506,7 +77530,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "86063c415ef7814d" : "source";
+var BUILD_MARK = true ? "41466e6ca6d6514e" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -82737,7 +82761,7 @@ var FocusController = class {
       INSPECTOR_W,
       cam.tab === "universe" || cam.tab === "tree" && inspectorOpen
     );
-    const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode, this.deps.onMap?.() ?? false);
+    const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode, this.deps.onMap?.() ? "map" : cam.scale);
     return buildFocusPath({
       agentsView: this.deps.agentsView,
       nowMs: Date.now(),
@@ -82745,7 +82769,7 @@ var FocusController = class {
       index,
       tab: cam.tab,
       scale: cam.scale,
-      scan: nav.scan,
+      scan: drawnScan(modePresentation, nav.scan),
       machineId: cam.machineId,
       systemId: cam.systemId,
       planetId: cam.planetId,
