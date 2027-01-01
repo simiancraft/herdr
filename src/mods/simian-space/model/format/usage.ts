@@ -231,31 +231,10 @@ export function totalRate(body: Body) {
 
 /** `line` holds the rates in at most `chars` characters where a short form fits. */
 export function usageText(body: Body, chars = Number.POSITIVE_INFINITY) {
-  const r = body.rates;
-  const share = contextShare(body);
-  const context =
-    share === null
-      ? body.contextUsed !== null && body.contextUsed >= 0
-        ? `Context ${formatTokens(body.contextUsed)}`
-        : 'Context not reported'
-      : `Context ${Math.floor(share * 100 + 1e-9)}%${share >= 0.9 ? ' nearly full' : ''}`;
-  const rates = ratesOf([body]);
-  const summary = rateWords(rates);
-  const line = summary.length <= chars ? summary : rateWords(rates, chars);
-  if (!(r && hasTokenRate(body))) return { context, summary, line, tip: `${context}\n${summary}` };
-  const fresh =
-    r.readPerMin !== null && r.readCachedPerMin !== null
-      ? Math.max(0, r.readPerMin - r.readCachedPerMin)
-      : null;
-  const part = (perMin: number | null) => boundText(seenRate(perMin, r.rateCovered), rateText);
-  const split = `New ${part(fresh)} · From cache ${part(r.readCachedPerMin)}`;
-  const helpers = helperShareText(r);
-  return {
-    context,
-    summary,
-    line,
-    tip: `${context}\n${summary}\n${split}\n${helpers === null ? '' : `${helpers}\n`}Tokens per minute over the last five minutes`,
-  };
+  const texts = usageTexts(body);
+  const text = texts.get(chars) ?? writeUsageText(body, chars);
+  texts.set(chars, text);
+  return text;
 }
 
 /** What one agent, or several together, read and write per minute. */
@@ -333,6 +312,37 @@ export const usageSummary = remembered((bodies: readonly Body[]) => {
     }),
   };
 });
+
+/** By width: every row of Agents asks in every drawing, and only a few widths are in use. */
+const usageTexts = remembered((_: Body) => new Map<number, ReturnType<typeof writeUsageText>>());
+
+function writeUsageText(body: Body, chars: number) {
+  const r = body.rates;
+  const share = contextShare(body);
+  const context =
+    share === null
+      ? body.contextUsed !== null && body.contextUsed >= 0
+        ? `Context ${formatTokens(body.contextUsed)}`
+        : 'Context not reported'
+      : `Context ${Math.floor(share * 100 + 1e-9)}%${share >= 0.9 ? ' nearly full' : ''}`;
+  const rates = ratesOf([body]);
+  const summary = rateWords(rates);
+  const line = summary.length <= chars ? summary : rateWords(rates, chars);
+  if (!(r && hasTokenRate(body))) return { context, summary, line, tip: `${context}\n${summary}` };
+  const fresh =
+    r.readPerMin !== null && r.readCachedPerMin !== null
+      ? Math.max(0, r.readPerMin - r.readCachedPerMin)
+      : null;
+  const part = (perMin: number | null) => boundText(seenRate(perMin, r.rateCovered), rateText);
+  const split = `New ${part(fresh)} · From cache ${part(r.readCachedPerMin)}`;
+  const helpers = helperShareText(r);
+  return {
+    context,
+    summary,
+    line,
+    tip: `${context}\n${summary}\n${split}\n${helpers === null ? '' : `${helpers}\n`}Tokens per minute over the last five minutes`,
+  };
+}
 
 /**
  * How much of the rates its helpers account for, or null when they had no part in them. Read and

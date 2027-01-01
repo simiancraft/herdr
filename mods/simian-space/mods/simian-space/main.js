@@ -5289,28 +5289,10 @@ function totalRate(body) {
   return (r.readPerMin ?? 0) + (r.writtenPerMin ?? 0);
 }
 function usageText(body, chars = Number.POSITIVE_INFINITY) {
-  const r = body.rates;
-  const share = contextShare(body);
-  const context = share === null ? body.contextUsed !== null && body.contextUsed >= 0 ? `Context ${formatTokens(body.contextUsed)}` : "Context not reported" : `Context ${Math.floor(share * 100 + 1e-9)}%${share >= 0.9 ? " nearly full" : ""}`;
-  const rates = ratesOf([body]);
-  const summary = rateWords(rates);
-  const line = summary.length <= chars ? summary : rateWords(rates, chars);
-  if (!(r && hasTokenRate(body))) return { context, summary, line, tip: `${context}
-${summary}` };
-  const fresh = r.readPerMin !== null && r.readCachedPerMin !== null ? Math.max(0, r.readPerMin - r.readCachedPerMin) : null;
-  const part2 = (perMin) => boundText(seenRate(perMin, r.rateCovered), rateText);
-  const split = `New ${part2(fresh)} · From cache ${part2(r.readCachedPerMin)}`;
-  const helpers = helperShareText(r);
-  return {
-    context,
-    summary,
-    line,
-    tip: `${context}
-${summary}
-${split}
-${helpers === null ? "" : `${helpers}
-`}Tokens per minute over the last five minutes`
-  };
+  const texts = usageTexts(body);
+  const text3 = texts.get(chars) ?? writeUsageText(body, chars);
+  texts.set(chars, text3);
+  return text3;
 }
 function rateWords({ read: reads, written: writes }, chars = Number.POSITIVE_INFINITY) {
   if (reads.perMin === null && writes.perMin === null) return "Tokens not reported";
@@ -5356,6 +5338,31 @@ var usageSummary = remembered((bodies) => {
     })
   };
 });
+var usageTexts = remembered((_) => /* @__PURE__ */ new Map());
+function writeUsageText(body, chars) {
+  const r = body.rates;
+  const share = contextShare(body);
+  const context = share === null ? body.contextUsed !== null && body.contextUsed >= 0 ? `Context ${formatTokens(body.contextUsed)}` : "Context not reported" : `Context ${Math.floor(share * 100 + 1e-9)}%${share >= 0.9 ? " nearly full" : ""}`;
+  const rates = ratesOf([body]);
+  const summary = rateWords(rates);
+  const line = summary.length <= chars ? summary : rateWords(rates, chars);
+  if (!(r && hasTokenRate(body))) return { context, summary, line, tip: `${context}
+${summary}` };
+  const fresh = r.readPerMin !== null && r.readCachedPerMin !== null ? Math.max(0, r.readPerMin - r.readCachedPerMin) : null;
+  const part2 = (perMin) => boundText(seenRate(perMin, r.rateCovered), rateText);
+  const split = `New ${part2(fresh)} · From cache ${part2(r.readCachedPerMin)}`;
+  const helpers = helperShareText(r);
+  return {
+    context,
+    summary,
+    line,
+    tip: `${context}
+${summary}
+${split}
+${helpers === null ? "" : `${helpers}
+`}Tokens per minute over the last five minutes`
+  };
+}
 function helperShareText(rates) {
   const { helpers } = rates;
   if (helpers === void 0) return null;
@@ -77541,7 +77548,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "2f7b417ee6bacff6" : "source";
+var BUILD_MARK = true ? "252fe5efe70ff632" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
