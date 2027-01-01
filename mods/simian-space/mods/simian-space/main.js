@@ -7159,6 +7159,10 @@ function miniSize(w, mode) {
     bottom: mode === "atlas" && compact ? 86 : mode === "cards" ? 12 : 52
   };
 }
+function miniCorner(w, mode) {
+  const { width, height, bottom } = miniSize(w, mode);
+  return { width: width + 16, height: height + 46 + bottom + 8 };
+}
 
 // src/mods/simian-space/model/next-need.ts
 function needsOf(index) {
@@ -77825,7 +77829,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "216df1f7a3191f54" : "source";
+var BUILD_MARK = true ? "95c50a4016d610df" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -80575,7 +80579,7 @@ function jumps(canvas, p, forest) {
 }
 function frame2(p, forest, node, cx) {
   const room = p.canvasWidth - (p.overlayWidth ?? 0);
-  const inset = p.camera.fitInset ?? 0;
+  const inset = p.camera.fitInset?.width ?? 0;
   const reserve = room - inset < forest.expandedWidth * TREE_MIN_ZOOM ? 0 : inset;
   const { x, y, zoom } = frameFor(forest, node, Math.max(1, room - reserve), p.canvasHeight);
   p.camera.set(x, y, zoom, p.reducedMotion ? void 0 : cx);
@@ -81112,6 +81116,9 @@ function clampNumber2(value, min, max) {
 }
 
 // src/mods/simian-space/runtime/spatial-camera.ts
+var NARROW_W3 = 860;
+var FIT_PADDING = 54;
+var NARROW_FIT_PADDING = 12;
 var MapCamera = class {
   limits;
   constructor(minZoom = 0.03) {
@@ -81187,20 +81194,21 @@ var MapCamera = class {
     if (!this.initialized || followBounds && this.automatic && changed && !this.start)
       this.reset();
   }
-  fitInset = 0;
+  /** What the small map takes of the lower right corner, with its margins. */
+  fitInset = null;
   fitted() {
-    const portrait2 = this.fitInset > 0 && this.size.width < 860 && this.box.height > this.box.width;
-    return fitBoundsToViewport(
-      this.box,
-      {
-        height: Math.max(1, this.size.height - (portrait2 ? 182 : 0)),
-        width: Math.max(
-          1,
-          this.size.width - (this.fitInset ? (portrait2 ? 0 : this.fitInset) + this.covered : 0)
-        )
-      },
-      { ...this.limits, padding: portrait2 ? 12 : 54, maxZoom: 1.25 }
+    const { limits, box, size: size2, fitInset: corner } = this;
+    const fitInto = (w, h, padding) => fitBoundsToViewport(
+      box,
+      { width: Math.max(1, w), height: Math.max(1, h) },
+      { ...limits, padding, maxZoom: 1.25 }
     );
+    if (corner === null) return fitInto(size2.width, size2.height, FIT_PADDING);
+    const edge = size2.width < NARROW_W3 ? NARROW_FIT_PADDING : FIT_PADDING;
+    const room = size2.width - this.covered;
+    const beside = fitInto(room - corner.width, size2.height, edge);
+    const above = fitInto(room, size2.height - corner.height, edge);
+    return above.zoom > beside.zoom ? above : beside;
   }
   get fitZoom() {
     return this.fitted().zoom;
@@ -81516,7 +81524,7 @@ var Explorer = class {
       props2.overlayWidth
     );
     camera.reduced = props2.reducedMotion;
-    if (mode === "tree") camera.fitInset = mapped ? miniSize(available, mode).width + 16 : 0;
+    if (mode === "tree") camera.fitInset = mapped ? miniCorner(available, mode) : null;
     this.requested = props2.snapshot;
     const change = (next, cx, target) => {
       if (next === mode) return;
@@ -82066,16 +82074,16 @@ function slideAttrs(s, ctx) {
 }
 
 // src/mods/simian-space/views/factory/life/row.ts
-var NARROW_W3 = 720;
+var NARROW_W4 = 720;
 var FOLD_W = 28;
 var WIDE_SLIDE = { width: 220, mediaWidth: 56, mediaHeight: 40 };
 var NARROW_SLIDE = { width: 96, mediaWidth: 94, mediaHeight: 40 };
 function lifeRowHeight(width) {
-  return width < NARROW_W3 ? 104 : 58;
+  return width < NARROW_W4 ? 104 : 58;
 }
 function renderLifeRow(props2, pictures, counted2) {
   const { t, subjects, openedId, handlers, folded, width } = props2;
-  const narrow = width < NARROW_W3;
+  const narrow = width < NARROW_W4;
   const opened = subjects.findIndex((subject2) => subject2.id === openedId);
   const carousel2 = renderCarousel(
     { ...props2.kit, canvasWidth: width },

@@ -17,6 +17,15 @@ export interface MapPlace {
   readonly covered: number;
 }
 
+interface MapCorner {
+  readonly width: number;
+  readonly height: number;
+}
+
+const NARROW_W = 860;
+const FIT_PADDING = 54;
+const NARROW_FIT_PADDING = 12;
+
 export class MapCamera {
   private readonly limits: { minZoom: number; maxZoom: number };
   constructor(minZoom = 0.03) {
@@ -97,20 +106,23 @@ export class MapCamera {
     if (!this.initialized || (followBounds && this.automatic && changed && !this.start))
       this.reset();
   }
-  fitInset = 0;
+  /** What the small map takes of the lower right corner, with its margins. */
+  fitInset: MapCorner | null = null;
   private fitted() {
-    const portrait = this.fitInset > 0 && this.size.width < 860 && this.box.height > this.box.width;
-    return fitBoundsToViewport(
-      this.box,
-      {
-        height: Math.max(1, this.size.height - (portrait ? 182 : 0)),
-        width: Math.max(
-          1,
-          this.size.width - (this.fitInset ? (portrait ? 0 : this.fitInset) + this.covered : 0),
-        ),
-      },
-      { ...this.limits, padding: portrait ? 12 : 54, maxZoom: 1.25 },
-    );
+    const { limits, box, size, fitInset: corner } = this;
+    const fitInto = (w: number, h: number, padding: number) =>
+      fitBoundsToViewport(
+        box,
+        { width: Math.max(1, w), height: Math.max(1, h) },
+        { ...limits, padding, maxZoom: 1.25 },
+      );
+    if (corner === null) return fitInto(size.width, size.height, FIT_PADDING);
+    const edge = size.width < NARROW_W ? NARROW_FIT_PADDING : FIT_PADDING;
+    const room = size.width - this.covered;
+    // The drawing stands beside the small map or above it, wherever it gets larger.
+    const beside = fitInto(room - corner.width, size.height, edge);
+    const above = fitInto(room, size.height - corner.height, edge);
+    return above.zoom > beside.zoom ? above : beside;
   }
   get fitZoom() {
     return this.fitted().zoom;

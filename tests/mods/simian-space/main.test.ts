@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { buildSynthetic100Factory } from '../../../src/mods/simian-space/model/demo/factory-data.ts';
 import type { FactoryLoadState } from '../../../src/mods/simian-space/model/factory/load.ts';
 import type { FocusPath } from '../../../src/mods/simian-space/model/focus/types.ts';
+import { miniCorner } from '../../../src/mods/simian-space/model/nav/minimap.ts';
 import { indexSnapshot } from '../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import { findNodes } from '../../drawn-tree.ts';
 import { cutShort } from '../../lib/simian-herdr-ui/cut-short.ts';
@@ -420,6 +421,60 @@ describe('SimianSpace main.ts integration behavior', () => {
         expect(marks(page)).toEqual([true, false, false]);
     } finally {
       view.close(cx);
+    }
+  });
+
+  test('Fit draws the tree as large as the canvas lets it, beside the small map or above it', () => {
+    herdrMock.props = () => ({ demo: true });
+    const cx = makeFakeContext();
+    // Without a timer the map stands at its new place at once.
+    const still = Object.assign(makeFakeContext(), { timer: undefined });
+    const pages = [
+      { width: 360, canvasWidth: 308, edge: 12, end: () => 296 },
+      {
+        width: 1440,
+        canvasWidth: 1208,
+        edge: 54,
+        end: (layout: string) => (/staggered|compact/.test(layout) ? 1154 : 954),
+      },
+    ];
+    for (const { width, canvasWidth, edge, end } of pages) {
+      const map = miniCorner(canvasWidth, 'tree');
+      const view = new SimianSpace();
+      view.init({}, cx);
+      const click = (id: string, context = cx) => {
+        const node = findById(view.render(), id);
+        if (!node?.onClick) throw new Error(`Missing ${id}`);
+        node.onClick({ click_count: 1 }, context);
+      };
+      try {
+        view.render().onSizeChange?.({ width, height: 1024 }, cx);
+        click('nav-tree');
+        for (const layout of ['flat', 'staggered', 'compact', 'radial', 'fan']) {
+          click(`tree-layout-${layout}`);
+          click('spatial-fit', still);
+          const root = view.render();
+          const cards = findNodes(root, (node) =>
+            /^tree-(machine|system|body)-[a-z]+-[a-z]+$/.test(node.idName ?? ''),
+          )
+            .map((card) => ['left', 'top', 'w', 'h'].map((key) => Number(lastCallArg(card, key))))
+            .map(([x = 0, y = 0, w = 0, h = 0]) => ({ x, right: x + w, bottom: y + h }));
+          const left = Math.min(...cards.map(({ x }) => x));
+          const right = Math.max(...cards.map((card) => card.right));
+          const bottom = Math.max(...cards.map((card) => card.bottom));
+          expect([layout, Math.round(left), Math.round(right)]).toEqual([
+            layout,
+            edge,
+            end(layout),
+          ]);
+          // Where the tree takes the width of the small map, it ends above it.
+          if (right > canvasWidth - edge - map.width) {
+            expect(bottom).toBeLessThanOrEqual(898 - map.height);
+          }
+        }
+      } finally {
+        view.close(cx);
+      }
     }
   });
 

@@ -4,7 +4,7 @@ import { isWindowVisible } from '../io/herdr.ts';
 import { MoonRings } from '../model/body/moon-rings.ts';
 import { OrbitPhases } from '../model/body/orbit-rate.ts';
 import type { InSight } from '../model/in-sight.ts';
-import { miniSize, showsSmallMap } from '../model/nav/minimap.ts';
+import { miniCorner, miniSize, showsSmallMap } from '../model/nav/minimap.ts';
 import { chosenAfterSteps, type NavAction, type NavState } from '../model/nav/state.ts';
 import { type WayIn, wayInto } from '../model/nav/way-in.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
@@ -304,7 +304,7 @@ export class Explorer {
       props.overlayWidth,
     );
     camera.reduced = props.reducedMotion;
-    if (mode === 'tree') camera.fitInset = mapped ? miniSize(available, mode).width + 16 : 0;
+    if (mode === 'tree') camera.fitInset = mapped ? miniCorner(available, mode) : null;
     this.requested = props.snapshot;
     const change = (next: Projection, cx: Context, target?: SelectionTarget) => {
       if (next === mode) return;
