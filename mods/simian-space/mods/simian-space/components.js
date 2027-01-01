@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "b941b1d219a9ec55" : "source";
+var BUILD_MARK = true ? "75b89f804d2b7283" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -44962,6 +44962,75 @@ function resolveGlyphSize(t, size2, density) {
   return density === "compact" ? t.density.compact.glyph : t.density.regular.glyph;
 }
 
+// src/lib/simian-herdr-ui/components/image-cropper/crop-geometry.ts
+function computePreviewMetrics(crop, imageSize, previewMaxWidth) {
+  const cropW = Math.max(1, crop.width);
+  const cropH = Math.max(1, crop.height);
+  const boxWidth = cropW >= cropH ? previewMaxWidth : Math.max(1, Math.round(previewMaxWidth * cropW / cropH));
+  const boxHeight = cropW >= cropH ? Math.max(1, Math.round(previewMaxWidth * cropH / cropW)) : previewMaxWidth;
+  const scale = boxWidth / cropW;
+  return {
+    width: boxWidth,
+    height: boxHeight,
+    scaledImageW: Math.max(1, Math.round(imageSize.width * scale)),
+    scaledImageH: Math.max(1, Math.round(imageSize.height * scale)),
+    offsetX: -Math.round(crop.x * scale),
+    offsetY: -Math.round(crop.y * scale)
+  };
+}
+function computeDefaultCrop(imageSize, minCropSize, clampOpts) {
+  const rawW = Math.max(minCropSize, Math.round(imageSize.width * 0.6));
+  const rawH = Math.max(minCropSize, Math.round(imageSize.height * 0.6));
+  const sized = clampCropRect({ x: 0, y: 0, width: rawW, height: rawH }, imageSize, clampOpts);
+  return clampCropRect(
+    {
+      x: Math.round((imageSize.width - sized.width) / 2),
+      y: Math.round((imageSize.height - sized.height) / 2),
+      width: sized.width,
+      height: sized.height
+    },
+    imageSize,
+    clampOpts
+  );
+}
+function recenterClampedCrop(current, targetW, targetH, imageSize, clampOpts) {
+  const sized = clampCropRect(
+    { x: 0, y: 0, width: targetW, height: targetH },
+    imageSize,
+    clampOpts
+  );
+  const centerX = current.x + current.width / 2;
+  const centerY = current.y + current.height / 2;
+  return clampCropRect(
+    {
+      x: centerX - sized.width / 2,
+      y: centerY - sized.height / 2,
+      width: sized.width,
+      height: sized.height
+    },
+    imageSize,
+    clampOpts
+  );
+}
+function aspectPresetToRatio(preset) {
+  switch (preset) {
+    case "1:1":
+      return 1;
+    case "16:9":
+      return 16 / 9;
+    case "4:3":
+      return 4 / 3;
+    case "free":
+      return null;
+  }
+}
+function isCropAspectPreset(value) {
+  return value === "free" || value === "1:1" || value === "16:9" || value === "4:3";
+}
+function sameCropRect(left, right) {
+  return left.x === right.x && left.y === right.y && left.width === right.width && left.height === right.height;
+}
+
 // src/lib/simian-herdr-ui/components/image-cropper/image-cropper.ts
 var DEFAULT_SOURCE_WIDTH = 320;
 var DEFAULT_SOURCE_HEIGHT = 200;
@@ -45622,73 +45691,6 @@ function handleResizeDrag(phase, event, state, api, store) {
     aspectRatio: ratio
   });
   api.setCrop(next, { reason: "resize", source: "pointer" });
-}
-function computePreviewMetrics(crop, imageSize, previewMaxWidth) {
-  const cropW = Math.max(1, crop.width);
-  const cropH = Math.max(1, crop.height);
-  const boxWidth = cropW >= cropH ? previewMaxWidth : Math.max(1, Math.round(previewMaxWidth * cropW / cropH));
-  const boxHeight = cropW >= cropH ? Math.max(1, Math.round(previewMaxWidth * cropH / cropW)) : previewMaxWidth;
-  const scale = boxWidth / cropW;
-  return {
-    width: boxWidth,
-    height: boxHeight,
-    scaledImageW: Math.max(1, Math.round(imageSize.width * scale)),
-    scaledImageH: Math.max(1, Math.round(imageSize.height * scale)),
-    offsetX: -Math.round(crop.x * scale),
-    offsetY: -Math.round(crop.y * scale)
-  };
-}
-function computeDefaultCrop(imageSize, minCropSize, clampOpts) {
-  const rawW = Math.max(minCropSize, Math.round(imageSize.width * 0.6));
-  const rawH = Math.max(minCropSize, Math.round(imageSize.height * 0.6));
-  const sized = clampCropRect({ x: 0, y: 0, width: rawW, height: rawH }, imageSize, clampOpts);
-  return clampCropRect(
-    {
-      x: Math.round((imageSize.width - sized.width) / 2),
-      y: Math.round((imageSize.height - sized.height) / 2),
-      width: sized.width,
-      height: sized.height
-    },
-    imageSize,
-    clampOpts
-  );
-}
-function recenterClampedCrop(current, targetW, targetH, imageSize, clampOpts) {
-  const sized = clampCropRect(
-    { x: 0, y: 0, width: targetW, height: targetH },
-    imageSize,
-    clampOpts
-  );
-  const centerX = current.x + current.width / 2;
-  const centerY = current.y + current.height / 2;
-  return clampCropRect(
-    {
-      x: centerX - sized.width / 2,
-      y: centerY - sized.height / 2,
-      width: sized.width,
-      height: sized.height
-    },
-    imageSize,
-    clampOpts
-  );
-}
-function aspectPresetToRatio(preset) {
-  switch (preset) {
-    case "1:1":
-      return 1;
-    case "16:9":
-      return 16 / 9;
-    case "4:3":
-      return 4 / 3;
-    case "free":
-      return null;
-  }
-}
-function isCropAspectPreset(value) {
-  return value === "free" || value === "1:1" || value === "16:9" || value === "4:3";
-}
-function sameCropRect(left, right) {
-  return left.x === right.x && left.y === right.y && left.width === right.width && left.height === right.height;
 }
 function isCropAccepted(s) {
   return s.acceptedCrop !== null && sameCropRect(s.acceptedCrop, s.crop);
