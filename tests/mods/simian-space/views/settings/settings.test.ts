@@ -12,7 +12,6 @@ import {
   AGENT_USAGE_RETRY_SAVE_ID,
   AGENT_USAGE_SAVE_ERROR_MESSAGE,
   AGENT_USAGE_SWITCH_ID,
-  AGENTS_USAGE_OFF_BANNER,
 } from '../../../../../src/mods/simian-space/model/format/usage.ts';
 import { guideHistory } from '../../../../../src/mods/simian-space/model/guide.ts';
 import { shellModePresentation } from '../../../../../src/mods/simian-space/model/mode.ts';
@@ -395,7 +394,9 @@ describe('Settings screen and sections', () => {
       //    and carousel tiles show "Off" as a non-clickable word.
       const banner = findById(root, 'agents-usage-off-link');
       expect(banner).not.toBeNull();
-      expect(collectText(banner as RecordedNode)).toEqual([AGENTS_USAGE_OFF_BANNER]);
+      expect(collectText(banner as RecordedNode)).toEqual([
+        'Read session records · Off · Settings › Data',
+      ]);
       expect(collectText(findById(root, 'agent-tile-planet:t1') as RecordedNode)).toContain('Off');
 
       // Clicking the banner above the Agents list opens Settings > Data.

@@ -3,6 +3,7 @@ import type { Context, NativeElement } from 'gpui-kit';
 import { image } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { placesOf } from '../../model/agent-places.ts';
+import { type AgentRowLayout, STACKED_CARD_BELOW_W } from '../../model/agent-row-space.ts';
 import { ICONS, planetArtPath } from '../../model/assets.ts';
 import { compactSortWidth } from '../../model/focus/roster-controls.ts';
 import { hasReportedContext } from '../../model/format/agent.ts';
@@ -19,9 +20,8 @@ import { iconWord } from '../../ui/icon-word.ts';
 import { panel } from '../../ui/panel.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
 import { separator } from '../../ui/separator.ts';
-import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
+import { RULE, SPACE, TEXT_SIZE, textWidth, type UiTokens } from '../../ui/tokens.ts';
 import { agentsMargin, agentsTabLayout } from './layout.ts';
-import type { AgentRowLayout } from './parts/agent-row.ts';
 import type { PortraitSource } from './parts/portrait.ts';
 import { rosterControls } from './parts/roster-controls.ts';
 import {
@@ -79,8 +79,11 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
         : `${sorted.length} total`
       : renderAgentsSummary(t, sorted, hasReportedContext(sorted), compact, failures),
   );
+  const width = canvasWidth - 2 * agentsMargin(canvasWidth);
   const usageOffBanner =
-    index.usage === 'off' ? renderAgentsUsageOffBanner(t, handlers.onOpenUsageSettings) : null;
+    index.usage === 'off'
+      ? renderAgentsUsageOffBanner(t, width, handlers.onOpenUsageSettings)
+      : null;
 
   const places = placesOf(index);
   if (places.length === 0) {
@@ -119,7 +122,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
       renderUsageLine(t, {
         totals: usageSummary(sorted),
         agents: sorted.length,
-        width: canvasWidth - 2 * agentsMargin(canvasWidth),
+        width,
         focusedMemberId: props.focusedMemberId ?? null,
         onOpen: (body, cx) => handlers.onClickAgentRow(body.id, cx),
         onFull: (cx) => {
@@ -158,7 +161,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
         nowMs,
         layout,
         showContextCol,
-        stacked: canvasWidth < 400,
+        stacked: canvasWidth < STACKED_CARD_BELOW_W,
         onClickAgentRow: (id, cx) => {
           view.followSelection();
           handlers.onClickAgentRow(id, cx);
@@ -225,14 +228,16 @@ function renderPopulatedRosterCard(
 
 function renderAgentsUsageOffBanner(
   t: UiTokens,
+  width: number,
   onOpenUsageSettings: ((cx: Context) => void) | undefined,
 ): NativeElement {
-  const banner = h_flex()
+  const line = AGENTS_USAGE_OFF_BANNER.join(' · ');
+  const oneLine = width >= textWidth(line, TEXT_SIZE.compact) + 2 * (SPACE.s10 + RULE.hairline);
+  const banner = (oneLine ? h_flex().items_center() : v_flex())
     .id('agents-usage-off-link')
     .w_full()
     .px(SPACE.s10)
     .py(SPACE.s5)
-    .items_center()
     .bg(t.panelBg)
     .border(RULE.hairline)
     .border_color(t.hairline)
@@ -241,7 +246,7 @@ function renderAgentsUsageOffBanner(
     .cursor_pointer()
     .tooltip(AGENT_USAGE_OFF_TOOLTIP)
     .hover((s) => s.bg(t.hoverBg).border_color(t.cyanMuted))
-    .child(AGENTS_USAGE_OFF_BANNER);
+    .children(oneLine ? [line] : AGENTS_USAGE_OFF_BANNER);
   return onPressClick(banner, 'agents-usage-off-link', (_e, cx) => onOpenUsageSettings?.(cx));
 }
 

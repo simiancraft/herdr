@@ -5152,7 +5152,10 @@ function isReportedContext(used, capacity) {
 var AGENT_USAGE_SWITCH_ID = "settings-agent-usage-switch";
 var AGENT_USAGE_SWITCH_LABEL = "Read session records";
 var AGENT_USAGE_OFF_TOOLTIP = `Turn on “${AGENT_USAGE_SWITCH_LABEL}” in Settings > Data for messages, token rates, and context.`;
-var AGENTS_USAGE_OFF_BANNER = `${AGENT_USAGE_SWITCH_LABEL} · Off · Settings › Data`;
+var AGENTS_USAGE_OFF_BANNER = [
+  `${AGENT_USAGE_SWITCH_LABEL} · Off`,
+  "Settings › Data"
+];
 var AGENT_USAGE_SAVE_ERROR_MESSAGE = "Could not save this choice. It applies until this window closes.";
 var AGENT_USAGE_RETRY_SAVE_ID = "settings-agent-usage-retry-save";
 function summarizeAgentUsageCoverage(snapshot, index, status) {
@@ -7356,6 +7359,16 @@ function rootOfPlace(places2, id) {
   return place2.body === null ? place2.ended.rootPlanetId : place2.body.rootPlanetId;
 }
 
+// src/mods/simian-space/model/agent-row-space.ts
+var STACKED_CARD_BELOW_W = 400;
+var ROW_H = 66;
+var CARD_H = 128;
+var STACKED_CARD_WITH_USAGE_H = 156;
+function agentRowHeight(layout, stacked, usage) {
+  if (layout === "row") return ROW_H;
+  return stacked && usage ? STACKED_CARD_WITH_USAGE_H : CARD_H;
+}
+
 // src/mods/simian-space/model/agent-strip-space.ts
 function agentStripSpace(width, height) {
   if (width < 202 || height < 525) return 0;
@@ -7413,14 +7426,16 @@ function fullRows(rows3) {
 
 // src/mods/simian-space/model/focus/lists-path.ts
 var AGENTS_COMPACT_BREAKPOINT_W = 1030;
-var AGENT_ROW_H_CARD = 128;
-var AGENT_ROW_H_WIDE = 66;
 function buildAgentsRosterStop(index, canvasWidth, canvasHeight, layout = "combined") {
   const places2 = placesOf(index);
   if (places2.length === 0) return null;
   const grid = layout === "tiles" ? tileGrid(canvasWidth, canvasHeight) : null;
   const compact = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W;
-  const rowHeight = compact ? AGENT_ROW_H_CARD : AGENT_ROW_H_WIDE;
+  const rowHeight = agentRowHeight(
+    compact ? "card" : "row",
+    canvasWidth < STACKED_CARD_BELOW_W,
+    index.usage !== "off"
+  );
   const listHeight = Math.max(
     160,
     canvasHeight - (layout === "combined" ? agentStripSpace(canvasWidth, canvasHeight) : 0) - (compact ? 164 : 184) - (canvasWidth < 710 ? 60 : 30)
@@ -42872,10 +42887,6 @@ var AGENT_COL_WIDTH = {
   status: 130,
   context: 198
 };
-var AGENT_ROW_HEIGHT = {
-  card: 128,
-  row: 66
-};
 function renderAgentRow(props2) {
   const { t, body, placedSystem, hostUnavailable, selection, focused, nowMs, layout } = props2;
   const isCard = layout === "card";
@@ -42895,7 +42906,7 @@ function renderAgentRow(props2) {
     tone: need ?? "neutral",
     accentBar: need ? true : "reserve",
     divider: true,
-    height: AGENT_ROW_HEIGHT[layout],
+    height: props2.height,
     selected,
     focused,
     ariaRole: "row",
@@ -43012,14 +43023,14 @@ ${TOOLTIP}`).child(
     h_flex12().h(TILE_SLOT.footer).px(SPACE.s10).items_center().text_size(TEXT_SIZE.caption).child(ENDED)
   );
 }
-function endedRow(t, id, ended, layout, focused) {
+function endedRow(t, id, ended, layout, height, focused) {
   const name = h_flex12().id(`agent-ended-${id}`).min_w(SPACE.s0).gap(SPACE.s12).items_center().text_color(t.textDim).child(div22().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.leadLg).child(ended.name)).child(div22().flex_none().text_size(TEXT_SIZE.caption).child(ENDED));
   return listItem2(t, {
     kind: "cells",
     surface: "plain",
     accentBar: "reserve",
     divider: true,
-    height: AGENT_ROW_HEIGHT[layout],
+    height,
     focused,
     ariaRole: "row",
     tooltip: TOOLTIP,
@@ -43045,7 +43056,7 @@ function renderAgentsRosterList(props2) {
     onClickAgentRow
   } = props2;
   const peak = index.usage === "off" ? void 0 : usageSummary(sorted);
-  const rowHeight = AGENT_ROW_HEIGHT[layout];
+  const rowHeight = agentRowHeight(layout, props2.stacked === true, index.usage !== "off");
   return virtualList2({
     id: "agents-list",
     viewportId: "agents-list-viewport",
@@ -43060,7 +43071,7 @@ function renderAgentsRosterList(props2) {
     renderItem: (place2) => {
       const { body } = place2;
       if (body === null) {
-        return endedRow(t, place2.id, place2.ended, layout, focusedBodyId === place2.id);
+        return endedRow(t, place2.id, place2.ended, layout, rowHeight, focusedBodyId === place2.id);
       }
       return renderAgentRow({
         peak,
@@ -43077,6 +43088,7 @@ function renderAgentsRosterList(props2) {
         focused: focusedBodyId === body.id,
         nowMs,
         layout,
+        height: rowHeight,
         showContextCol,
         stacked: props2.stacked === true
       });
@@ -43570,7 +43582,8 @@ function renderAgentsTab(props2) {
     "Agents",
     canvasWidth < 400 ? failures ? renderNarrowCounts(t, index.attention.questions, failures) : `${sorted.length} total` : renderAgentsSummary(t, sorted, hasReportedContext(sorted), compact, failures)
   );
-  const usageOffBanner = index.usage === "off" ? renderAgentsUsageOffBanner(t, handlers.onOpenUsageSettings) : null;
+  const width = canvasWidth - 2 * agentsMargin(canvasWidth);
+  const usageOffBanner = index.usage === "off" ? renderAgentsUsageOffBanner(t, width, handlers.onOpenUsageSettings) : null;
   const places2 = placesOf(index);
   if (places2.length === 0) {
     return agentsTabLayout({
@@ -43599,7 +43612,7 @@ function renderAgentsTab(props2) {
       renderUsageLine(t, {
         totals: usageSummary(sorted),
         agents: sorted.length,
-        width: canvasWidth - 2 * agentsMargin(canvasWidth),
+        width,
         focusedMemberId: props2.focusedMemberId ?? null,
         onOpen: (body, cx) => handlers.onClickAgentRow(body.id, cx),
         onFull: (cx) => {
@@ -43638,7 +43651,7 @@ function renderAgentsTab(props2) {
         nowMs,
         layout,
         showContextCol,
-        stacked: canvasWidth < 400,
+        stacked: canvasWidth < STACKED_CARD_BELOW_W,
         onClickAgentRow: (id, cx) => {
           view.followSelection();
           handlers.onClickAgentRow(id, cx);
@@ -43680,8 +43693,10 @@ function renderPopulatedRosterCard(t, compact, showContextCol, listZone, flow) {
     itemZones: [...headerZones, listZone]
   });
 }
-function renderAgentsUsageOffBanner(t, onOpenUsageSettings) {
-  const banner = h_flex15().id("agents-usage-off-link").w_full().px(SPACE.s10).py(SPACE.s5).items_center().bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.cyan).cursor_pointer().tooltip(AGENT_USAGE_OFF_TOOLTIP).hover((s) => s.bg(t.hoverBg).border_color(t.cyanMuted)).child(AGENTS_USAGE_OFF_BANNER);
+function renderAgentsUsageOffBanner(t, width, onOpenUsageSettings) {
+  const line = AGENTS_USAGE_OFF_BANNER.join(" · ");
+  const oneLine = width >= textWidth(line, TEXT_SIZE.compact) + 2 * (SPACE.s10 + RULE.hairline);
+  const banner = (oneLine ? h_flex15().items_center() : v_flex13()).id("agents-usage-off-link").w_full().px(SPACE.s10).py(SPACE.s5).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.cyan).cursor_pointer().tooltip(AGENT_USAGE_OFF_TOOLTIP).hover((s) => s.bg(t.hoverBg).border_color(t.cyanMuted)).children(oneLine ? [line] : AGENTS_USAGE_OFF_BANNER);
   return onPressClick(banner, "agents-usage-off-link", (_e, cx) => onOpenUsageSettings?.(cx));
 }
 function renderNarrowCounts(t, questions, failures) {
@@ -62215,9 +62230,9 @@ function renderDirectoryTile(t, peer, handlers) {
 
 // src/mods/simian-space/views/universe/parts/system-cue.ts
 import { h_flex as h_flex85 } from "gpui-base";
-var ROW_H = 32;
+var ROW_H2 = 32;
 function renderSystemButtons(opts) {
-  const row = h_flex85().id("system-buttons").w_full().min_h(ROW_H).flex_none().items_center().gap(SPACE.s10).px(opts.padX);
+  const row = h_flex85().id("system-buttons").w_full().min_h(ROW_H2).flex_none().items_center().gap(SPACE.s10).px(opts.padX);
   if (opts.places !== void 0) {
     row.child(
       button2(opts.t, {
@@ -74667,7 +74682,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "5c951a5671135d52" : "source";
+var BUILD_MARK = true ? "c7e49cf34c6a247c" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

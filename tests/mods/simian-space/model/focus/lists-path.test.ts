@@ -30,3 +30,10 @@ test('an ended agent stays a stop at its place that opens nothing', () => {
     { col: 0, row: 1 },
   ]);
 });
+
+test('a page of the keyboard holds fewer of the higher rows of a narrow window', () => {
+  const page = (usage: 'on' | 'off') =>
+    buildAgentsRosterStop({ ...index, usage }, 306, 1200, 'list')?.pageSize;
+  expect(page('off')).toBe(Math.floor((1200 - 164 - 60) / 128));
+  expect(page('on')).toBe(Math.floor((1200 - 164 - 60) / 156));
+});

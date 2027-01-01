@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { placesOf } from '../../../../../src/mods/simian-space/model/agent-places.ts';
 import { agentIdentity } from '../../../../../src/mods/simian-space/model/body/agent-worlds.ts';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
@@ -38,7 +38,10 @@ const { renderAgentTiles } = await importMod<{
 }>('views/agents/parts/agent-tiles.ts');
 const { TileScroll } = await importMod<{ TileScroll: new () => object }>('runtime/tile-scroll.ts');
 const { StillParts } = await importMod<{ StillParts: new () => object }>('runtime/still-parts.ts');
-const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/tokens.ts');
+const { textWidth, uiTokens } = await importMod<{
+  textWidth: (text: string, size: number) => number;
+  uiTokens: () => Record<string, string>;
+}>('ui/tokens.ts');
 const demo = buildDemoSnapshot(120000);
 const base = indexSnapshot(demo);
 const original = base.bodyById.get('planet-arch');
@@ -625,6 +628,44 @@ test('the list keeps the row of an ended agent, without a click', () => {
   expect(opened).toEqual([]);
   list?.onItemClick?.('c', makeFakeContext());
   expect(opened).toEqual(['c']);
+});
+
+describe('the list in a narrow window', () => {
+  const draw = (canvasWidth: number, usage: 'on' | 'off') => {
+    const state = new AgentRosterView();
+    state.project({ ...calm, usage });
+    return renderAgentsTab({
+      agentsView: state,
+      t: uiTokens(),
+      index: state.project({ ...crew(agent('a', 'working'), agent('c', 'idle')), usage }),
+      selection: { kind: 'none' },
+      nowMs: 120000,
+      canvasWidth,
+      canvasHeight: 900,
+      handlers: { onClickAgentRow() {} },
+    });
+  };
+
+  // Seen in the window: the stacked card with context and tokens is about 142 px high.
+  test('a row with context and tokens below each other is higher, also for an ended agent', () => {
+    const heights = (width: number, usage: 'on' | 'off') =>
+      findById(draw(width, usage), 'agents-list')?.childNodes.map((row) => lastCallArg(row, 'h'));
+    expect(heights(306, 'on')).toEqual([156, 156, 156]);
+    expect(heights(306, 'off')).toEqual([128, 128, 128]);
+    expect(heights(460, 'on')).toEqual([128, 128, 128]);
+    expect(heights(1280, 'on')).toEqual([66, 66, 66]);
+  });
+
+  test('the line for the records that are off is whole, in one line or in two', () => {
+    for (const width of [230, 306, 340, 460, 1280]) {
+      const line = findById(draw(width, 'off'), 'agents-usage-off-link');
+      const words = collectText(line ?? draw(width, 'off'));
+      expect(words.join(' · ')).toBe('Read session records · Off · Settings › Data');
+      const room = width - 2 * (width < 306 ? 8 : 24) - 22;
+      for (const word of words) expect(textWidth(word, 11.5)).toBeLessThanOrEqual(room);
+      expect(words.length).toBe(width < 360 ? 2 : 1);
+    }
+  });
 });
 
 test('a row that waits and one that failed show it at their edge, each in its own color', () => {

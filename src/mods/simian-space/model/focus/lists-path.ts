@@ -1,4 +1,5 @@
 import { placesOf } from '../agent-places.ts';
+import { agentRowHeight, STACKED_CARD_BELOW_W } from '../agent-row-space.ts';
 import { agentStripSpace } from '../agent-strip-space.ts';
 import { tileGrid } from '../agent-tiles.ts';
 import type { AgentLayout } from './roster-controls.ts';
@@ -17,8 +18,6 @@ import type { SnapshotIndex } from '../select/snapshot-index.ts';
 import type { FocusMember, FocusStop } from './types.ts';
 
 const AGENTS_COMPACT_BREAKPOINT_W = 1030;
-const AGENT_ROW_H_CARD = 128;
-const AGENT_ROW_H_WIDE = 66;
 
 /** Builds the single vertical `FocusStop` for the Agents priority roster (or null when empty). */
 export function buildAgentsRosterStop(
@@ -32,7 +31,11 @@ export function buildAgentsRosterStop(
 
   const grid = layout === 'tiles' ? tileGrid(canvasWidth, canvasHeight) : null;
   const compact = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W;
-  const rowHeight = compact ? AGENT_ROW_H_CARD : AGENT_ROW_H_WIDE;
+  const rowHeight = agentRowHeight(
+    compact ? 'card' : 'row',
+    canvasWidth < STACKED_CARD_BELOW_W,
+    index.usage !== 'off',
+  );
   // Reserve headroom for the focus hint strip so PageUp / PageDown never skip past visible rows.
   const listHeight = Math.max(
     160,
