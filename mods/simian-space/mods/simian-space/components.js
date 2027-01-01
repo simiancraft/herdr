@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "2c9eb8eca85c5fed" : "source";
+var BUILD_MARK = true ? "4ea763f7f4f1dece" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";

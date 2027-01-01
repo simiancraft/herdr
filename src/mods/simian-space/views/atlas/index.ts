@@ -44,6 +44,7 @@ export class AtlasView {
   private readonly hints = new Map<string, string>();
   private lastCamera = '';
   private hintSecond = -1;
+  private lastMotion = 0;
   private readonly lanes = new Map<string, string>();
   private angles = new Map<string, number>();
   private padding = -1;
@@ -148,10 +149,11 @@ export class AtlasView {
     canvas.children(tracks(p, marks, this.lanes));
     this.suns.marks = marks;
     canvas.children(sunAreas(p, this.suns));
-    canvas.child(traffic(p, marks));
     const pose = [camera.x, camera.y, camera.zoom].join('/');
-    const duration = pose === this.lastCamera && !p.reducedMotion ? p.glideMs : 0;
+    const duration = pose === this.lastCamera && !p.reducedMotion ? (p.glideMs ?? 0) : 0;
     this.lastCamera = pose;
+    canvas.child(traffic(p, marks, duration, p.motionTime - this.lastMotion));
+    this.lastMotion = p.motionTime;
     const glide = (el: NativeElement) => {
       if (!p.reducedMotion && this.positions.movedUntil > Date.now())
         el.transition('left', { duration: 240, easing: 'ease-out' }).transition('top', {

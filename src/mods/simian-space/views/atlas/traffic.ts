@@ -9,7 +9,16 @@ import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import type { Mark } from './index.ts';
 import { alpha } from './spiral.ts';
 
-export function traffic(p: SpatialProps, marks: ReadonlyMap<string, Mark>): NativeElement {
+/** Every message takes this long for its way, however long the way is. */
+const TRIP_MS = 4800;
+
+/** Between two renders Herdr glides each message on; `sinceMs` is the time since the last one. */
+export function traffic(
+  p: SpatialProps,
+  marks: ReadonlyMap<string, Mark>,
+  glideMs: number,
+  sinceMs: number,
+): NativeElement {
   const layer = div().absolute().inset_0();
   const routes = recentRoutes(p.snapshot.exchanges, p.nowMs);
   let drawn = 0;
@@ -50,8 +59,12 @@ export function traffic(p: SpatialProps, marks: ReadonlyMap<string, Mark>): Nati
     p.animate();
     const dots = items.slice(0, 3);
     for (const [i, msg] of dots.entries()) {
-      const u = (p.motionTime / 4800 + (i + 0.5) / dots.length) % 1;
-      const frac = msg.fromId === latest.fromId ? u : 1 - u;
+      const u = (p.motionTime / TRIP_MS + (i + 0.5) / dots.length) % 1;
+      // The last step goes all the way to the receiver.
+      const way = u + glideMs / TRIP_MS < 1 ? u : 1;
+      const frac = msg.fromId === latest.fromId ? way : 1 - way;
+      // Back to the sender at once. Without any transition, the next step would jump, too.
+      const stepMs = u * TRIP_MS < sinceMs ? 1 : glideMs;
       const v = (a.radius + 5 + frac * (length - a.radius - b.radius - 10)) / length;
       const x = a.x + v * (b.x - a.x),
         y = a.y + v * (b.y - a.y);
@@ -64,6 +77,11 @@ export function traffic(p: SpatialProps, marks: ReadonlyMap<string, Mark>): Nati
             .id(`traffic-${msg.id}`)
             .left(x - 12)
             .top(y - 12)
+            .when(glideMs > 0, (el) =>
+              el
+                .transition('left', { duration: stepMs, easing: 'linear' })
+                .transition('top', { duration: stepMs, easing: 'linear' }),
+            )
             .size(24)
             .cursor_pointer()
             .flex()

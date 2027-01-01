@@ -135,6 +135,10 @@ const { Explorer } = await importMod<{
     readonly chosenKey: string;
     readonly cameras: { readonly atlas: InstanceType<typeof MapCamera> };
     cards(): void;
+    begin(reduced: boolean): void;
+    flush(cx: unknown): void;
+    motion: boolean;
+    readonly orbits: { stepMs: number; moving: boolean };
     restoreMap(prev: NavState, next: NavState, action: NavAction, index: SnapshotIndex): boolean;
   };
 }>('runtime/explorer.ts');
@@ -256,4 +260,35 @@ test('Back keeps the sun chosen while it is listed, and chooses nothing once it 
     expect(explorer.chosenKey).toBe(key);
     expect([camera.x, camera.y, camera.zoom]).toEqual(before);
   }
+});
+
+test('messages go along with the steps of the orbits and never ask for more renders', () => {
+  const asked: number[] = [];
+  const cx = {
+    notify: () => undefined,
+    timer: {
+      every: (ms: number) => {
+        asked.push(ms);
+        return { cancel: () => undefined };
+      },
+    },
+  };
+  const step = (motion: boolean, orbitMs: number | null) => {
+    const explorer = new Explorer(
+      new AgentWorlds(),
+      () => {},
+      () => {},
+    );
+    explorer.begin(false);
+    explorer.motion = motion;
+    if (orbitMs !== null) Object.assign(explorer.orbits, { moving: true, stepMs: orbitMs });
+    asked.length = 0;
+    explorer.flush(cx);
+    return asked.slice();
+  };
+  expect(step(false, null)).toEqual([]);
+  expect(step(false, 120)).toEqual([120]);
+  expect(step(true, 120)).toEqual([120]);
+  expect(step(true, 900)).toEqual([250]);
+  expect(step(true, null)).toEqual([250]);
 });

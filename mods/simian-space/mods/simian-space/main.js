@@ -78022,7 +78022,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "2c9eb8eca85c5fed" : "source";
+var BUILD_MARK = true ? "4ea763f7f4f1dece" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -79293,7 +79293,8 @@ function domains(marks, p, borders, cache) {
 // src/mods/simian-space/views/atlas/traffic.ts
 import { h_flex as h_flex104 } from "gpui-base";
 import { div as div151 } from "gpui-kit";
-function traffic(p, marks) {
+var TRIP_MS = 4800;
+function traffic(p, marks, glideMs, sinceMs) {
   const layer2 = div151().absolute().inset_0();
   const routes = recentRoutes(p.snapshot.exchanges, p.nowMs);
   let drawn = 0;
@@ -79321,15 +79322,20 @@ function traffic(p, marks) {
     p.animate();
     const dots = items.slice(0, 3);
     for (const [i, msg] of dots.entries()) {
-      const u = (p.motionTime / 4800 + (i + 0.5) / dots.length) % 1;
-      const frac = msg.fromId === latest2.fromId ? u : 1 - u;
+      const u = (p.motionTime / TRIP_MS + (i + 0.5) / dots.length) % 1;
+      const way = u + glideMs / TRIP_MS < 1 ? u : 1;
+      const frac = msg.fromId === latest2.fromId ? way : 1 - way;
+      const stepMs = u * TRIP_MS < sinceMs ? 1 : glideMs;
       const v = (a.radius + 5 + frac * (length - a.radius - b.radius - 10)) / length;
       const x = a.x + v * (b.x - a.x), y = a.y + v * (b.y - a.y);
       if (x < 0 || y < 0 || x > p.canvasWidth || y > p.canvasHeight) continue;
       p.visibleMessage?.(msg.id);
       layer2.child(
         onPressClick(
-          div151().absolute().id(`traffic-${msg.id}`).left(x - 12).top(y - 12).size(24).cursor_pointer().flex().items_center().justify_center().on_hover((over, cx) => {
+          div151().absolute().id(`traffic-${msg.id}`).left(x - 12).top(y - 12).when(
+            glideMs > 0,
+            (el) => el.transition("left", { duration: stepMs, easing: "linear" }).transition("top", { duration: stepMs, easing: "linear" })
+          ).size(24).cursor_pointer().flex().items_center().justify_center().on_hover((over, cx) => {
             p.freeze(msg.id, over);
             cx.notify();
           }),
@@ -79362,6 +79368,7 @@ var AtlasView = class {
   hints = /* @__PURE__ */ new Map();
   lastCamera = "";
   hintSecond = -1;
+  lastMotion = 0;
   lanes = /* @__PURE__ */ new Map();
   angles = /* @__PURE__ */ new Map();
   padding = -1;
@@ -79459,10 +79466,11 @@ var AtlasView = class {
     canvas.children(tracks2(p, marks, this.lanes));
     this.suns.marks = marks;
     canvas.children(sunAreas(p, this.suns));
-    canvas.child(traffic(p, marks));
     const pose = [camera.x, camera.y, camera.zoom].join("/");
-    const duration = pose === this.lastCamera && !p.reducedMotion ? p.glideMs : 0;
+    const duration = pose === this.lastCamera && !p.reducedMotion ? p.glideMs ?? 0 : 0;
     this.lastCamera = pose;
+    canvas.child(traffic(p, marks, duration, p.motionTime - this.lastMotion));
+    this.lastMotion = p.motionTime;
     const glide = (el) => {
       if (!p.reducedMotion && this.positions.movedUntil > Date.now())
         el.transition("left", { duration: 240, easing: "ease-out" }).transition("top", {
@@ -81495,6 +81503,7 @@ function explorerTargetAction(target) {
 var CARD_ROOM_H = 640;
 var TOOLBAR_H = 40;
 var MINI_ROOM_W = 36;
+var MESSAGE_STEP_MS = 250;
 var Explorer = class {
   machineSlots = /* @__PURE__ */ new Map();
   minimap = new Minimap();
@@ -81597,7 +81606,7 @@ var Explorer = class {
     }
     if (this.mode === "atlas") this.atlas.galaxies.flush(cx);
     const running = this.animated && (this.motion || this.orbits.moving) && !this.frozen;
-    const interval = this.motion ? 33 : this.orbits.stepMs;
+    const interval = this.motion ? Math.min(MESSAGE_STEP_MS, this.orbits.stepMs) : this.orbits.stepMs;
     if (this.tick && running && this.interval !== interval) {
       this.tick.cancel();
       this.tick = null;
