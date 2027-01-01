@@ -4,7 +4,7 @@ import type { FactoryLoadState } from '../../../src/mods/simian-space/model/fact
 import type { FocusPath } from '../../../src/mods/simian-space/model/focus/types.ts';
 import { indexSnapshot } from '../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import { findNodes } from '../../drawn-tree.ts';
-import { cutShort } from './cut-short.ts';
+import { cutShort } from '../../lib/simian-herdr-ui/cut-short.ts';
 import {
   collectText,
   findById,

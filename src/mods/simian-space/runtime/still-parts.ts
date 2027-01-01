@@ -1,5 +1,5 @@
-import type { Context, Entity, NativeElement, ViewClass } from 'gpui-kit';
-import { View } from 'gpui-kit';
+import type { Context, Entity, NativeElement } from 'gpui-kit';
+import { makesViews, OwnView } from '../../../lib/simian-herdr-ui/adapter/own-view.ts';
 
 interface Part {
   key: readonly unknown[];
@@ -7,7 +7,7 @@ interface Part {
   /** Unchanged since an earlier frame, so a view of its own pays off. */
   settled: boolean;
   frame: number;
-  view: Entity | null;
+  view: OwnView | null;
 }
 
 /**
@@ -17,7 +17,7 @@ interface Part {
  */
 export class StillParts {
   private readonly parts = new Map<string, Part>();
-  private readonly spent: Entity[] = [];
+  private readonly spent: OwnView[] = [];
   private frame = 0;
 
   begin(): void {
@@ -30,7 +30,7 @@ export class StillParts {
     if (held && sameKey(held.key, key)) {
       held.settled = true;
       held.frame = this.frame;
-      return held.view ?? draw();
+      return held.view?.entity ?? draw();
     }
     if (held?.view) this.spent.push(held.view);
     this.parts.set(id, { key, draw, settled: false, frame: this.frame, view: null });
@@ -40,20 +40,15 @@ export class StillParts {
   /** The host makes no view during a render; the watch does it between two. */
   flush(cx: Context): void {
     for (const view of this.spent.splice(0)) view.release();
-    if (!supportsNestedViews(cx)) return;
+    if (!makesViews(cx)) return;
     for (const [id, part] of this.parts) {
       if (part.frame < this.frame) {
         part.view?.release();
         this.parts.delete(id);
-      } else if (part.settled && !part.view) {
-        const { draw } = part;
-        part.view = cx.new(
-          class extends View {
-            override render() {
-              return draw();
-            }
-          },
-        );
+      } else if (part.view) {
+        part.view.look(cx);
+      } else if (part.settled) {
+        part.view = new OwnView(cx, part.draw);
       }
     }
   }
@@ -67,11 +62,4 @@ export class StillParts {
 
 export function sameKey(a: readonly unknown[], b: readonly unknown[]): boolean {
   return a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
-}
-
-// The host declares new(Class) as a construct signature, but exposes a method.
-export function supportsNestedViews(
-  cx: Context,
-): cx is Context & { new: (view: ViewClass) => Entity } {
-  return 'new' in cx && typeof cx.new === 'function';
 }

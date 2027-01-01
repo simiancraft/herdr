@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/main.ts
-import { View as View5 } from "gpui-kit";
+import { View as View2 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/click-gesture.ts
 var CLICK_DRAG_THRESHOLD_PX = 4;
@@ -213,6 +213,50 @@ var EMPTY_MODIFIERS = {
   alt: false,
   platform: false,
   function: false
+};
+
+// src/lib/simian-herdr-ui/adapter/cut-render.ts
+var LONGEST_PAUSE = 32;
+var CutRender = class {
+  /** A render began and has not come to its end. */
+  open = false;
+  noticed = false;
+  /** Looks until the next try; none is left once the host was asked. */
+  left = 0;
+  pause = 1;
+  onCut;
+  constructor(onCut) {
+    this.onCut = onCut;
+  }
+  draw(render) {
+    this.notice();
+    this.open = true;
+    this.noticed = false;
+    try {
+      const drawn = render();
+      this.pause = 1;
+      return drawn;
+    } finally {
+      this.open = false;
+    }
+  }
+  /**
+   * The watch looks; true asks for one render. Scripts share one thread and a render has no await, so
+   * a look never falls inside one.
+   */
+  look() {
+    this.notice();
+    if (!this.open || this.left === 0) return false;
+    this.left -= 1;
+    return this.left === 0;
+  }
+  notice() {
+    if (!this.open || this.noticed) return;
+    this.noticed = true;
+    this.left = this.pause;
+    this.pause = Math.min(this.pause * 2, LONGEST_PAUSE);
+    this.onCut?.();
+  }
 };
 
 // src/mods/simian-space/model/guide.ts
@@ -1671,8 +1715,8 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
   const parts = [
     {
       count: dedupedChanges.length,
-      keepNewest: (keep2) => {
-        const kept2 = sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep2);
+      keepNewest: (keep) => {
+        const kept2 = sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep);
         return {
           ...normalized,
           ...kept2,
@@ -1686,25 +1730,25 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
     },
     {
       count: dedupedTalks.length,
-      keepNewest: (keep2) => ({ ...withoutChanges, talks: newest(dedupedTalks, keep2) })
+      keepNewest: (keep) => ({ ...withoutChanges, talks: newest(dedupedTalks, keep) })
     },
     {
       count: afterwardsByEnd.length,
-      keepNewest: (keep2) => ({
+      keepNewest: (keep) => ({
         ...withoutTalks,
-        readAfterwards: mergeAfterwardsRecords(newest(afterwardsByEnd, keep2))
+        readAfterwards: mergeAfterwardsRecords(newest(afterwardsByEnd, keep))
       })
     },
     {
       count: mergedBoardHours.length,
-      keepNewest: (keep2) => ({
+      keepNewest: (keep) => ({
         ...withoutAfterwards,
-        boardHours: newest(mergedBoardHours, keep2)
+        boardHours: newest(mergedBoardHours, keep)
       })
     },
     {
       count: spans.length,
-      keepNewest: (keep2) => ({ ...withoutAfterwards, boardHours: [], spans: newest(spans, keep2) })
+      keepNewest: (keep) => ({ ...withoutAfterwards, boardHours: [], spans: newest(spans, keep) })
     }
   ];
   let { bytes } = whole2;
@@ -1723,13 +1767,13 @@ var FIT_SHARE = 0.9;
 var FULL_SHARE = 0.95;
 function fitNewest({ count, keepNewest }, wholeBytes, without, maxBytes) {
   const room = (maxBytes - without.bytes) * FIT_SHARE;
-  let keep2 = count;
+  let keep = count;
   let bytes = wholeBytes;
   let best = without;
   for (let tries = 0; tries < FIT_TRIES; tries += 1) {
-    keep2 = Math.floor(keep2 * room / (bytes - without.bytes));
-    if (keep2 === 0) break;
-    const day = writeDay(keepNewest(keep2));
+    keep = Math.floor(keep * room / (bytes - without.bytes));
+    if (keep === 0) break;
+    const day = writeDay(keepNewest(keep));
     if (day.bytes <= maxBytes) best = day;
     if (day.bytes <= maxBytes * FULL_SHARE) break;
     bytes = day.bytes;
@@ -1740,8 +1784,8 @@ function writeDay(day) {
   const text3 = stringifyWireRecord(day);
   return { text: text3, bytes: utf8ByteLength(text3) };
 }
-function newest(entries, keep2) {
-  return entries.slice(entries.length - keep2);
+function newest(entries, keep) {
+  return entries.slice(entries.length - keep);
 }
 function cutLegacyFullFileAtNextSpan(coalescedSpans, dedupedChanges) {
   const firstKept = dedupedChanges[0];
@@ -1758,17 +1802,17 @@ function cutLegacyFullFileAtNextSpan(coalescedSpans, dedupedChanges) {
     changes: dedupedChanges.filter((c) => c.atMs >= cutMs)
   };
 }
-function sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep2) {
-  if (keep2 <= 0) {
+function sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep) {
+  if (keep <= 0) {
     return {
       spans: dedupedChanges.length > 0 ? [] : [...coalescedSpans],
       changes: []
     };
   }
-  if (keep2 >= dedupedChanges.length) {
+  if (keep >= dedupedChanges.length) {
     return { spans: [...coalescedSpans], changes: [...dedupedChanges] };
   }
-  const splitIdx = dedupedChanges.length - keep2;
+  const splitIdx = dedupedChanges.length - keep;
   const keptTail = dedupedChanges.slice(splitIdx);
   const firstKept = keptTail[0];
   if (firstKept === void 0) {
@@ -9918,7 +9962,37 @@ function createKitHost() {
 }
 
 // src/lib/simian-herdr-ui/adapter/retained-pictures.ts
-import { div, View } from "gpui-kit";
+import { div } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/adapter/own-view.ts
+import { View } from "gpui-kit";
+var OwnView = class {
+  entity;
+  cutRender;
+  /** Only between two renders: the host makes no view during one. */
+  constructor(cx, draw) {
+    const cutRender = new CutRender();
+    this.cutRender = cutRender;
+    this.entity = cx.new(
+      class extends View {
+        render() {
+          return cutRender.draw(draw);
+        }
+      }
+    );
+  }
+  look(cx) {
+    if (this.cutRender.look()) cx.notify(this.entity);
+  }
+  release() {
+    this.entity.release();
+  }
+};
+function makesViews(cx) {
+  return "new" in cx && typeof cx.new === "function";
+}
+
+// src/lib/simian-herdr-ui/adapter/retained-pictures.ts
 var MAX_BATCHES = 3;
 var KEPT_PICTURES = 2;
 var RetainedPictures = class {
@@ -9937,7 +10011,7 @@ var RetainedPictures = class {
     const shown = this.shown.get(id) ?? [];
     const known = shown.find((item) => isSame(item.parts, parts));
     if (known !== void 0 && known === shown[0]) return pictureElement(known);
-    const picture = known ?? this.takePrepared(id, parts) ?? { parts, make, entity: null };
+    const picture = known ?? this.takePrepared(id, parts) ?? { parts, make, view: null };
     const pictures = [picture, ...shown.filter((other) => other !== known)];
     this.shown.set(id, pictures.slice(0, KEPT_PICTURES));
     this.retire(pictures.slice(KEPT_PICTURES));
@@ -9958,21 +10032,25 @@ var RetainedPictures = class {
         if (!(makesViews(cx) && this.batches.includes(pictures))) return;
         const made = pictures.get(id) ?? [];
         if (made.some((picture) => isSame(picture.parts, parts))) return;
-        pictures.set(id, [...made, { parts, make, entity: keep(make, cx) }]);
+        pictures.set(id, [...made, { parts, make, view: new OwnView(cx, make) }]);
       }
     };
   }
   /** After a drawing: keeps what was drawn plainly, and lets go of what was replaced. */
   settle(cx) {
-    for (const entity of this.retired.splice(0)) entity.release();
+    for (const view of this.retired.splice(0)) view.release();
     if (!makesViews(cx)) return;
     for (const [id, pictures] of this.shown) {
-      if (pictures.every((picture) => picture.entity !== null)) continue;
+      if (pictures.every((picture) => picture.view !== null)) continue;
       const kept2 = pictures.map(
-        (picture) => picture.entity === null ? { ...picture, entity: keep(picture.make, cx) } : picture
+        (picture) => picture.view === null ? { ...picture, view: new OwnView(cx, picture.make) } : picture
       );
       this.shown.set(id, kept2);
     }
+  }
+  /** From a watch: draws a shown picture once more when the host cut its drawing short. */
+  look(cx) {
+    for (const pictures of this.shown.values()) pictures[0]?.view?.look(cx);
   }
   /** Forgets every picture whose id is not among `ids`; may be called while drawing. */
   keepOnly(ids) {
@@ -9985,7 +10063,7 @@ var RetainedPictures = class {
   }
   close() {
     for (const pictures of [this.shown, ...this.batches.splice(0)]) releaseAll(pictures);
-    for (const entity of this.retired.splice(0)) entity.release();
+    for (const view of this.retired.splice(0)) view.release();
   }
   takePrepared(id, parts) {
     for (const pictures of this.batches) {
@@ -10001,32 +10079,20 @@ var RetainedPictures = class {
     return void 0;
   }
   retire(pictures) {
-    for (const { entity } of pictures) if (entity !== null) this.retired.push(entity);
+    for (const { view } of pictures) if (view !== null) this.retired.push(view);
   }
 };
 function releaseAll(lists) {
   for (const pictures of lists?.values() ?? []) {
-    for (const { entity } of pictures) entity?.release();
+    for (const { view } of pictures) view?.release();
   }
   lists?.clear();
 }
 function isSame(a, b) {
   return a.length === b.length && a.every((part2, index) => Object.is(part2, b[index]));
 }
-function pictureElement({ make, entity }) {
-  return entity === null ? make() : div().absolute().inset_0().child(entity);
-}
-function keep(make, cx) {
-  return cx.new(
-    class extends View {
-      render() {
-        return make();
-      }
-    }
-  );
-}
-function makesViews(cx) {
-  return "new" in cx && typeof cx.new === "function";
+function pictureElement({ make, view }) {
+  return view === null ? make() : div().absolute().inset_0().child(view.entity);
 }
 
 // src/lib/simian-herdr-ui/skins/contract.ts
@@ -36014,6 +36080,12 @@ var ActivityController = class {
     cx.notify();
     this.onScrollActivity(cx);
   });
+  /** Between two renders, while Events is on screen. */
+  watch(cx) {
+    this.syncScroll(cx);
+    this.pictures.look(cx);
+    this.stills.look(cx);
+  }
   /** Reads where the page stands, and draws again when other rows came near the screen. */
   syncScroll(cx) {
     this.keepKeys(cx);
@@ -39547,8 +39619,8 @@ var SvgPlanetAssetStore = class {
     const dir = await this.ensureDir();
     await this.loadDiskIndex(dir);
     const protectedNames = new Set(protectedPaths.map((path) => path.split("/").at(-1)));
-    const trim = async (names, keep2) => {
-      let excess = names.length - keep2;
+    const trim = async (names, keep) => {
+      let excess = names.length - keep;
       for (const name of names) {
         if (excess <= 0) break;
         if (protectedNames.has(name)) continue;
@@ -39814,8 +39886,8 @@ var AgentTurning = class {
     const frame3 = this.bodies.get(id);
     return frame3 && (frame3.size >= 256 || drawn <= frame3.size * 4 / 3) ? frame3.path : void 0;
   }
-  prune(keep2) {
-    for (const id of this.bodies.keys()) if (!keep2(id)) this.bodies.delete(id);
+  prune(keep) {
+    for (const id of this.bodies.keys()) if (!keep(id)) this.bodies.delete(id);
   }
   demand(input, drawn, working, id = input.key, selected = false, diameter = drawn, inSight) {
     const size2 = pictureSize(drawn);
@@ -49610,10 +49682,10 @@ function placeReadingPanel(request) {
     top: clamp2(request.top, 0, Math.max(0, boundsHeight - height))
   };
 }
-function chooseReadingRows(count, capacity, keep2) {
+function chooseReadingRows(count, capacity, keep) {
   const shown = Math.max(0, Math.min(count, Math.floor(capacity)));
   const ranks = Array.from({ length: shown }, (_unused, rank) => rank);
-  if (keep2 !== null && keep2 >= shown && keep2 < count && shown > 0) ranks[shown - 1] = keep2;
+  if (keep !== null && keep >= shown && keep < count && shown > 0) ranks[shown - 1] = keep;
   return ranks;
 }
 function besideCandidates(request, area) {
@@ -50238,11 +50310,11 @@ var RULE_DASH = [2, 3];
 var LEADER_LEVEL = 3;
 var CLOTH_NOTCH = 4;
 function createTrendShapesReader() {
-  const keep2 = createChartMemo();
+  const keep = createChartMemo();
   const keepRender = createChartMemo();
   return (options, plot, tokens4) => keepRender(
     [options, plot, tokens4],
-    () => keep2(
+    () => keep(
       [
         plot,
         tokens4,
@@ -50264,9 +50336,9 @@ function createTrendShapesReader() {
   );
 }
 function createTrendReadingMarksReader() {
-  const keep2 = createChartMemo();
+  const keep = createChartMemo();
   return (options, plot, shapes, x, tokens4) => {
-    const places2 = keep2([shapes], () => /* @__PURE__ */ new Map());
+    const places2 = keep([shapes], () => /* @__PURE__ */ new Map());
     const marks = places2.get(x) ?? buildReadingMarks(options, plot, x, tokens4);
     places2.set(x, marks);
     return marks;
@@ -51299,7 +51371,7 @@ function createLifeScoreReader() {
   let ranked2 = null;
   let may = OPEN;
   let pending2 = false;
-  const keep2 = (store, key, make) => {
+  const keep = (store, key, make) => {
     const known = store.get(key);
     if (known !== void 0) return known;
     if (!may()) {
@@ -51319,7 +51391,7 @@ function createLifeScoreReader() {
       scored.set(kept2.record, byKey);
     }
     const key = `${metric2}:${kept2.completeFromMs}:${subject2.id}`;
-    return keep2(byKey, key, () => scoreOf(subject2.id, kept2, metric2)) ?? null;
+    return keep(byKey, key, () => scoreOf(subject2.id, kept2, metric2)) ?? null;
   };
   const lastPass = (self, other, axis) => {
     let byOther = passed.get(self);
@@ -51332,7 +51404,7 @@ function createLifeScoreReader() {
       byAxis = /* @__PURE__ */ new Map();
       byOther.set(other, byAxis);
     }
-    return keep2(byAxis, axis, () => leadChanges(self, other, axis).at(-1) ?? null) ?? null;
+    return keep(byAxis, axis, () => leadChanges(self, other, axis).at(-1) ?? null) ?? null;
   };
   const placeOf3 = (entries, self, axis) => {
     const key = [axis, self, ...entries];
@@ -51621,7 +51693,7 @@ var MERGE_DAYS = 30;
 function createLifeWeekReader() {
   const weeks = /* @__PURE__ */ new WeakMap();
   const flows = /* @__PURE__ */ new WeakMap();
-  const keep2 = (store, record, nowMs, may, make) => {
+  const keep = (store, record, nowMs, may, make) => {
     const hour = Math.floor(nowMs / HOUR_MS);
     const known = store.get(record);
     if (known?.hour === hour) return known.value;
@@ -51631,8 +51703,8 @@ function createLifeWeekReader() {
     return value;
   };
   return {
-    week: (kept2, nowMs, may = OPEN) => keep2(weeks, kept2.record, nowMs, may, (now) => readWeek(kept2, now)),
-    flow: (kept2, nowMs, may = OPEN) => keep2(flows, kept2.record, nowMs, may, (now) => readFlow(kept2, now))
+    week: (kept2, nowMs, may = OPEN) => keep(weeks, kept2.record, nowMs, may, (now) => readWeek(kept2, now)),
+    flow: (kept2, nowMs, may = OPEN) => keep(flows, kept2.record, nowMs, may, (now) => readFlow(kept2, now))
   };
 }
 function readWeek(kept2, nowMs) {
@@ -73089,28 +73161,28 @@ function thinContext(all, resets) {
   const { atMs, used } = context;
   const count = atMs.length;
   if (count <= AGENT_TRAIL_MAX_CONTEXT + 2 * resets.length) return context;
-  const keep2 = new Uint8Array(count);
+  const keep = new Uint8Array(count);
   const fineFromMs = Math.floor(((atMs[count - 1] ?? 0) - DAY_MS6) / HOUR_MS3) * HOUR_MS3;
   const coarseMs = coarseStretch(fineFromMs - (atMs[0] ?? 0));
   let reset = 0;
   let stretch = -1;
   let low = 0;
   let high = 0;
-  keep2[0] = 1;
-  keep2[count - 1] = 1;
+  keep[0] = 1;
+  keep[count - 1] = 1;
   for (let at = 0; at < count; at += 1) {
     const ms = atMs[at] ?? 0;
     const resetsBefore = reset;
     while (reset < resets.length && (resets[reset] ?? 0) <= ms) reset += 1;
     if (reset > resetsBefore) {
-      keep2[at] = 1;
-      if (at > 0) keep2[at - 1] = 1;
+      keep[at] = 1;
+      if (at > 0) keep[at - 1] = 1;
     }
     const size2 = ms < fineFromMs ? coarseMs : AGENT_TRAIL_FINE_STRETCH_MS;
     const start = ms - ms % size2;
     if (start !== stretch) {
-      keep2[low] = 1;
-      keep2[high] = 1;
+      keep[low] = 1;
+      keep[high] = 1;
       stretch = start;
       low = at;
       high = at;
@@ -73118,9 +73190,9 @@ function thinContext(all, resets) {
     if ((used[at] ?? 0) < (used[low] ?? 0)) low = at;
     if ((used[at] ?? 0) >= (used[high] ?? 0)) high = at;
   }
-  keep2[low] = 1;
-  keep2[high] = 1;
-  return pick(context, (at) => keep2[at] === 1);
+  keep[low] = 1;
+  keep[high] = 1;
+  return pick(context, (at) => keep[at] === 1);
 }
 function coarseStretch(spanMs) {
   const fits = (ms) => spanMs <= ms * AGENT_TRAIL_MAX_COARSE;
@@ -77750,7 +77822,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "29000d4dc43d2db8" : "source";
+var BUILD_MARK = true ? "31b092d1029a2f6c" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -77880,50 +77952,6 @@ var ComponentsLoader = class {
     this.screen?.close();
     this.screen = null;
     this.host.dispose();
-  }
-};
-
-// src/mods/simian-space/runtime/cut-render.ts
-var LONGEST_PAUSE = 32;
-var CutRender = class {
-  /** A render began and has not come to its end. */
-  open = false;
-  noticed = false;
-  /** Looks until the next try; none is left once the host was asked. */
-  left = 0;
-  pause = 1;
-  onCut;
-  constructor(onCut) {
-    this.onCut = onCut;
-  }
-  draw(render) {
-    this.notice();
-    this.open = true;
-    this.noticed = false;
-    try {
-      const drawn = render();
-      this.pause = 1;
-      return drawn;
-    } finally {
-      this.open = false;
-    }
-  }
-  /**
-   * The watch looks; true asks for one render. Scripts share one thread and a render has no await, so
-   * a look never falls inside one.
-   */
-  look() {
-    this.notice();
-    if (!this.open || this.left === 0) return false;
-    this.left -= 1;
-    return this.left === 0;
-  }
-  notice() {
-    if (!this.open || this.noticed) return;
-    this.noticed = true;
-    this.left = this.pause;
-    this.pause = Math.min(this.pause * 2, LONGEST_PAUSE);
-    this.onCut();
   }
 };
 
@@ -78793,10 +78821,7 @@ function allocateOrbits(sites) {
 }
 
 // src/mods/simian-space/views/atlas/spiral.ts
-import {
-  div as div146,
-  View as View2
-} from "gpui-kit";
+import { div as div146 } from "gpui-kit";
 function machineColor(id, slot) {
   const hue = slot === void 0 ? void 0 : MACHINE_HUES[slot];
   if (hue) return hue;
@@ -78818,30 +78843,25 @@ var Galaxies = class {
       next.set(id, old?.density === density ? old : spiral(id, density));
     }
     for (const [id, shape] of this.shapes) {
-      if (next.get(id) !== shape) shape.layer?.entity.release();
+      if (next.get(id) !== shape) shape.layer?.view.release();
     }
     this.shapes = next;
   }
   close() {
-    for (const shape of this.shapes.values()) shape.layer?.entity.release();
+    for (const shape of this.shapes.values()) shape.layer?.view.release();
     this.shapes.clear();
   }
   /** Mount only immutable percentage paths. A size change needs no new view. */
   flush(cx) {
-    if (!supportsNestedViews(cx)) return;
+    if (!makesViews(cx)) return;
     for (const shape of this.shapes.values()) {
+      shape.layer?.view.look(cx);
       if (!shape.pending) continue;
       const { color: color2, foreground } = shape.pending;
       delete shape.pending;
-      shape.layer?.entity.release();
-      const entity = cx.new(
-        class extends View2 {
-          render() {
-            return spiralLayer(shape, color2, foreground);
-          }
-        }
-      );
-      shape.layer = { color: color2, foreground, entity };
+      shape.layer?.view.release();
+      const view = new OwnView(cx, () => spiralLayer(shape, color2, foreground));
+      shape.layer = { color: color2, foreground, view };
     }
   }
   draw(id, color2, size2, foreground) {
@@ -78850,7 +78870,7 @@ var Galaxies = class {
     if (shape && size2 > 18) {
       const layer2 = shape.layer;
       if (layer2 && layer2.color === color2 && layer2.foreground === foreground) {
-        result.child(layer2.entity);
+        result.child(layer2.view.entity);
       } else {
         shape.pending = { color: color2, foreground };
         result.child(spiralLayer(shape, color2, foreground));
@@ -78873,9 +78893,6 @@ var Galaxies = class {
     return result;
   }
 };
-function supportsNestedViews(cx) {
-  return "new" in cx && typeof cx.new === "function";
-}
 function spiralLayer(shape, color2, foreground) {
   const result = div146().absolute().inset_0();
   for (const [path, tint] of [
@@ -94016,11 +94033,7 @@ function random(seed2) {
   };
 }
 
-// src/mods/simian-space/runtime/kept-view.ts
-import { View as View4 } from "gpui-kit";
-
 // src/mods/simian-space/runtime/still-parts.ts
-import { View as View3 } from "gpui-kit";
 var StillParts = class {
   parts = /* @__PURE__ */ new Map();
   spent = [];
@@ -94034,7 +94047,7 @@ var StillParts = class {
     if (held && sameKey2(held.key, key)) {
       held.settled = true;
       held.frame = this.frame;
-      return held.view ?? draw();
+      return held.view?.entity ?? draw();
     }
     if (held?.view) this.spent.push(held.view);
     this.parts.set(id, { key, draw, settled: false, frame: this.frame, view: null });
@@ -94043,20 +94056,15 @@ var StillParts = class {
   /** The host makes no view during a render; the watch does it between two. */
   flush(cx) {
     for (const view of this.spent.splice(0)) view.release();
-    if (!supportsNestedViews2(cx)) return;
+    if (!makesViews(cx)) return;
     for (const [id, part2] of this.parts) {
       if (part2.frame < this.frame) {
         part2.view?.release();
         this.parts.delete(id);
-      } else if (part2.settled && !part2.view) {
-        const { draw } = part2;
-        part2.view = cx.new(
-          class extends View3 {
-            render() {
-              return draw();
-            }
-          }
-        );
+      } else if (part2.view) {
+        part2.view.look(cx);
+      } else if (part2.settled) {
+        part2.view = new OwnView(cx, part2.draw);
       }
     }
   }
@@ -94068,9 +94076,6 @@ var StillParts = class {
 };
 function sameKey2(a, b) {
   return a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
-}
-function supportsNestedViews2(cx) {
-  return "new" in cx && typeof cx.new === "function";
 }
 
 // src/mods/simian-space/runtime/kept-view.ts
@@ -94093,7 +94098,7 @@ var KeptView = class {
   place(key) {
     if (this.key !== null && sameKey2(this.key, key)) {
       this.settled = true;
-      return this.current && this.view !== null ? this.view : this.draw();
+      return this.current && this.view !== null ? this.view.entity : this.draw();
     }
     this.key = key;
     this.renew();
@@ -94111,18 +94116,12 @@ var KeptView = class {
   }
   /** The host makes no view during a render; the watch does it between two. */
   flush(cx) {
-    if (!this.settled || this.current || !supportsNestedViews2(cx)) return;
+    this.view?.look(cx);
+    if (!this.settled || this.current || !makesViews(cx)) return;
     if (this.view !== null) {
-      cx.notify(this.view);
+      cx.notify(this.view.entity);
     } else {
-      const { draw } = this;
-      this.view = cx.new(
-        class extends View4 {
-          render() {
-            return draw();
-          }
-        }
-      );
+      this.view = new OwnView(cx, this.draw);
     }
     this.current = true;
   }
@@ -98001,7 +98000,7 @@ function renderWorkspaceShell(props2) {
 
 // src/mods/simian-space/main.ts
 var FOCUS_WATCH_INTERVAL_MS = 100;
-var SimianSpace = class extends View5 {
+var SimianSpace = class extends View2 {
   injectedOpenUrl;
   constructor(options) {
     super();
@@ -98227,7 +98226,7 @@ var SimianSpace = class extends View5 {
         this.planetRecords.flush(tickCx);
         if (cameraFields(this.nav.camera).settingsSection === "components")
           this.components.syncScroll(tickCx);
-        if (this.nav.camera.tab === "events") this.activity.syncScroll(tickCx);
+        if (this.nav.camera.tab === "events") this.activity.watch(tickCx);
       });
     }
   }

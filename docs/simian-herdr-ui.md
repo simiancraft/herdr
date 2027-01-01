@@ -93,7 +93,7 @@ renderTrendChart(ctx, {
 });
 ```
 
-A chart with thousands of marks can keep a native view for each part that rarely changes. Pass one `RetainedPictures` (`adapter/retained-pictures.ts`) as the `pictures` of a `lane-chart`, and call `settle(cx)` outside drawing, for example from the function its constructor takes. Until a view exists, the part is drawn directly, so the first drawing is complete. `prepareLane` does the layout ahead of time, and the next drawing finds it ready.
+A chart with thousands of marks can keep a native view for each part that rarely changes. Pass one `RetainedPictures` (`adapter/retained-pictures.ts`) as the `pictures` of a `lane-chart`, and call `settle(cx)` outside drawing, for example from the function its constructor takes. Until a view exists, the part is drawn directly, so the first drawing is complete. Call `look(cx)` from a timer while the chart is on screen: when the host cut the drawing of such a view short, it asks for one more. `prepareLane` does the layout ahead of time, and the next drawing finds it ready.
 
 - **What is not known is never drawn as zero.** A `null` interrupts a line, `gaps` hatches a stretch, and `trend-chart`, `tick-strip`, and `stat` take a sentence (`emptyLabel` or `missingLabel`) for the case that there is nothing to show. `meter` says "Not reported" by itself.
 - **Pass the same `points` array while the data stays the same.** Geometry and vector paths are kept as long as the array is the same object; a new array means new data.

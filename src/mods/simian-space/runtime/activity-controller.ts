@@ -77,6 +77,13 @@ export class ActivityController {
       this.onScrollActivity(cx);
     });
 
+  /** Between two renders, while Events is on screen. */
+  watch(cx: Pick<Context, 'notify'>): void {
+    this.syncScroll(cx);
+    this.pictures.look(cx);
+    this.stills.look(cx);
+  }
+
   /** Reads where the page stands, and draws again when other rows came near the screen. */
   syncScroll(cx: Pick<Context, 'notify'>): void {
     this.keepKeys(cx);

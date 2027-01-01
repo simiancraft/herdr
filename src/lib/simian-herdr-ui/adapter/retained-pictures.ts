@@ -7,7 +7,8 @@
  * Pictures only: a kept view hears no pointer and no keys.
  */
 
-import { type Context, div, type Entity, type NativeElement, View, type ViewClass } from 'gpui-kit';
+import { type Context, div, type NativeElement } from 'gpui-kit';
+import { makesViews, OwnView } from './own-view.ts';
 
 /** What a picture is drawn from; equal parts, compared one by one, are the same picture. */
 export type PictureParts = readonly unknown[];
@@ -21,10 +22,8 @@ interface Picture {
   readonly parts: PictureParts;
   readonly make: () => NativeElement;
   /** Null until the picture is kept as a view. */
-  readonly entity: Entity | null;
+  readonly view: OwnView | null;
 }
-
-type ViewHost = Context & { new: (view: ViewClass) => Entity };
 
 type PictureLists = Map<string, readonly Picture[]>;
 
@@ -38,7 +37,7 @@ export class RetainedPictures {
   private readonly shown: PictureLists = new Map();
   /** Pictures made ahead and not drawn yet, one map for each batch, oldest first. */
   private readonly batches: PictureLists[] = [];
-  private readonly retired: Entity[] = [];
+  private readonly retired: OwnView[] = [];
   private readonly onUnsettled: () => void;
 
   /** `onUnsettled` is called while drawing when there is something to `settle` afterwards. */
@@ -51,7 +50,7 @@ export class RetainedPictures {
     const shown = this.shown.get(id) ?? [];
     const known = shown.find((item) => isSame(item.parts, parts));
     if (known !== undefined && known === shown[0]) return pictureElement(known);
-    const picture = known ?? this.takePrepared(id, parts) ?? { parts, make, entity: null };
+    const picture = known ?? this.takePrepared(id, parts) ?? { parts, make, view: null };
     const pictures = [picture, ...shown.filter((other) => other !== known)];
     this.shown.set(id, pictures.slice(0, KEPT_PICTURES));
     this.retire(pictures.slice(KEPT_PICTURES));
@@ -73,22 +72,27 @@ export class RetainedPictures {
         if (!(makesViews(cx) && this.batches.includes(pictures))) return;
         const made = pictures.get(id) ?? [];
         if (made.some((picture) => isSame(picture.parts, parts))) return;
-        pictures.set(id, [...made, { parts, make, entity: keep(make, cx) }]);
+        pictures.set(id, [...made, { parts, make, view: new OwnView(cx, make) }]);
       },
     };
   }
 
   /** After a drawing: keeps what was drawn plainly, and lets go of what was replaced. */
   settle(cx: Context): void {
-    for (const entity of this.retired.splice(0)) entity.release();
+    for (const view of this.retired.splice(0)) view.release();
     if (!makesViews(cx)) return;
     for (const [id, pictures] of this.shown) {
-      if (pictures.every((picture) => picture.entity !== null)) continue;
+      if (pictures.every((picture) => picture.view !== null)) continue;
       const kept = pictures.map((picture) =>
-        picture.entity === null ? { ...picture, entity: keep(picture.make, cx) } : picture,
+        picture.view === null ? { ...picture, view: new OwnView(cx, picture.make) } : picture,
       );
       this.shown.set(id, kept);
     }
+  }
+
+  /** From a watch: draws a shown picture once more when the host cut its drawing short. */
+  look(cx: Pick<Context, 'notify'>): void {
+    for (const pictures of this.shown.values()) pictures[0]?.view?.look(cx);
   }
 
   /** Forgets every picture whose id is not among `ids`; may be called while drawing. */
@@ -103,7 +107,7 @@ export class RetainedPictures {
 
   close(): void {
     for (const pictures of [this.shown, ...this.batches.splice(0)]) releaseAll(pictures);
-    for (const entity of this.retired.splice(0)) entity.release();
+    for (const view of this.retired.splice(0)) view.release();
   }
 
   private takePrepared(id: string, parts: PictureParts): Picture | undefined {
@@ -121,13 +125,13 @@ export class RetainedPictures {
   }
 
   private retire(pictures: readonly Picture[]): void {
-    for (const { entity } of pictures) if (entity !== null) this.retired.push(entity);
+    for (const { view } of pictures) if (view !== null) this.retired.push(view);
   }
 }
 
 function releaseAll(lists: PictureLists | undefined): void {
   for (const pictures of lists?.values() ?? []) {
-    for (const { entity } of pictures) entity?.release();
+    for (const { view } of pictures) view?.release();
   }
   lists?.clear();
 }
@@ -136,21 +140,6 @@ function isSame(a: PictureParts, b: PictureParts): boolean {
   return a.length === b.length && a.every((part, index) => Object.is(part, b[index]));
 }
 
-function pictureElement({ make, entity }: Picture): NativeElement {
-  return entity === null ? make() : div().absolute().inset_0().child(entity);
-}
-
-function keep(make: () => NativeElement, cx: ViewHost): Entity {
-  return cx.new(
-    class extends View {
-      override render(): NativeElement {
-        return make();
-      }
-    },
-  );
-}
-
-// The host declares new(Class) as a construct signature, but exposes a method.
-function makesViews(cx: Context): cx is ViewHost {
-  return 'new' in cx && typeof cx.new === 'function';
+function pictureElement({ make, view }: Picture): NativeElement {
+  return view === null ? make() : div().absolute().inset_0().child(view.entity);
 }
