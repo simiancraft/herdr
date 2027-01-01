@@ -2,12 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { hasCall } from '../../../drawn-tree.ts';
 import {
   collectText,
-  createNode,
   importMod,
   installKitStandin,
   lastCallArg,
   type RecordedNode,
 } from '../kit-standin.ts';
+import { makeZone } from './zone-content.ts';
 
 await installKitStandin();
 
@@ -15,12 +15,6 @@ const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>
 const { panel } = await importMod<{
   panel: (t: Record<string, string>, options: Record<string, unknown>) => RecordedNode;
 }>('ui/panel.ts');
-
-function makeZone(id: string, label: string): RecordedNode {
-  const node = createNode('div');
-  (node as unknown as { id: (v: string) => { child: (c: string) => unknown } }).id(id).child(label);
-  return node;
-}
 
 describe('panel primitive', () => {
   test('resolves every surface background token', () => {

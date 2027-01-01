@@ -9,6 +9,7 @@ import {
   lastCallArg,
   type RecordedNode,
 } from '../kit-standin.ts';
+import { makeButton, makeZone } from './zone-content.ts';
 
 await installKitStandin();
 
@@ -16,37 +17,6 @@ const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>
 const { alert } = await importMod<{
   alert: (t: Record<string, string>, options: Record<string, unknown>) => RecordedNode;
 }>('ui/alert.ts');
-
-function makeZone(id: string, text: string): RecordedNode {
-  const node = createNode('div');
-  (node as unknown as { id: (v: string) => { child: (c: string) => unknown } }).id(id).child(text);
-  return node;
-}
-
-function makeActionButton(
-  id: string,
-  label: string,
-  onClick: () => void,
-  stopProp = true,
-): RecordedNode {
-  const node = createNode('div');
-  (
-    node as unknown as {
-      id: (v: string) => {
-        on_click: (fn: (_e: unknown, cx: { stop_propagation: () => void }) => void) => {
-          child: (c: string) => unknown;
-        };
-      };
-    }
-  )
-    .id(id)
-    .on_click((_e, cx) => {
-      if (stopProp) cx.stop_propagation();
-      onClick();
-    })
-    .child(label);
-  return node;
-}
 
 function findByKind(root: RecordedNode, kind: string): RecordedNode | null {
   if (root.kind === kind) return root;
@@ -175,7 +145,7 @@ describe('alert primitive', () => {
     let retryClicks = 0;
 
     const actionRow = createNode('h_flex');
-    const dismissBtn = makeActionButton(
+    const dismissBtn = makeButton(
       'alert-dismiss',
       'Dismiss',
       () => {
@@ -183,7 +153,7 @@ describe('alert primitive', () => {
       },
       true,
     );
-    const retryBtn = makeActionButton(
+    const retryBtn = makeButton(
       'alert-retry',
       'Retry',
       () => {
