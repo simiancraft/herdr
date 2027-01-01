@@ -18,6 +18,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import { createRovingFocus, type RovingFocusBehavior } from '../../behaviors/roving-focus.ts';
 import {
   createSelection,
@@ -290,7 +291,7 @@ export const listboxPrimitive = definePrimitive({
       groupLabel: slot<BaseSlotProps & { readonly value: string }, RootPartState>({
         props: { value: 'string' },
         state: projectRootState,
-        attrs: (_s, { id, key }) => ({ id: `${id}-group-${sanitizeKey(key)}` }),
+        attrs: (_s, { id, key }) => ({ id: `${id}-group-${idPart(key)}` }),
       }),
       option: slot<OptionSlotProps, OptionPartState>({
         role: 'option',
@@ -311,7 +312,7 @@ export const listboxPrimitive = definePrimitive({
           const selected = api.isSelected(key);
           const disabled = api.isOptionDisabled(key, props.disabled);
           return {
-            id: `${id}-option-${sanitizeKey(key)}`,
+            id: `${id}-option-${idPart(key)}`,
             tabindex: String(api.roving.tabIndexFor(s, key, disabled)),
             'aria-selected': selected ? 'true' : 'false',
             ...(props.posInSet !== undefined ? { 'aria-posinset': String(props.posInSet) } : {}),
@@ -515,8 +516,4 @@ function projectOptionState(
     disabled: ctx.api.isOptionDisabled(ctx.key, ctx.props.disabled),
     readOnly: s.readOnly,
   };
-}
-
-function sanitizeKey(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9_-]/g, '_');
 }

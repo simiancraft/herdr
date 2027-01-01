@@ -151,7 +151,8 @@ export function createPress<Options extends PressBehaviorOptions, State extends 
   };
 }
 
-function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+/** Whether `value` can be awaited, such as the answer of an async press handler. */
+export function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
   return (
     typeof value === 'object' &&
     value !== null &&

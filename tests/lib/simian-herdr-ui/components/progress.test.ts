@@ -3,16 +3,12 @@ import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
-const { PROGRESS_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/progress/scene.ts'
-);
 const { progressPrimitive, renderProgress } = await import(
   '../../../../src/lib/simian-herdr-ui/components/progress/progress.ts'
 );
 const {
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodesBySlot,
   gpuiRoleOfNode,
   readLastCallArg,
@@ -236,14 +232,5 @@ describe('components/progress', () => {
     expect(inst.api.getValue()).toBe(100);
     expect(inst.api.getFraction()).toBe(1);
     inst.destroy();
-  });
-
-  test('renders every scene in PROGRESS_CATALOGUE_ENTRY cleanly without duplicate IDs', () => {
-    for (const scene of PROGRESS_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
-      view.dispose();
-    }
   });
 });

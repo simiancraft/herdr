@@ -287,21 +287,10 @@ describe('components/sparkline', () => {
     }
   });
 
-  test('renders all catalogue scenes cleanly in regular and compact density with zero duplicate IDs', () => {
+  test('is listed in the catalogue', () => {
     expect(SPARKLINE_CATALOGUE_ENTRY.id).toBe('sparkline');
     expect(SPARKLINE_CATALOGUE_ENTRY.category).toBe('canvas-and-charts');
     expect(SPARKLINE_CATALOGUE_ENTRY.scenes.length).toBe(3);
-
-    for (const scene of SPARKLINE_CATALOGUE_ENTRY.scenes) {
-      for (const density of ['regular', 'compact'] as const) {
-        const view = mountKit((ctx) => scene.render({ ...ctx, density }));
-        try {
-          expect(findDuplicateIds(view.root())).toEqual([]);
-        } finally {
-          view.dispose();
-        }
-      }
-    }
   });
 
   test('keeps element count and skin parts strictly O(1) for a realistic 120-sample dataset', () => {

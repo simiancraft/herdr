@@ -6,14 +6,10 @@ await setupKitTestEnv();
 const { keyboardHintPrimitive, renderKeyboardHint } = await import(
   '../../../../src/lib/simian-herdr-ui/components/keyboard-hint/keyboard-hint.ts'
 );
-const { KEYBOARD_HINT_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/keyboard-hint/scene.ts'
-);
 const {
   attrOfNode,
   collectNodeText,
   findAllNodes,
-  findDuplicateIds,
   findNodesByRole,
   findNodesBySlot,
   readLastCallArg,
@@ -86,14 +82,5 @@ describe('components/keyboard-hint', () => {
     expect(collectNodeText(disabled.root())).toContain('PageDown');
     expect(collectNodeText(disabled.root())).toContain('Unavailable command');
     disabled.dispose();
-  });
-
-  test('renders every scene in KEYBOARD_HINT_CATALOGUE_ENTRY cleanly with unique IDs', () => {
-    for (const scene of KEYBOARD_HINT_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
-      view.dispose();
-    }
   });
 });

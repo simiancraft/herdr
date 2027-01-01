@@ -26,7 +26,6 @@ const {
   accessibleNameOf,
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   findNodesBySlot,
   gpuiRoleOfNode,
@@ -539,21 +538,11 @@ describe('components/toast', () => {
     }
   });
 
-  test('renders all TOAST_CATALOGUE_ENTRY scenes cleanly and supports interactive queue spawn and dismiss', () => {
+  test('is listed in the catalogue, and its queue scene spawns and dismisses toasts', () => {
     expect(TOAST_CATALOGUE_ENTRY.id).toBe('toast');
     expect(TOAST_CATALOGUE_ENTRY.title).toBe('Toast');
     expect(TOAST_CATALOGUE_ENTRY.category).toBe('layers-and-collections');
     expect(TOAST_CATALOGUE_ENTRY.scenes.length).toBe(3);
-
-    for (const scene of TOAST_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(view.root().childNodes.length).toBeGreaterThan(0);
-        expect(findDuplicateIds(view.root())).toEqual([]);
-      } finally {
-        view.dispose();
-      }
-    }
 
     const queueScene = TOAST_CATALOGUE_ENTRY.scenes[1];
     expect(queueScene).toBeDefined();

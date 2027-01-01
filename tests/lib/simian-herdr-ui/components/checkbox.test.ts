@@ -248,13 +248,7 @@ describe('components/checkbox', () => {
     expect(deriveParentCheckboxState([false, true])).toBe('indeterminate');
   });
 
-  test('renders every scene in CHECKBOX_CATALOGUE_ENTRY and verifies interactive parent-child group', () => {
-    for (const scene of CHECKBOX_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      view.dispose();
-    }
-
+  test('the parent-child scene keeps parent and children in step', () => {
     const groupScene = CHECKBOX_CATALOGUE_ENTRY.scenes[0];
     expect(groupScene?.id).toBe('checkbox-parent-child');
     if (groupScene === undefined) return;

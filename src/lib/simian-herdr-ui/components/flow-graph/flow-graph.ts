@@ -35,6 +35,7 @@ import {
   DEFAULT_VIEWPORT_TRANSFORM,
   fitBoundsToViewport,
   panViewport,
+  resolvePositive,
   stepViewportZoom,
   type ViewportPoint,
   type ViewportTransform,
@@ -1005,10 +1006,6 @@ function syncGraphState(opts: FlowGraphOptions, prev: FlowGraphStoreState): Flow
     stageOrigin: prev.stageOrigin,
     activeDrag: nextDrag,
   };
-}
-
-function resolvePositive(value: number | undefined, fallback: number): number {
-  return value !== undefined && Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 function formatToolbarSummary(state: FlowGraphStoreState): string {

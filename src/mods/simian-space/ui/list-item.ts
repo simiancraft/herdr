@@ -1,7 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement, Role } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { onPressClick, stopEvent } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { HEADING_FONT, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
@@ -298,13 +298,9 @@ function resolveAccentBarColor(
   return unselected[mode];
 }
 
-function stopProp(_event: unknown, cx: Context): void {
-  cx.stop_propagation();
-}
-
 function isolateZoneClick(zone: NativeElement, isolate: boolean): NativeElement {
   const wrapper = h_flex().flex_none().items_center().child(zone);
-  return isolate ? wrapper.on_click(stopProp) : wrapper;
+  return isolate ? wrapper.on_click(stopEvent) : wrapper;
 }
 
 function inlineRow(headerGap: number): ZoneMounter {
@@ -378,7 +374,7 @@ function mountCardRow(root: NativeElement, opts: ListItemOptions, isolate: boole
   if (subtitle !== null) next = next.child(subtitle);
   if (action !== null) {
     const actionRow = h_flex().w_full().items_center().pt(SPACE.s2).child(action);
-    next = next.child(isolate ? actionRow.on_click(stopProp) : actionRow);
+    next = next.child(isolate ? actionRow.on_click(stopEvent) : actionRow);
   }
   return next;
 }

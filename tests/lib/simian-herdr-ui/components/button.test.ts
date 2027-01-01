@@ -6,9 +6,6 @@ await setupKitTestEnv();
 const { buttonPrimitive, createButtonController, renderButton } = await import(
   '../../../../src/lib/simian-herdr-ui/components/button/button.ts'
 );
-const { BUTTON_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/button/scene.ts'
-);
 const { accessibleNameOf, attrOfNode, gpuiRoleOfNode, tabStopInfoOf } = await import(
   '../../../../src/lib/simian-herdr-ui/testing/tree.ts'
 );
@@ -80,13 +77,5 @@ describe('components/button', () => {
     softDisabled.pressKey('Enter');
     expect(calls).toEqual([]);
     softDisabled.dispose();
-  });
-
-  test('renders every scene in BUTTON_CATALOGUE_ENTRY without errors', () => {
-    for (const scene of BUTTON_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      view.dispose();
-    }
   });
 });

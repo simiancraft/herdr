@@ -15,6 +15,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import { createRovingFocus, type RovingFocusBehavior } from '../../behaviors/roving-focus.ts';
 import { createTypeahead, type TypeaheadMatcher } from '../../behaviors/typeahead.ts';
 import {
@@ -485,7 +486,7 @@ export function renderMenu(
     const shortcutNode =
       entry.shortcutKeys !== undefined && entry.shortcutKeys.length > 0
         ? renderKeyboardHint(context, {
-            id: `${options.id}-hint-${sanitizeKey(entry.id)}`,
+            id: `${options.id}-hint-${idPart(entry.id)}`,
             keys: entry.shortcutKeys,
             disabled: s.disabled || props.disabled === true,
             density,
@@ -631,8 +632,4 @@ function buildItemAttrs(
 function sameRecord(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>) {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
-}
-
-function sanitizeKey(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9_-]/g, '_');
 }

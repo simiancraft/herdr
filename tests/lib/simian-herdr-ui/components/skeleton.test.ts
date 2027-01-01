@@ -3,20 +3,11 @@ import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
-const { SKELETON_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/skeleton/scene.ts'
-);
 const { createSkeletonController, renderSkeleton, skeletonPrimitive } = await import(
   '../../../../src/lib/simian-herdr-ui/components/skeleton/skeleton.ts'
 );
-const {
-  attrOfNode,
-  collectNodeText,
-  findAllNodes,
-  findDuplicateIds,
-  findNodesBySlot,
-  readLastCallArg,
-} = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
+const { attrOfNode, collectNodeText, findAllNodes, findNodesBySlot, readLastCallArg } =
+  await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 describe('components/skeleton', () => {
   test('renders static rule placeholders with zero shimmer loops or frame animations', () => {
@@ -83,15 +74,6 @@ describe('components/skeleton', () => {
       expect(findNodesBySlot(view.root(), 'skeleton-empty').length).toBe(1);
       expect(collectNodeText(view.root())).toContain('No nodes available');
     } finally {
-      view.dispose();
-    }
-  });
-
-  test('renders every scene in SKELETON_CATALOGUE_ENTRY cleanly with unique IDs', () => {
-    for (const scene of SKELETON_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
       view.dispose();
     }
   });

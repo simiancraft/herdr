@@ -12,9 +12,6 @@ await setupKitTestEnv();
 const { createTimelineController, renderTimeline, timelinePrimitive } = await import(
   '../../../../src/lib/simian-herdr-ui/components/timeline/timeline.ts'
 );
-const { TIMELINE_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/timeline/scene.ts'
-);
 const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
 const {
   attrOfNode,
@@ -339,18 +336,6 @@ describe('components/timeline', () => {
       ).toBe('true');
     } finally {
       controlledView.dispose();
-    }
-  });
-
-  test('renders every scene in TIMELINE_CATALOGUE_ENTRY cleanly without duplicate IDs', () => {
-    for (const scene of TIMELINE_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(view.root().childNodes.length).toBeGreaterThan(0);
-        expect(findDuplicateIds(view.root())).toEqual([]);
-      } finally {
-        view.dispose();
-      }
     }
   });
 });

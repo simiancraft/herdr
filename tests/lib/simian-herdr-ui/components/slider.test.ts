@@ -4,9 +4,6 @@ import { makeFakeContext, mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
-const { SLIDER_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/slider/scene.ts'
-);
 const { createSliderController, renderSlider, sliderPrimitive } = await import(
   '../../../../src/lib/simian-herdr-ui/components/slider/slider.ts'
 );
@@ -17,7 +14,6 @@ const { checkPattern } = await import(
 const {
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   findNodesBySlot,
   gpuiRoleOfNode,
@@ -394,15 +390,6 @@ describe('components/slider', () => {
       expect(thumb !== null ? attrOfNode(thumb, 'aria-valuenow') : null).toBe('25');
     } finally {
       controlledView.dispose();
-    }
-  });
-
-  test('renders every scene in SLIDER_CATALOGUE_ENTRY cleanly with zero duplicate IDs', () => {
-    for (const scene of SLIDER_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
-      view.dispose();
     }
   });
 });

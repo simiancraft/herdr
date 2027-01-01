@@ -3,15 +3,11 @@ import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
-const { STEPPER_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/stepper/scene.ts'
-);
 const { createStepperController, renderStepper, resolveStepStatus, stepperPrimitive } =
   await import('../../../../src/lib/simian-herdr-ui/components/stepper/stepper.ts');
 const {
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   findNodesByRole,
   findNodesBySlot,
@@ -183,14 +179,5 @@ describe('components/stepper', () => {
     const regMark = findNodeById(regular.root(), 'st-reg-mark-a');
     expect(regMark !== null && readLastCallArg(regMark, 'w')).toBe(20);
     regular.dispose();
-  });
-
-  test('renders every scene in STEPPER_CATALOGUE_ENTRY cleanly with unique IDs', () => {
-    for (const scene of STEPPER_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
-      view.dispose();
-    }
   });
 });

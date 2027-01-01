@@ -23,6 +23,7 @@ import {
   DEFAULT_VIEWPORT_TRANSFORM,
   fitBoundsToViewport,
   panViewport,
+  resolvePositive,
   stepViewportZoom,
   type ViewportBounds,
   type ViewportLimits,
@@ -828,8 +829,4 @@ function formatViewportHud(transform: ViewportTransform): string {
   const panY = Math.round(transform.panY);
   const zoomPct = Math.round(transform.zoom * 100);
   return `pan (${panX}, ${panY}) · ${zoomPct}%`;
-}
-
-function resolvePositive(value: number | undefined, fallback: number): number {
-  return value !== undefined && Number.isFinite(value) && value > 0 ? value : fallback;
 }

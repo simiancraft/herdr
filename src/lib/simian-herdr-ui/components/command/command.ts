@@ -24,6 +24,7 @@ import {
   isHostedEditorFocused,
   renderHostedInputEditor,
 } from '../../adapter/text-host.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import {
   createTextEntry,
   initialTextEntryState,
@@ -410,14 +411,14 @@ export const commandPrimitive = definePrimitive({
         state: projectRootState,
         attrs: (_s, { id, props }) =>
           props.label.length > 0
-            ? { 'aria-labelledby': `${id}-groupLabel-${sanitizeKey(props.id)}` }
+            ? { 'aria-labelledby': `${id}-groupLabel-${idPart(props.id)}` }
             : {},
       }),
       groupLabel: slot<GroupProps, RootPartState>({
         props: { id: 'string', label: 'string' },
         present: (_s, { props }) => props.label.length > 0,
         state: projectRootState,
-        attrs: (_s, { id, props }) => ({ id: `${id}-groupLabel-${sanitizeKey(props.id)}` }),
+        attrs: (_s, { id, props }) => ({ id: `${id}-groupLabel-${idPart(props.id)}` }),
       }),
       item: slot<ItemProps, ItemPartState>({
         role: 'option',
@@ -628,7 +629,7 @@ export function renderCommand(
             children: scPart.present
               ? [
                   renderKeyboardHint(context, {
-                    id: `${options.id}-shortcut-${sanitizeKey(item.id)}`,
+                    id: `${options.id}-shortcut-${idPart(item.id)}`,
                     keys,
                     joiner: item.shortcutJoiner,
                     disabled: s.disabled || item.disabled === true,
@@ -787,9 +788,5 @@ function projectItemState(
 }
 
 function itemDomId(instanceId: string, itemId: string): string {
-  return `${instanceId}-item-${sanitizeKey(itemId)}`;
-}
-
-function sanitizeKey(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9_-]/g, '_');
+  return `${instanceId}-item-${idPart(itemId)}`;
 }

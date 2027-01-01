@@ -25,6 +25,7 @@ import {
   type PopupStateSlice,
   syncPopupState,
 } from '../../behaviors/popup.ts';
+import { isPromiseLike } from '../../behaviors/press.ts';
 import { type BaseSlotProps, definePrimitive } from '../../define-primitive.ts';
 import type { KitTone } from '../../skins/contract.ts';
 import { type ChangeSource, type ControllerHandle, createController } from '../../store.ts';
@@ -567,13 +568,4 @@ function projectState(s: AlertDialogStoreState): AlertDialogPartState {
     showCloseButton: s.showCloseButton,
     tone: s.tone,
   };
-}
-
-function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'then' in value &&
-    typeof (value as { then: unknown }).then === 'function'
-  );
 }

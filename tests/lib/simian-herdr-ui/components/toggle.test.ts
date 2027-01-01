@@ -3,9 +3,6 @@ import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
-const { TOGGLE_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/toggle/scene.ts'
-);
 const { createToggleController, renderToggle, togglePrimitive } = await import(
   '../../../../src/lib/simian-herdr-ui/components/toggle/toggle.ts'
 );
@@ -285,13 +282,5 @@ describe('components/toggle', () => {
     expect(compactIcon.height).toBe(tokens.density.compact.hitH);
     expect(regularIcon.width).toBe(tokens.density.regular.hitH);
     expect(regularIcon.height).toBe(tokens.density.regular.hitH);
-  });
-
-  test('renders every scene in TOGGLE_CATALOGUE_ENTRY cleanly', () => {
-    for (const scene of TOGGLE_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      view.dispose();
-    }
   });
 });

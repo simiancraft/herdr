@@ -18,6 +18,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import {
   createSelection,
   initialSelectionState,
@@ -476,7 +477,7 @@ export const treePrimitive = definePrimitive({
           const selected = api.isSelected(key);
           const disabled = s.disabled || props.disabled;
           return {
-            id: `${id}-item-${sanitizeKey(key)}`,
+            id: `${id}-item-${idPart(key)}`,
             tabindex: String(api.tabIndexFor(s, key, disabled)),
             'aria-level': String(props.level),
             'aria-posinset': String(props.posInSet),
@@ -840,8 +841,4 @@ function toTreeKeyEvent(ev: KeyEvent, cx: Context): KitKeyEvent {
     },
     isPropagationStopped: () => stopped,
   };
-}
-
-function sanitizeKey(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9_-]/g, '_');
 }

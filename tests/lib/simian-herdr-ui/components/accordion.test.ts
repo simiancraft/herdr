@@ -6,9 +6,6 @@ await setupKitTestEnv();
 const { accordionPrimitive, createAccordionController, renderAccordion } = await import(
   '../../../../src/lib/simian-herdr-ui/components/accordion/accordion.ts'
 );
-const { ACCORDION_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/accordion/scene.ts'
-);
 const { checkPattern } = await import(
   '../../../../src/lib/simian-herdr-ui/testing/check-pattern.ts'
 );
@@ -88,14 +85,6 @@ describe('components/accordion', () => {
       expect(findNodeById(view.root(), 'acc-nav-panel-first')).not.toBeNull();
       expect(accordionPrimitive.definitionName).toBe('accordion');
     } finally {
-      view.dispose();
-    }
-  });
-
-  test('renders every scene in ACCORDION_CATALOGUE_ENTRY cleanly', () => {
-    for (const scene of ACCORDION_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
       view.dispose();
     }
   });

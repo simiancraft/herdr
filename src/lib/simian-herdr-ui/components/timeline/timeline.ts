@@ -16,6 +16,7 @@ import {
   renderSlotPendingMark,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import { createRovingFocus, type RovingFocusBehavior } from '../../behaviors/roving-focus.ts';
 import {
   type BaseSlotProps,
@@ -233,7 +234,7 @@ export const timelinePrimitive = definePrimitive({
         const selected = s.selectable && s.value === key;
         const disabled = api.isItemDisabled(key, props.disabled);
         return {
-          id: `${id}-entry-${key.replace(/[^A-Za-z0-9_-]/g, '_')}`,
+          id: `${id}-entry-${idPart(key)}`,
           ...(s.selectable ? { tabindex: String(api.roving.tabIndexFor(s, key, disabled)) } : {}),
           ...(selected ? { 'aria-current': 'true', 'data-selected': '' } : {}),
           ...(disabled ? { 'aria-disabled': 'true', 'data-disabled': '' } : {}),

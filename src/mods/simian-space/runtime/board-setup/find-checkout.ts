@@ -7,6 +7,7 @@ import {
   describeProvisionStop,
   type ProvisionStopNotice,
 } from '../../model/provisioning.ts';
+import type { SimianSpaceSnapshot } from '../../model/types.ts';
 
 export async function locateCheckout(params: {
   readonly repository: string;
@@ -58,4 +59,15 @@ export async function locateCheckout(params: {
     };
   }
   return { ok: true, folder: match.chosen };
+}
+
+/** The folders of a machine's spaces, where a checkout is looked for. */
+export function collectSpaceFolders(
+  snapshot: SimianSpaceSnapshot,
+  machine: string | null,
+): string[] {
+  const keyById = new Map(snapshot.machines.map((m) => [m.id, m.machineKey]));
+  return snapshot.systems
+    .filter((system) => (keyById.get(system.machineId) ?? null) === machine)
+    .flatMap((system) => system.folder || []);
 }

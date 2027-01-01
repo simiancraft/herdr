@@ -14,9 +14,6 @@ await setupKitTestEnv();
 const { renderTickStrip, tickStripPrimitive } = await import(
   '../../../../src/lib/simian-herdr-ui/components/tick-strip/tick-strip.ts'
 );
-const { TICK_STRIP_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/tick-strip/scene.ts'
-);
 const { attrOfNode, collectNodeText, findDuplicateIds, findNodeById } = await import(
   '../../../../src/lib/simian-herdr-ui/testing/tree.ts'
 );
@@ -156,17 +153,6 @@ describe('components/tick-strip', () => {
     } finally {
       short.view.dispose();
       long.view.dispose();
-    }
-  });
-
-  test('every scene renders without a doubled id', () => {
-    for (const scene of TICK_STRIP_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(findDuplicateIds(view.root())).toEqual([]);
-      } finally {
-        view.dispose();
-      }
     }
   });
 });

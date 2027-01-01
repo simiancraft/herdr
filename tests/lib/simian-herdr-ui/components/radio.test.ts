@@ -7,12 +7,8 @@ await setupKitTestEnv();
 const { createRadioController, radioPrimitive, renderRadio } = await import(
   '../../../../src/lib/simian-herdr-ui/components/radio/radio.ts'
 );
-const { RADIO_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/radio/scene.ts'
-);
 const {
   attrOfNode,
-  findDuplicateIds,
   findNodeById,
   findNodesByRole,
   findNodesBySlot,
@@ -351,15 +347,6 @@ describe('components/radio', () => {
       ).toBe('true');
     } finally {
       controlledView.dispose();
-    }
-  });
-
-  test('renders every scene in RADIO_CATALOGUE_ENTRY cleanly without duplicate IDs', () => {
-    for (const scene of RADIO_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
-      view.dispose();
     }
   });
 

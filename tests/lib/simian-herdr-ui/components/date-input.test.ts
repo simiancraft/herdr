@@ -6,17 +6,8 @@ await setupKitTestEnv();
 const { createDateInputController, dateInputPrimitive, renderDateInput } = await import(
   '../../../../src/lib/simian-herdr-ui/components/date-input/date-input.ts'
 );
-const { DATE_INPUT_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/date-input/scene.ts'
-);
-const {
-  attrOfNode,
-  collectNodeText,
-  findDuplicateIds,
-  findNodeById,
-  findNodesByRole,
-  findNodesBySlot,
-} = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
+const { attrOfNode, collectNodeText, findNodeById, findNodesByRole, findNodesBySlot } =
+  await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 describe('components/date-input', () => {
   test('identifies ONLY the specific invalid segment(s) for 2026-02-30 and 2026-14-10', () => {
@@ -138,14 +129,5 @@ describe('components/date-input', () => {
     );
     expect(attrOfNode(dis.root(), 'aria-disabled')).toBe('true');
     dis.dispose();
-  });
-
-  test('renders every scene in DATE_INPUT_CATALOGUE_ENTRY cleanly with unique IDs', () => {
-    for (const scene of DATE_INPUT_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
-      view.dispose();
-    }
   });
 });

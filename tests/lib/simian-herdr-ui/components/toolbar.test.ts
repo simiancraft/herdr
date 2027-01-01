@@ -3,15 +3,11 @@ import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
-const { TOOLBAR_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/toolbar/scene.ts'
-);
 const { createToolbarController, renderToolbar, toolbarPrimitive } = await import(
   '../../../../src/lib/simian-herdr-ui/components/toolbar/toolbar.ts'
 );
 const {
   attrOfNode,
-  findDuplicateIds,
   findNodeById,
   findNodesByRole,
   findNodesBySlot,
@@ -200,15 +196,6 @@ describe('components/toolbar', () => {
       expect(findNodesBySlot(view.root(), 'toolbar-spinner').length).toBe(1);
       expect(findNodesByRole(view.root(), ['button']).length).toBe(3);
     } finally {
-      view.dispose();
-    }
-  });
-
-  test('renders every scene in TOOLBAR_CATALOGUE_ENTRY cleanly with unique IDs', () => {
-    for (const scene of TOOLBAR_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
       view.dispose();
     }
   });

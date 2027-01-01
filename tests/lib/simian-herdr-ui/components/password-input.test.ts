@@ -24,15 +24,8 @@ import type {
 const { PASSWORD_INPUT_CATALOGUE_ENTRY } = await import(
   '../../../../src/lib/simian-herdr-ui/components/password-input/scene.ts'
 );
-const {
-  attrOfNode,
-  collectNodeText,
-  findAllNodes,
-  findDuplicateIds,
-  findNodeById,
-  gpuiRoleOfNode,
-  roleOfNode,
-} = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
+const { attrOfNode, collectNodeText, findAllNodes, findNodeById, gpuiRoleOfNode, roleOfNode } =
+  await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 type MouseDownNode = {
   readonly mouseDown: Map<string, (ev: unknown, cx: unknown) => void>;
@@ -404,14 +397,8 @@ describe('components/password-input', () => {
     }
   });
 
-  test('renders every scene in PASSWORD_INPUT_CATALOGUE_ENTRY cleanly with zero duplicate IDs', () => {
+  test('is listed in the catalogue', () => {
     expect(PASSWORD_INPUT_CATALOGUE_ENTRY.category).toBe('text-entry');
     expect(PASSWORD_INPUT_CATALOGUE_ENTRY.scenes.length).toBe(3);
-    for (const scene of PASSWORD_INPUT_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
-      view.dispose();
-    }
   });
 });

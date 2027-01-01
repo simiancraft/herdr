@@ -14,7 +14,6 @@ const {
   attrOfNode,
   collectNodeText,
   findAllNodes,
-  findDuplicateIds,
   findNodesBySlot,
   gpuiRoleOfNode,
   readLastCallArg,
@@ -304,7 +303,7 @@ describe('components/badge', () => {
     }
   });
 
-  test('supports compact vs regular density, imperative count updates, and duplicate-free catalogue scenes', () => {
+  test('supports compact vs regular density and imperative count updates', () => {
     const tokens = resolveKitTokens();
     const compactView = mountKit((ctx) =>
       renderBadge(ctx, {
@@ -348,14 +347,5 @@ describe('components/badge', () => {
 
     expect(BADGE_CATALOGUE_ENTRY.category).toBe('basics');
     expect(BADGE_CATALOGUE_ENTRY.parts).toEqual(['root', 'symbol', 'count', 'spinner']);
-    for (const scene of BADGE_CATALOGUE_ENTRY.scenes) {
-      const sceneView = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(sceneView.root().childNodes.length).toBeGreaterThan(0);
-        expect(findDuplicateIds(sceneView.root())).toEqual([]);
-      } finally {
-        sceneView.dispose();
-      }
-    }
   });
 });

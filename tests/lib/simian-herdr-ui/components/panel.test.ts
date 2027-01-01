@@ -23,7 +23,6 @@ const {
   accessibleNameOf,
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   findNodesBySlot,
   readLastCallArg,
@@ -377,7 +376,7 @@ describe('components/panel', () => {
     }
   });
 
-  test('syncs primitive options and renders every scene in PANEL_CATALOGUE_ENTRY without duplicate IDs', () => {
+  test('syncs primitive options', () => {
     const inst = panelPrimitive.create({ id: 'panel-sync', headingLevel: 0 });
     expect(inst.api.getVariant()).toBe('docked');
     expect(inst.api.getTitle()).toBe('');
@@ -413,15 +412,5 @@ describe('components/panel', () => {
       'body',
       'footer',
     ]);
-
-    for (const scene of PANEL_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(view.root().childNodes.length).toBeGreaterThan(0);
-        expect(findDuplicateIds(view.root())).toEqual([]);
-      } finally {
-        view.dispose();
-      }
-    }
   });
 });

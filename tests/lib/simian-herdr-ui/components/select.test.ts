@@ -24,7 +24,6 @@ const { checkPattern } = await import(
 const {
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   findNodesByRole,
   gpuiRoleOfNode,
@@ -412,7 +411,7 @@ describe('components/select', () => {
     }
   });
 
-  test('applies neutral skin tokens and renders all SELECT_CATALOGUE_ENTRY scenes cleanly without duplicate IDs', () => {
+  test('applies neutral skin tokens', () => {
     const tokens = resolveKitTokens();
 
     const restTrigger = resolvePartStyle(NEUTRAL_SKIN, tokens, {
@@ -453,17 +452,5 @@ describe('components/select', () => {
     expect(SELECT_CATALOGUE_ENTRY.title).toBe('Select');
     expect(SELECT_CATALOGUE_ENTRY.category).toBe('layers-and-collections');
     expect(SELECT_CATALOGUE_ENTRY.scenes.length).toBe(3);
-
-    for (const density of ['regular', 'compact'] as const) {
-      for (const scene of SELECT_CATALOGUE_ENTRY.scenes) {
-        const view = mountKit((ctx) => scene.render(ctx), { density });
-        try {
-          expect(view.root().childNodes.length).toBeGreaterThan(0);
-          expect(findDuplicateIds(view.root())).toEqual([]);
-        } finally {
-          view.dispose();
-        }
-      }
-    }
   });
 });

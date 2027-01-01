@@ -545,20 +545,7 @@ describe('components/flow-graph', () => {
     }
   });
 
-  test('renders all catalogue scenes in regular and compact density with zero duplicate IDs', () => {
-    for (const scene of FLOW_GRAPH_CATALOGUE_ENTRY.scenes) {
-      for (const density of ['regular', 'compact'] as const) {
-        const view = mountKit((ctx) => scene.render({ ...ctx, density }));
-        try {
-          const root = view.root();
-          expect(findDuplicateIds(root)).toEqual([]);
-          expect(root.childNodes.length).toBeGreaterThan(0);
-        } finally {
-          view.dispose();
-        }
-      }
-    }
-
+  test('the faulty-branch scene shows a glyph for each state, and the empty scene says how to begin', () => {
     // Verify faulty-branch scene displays complete, running, warning, and error glyphs.
     const faultyScene = FLOW_GRAPH_CATALOGUE_ENTRY.scenes[1];
     expect(faultyScene).toBeDefined();

@@ -19,7 +19,8 @@ import {
   type RecordPage,
   recordArgs,
 } from '../model/factory/record-page.ts';
-import { MAX_CACHE_BYTES, utf8ByteLength } from './cache.ts';
+import { utf8ByteLength } from '../model/utf8-length.ts';
+import { MAX_CACHE_BYTES } from './cache.ts';
 import type { ExecFn } from './github.ts';
 import { setAside } from './set-aside.ts';
 

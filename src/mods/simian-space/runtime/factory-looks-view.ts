@@ -14,9 +14,9 @@ import { formatFactoryRefreshAge } from '../model/format/time.ts';
 import type { SimianSpaceSnapshot } from '../model/types.ts';
 import { alert } from '../ui/alert.ts';
 import { button } from '../ui/button.ts';
-import { card as surface } from '../ui/card.ts';
 import { separator } from '../ui/separator.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../ui/tokens.ts';
+import { factoryCard, factoryCardColumns, factoryCardRows } from './factory-cards.ts';
 import type { FactoryLooksController } from './factory-looks.ts';
 
 export interface FactoryLooksRegistrationAdapter {
@@ -108,23 +108,10 @@ export function createFactoryLooksRegistrationAdapter(options: {
     toggleEditor: (id, cx) => controller.toggleEditor(id, cx),
     renderEditor,
     appendDemoCards: (t, items, snapshot, skies, now, width) => {
-      if (snapshot.factories.length === 0) return;
-      const columns = width >= 2 * 360 + 3 * SPACE.s12 ? 2 : 1;
-      let group = h_flex();
-      for (const [index, factory] of snapshot.factories.entries()) {
-        if (index % columns === 0) {
-          group = h_flex().w_full().flex_none().items_start().gap(SPACE.s12);
-          items.push(group);
-        }
+      const columns = factoryCardColumns(width);
+      const cards = snapshot.factories.map((factory) => {
         const id = factory.id;
         const look = looks.get(id);
-        const card = surface(t, {
-          id: `registration-board-${id}`,
-          surface: 'dense',
-          padding: 'md',
-          gap: 'sm',
-          minWidth: SPACE.s0,
-        }).flex_1();
         const previewPath = look?.picture.kind === 'file' ? look.picture.path : skies?.get(id);
         const thumb = renderSettingsPictureThumb(t, previewPath);
         const age = formatFactoryRefreshAge(factory.refreshedAtMs, now);
@@ -139,28 +126,15 @@ export function createFactoryLooksRegistrationAdapter(options: {
           div().text_size(nameSize).text_color(t.text).truncate().child(factory.name),
           id,
         );
-        card.child(
-          h_flex()
-            .w_full()
-            .items_center()
-            .gap(SPACE.s8)
-            .child(thumb)
-            .child(
-              v_flex()
-                .min_w(SPACE.s0)
-                .flex_1()
-                .items_start()
-                .gap(SPACE.s4)
-                .child(nameNode)
-                .child(
-                  div()
-                    .text_size(TEXT_SIZE.body)
-                    .text_color(t.textMuted)
-                    .truncate()
-                    .child(`${factory.repository} · ${status}`),
-                ),
-            ),
-        );
+        const card = factoryCard(t, id, {
+          picture: thumb,
+          name: nameNode,
+          line: div()
+            .text_size(TEXT_SIZE.body)
+            .text_color(t.textMuted)
+            .truncate()
+            .child(`${factory.repository} · ${status}`),
+        });
         decorateCard(t, card, id);
         const editorOpen = controller.openEditorId === id;
         card.child(
@@ -182,11 +156,9 @@ export function createFactoryLooksRegistrationAdapter(options: {
         );
         const editor = renderEditor(t, id, width);
         if (editor) card.child(editor);
-        group.child(card);
-      }
-      if (snapshot.factories.length % columns !== 0) {
-        group.child(div().flex_1().p(SPACE.s12).border(RULE.hairline).border_color(t.transparent));
-      }
+        return card;
+      });
+      items.push(...factoryCardRows(t, cards, width));
     },
   };
 }

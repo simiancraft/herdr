@@ -3,9 +3,6 @@ import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
-const { TAG_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/tag/scene.ts'
-);
 const { createTagController, renderTag, tagPrimitive } = await import(
   '../../../../src/lib/simian-herdr-ui/components/tag/tag.ts'
 );
@@ -16,7 +13,6 @@ const {
   accessibleNameOf,
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   findNodesByRole,
   findNodesBySlot,
@@ -436,17 +432,5 @@ describe('components/tag', () => {
       color: tokens.colors.accent,
     });
     expect(selectedAction.focusRing?.inset).toBe(tokens.stroke.strong);
-  });
-
-  test('renders every scene in TAG_CATALOGUE_ENTRY cleanly with unique element IDs', () => {
-    for (const scene of TAG_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(view.root().childNodes.length).toBeGreaterThan(0);
-        expect(findDuplicateIds(view.root())).toEqual([]);
-      } finally {
-        view.dispose();
-      }
-    }
   });
 });

@@ -18,6 +18,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import {
   createSelection,
   initialSelectionState,
@@ -471,7 +472,7 @@ export const tablePrimitive = definePrimitive({
           _s: TableStoreState,
           { id, props }: { readonly id: string; readonly props: LeafProps },
         ) => ({
-          id: `${id}-${prefix}-${safeKey(props.value)}`,
+          id: `${id}-${prefix}-${idPart(props.value)}`,
           ...(props.missing ? { 'data-missing': '' } : {}),
         }),
       };
@@ -519,7 +520,7 @@ export const tablePrimitive = definePrimitive({
         props: COL_SCHEMA,
         state: (s, { props }) => partState(s.disabled, { active: isSorted(s, props.value) }),
         attrs: (s, { id, props }) => ({
-          id: `${id}-col-${safeKey(props.value)}`,
+          id: `${id}-col-${idPart(props.value)}`,
           'aria-colindex': String(props.colIndex),
           ...(props.sortable
             ? {
@@ -539,7 +540,7 @@ export const tablePrimitive = definePrimitive({
         present: (_s, { props }) => props.sortable === true,
         state: (s, { props }) => partState(s.disabled, { active: isSorted(s, props.value) }),
         attrs: (s, { id, props }) => ({
-          id: `${id}-sort-${safeKey(props.value)}`,
+          id: `${id}-sort-${idPart(props.value)}`,
           'aria-label': `Sort by ${props.label}`,
           ...(s.disabled ? { 'aria-disabled': 'true', 'data-disabled': '' } : {}),
         }),
@@ -555,7 +556,7 @@ export const tablePrimitive = definePrimitive({
         props: COL_SCHEMA,
         present: (_s, { props }) => props.sortable === true,
         state: (s, { props }) => partState(s.disabled, { active: isSorted(s, props.value) }),
-        attrs: (_s, { id, props }) => ({ id: `${id}-sort-indicator-${safeKey(props.value)}` }),
+        attrs: (_s, { id, props }) => ({ id: `${id}-sort-indicator-${idPart(props.value)}` }),
       }),
       body: slot<BaseSlotProps, TablePartState>({
         role: 'rowgroup',
@@ -571,7 +572,7 @@ export const tablePrimitive = definePrimitive({
         attrs: (s, { id, props, api }) => {
           const selected = s.selectionMode !== 'none' && api.isRowSelected(props.value);
           return {
-            id: `${id}-row-${safeKey(props.value)}`,
+            id: `${id}-row-${idPart(props.value)}`,
             'aria-rowindex': String(props.rowIndex),
             ...(s.selectionMode !== 'none' ? { 'aria-selected': selected ? 'true' : 'false' } : {}),
             ...(selected ? { 'data-selected': '' } : {}),
@@ -598,7 +599,7 @@ export const tablePrimitive = definePrimitive({
           });
         },
         attrs: (s, { id, props, api }) => ({
-          id: `${id}-select-${safeKey(props.value)}`,
+          id: `${id}-select-${idPart(props.value)}`,
           'aria-checked': props.isHeader
             ? headerCheck(s, api.getSelectedKeys())
             : api.isRowSelected(props.value)
@@ -633,7 +634,7 @@ export const tablePrimitive = definePrimitive({
           const dis = s.disabled || Boolean(props.disabled);
           const stop = dis ? null : api.getStopCell();
           return {
-            id: `${id}-cell-${safeKey(props.rowKey)}-${safeKey(props.colKey)}`,
+            id: `${id}-cell-${idPart(props.rowKey)}-${idPart(props.colKey)}`,
             'aria-colindex': String(props.colIndex),
             tabindex:
               !dis && stop?.rowKey === props.rowKey && stop?.colKey === props.colKey ? '0' : '-1',
@@ -792,7 +793,7 @@ export function renderTable(
     const rowDisabled = s.disabled || Boolean(row.disabled);
     const rowCb = s.showSelectionCheckbox
       ? wrapCheckCell(
-          `${instance.id}-row-select-col-${safeKey(row.id)}`,
+          `${instance.id}-row-select-col-${idPart(row.id)}`,
           cbWidth,
           renderCheck(
             shared,
@@ -929,7 +930,7 @@ function buildCellNodes(
     const act = cell.action;
     return [
       renderButton(context, {
-        id: act.id ?? `${instance.id}-action-${safeKey(rowId)}-${safeKey(col.key)}`,
+        id: act.id ?? `${instance.id}-action-${idPart(rowId)}-${idPart(col.key)}`,
         label: act.label,
         ariaLabel: act.ariaLabel ?? `${act.label} ${rowId}`,
         leadingText: act.glyph,
@@ -1242,18 +1243,4 @@ function partState(disabled: boolean, patch?: Partial<TablePartState>): TablePar
     indeterminate: patch.indeterminate === true,
     missing: patch.missing === true,
   };
-}
-
-const SAFE_KEY_CACHE = new Map<string, string>();
-const MAX_SAFE_KEY_CACHE_SIZE = 2048;
-
-function safeKey(raw: string): string {
-  const cached = SAFE_KEY_CACHE.get(raw);
-  if (cached !== undefined) return cached;
-  const cleaned = raw.replace(/[^A-Za-z0-9_-]/g, '_');
-  if (SAFE_KEY_CACHE.size >= MAX_SAFE_KEY_CACHE_SIZE) {
-    SAFE_KEY_CACHE.clear();
-  }
-  SAFE_KEY_CACHE.set(raw, cleaned);
-  return cleaned;
 }

@@ -12,7 +12,8 @@ import {
   type RepositoryEntry,
   type RepositoryPhase,
 } from '../model/provisioning.ts';
-import { type CacheDeps, MAX_CACHE_BYTES, resolveDataFile, utf8ByteLength } from './cache.ts';
+import { utf8ByteLength } from '../model/utf8-length.ts';
+import { type CacheDeps, MAX_CACHE_BYTES, resolveDataFile } from './cache.ts';
 
 interface MachineSkillDir {
   readonly machine: string | null;

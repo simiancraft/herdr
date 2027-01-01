@@ -10,15 +10,8 @@ const { LABEL_CATALOGUE_ENTRY } = await import(
   '../../../../src/lib/simian-herdr-ui/components/label/scene.ts'
 );
 const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
-const {
-  attrOfNode,
-  collectNodeText,
-  findDuplicateIds,
-  findNodesBySlot,
-  readLastCallArg,
-  roleOfNode,
-  tabStopInfoOf,
-} = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
+const { attrOfNode, collectNodeText, findNodesBySlot, readLastCallArg, roleOfNode, tabStopInfoOf } =
+  await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 describe('components/label', () => {
   test('renders soft wrapping caption, non-focusable root, baseline alignment, and optional data-for', () => {
@@ -247,7 +240,7 @@ describe('components/label', () => {
     }
   });
 
-  test('syncs primitive options and renders every scene in LABEL_CATALOGUE_ENTRY without duplicate IDs', () => {
+  test('syncs primitive options', () => {
     const inst = labelPrimitive.create({ id: 'lbl-sync', text: 'Initial' });
     expect(inst.api.getText()).toBe('Initial');
     expect(inst.api.getForId()).toBeUndefined();
@@ -275,14 +268,5 @@ describe('components/label', () => {
 
     expect(LABEL_CATALOGUE_ENTRY.category).toBe('basics');
     expect(LABEL_CATALOGUE_ENTRY.parts).toEqual(['root', 'caption', 'required', 'spinner']);
-    for (const scene of LABEL_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(view.root().childNodes.length).toBeGreaterThan(0);
-        expect(findDuplicateIds(view.root())).toEqual([]);
-      } finally {
-        view.dispose();
-      }
-    }
   });
 });

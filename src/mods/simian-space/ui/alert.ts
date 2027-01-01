@@ -1,7 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
-import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { onPressClick, stopEvent } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
@@ -211,10 +211,6 @@ function buildAlertBody(
   return body;
 }
 
-function stopPropagation(_event: unknown, cx: Context): void {
-  cx.stop_propagation();
-}
-
 function wrapAlertAction(actionZone: NativeElement, guardBubble: boolean): NativeElement {
   if (!guardBubble) {
     return actionZone;
@@ -223,7 +219,7 @@ function wrapAlertAction(actionZone: NativeElement, guardBubble: boolean): Nativ
     .flex_none()
     .items_center()
     .gap(SPACE.s6)
-    .on_mouse_down('left', stopPropagation)
-    .on_click(stopPropagation)
+    .on_mouse_down('left', stopEvent)
+    .on_click(stopEvent)
     .child(actionZone);
 }

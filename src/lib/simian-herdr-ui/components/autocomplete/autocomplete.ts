@@ -24,6 +24,7 @@ import {
   isHostedEditorFocused,
   renderHostedInputEditor,
 } from '../../adapter/text-host.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import {
   createPopup,
   initialPopupState,
@@ -472,7 +473,7 @@ export const autocompletePrimitive = definePrimitive({
           const highlighted = activeHighlightId(s, api.getMatches()) === key;
           const disabled = s.disabled || props.disabled === true;
           return {
-            id: `${id}-suggestion-${sanitizeKey(key)}`,
+            id: `${id}-suggestion-${idPart(key)}`,
             'aria-selected': highlighted ? 'true' : 'false',
             ...(props.posInSet !== undefined ? { 'aria-posinset': String(props.posInSet) } : {}),
             ...(props.setSize !== undefined ? { 'aria-setsize': String(props.setSize) } : {}),
@@ -487,13 +488,13 @@ export const autocompletePrimitive = definePrimitive({
       suggestionLabel: sug({
         props: SUGGESTION_PROPS,
         state: projectSuggestionState,
-        attrs: (_s, { id, key }) => ({ id: `${id}-suggestionLabel-${sanitizeKey(key)}` }),
+        attrs: (_s, { id, key }) => ({ id: `${id}-suggestionLabel-${idPart(key)}` }),
       }),
       suggestionMeta: sug({
         props: SUGGESTION_PROPS,
         present: (_s, { props }) => props.meta !== undefined && props.meta.length > 0,
         state: projectSuggestionState,
-        attrs: (_s, { id, key }) => ({ id: `${id}-suggestionMeta-${sanitizeKey(key)}` }),
+        attrs: (_s, { id, key }) => ({ id: `${id}-suggestionMeta-${idPart(key)}` }),
       }),
       freeTextNotice: own({
         role: 'status',
@@ -745,7 +746,7 @@ function buildEditorAttrs(
     'aria-autocomplete': 'list',
     ...(show ? { 'aria-controls': `${id}-list` } : {}),
     ...(activeId !== null
-      ? { 'aria-activedescendant': `${id}-suggestion-${sanitizeKey(activeId)}` }
+      ? { 'aria-activedescendant': `${id}-suggestion-${idPart(activeId)}` }
       : {}),
     ...(s.ariaLabel !== undefined ? { 'aria-label': s.ariaLabel } : {}),
     ...(s.ariaLabelledBy !== undefined ? { 'aria-labelledby': s.ariaLabelledBy } : {}),
@@ -818,8 +819,4 @@ function rankMatch(item: AutocompleteSuggestion, needle: string): number | null 
   if (label.includes(needle) || value.includes(needle) || keywords.some((k) => k.includes(needle)))
     return 2;
   return null;
-}
-
-function sanitizeKey(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9_-]/g, '_');
 }

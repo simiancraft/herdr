@@ -14,6 +14,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { idPart } from '../../behaviors/id-part.ts';
 import { createRovingFocus, type RovingFocusBehavior } from '../../behaviors/roving-focus.ts';
 import {
   type BaseSlotProps,
@@ -220,7 +221,7 @@ export const radioPrimitive = definePrimitive({
           const checked = s.value === key;
           const disabled = api.isItemDisabled(key, props.disabled);
           return {
-            id: `${id}-item-${key.replace(/[^A-Za-z0-9_-]/g, '_')}`,
+            id: `${id}-item-${idPart(key)}`,
             tabindex: String(api.roving.tabIndexFor(s, key, disabled)),
             'aria-checked': checked ? 'true' : 'false',
             ...(props.posInSet !== undefined ? { 'aria-posinset': String(props.posInSet) } : {}),

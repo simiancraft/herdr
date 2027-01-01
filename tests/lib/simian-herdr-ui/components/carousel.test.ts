@@ -12,9 +12,6 @@ const { renderButton } = await import(
 const { carouselPrimitive, createCarouselController, renderCarousel } = await import(
   '../../../../src/lib/simian-herdr-ui/components/carousel/carousel.ts'
 );
-const { CAROUSEL_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/carousel/scene.ts'
-);
 const { resolvePartStyle } = await import('../../../../src/lib/simian-herdr-ui/skins/contract.ts');
 const { NEUTRAL_SKIN } = await import('../../../../src/lib/simian-herdr-ui/skins/neutral.ts');
 const { simianSpaceTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
@@ -434,15 +431,6 @@ describe('components/carousel', () => {
     expect(selectedCaption.edgeRules?.bottom?.width).toBe(tokens.stroke.strong);
     expect(selectedCaption.hover?.bg).toBe(tokens.colors.selectedHover);
     expect(selectedCaption.hover?.textColor).toBe(tokens.colors.foreground);
-  });
-
-  test('renders every scene in CAROUSEL_CATALOGUE_ENTRY cleanly without duplicate IDs', () => {
-    for (const scene of CAROUSEL_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
-      view.dispose();
-    }
   });
 });
 

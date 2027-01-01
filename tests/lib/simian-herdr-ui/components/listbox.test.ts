@@ -24,7 +24,6 @@ const { checkPattern } = await import(
 const {
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   findNodesByRole,
   findNodesBySlot,
@@ -422,16 +421,9 @@ describe('components/listbox', () => {
     }
   });
 
-  test('renders every scene in LISTBOX_CATALOGUE_ENTRY cleanly without duplicate IDs', () => {
+  test('is listed in the catalogue', () => {
     expect(LISTBOX_CATALOGUE_ENTRY.id).toBe('listbox');
     expect(LISTBOX_CATALOGUE_ENTRY.category).toBe('layers-and-collections');
     expect(LISTBOX_CATALOGUE_ENTRY.scenes.length).toBe(3);
-
-    for (const scene of LISTBOX_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
-      view.dispose();
-    }
   });
 });

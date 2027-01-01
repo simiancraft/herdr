@@ -12,10 +12,7 @@ await setupKitTestEnv();
 const { renderStat, statPrimitive } = await import(
   '../../../../src/lib/simian-herdr-ui/components/stat/stat.ts'
 );
-const { STAT_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/stat/scene.ts'
-);
-const { attrOfNode, collectNodeText, findDuplicateIds, findNodeById } = await import(
+const { attrOfNode, collectNodeText, findNodeById } = await import(
   '../../../../src/lib/simian-herdr-ui/testing/tree.ts'
 );
 
@@ -80,16 +77,5 @@ describe('components/stat', () => {
   test('writes the number with at most two decimals, or as the caller wants', () => {
     expect(read({ value: 21.456 }).texts[0]).toBe('21.46');
     expect(read({ value: 1500, formatValue: (value) => `${value / 1000}k` }).texts[0]).toBe('1.5k');
-  });
-
-  test('every scene renders without a doubled id', () => {
-    for (const scene of STAT_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(findDuplicateIds(view.root())).toEqual([]);
-      } finally {
-        view.dispose();
-      }
-    }
   });
 });

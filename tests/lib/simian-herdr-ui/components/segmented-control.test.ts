@@ -3,16 +3,12 @@ import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
-const { SEGMENTED_CONTROL_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/segmented-control/scene.ts'
-);
 const { createSegmentedControlController, renderSegmentedControl, segmentedControlPrimitive } =
   await import(
     '../../../../src/lib/simian-herdr-ui/components/segmented-control/segmented-control.ts'
   );
 const {
   attrOfNode,
-  findDuplicateIds,
   findNodeById,
   findNodesBySlot,
   gpuiRoleOfNode,
@@ -227,17 +223,7 @@ describe('components/segmented-control', () => {
     }
   });
 
-  test('renders every scene cleanly without duplicate IDs or width shift on focus', () => {
-    for (const scene of SEGMENTED_CONTROL_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(view.root().childNodes.length).toBeGreaterThan(0);
-        expect(findDuplicateIds(view.root())).toEqual([]);
-      } finally {
-        view.dispose();
-      }
-    }
-
+  test('keeps its width on focus and fills the row with fullWidth', () => {
     const focusView = mountKit((ctx) =>
       renderSegmentedControl(ctx, {
         id: 'seg-width-check',

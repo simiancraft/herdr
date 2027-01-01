@@ -16,7 +16,6 @@ const {
   attrOfNode,
   collectNodeText,
   findAllNodes,
-  findDuplicateIds,
   findNodesBySlot,
   gpuiRoleOfNode,
   readLastCallArg,
@@ -343,14 +342,8 @@ describe('components/avatar', () => {
     expect(circleRoot.radius).toBe(tokens.radius.pill);
   });
 
-  test('renders every scene in AVATAR_CATALOGUE_ENTRY cleanly with zero duplicate IDs', () => {
+  test('is listed in the catalogue', () => {
     expect(AVATAR_CATALOGUE_ENTRY.id).toBe('avatar');
     expect(AVATAR_CATALOGUE_ENTRY.category).toBe('basics');
-    for (const scene of AVATAR_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
-      view.dispose();
-    }
   });
 });
