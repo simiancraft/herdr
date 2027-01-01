@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import type { AgentTrail } from '../../../../../src/mods/simian-space/model/session/trail.ts';
+import {
+  type AgentTrail,
+  trailContext,
+} from '../../../../../src/mods/simian-space/model/session/trail.ts';
 import { HOUR_MS } from '../../../../../src/mods/simian-space/model/system/day.ts';
 import {
   contextLimitOf,
@@ -14,10 +17,10 @@ const trail: AgentTrail = {
   knownUntilMs: 2.5 * HOUR_MS,
   sessionStartMs: 0,
   contextLimit: 100,
-  context: [
+  context: trailContext([
     { atMs: HOUR_MS + 1, used: 80 },
     { atMs: HOUR_MS + 2, used: 20 },
-  ],
+  ]),
   resets: [HOUR_MS + 2],
   buckets: [
     {
@@ -50,7 +53,7 @@ describe('model/system/trail-series', () => {
     const busy = {
       ...trail,
       knownUntilMs: 2 * HOUR_MS,
-      context: [at(1, 60), at(5, 90), at(9.1, 10), at(9.2, 40), at(12.5, 50)],
+      context: trailContext([at(1, 60), at(5, 90), at(9.1, 10), at(9.2, 40), at(12.5, 50)]),
       resets: [HOUR_MS + 9 * 60_000],
     };
     const drawn = contextPoints(busy, 100, 0, 2 * HOUR_MS).map((point) => point.y);
@@ -62,15 +65,15 @@ describe('model/system/trail-series', () => {
     expect(contextLimitOf(open, null)).toBeNull();
     expect(contextLimitOf(open, 0)).toBeNull();
     expect(contextLimitOf(open, 200)).toBe(200);
-    const used = { ...open, context: [{ atMs: HOUR_MS + 1, used: 118_000 }] };
+    const used = { ...open, context: trailContext([{ atMs: HOUR_MS + 1, used: 118_000 }]) };
     expect(contextPoints(used, null, 0, 2 * HOUR_MS)[0]?.y).toBe(118_000);
   });
 
   test('a value of the current minute is still coming, not unreported', () => {
-    const young = { ...trail, context: [{ atMs: 3 * HOUR_MS + 5, used: 1 }] };
+    const young = { ...trail, context: trailContext([{ atMs: 3 * HOUR_MS + 5, used: 1 }]) };
     expect(contextPoints(young, null, 0, 3 * HOUR_MS)).toEqual([]);
     expect(whyNoContext(young, 3 * HOUR_MS)).toBe('coming');
-    expect(whyNoContext({ ...trail, context: [] }, 0)).toBe('coming');
+    expect(whyNoContext({ ...trail, context: trailContext([]) }, 0)).toBe('coming');
     expect(whyNoContext(trail, 30 * HOUR_MS)).toBe('older');
     expect(whyNoTokens({ ...trail, buckets: [] }, 0)).toBe('coming');
     expect(whyNoTokens(trail, 3 * HOUR_MS)).toBe('older');

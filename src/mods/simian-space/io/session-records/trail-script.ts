@@ -43,13 +43,22 @@
  * budget runs out, the line says up to when a file left out was still written.
  */
 
+import { TRAIL_MAX_RESETS } from '../../model/session/trail.ts';
 import { RECORD_PYTHON } from './record-python.ts';
 import { REPOSITORIES_TAG } from './repository-digests.ts';
 import { POSIX_PREAMBLE, PYTHON_HEREDOC_CLOSE, PYTHON_HEREDOC_OPEN } from './shared-python.ts';
 
 export const AGENT_TRAIL_BUDGET_MS = 8_000;
 export const AGENT_TRAIL_MAX_AGENTS = 8;
-export const AGENT_TRAIL_MAX_CONTEXT = 400;
+/** The longest time between two points of the last day, and before it: the first that fits. */
+export const AGENT_TRAIL_FINE_STRETCH_MS = 300_000;
+export const AGENT_TRAIL_COARSE_STRETCHES_MS = [15, 30, 60, 120, 240].map(
+  (minutes) => minutes * 60_000,
+);
+/** At most so many stretches before the last day. */
+export const AGENT_TRAIL_MAX_COARSE = 650;
+/** Two points for each stretch; the two sides of each reset come on top. */
+export const AGENT_TRAIL_MAX_CONTEXT = 2 * (AGENT_TRAIL_MAX_COARSE + 300);
 /** The newest pull requests of one record that are kept; `flags` says when some may be missing. */
 export const AGENT_TRAIL_MAX_LINKS = 500;
 /** Older times are ignored, so a damaged one can neither stretch the trail nor fill the output. */
@@ -68,7 +77,10 @@ import bisect, signal
 CHUNK_BYTES = 4194304
 MAX_LINE_BYTES = 16777216
 MAX_CONTEXT = ${AGENT_TRAIL_MAX_CONTEXT}
-MAX_RESETS = 200
+MAX_RESETS = ${TRAIL_MAX_RESETS}
+FINE_STRETCH_MS = ${AGENT_TRAIL_FINE_STRETCH_MS}
+COARSE_STRETCHES_MS = (${AGENT_TRAIL_COARSE_STRETCHES_MS.join(', ')})
+MAX_COARSE = ${AGENT_TRAIL_MAX_COARSE}
 MAX_LINKS = ${AGENT_TRAIL_MAX_LINKS}
 # A pr-link line is some hundred bytes long.
 MAX_LINK_BYTES = 4096
@@ -302,22 +314,30 @@ def settle_offset(answers, stop, line_end):
     return max(stop, min(offset, line_end) if line_end is not None else offset)
 
 def thin(points, resets):
+    """Both ends, both sides of each reset, and the lowest and highest of each stretch of the clock."""
     points.sort()
-    if len(points) <= MAX_CONTEXT:
+    if len(resets) >= MAX_RESETS:
+        # Older resets are missing: a line before the first known one was never like that.
+        points = points[bisect.bisect_left(points, (resets[0],)):]
+    if len(points) <= MAX_CONTEXT + 2 * len(resets):
         return points
-    times = [p[0] for p in points]
     keep = {0, len(points) - 1}
-    for ms in resets[-100:]:
-        at = bisect.bisect_left(times, ms)
+    for ms in resets:
+        at = bisect.bisect_left(points, (ms,))
         keep.update(i for i in (at - 1, at) if 0 <= i < len(points))
-    bins = MAX_CONTEXT - len(keep)
-    span = max(1, times[-1] - times[0] + 1)
-    peaks = {}
+    fine_from = (points[-1][0] - 86400000) // HOUR_MS * HOUR_MS
+    span = fine_from - points[0][0]
+    coarse = next((ms for ms in COARSE_STRETCHES_MS if span <= ms * MAX_COARSE), span)
+    ends = {}
     for i, (ms, used) in enumerate(points):
-        slot = (ms - times[0]) * bins // span
-        if slot not in peaks or used >= points[peaks[slot]][1]:
-            peaks[slot] = i
-    keep.update(peaks.values())
+        size = coarse if ms < fine_from else FINE_STRETCH_MS
+        pair = ends.setdefault(ms - ms % size, [i, i])
+        if used < points[pair[0]][1]:
+            pair[0] = i
+        if used >= points[pair[1]][1]:
+            pair[1] = i
+    for pair in ends.values():
+        keep.update(pair)
     return [points[i] for i in sorted(keep)]
 
 def join(items):

@@ -37,7 +37,11 @@ import {
 } from '../../../../../src/mods/simian-space/io/session-records/trail-script.ts';
 import { parseAgentUsageStdout } from '../../../../../src/mods/simian-space/io/session-records/usage-parse.ts';
 import { AGENT_USAGE_SH_SCRIPT } from '../../../../../src/mods/simian-space/io/session-records/usage-script.ts';
-import type { AgentTrail } from '../../../../../src/mods/simian-space/model/session/trail.ts';
+import {
+  type AgentTrail,
+  TRAIL_MAX_RESETS,
+  trailContext,
+} from '../../../../../src/mods/simian-space/model/session/trail.ts';
 import type { LiveInput, RawTerminal } from '../../../../../src/mods/simian-space/model/types.ts';
 
 const MINUTE = 60_000;
@@ -272,7 +276,7 @@ describe('the past of a Claude Code agent', () => {
     expect(sumOf(trail, 'toolCalls')).toBe(3);
     expect(trail.resets).toEqual([NOW - 3 * HOUR]);
     // The helper's answer adds tokens but no context point.
-    expect(trail.context.map((point) => point.used)).toEqual([1020, 60, 110]);
+    expect(Array.from(trail.context.used)).toEqual([1020, 60, 110]);
     expect(trail.sessionStartMs).toBe(start);
     expect(trail.knownFromMs).toBe(start);
     expect(trail.knownUntilMs).toBe(NOW);
@@ -311,7 +315,7 @@ describe('the past of a Claude Code agent', () => {
     expect(second.anew).toEqual([false]);
     expect(sumOf(second.trail, 'written')).toBe(29 + 3 + 5);
     expect(sumOf(second.trail, 'toolCalls')).toBe(31);
-    expect(second.trail.context).toHaveLength(31);
+    expect(second.trail.context.atMs).toHaveLength(31);
     const third = read(m, 100, NOW + 2000, second.files);
     expect(sumOf(third.trail, 'written')).toBe(37);
 
@@ -336,9 +340,7 @@ describe('the past of a Claude Code agent', () => {
     lines.splice(1200, 0, claudeReset(at(1200) - 1));
     const path = m.claude(100, lines);
     const first = read(m, 100, NOW);
-    for (const trail of [first.trail]) {
-      expect(trail.context.length).toBeLessThanOrEqual(AGENT_TRAIL_MAX_CONTEXT);
-    }
+    expect(first.trail.context.atMs.length).toBeLessThanOrEqual(AGENT_TRAIL_MAX_CONTEXT + 2);
     appendFileSync(
       path,
       Array.from({ length: 600 }, (_, i) =>
@@ -346,12 +348,69 @@ describe('the past of a Claude Code agent', () => {
       ).join(''),
     );
     const { trail } = read(m, 100, NOW, first.files);
-    expect(trail.context.length).toBeLessThanOrEqual(AGENT_TRAIL_MAX_CONTEXT);
-    expect(trail.context.some((point) => point.used === 900_000)).toBe(true);
-    expect(trail.context.some((point) => point.atMs === at(1199))).toBe(true);
-    expect(trail.context.some((point) => point.atMs === at(1200))).toBe(true);
-    expect(trail.context.at(-1)?.atMs).toBe(at(2599));
+    expect(trail.context.atMs.length).toBeLessThanOrEqual(AGENT_TRAIL_MAX_CONTEXT + 2);
+    expect(Array.from(trail.context.used).includes(900_000)).toBe(true);
+    expect(Array.from(trail.context.atMs).includes(at(1199))).toBe(true);
+    expect(Array.from(trail.context.atMs).includes(at(1200))).toBe(true);
+    expect(Array.from(trail.context.atMs).at(-1)).toBe(at(2599));
     expect(sumOf(trail, 'written')).toBe(2600 * 5);
+  });
+
+  /** An answer every two minutes, and resets at uneven times. */
+  function busy(days: number, resetMinutes: number) {
+    const lines: string[] = [];
+    const answers: { atMs: number; used: number }[] = [];
+    const resets: number[] = [];
+    let since = 0;
+    for (let i = 0; i < days * 720; i += 1) {
+      const atMs = NOW - days * 24 * HOUR + i * 2 * MINUTE;
+      since += 2;
+      if (since > resetMinutes * (0.5 + ((resets.length * 7) % 10) / 10)) {
+        since = 0;
+        resets.push(atMs - 1);
+        lines.push(claudeReset(atMs - 1));
+      }
+      const used = 1000 + since * 50 + ((i * 7919) % 41);
+      answers.push({ atMs, used });
+      lines.push(claudeAnswer(atMs, { id: `b${i}`, input: 0, cached: used }));
+    }
+    return { lines, answers, resets };
+  }
+
+  test('keeps both sides of every reset of fourteen busy days, read at once or run after run', () => {
+    const { lines, answers, resets } = busy(14, 60);
+    expect(resets.length).toBeGreaterThan(300);
+    const m = machine();
+    m.claude(100, lines);
+    const all = read(m, 100, NOW).trail;
+    const path = m.claude(101, lines.slice(0, 7000));
+    let run = read(m, 101, NOW);
+    for (let from = 7000; from < lines.length; from += 700) {
+      appendFileSync(path, lines.slice(from, from + 700).join(''));
+      run = read(m, 101, NOW, run.files);
+    }
+    for (const { context, resets: found } of [all, run.trail]) {
+      expect(found).toEqual(resets);
+      const points = new Map(Array.from(context.atMs, (ms, at) => [ms, context.used[at]]));
+      const broken = resets.filter((ms) => {
+        const after = answers.findIndex(({ atMs }) => atMs > ms);
+        return [answers[after - 1], answers[after]].some(
+          (side) => side === undefined || points.get(side.atMs) !== side.used,
+        );
+      });
+      expect(broken).toEqual([]);
+      expect(points.size).toBeLessThanOrEqual(AGENT_TRAIL_MAX_CONTEXT + 2 * resets.length);
+    }
+  });
+
+  test('draws no line before the oldest reset it keeps', () => {
+    const { lines, resets } = busy(14, 15);
+    expect(resets.length).toBeGreaterThan(TRAIL_MAX_RESETS);
+    const m = machine();
+    m.claude(100, lines);
+    const { context, resets: found } = read(m, 100, NOW).trail;
+    expect(found).toEqual(resets.slice(-TRAIL_MAX_RESETS));
+    expect(context.atMs[0]).toBe((found[0] ?? 0) + 1);
   });
 
   test('says how far back it got when its time ran out', () => {
@@ -573,7 +632,11 @@ describe('the past of a Codex agent', () => {
   });
 
   test('takes a reset written as two lines in two runs for one', () => {
-    const reset = (atMs: number) => ({ context: [], resets: [atMs], buckets: new Map() });
+    const reset = (atMs: number) => ({
+      context: trailContext([]),
+      resets: [atMs],
+      buckets: new Map(),
+    });
     const file = {
       id: '1:2',
       markMs: null,
@@ -625,7 +688,7 @@ describe('the past of a Codex agent', () => {
     expect(sumOf(trail, 'readNew')).toBe(60 + 20 + 900);
     expect(sumOf(trail, 'readCached')).toBe(40 + 30);
     expect(sumOf(trail, 'toolCalls')).toBe(2);
-    expect(trail.context.map((point) => point.used)).toEqual([100, 50]);
+    expect(Array.from(trail.context.used)).toEqual([100, 50]);
     expect(trail.resets).toEqual([NOW - 2 * HOUR]);
     expect(trail.contextLimit).toBe(200_000);
     const hour = trail.buckets.find((bucket) => bucket.written === 10 && bucket.toolCalls === 0);
@@ -643,7 +706,7 @@ describe('the past of a Codex agent', () => {
     const second = read(m, 200, NOW + 1000, first.files);
     expect(sumOf(second.trail, 'written')).toBe(20);
     expect(sumOf(second.trail, 'readCached')).toBe(120);
-    expect(second.trail.context).toHaveLength(2);
+    expect(second.trail.context.atMs).toHaveLength(2);
   });
 });
 
@@ -994,7 +1057,7 @@ describe('sub-agents of a Claude Code session in files of their own', () => {
     expect(helperSum(trail, 'readCached')).toBe(70);
     expect(helperSum(trail, 'toolCalls')).toBe(2);
     expect(trail.buckets[0]?.helpers).toBeUndefined();
-    expect(trail.context.map((point) => point.used)).toEqual([15, 26]);
+    expect(Array.from(trail.context.used)).toEqual([15, 26]);
     expect(trail.resets).toEqual([]);
     expect(trail.helpersFromMs).toBeUndefined();
   });

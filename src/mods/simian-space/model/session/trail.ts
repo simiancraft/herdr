@@ -10,6 +10,18 @@ export interface TrailContextPoint {
   readonly used: number;
 }
 
+/**
+ * The moments of one record, oldest first, as two columns of the same length: a long record has
+ * thousands, and an object for each would take four times the memory.
+ */
+export interface TrailContext {
+  readonly atMs: ArrayLike<number>;
+  readonly used: ArrayLike<number>;
+}
+
+/** The newest resets of a record that are kept; a list as long as this may miss older ones. */
+export const TRAIL_MAX_RESETS = 1_000;
+
 /** What happened in one stretch of time. A part the software does not report is null, never 0. */
 export interface TrailBucket {
   readonly fromMs: number;
@@ -63,7 +75,11 @@ export interface AgentTrail {
   readonly helpersFromMs?: number;
   readonly sessionStartMs: number | null;
   readonly contextLimit: number | null;
-  readonly context: readonly TrailContextPoint[];
+  /**
+   * Both sides of every reset, and the lowest and the highest moment of each stretch of time. It
+   * begins at the oldest of the `resets` where that list is full.
+   */
+  readonly context: TrailContext;
   /** When the context was cleared or compacted. */
   readonly resets: readonly number[];
   readonly buckets: readonly TrailBucket[];
@@ -81,3 +97,10 @@ export type AgentTrailState =
   | { readonly kind: 'waiting' }
   | { readonly kind: 'ready'; readonly trail: AgentTrail; readonly readAtMs: number }
   | { readonly kind: 'failed'; readonly last: AgentTrail | null };
+
+export function trailContext(points: readonly TrailContextPoint[]): TrailContext {
+  return {
+    atMs: Float64Array.from(points, ({ atMs }) => atMs),
+    used: Float64Array.from(points, ({ used }) => used),
+  };
+}

@@ -32,8 +32,8 @@ export type NoValue =
 
 /** Says why `contextPoints` is empty. */
 export function whyNoContext(trail: AgentTrail, toMs: number): NoValue {
-  if (trail.context.length === 0) return trail.buckets.length > 1 ? 'not-reported' : 'coming';
-  return trail.context.some((point) => point.atMs > toMs) ? 'coming' : 'older';
+  if (trail.context.atMs.length === 0) return trail.buckets.length > 1 ? 'not-reported' : 'coming';
+  return (trail.context.atMs[trail.context.atMs.length - 1] ?? 0) > toMs ? 'coming' : 'older';
 }
 
 /** Says why no hour of `tokenHours` has a value. */
@@ -64,19 +64,18 @@ export function contextPoints(
   const kept = new Map<string, SeriesPoint>();
   let before: number | null = null;
   let reset = 0;
-  for (const point of trail.context) {
+  for (let at = 0; at < trail.context.atMs.length; at += 1) {
+    const atMs = trail.context.atMs[at] ?? 0;
+    const used = trail.context.used[at] ?? 0;
     const resetsBefore = reset;
-    while (reset < trail.resets.length && (trail.resets[reset] ?? 0) <= point.atMs) reset += 1;
-    if (point.atMs < fromMs) {
-      before = point.used;
+    while (reset < trail.resets.length && (trail.resets[reset] ?? 0) <= atMs) reset += 1;
+    if (atMs < fromMs) {
+      before = used;
       continue;
     }
-    if (point.atMs > toMs) break;
-    const slot = reset > resetsBefore ? 'first' : Math.floor(point.atMs / SLOT_MS);
-    kept.set(`${reset}/${slot}`, {
-      x: point.atMs,
-      y: fill(point.used),
-    });
+    if (atMs > toMs) break;
+    const slot = reset > resetsBefore ? 'first' : Math.floor(atMs / SLOT_MS);
+    kept.set(`${reset}/${slot}`, { x: atMs, y: fill(used) });
   }
   const points = [...kept.values()];
   if (before !== null && trail.knownFromMs <= fromMs) {

@@ -24,7 +24,7 @@ describe('model/demo/system-day', () => {
 
   test('a trail stays inside its limit and resets', () => {
     const trail = demoTrail('sample/p0', 1000, NOW);
-    expect(trail.context.every((p) => p.used <= 1000)).toBe(true);
+    expect(Array.from(trail.context.used).every((used) => used <= 1000)).toBe(true);
     expect(trail.resets.length).toBeGreaterThan(0);
   });
 });
