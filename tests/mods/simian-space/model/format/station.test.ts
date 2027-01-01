@@ -9,6 +9,7 @@ import {
   formatExitConditionTooltip,
   formatOldestPlacement,
   formatPauseBanner,
+  formatPeoplePhase,
   formatPresenceNote,
   formatStationInspectorSubtitle,
   formatStationMetricCells,
@@ -359,4 +360,11 @@ describe('formatExitCondition', () => {
       tooltip: 'Very Long Factory Board Title · Unavailable on board',
     });
   });
+});
+
+test('a phase where people act names its cards, and each number only once', () => {
+  expect(formatPeoplePhase(1, 0)).toBe('1 card');
+  expect(formatPeoplePhase(7, 0)).toBe('7 cards');
+  expect(formatPeoplePhase(5, 5)).toBe('5 to decide');
+  expect(formatPeoplePhase(9, 2)).toBe('2 of 9 to decide');
 });

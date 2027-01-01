@@ -6270,12 +6270,18 @@ function bandRange(offset, column, columns, total) {
 function factoryHome(snapshot, now) {
   const status = snapshot.factoryRegister ?? snapshot.factories.length;
   if (status === "pending")
-    return { line: "", detail: "", label: "", hint: "Factories", settings: false };
+    return {
+      line: "",
+      detail: "",
+      mark: { icon: ICONS.factory },
+      hint: "Factories",
+      settings: false
+    };
   if (status === "failed")
     return {
       line: "The list cannot be read",
       detail: "Settings  →",
-      label: "!",
+      mark: { icon: ICONS.failed },
       hint: "The list cannot be read · Settings, Factories",
       settings: true
     };
@@ -6283,7 +6289,7 @@ function factoryHome(snapshot, now) {
     return {
       line: "No factories yet,",
       detail: "add one  →",
-      label: "+",
+      mark: { icon: ICONS.plus },
       hint: "No factories yet, add one",
       settings: true
     };
@@ -6300,7 +6306,7 @@ function factoryHome(snapshot, now) {
   return {
     line,
     detail: detail2,
-    label: String(status),
+    mark: { label: String(status) },
     hint: ["Factories", line, detail2].filter(Boolean).join(" · "),
     settings: false
   };
@@ -7806,11 +7812,11 @@ function appendRailStops(stops, input) {
     });
   }
   if ((tab === "universe" || tab === "tree" && input.compactMap) && (snapshot.registered || snapshot.factories.length === 0) && showLowerCards) {
-    const home2 = factoryHome(snapshot, input.nowMs ?? snapshot.capturedAtMs);
+    const home = factoryHome(snapshot, input.nowMs ?? snapshot.capturedAtMs);
     railMembers.push({
       id: "rail-board-setup",
-      target: home2.settings ? { kind: "settings-section", section: "factories" } : { kind: "tab", tab: "factories" },
-      hint: home2.hint
+      target: home.settings ? { kind: "settings-section", section: "factories" } : { kind: "tab", tab: "factories" },
+      hint: home.hint
     });
   }
   if (showLowerCards && tab === "universe" && scale === "planet") {
@@ -9393,10 +9399,11 @@ function createKitHost() {
     tabOrder.requestFocusSync();
     return created;
   };
+  const hasNativeEditor = (partAddress) => inputStates.has(partAddress) || textareaStates.has(partAddress);
   const tabOrder = createTabOrderCoordinator({
     ensureFocusHandle,
     getFocusHandle: (partAddress) => focusHandles.get(partAddress),
-    hasNativeEditor: (partAddress) => inputStates.has(partAddress) || textareaStates.has(partAddress),
+    hasNativeEditor,
     blurNativeEditors: (partAddress) => {
       inputStates.get(partAddress)?.blur();
       textareaStates.get(partAddress)?.blur();
@@ -9495,6 +9502,10 @@ function createKitHost() {
     isPartFocused: tabOrder.isPartFocused,
     focusedPartAddress: tabOrder.focusedPartAddress,
     hasFocusedPart: tabOrder.hasFocusedPart,
+    isTextFieldFocused: () => {
+      const focused = tabOrder.focusedPartAddress();
+      return focused !== null && hasNativeEditor(focused);
+    },
     beginTabOrderPass: tabOrder.beginTabOrderPass,
     registerTabStop: tabOrder.registerTabStop,
     unregisterTabStops: tabOrder.unregisterTabStops,
@@ -13189,6 +13200,131 @@ function colorPicker(t) {
   });
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-option-row.ts
+function neutralOptionRow(t) {
+  return {
+    groupLabel: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.semibold
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 }
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 }
+        }
+      }
+    },
+    glyph: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.glyph,
+        height: t.density.regular.glyph,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.glyph,
+          height: t.density.compact.glyph,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          width: t.density.regular.glyph,
+          height: t.density.regular.glyph,
+          textSize: t.fontSize.sm
+        }
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    label: {
+      base: {
+        minWidth: t.space.s0,
+        truncate: true,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.body,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground,
+          fontWeight: t.fontWeight.semibold
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    description: {
+      base: {
+        minWidth: t.space.s0,
+        truncate: "end",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    meta: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "end",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    empty: {
+      base: {
+        width: "full",
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
+        }
+      }
+    }
+  };
+}
+
 // src/lib/simian-herdr-ui/skins/neutral-combobox.ts
 var SURFACE_MIN_WIDTH_COMPACT = 220;
 var SURFACE_MIN_WIDTH_REGULAR = 260;
@@ -13198,6 +13334,7 @@ function buildNeutralComboboxSkin(t) {
   const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
+  const row = neutralOptionRow(t);
   return {
     root: {
       base: {
@@ -13461,24 +13598,7 @@ function buildNeutralComboboxSkin(t) {
         bg: t.colors.transparent
       }
     },
-    groupLabel: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.semibold
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 }
-        }
-      }
-    },
+    groupLabel: row.groupLabel,
     option: {
       base: {
         position: "relative",
@@ -13582,76 +13702,10 @@ function buildNeutralComboboxSkin(t) {
         }
       }
     },
-    optionLabel: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    optionDescription: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    optionMeta: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
-        }
-      }
-    }
+    optionLabel: row.label,
+    optionDescription: row.description,
+    optionMeta: row.meta,
+    empty: row.empty
   };
 }
 function buildComboboxFocusRing(t, inset) {
@@ -15967,6 +16021,7 @@ function buildNeutralListboxSkin(t) {
   const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
+  const row = neutralOptionRow(t);
   return {
     root: {
       base: {
@@ -15987,24 +16042,7 @@ function buildNeutralListboxSkin(t) {
         }
       }
     },
-    groupLabel: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.semibold
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 }
-        }
-      }
-    },
+    groupLabel: row.groupLabel,
     option: {
       base: {
         position: "relative",
@@ -16151,107 +16189,11 @@ function buildNeutralListboxSkin(t) {
         }
       }
     },
-    glyph: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    label: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    description: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    meta: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
-        }
-      }
-    }
+    glyph: row.glyph,
+    label: row.label,
+    description: row.description,
+    meta: row.meta,
+    empty: row.empty
   };
 }
 function buildListboxFocusRing(t) {
@@ -21286,6 +21228,7 @@ function buildNeutralTreeSkin(t) {
   const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
+  const row = neutralOptionRow(t);
   return {
     root: {
       base: {
@@ -21521,37 +21464,7 @@ function buildNeutralTreeSkin(t) {
         }
       }
     },
-    glyph: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    glyph: row.glyph,
     label: {
       base: {
         minWidth: t.space.s0,
@@ -21592,27 +21505,7 @@ function buildNeutralTreeSkin(t) {
         }
       }
     },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
-        }
-      }
-    }
+    empty: row.empty
   };
 }
 function buildTreeFocusRing(t) {
@@ -24963,10 +24856,8 @@ function buildNeutralGalacticBackdropSkin(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-input.ts
-function buildNeutralInputSkin(t) {
-  const focusRing = buildInputFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildInputFocusRing(t, t.stroke.strong);
+// src/lib/simian-herdr-ui/skins/neutral-text-field.ts
+function neutralTextField(t, focusRing, invalidFocusRing) {
   return {
     root: {
       base: {
@@ -25066,6 +24957,56 @@ function buildNeutralInputSkin(t) {
         }
       ]
     },
+    editor: {
+      base: {
+        flexGrow: t.space.s1,
+        flexShrink: t.space.s1,
+        minWidth: t.space.s0,
+        alignItems: "center",
+        overflowHidden: true,
+        textColor: t.colors.foreground
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    message: {
+      base: {
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      },
+      tones: {
+        neutral: { textColor: t.colors.muted },
+        accent: { textColor: t.colors.accent },
+        info: { textColor: t.colors.info },
+        success: { textColor: t.colors.success },
+        warning: { textColor: t.colors.warning },
+        danger: { textColor: t.colors.danger }
+      },
+      states: {
+        invalid: {
+          textColor: t.colors.danger
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-input.ts
+function buildNeutralInputSkin(t) {
+  const focusRing = buildInputFocusRing(t, t.space.s0);
+  const invalidFocusRing = buildInputFocusRing(t, t.stroke.strong);
+  const text3 = neutralTextField(t, focusRing, invalidFocusRing);
+  return {
+    root: text3.root,
+    field: text3.field,
     leading: {
       base: {
         flexShrink: t.space.s0,
@@ -25082,21 +25023,7 @@ function buildNeutralInputSkin(t) {
         }
       }
     },
-    editor: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        alignItems: "center",
-        overflowHidden: true,
-        textColor: t.colors.foreground
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    editor: text3.editor,
     clear: {
       base: {
         position: "relative",
@@ -25155,30 +25082,7 @@ function buildNeutralInputSkin(t) {
         }
       }
     },
-    message: {
-      base: {
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      tones: {
-        neutral: { textColor: t.colors.muted },
-        accent: { textColor: t.colors.accent },
-        info: { textColor: t.colors.info },
-        success: { textColor: t.colors.success },
-        warning: { textColor: t.colors.warning },
-        danger: { textColor: t.colors.danger }
-      },
-      states: {
-        invalid: {
-          textColor: t.colors.danger
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    }
+    message: text3.message
   };
 }
 function buildInputFocusRing(t, inset) {
@@ -26828,84 +26732,13 @@ function buildNeutralPanelSkin(t) {
 function buildNeutralPasswordInputSkin(t) {
   const focusRing = buildPasswordFocusRing(t, t.space.s0);
   const insetFocusRing = buildPasswordFocusRing(t, t.stroke.strong);
+  const text3 = neutralTextField(t, focusRing, insetFocusRing);
   return {
-    root: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        gap: t.space.s4,
-        alignItems: "stretch"
-      },
-      densities: {
-        compact: {
-          gap: t.space.s2
-        },
-        regular: {
-          gap: t.space.s4
-        }
-      }
-    },
+    root: text3.root,
     field: {
-      base: {
-        position: "relative",
-        width: "full",
-        minWidth: t.space.s0,
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
-        alignItems: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.none,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.regular,
-        hover: {
-          borderColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4,
-          textSize: t.fontSize.sm,
-          lineHeight: t.lineHeight.sm
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6,
-          textSize: t.fontSize.md,
-          lineHeight: t.lineHeight.body
-        }
-      },
-      tones: {
-        neutral: {},
-        accent: { borderColor: t.colors.accent },
-        info: { borderColor: t.colors.info },
-        success: { borderColor: t.colors.success },
-        warning: { borderColor: t.colors.warning },
-        danger: { borderColor: t.colors.danger }
-      },
+      ...text3.field,
       states: {
-        readonly: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          cursor: "default",
-          hover: null
-        },
-        invalid: {
-          borderColor: t.colors.danger,
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.danger }
-          },
-          hover: {
-            borderColor: t.colors.danger
-          }
-        },
+        ...text3.field.states,
         active: {
           borderColor: t.colors.warning,
           edgeRules: {
@@ -26914,17 +26747,6 @@ function buildNeutralPasswordInputSkin(t) {
           hover: {
             borderColor: t.colors.warning
           }
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null
         }
       },
       whenStates: [
@@ -26940,12 +26762,7 @@ function buildNeutralPasswordInputSkin(t) {
             }
           }
         },
-        {
-          all: ["invalid", "focused"],
-          style: {
-            focusRing: insetFocusRing
-          }
-        },
+        ...text3.field.whenStates,
         {
           all: ["active", "focused"],
           none: ["invalid"],
@@ -26955,21 +26772,7 @@ function buildNeutralPasswordInputSkin(t) {
         }
       ]
     },
-    editor: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        alignItems: "center",
-        overflowHidden: true,
-        textColor: t.colors.foreground
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    editor: text3.editor,
     reveal: {
       base: {
         position: "relative",
@@ -27029,30 +26832,7 @@ function buildNeutralPasswordInputSkin(t) {
         }
       }
     },
-    message: {
-      base: {
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      tones: {
-        neutral: { textColor: t.colors.muted },
-        accent: { textColor: t.colors.accent },
-        info: { textColor: t.colors.info },
-        success: { textColor: t.colors.success },
-        warning: { textColor: t.colors.warning },
-        danger: { textColor: t.colors.danger }
-      },
-      states: {
-        invalid: {
-          textColor: t.colors.danger
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    }
+    message: text3.message
   };
 }
 function buildPasswordFocusRing(t, inset) {
@@ -32297,7 +32077,7 @@ function renderPart(options) {
   const hostHasLiveFocus = hasHostFocusActivity(env.host);
   const isFocused = hostHasLiveFocus ? isKeyboardFocusable ? env.host?.isPartFocused(partAddress) === true : part2.focusMode === "active-descendant" ? options.focused === true || stateRecord.focused === true : options.focused === true : options.focused === true || stateRecord.focused === true || (isFocusable && env.host !== void 0 ? env.host.isPartFocused(partAddress) : false);
   let registeredTabStopAddress = null;
-  const resolvedTabOrder = isFocusable || options.tabIndex !== void 0 ? resolveTabOrder(part2, options.tabIndex, isNativeDisabled) : TAB_ORDER_NONE;
+  const resolvedTabOrder = isFocusable && env.host !== void 0 || options.tabIndex !== void 0 ? resolveTabOrder(part2, options.tabIndex, isNativeDisabled) : TAB_ORDER_NONE;
   if (resolvedTabOrder.tabIndex !== null) {
     el.tab_index(resolvedTabOrder.tabIndex);
     el.tab_stop(resolvedTabOrder.tabStop);
@@ -40737,6 +40517,69 @@ function createPopup(context, config) {
   };
 }
 
+// src/lib/simian-herdr-ui/behaviors/typeahead.ts
+function extractTypeaheadChar(event, bufferActive) {
+  if (event.modifiers.control || event.modifiers.alt || event.modifiers.platform) {
+    return null;
+  }
+  if (event.key === "Space") {
+    return bufferActive ? " " : null;
+  }
+  const ch = event.keyChar ?? (event.key.length === 1 ? event.key : "");
+  if (ch.length === 1 && ch > " ") {
+    return ch;
+  }
+  return null;
+}
+function isTypingKey(event) {
+  return event.key === "Backspace" || extractTypeaheadChar(event, false) !== null;
+}
+function createTypeahead(options) {
+  const timeoutMs = options?.timeoutMs !== void 0 && options.timeoutMs > 0 ? options.timeoutMs : 500;
+  let buffer = "";
+  let lastAtMs = -Infinity;
+  const activeBuffer = (nowMs) => {
+    if (nowMs - lastAtMs > timeoutMs) {
+      buffer = "";
+    }
+    return buffer;
+  };
+  const matchKey = (rawChar, candidates, currentKey, nowMs = Date.now()) => {
+    const ch = rawChar.toLowerCase();
+    if (ch.length === 0) return null;
+    const prev = activeBuffer(nowMs);
+    const nextBuf = `${prev}${ch}`;
+    buffer = nextBuf;
+    lastAtMs = nowMs;
+    const enabled = candidates.filter((c) => c.disabled !== true && c.text.trim().length > 0);
+    if (enabled.length === 0) return null;
+    const curIdx = currentKey !== null ? enabled.findIndex((c) => c.key === currentKey) : -1;
+    const isRepeatedSingleChar = nextBuf.length > 1 && [...nextBuf].every((letter) => letter === ch);
+    const query = isRepeatedSingleChar ? ch : nextBuf;
+    const startOffset = isRepeatedSingleChar || prev.length === 0 ? curIdx + 1 : Math.max(0, curIdx);
+    for (let step = 0; step < enabled.length; step += 1) {
+      const candidate = enabled[(startOffset + step) % enabled.length];
+      if (candidate?.text.trim().toLowerCase().startsWith(query)) {
+        return candidate.key;
+      }
+    }
+    return null;
+  };
+  return {
+    getBuffer: (nowMs = Date.now()) => activeBuffer(nowMs),
+    reset: () => {
+      buffer = "";
+      lastAtMs = -Infinity;
+    },
+    matchKey,
+    matchFromEvent: (event, candidates, currentKey, nowMs = Date.now()) => {
+      const ch = extractTypeaheadChar(event, activeBuffer(nowMs).length > 0);
+      if (ch === null) return null;
+      return matchKey(ch, candidates, currentKey, nowMs);
+    }
+  };
+}
+
 // src/lib/simian-herdr-ui/components/menu/menu.ts
 import { div as div15 } from "gpui-kit";
 
@@ -40944,66 +40787,6 @@ function keyToStep(rawKey, dir) {
     return dir !== "vertical" ? -1 : void 0;
   }
   return void 0;
-}
-
-// src/lib/simian-herdr-ui/behaviors/typeahead.ts
-function extractTypeaheadChar(event, bufferActive) {
-  if (event.modifiers.control || event.modifiers.alt || event.modifiers.platform) {
-    return null;
-  }
-  if (event.key === "Space") {
-    return bufferActive ? " " : null;
-  }
-  const ch = event.keyChar ?? (event.key.length === 1 ? event.key : "");
-  if (ch.length === 1 && ch > " ") {
-    return ch;
-  }
-  return null;
-}
-function createTypeahead(options) {
-  const timeoutMs = options?.timeoutMs !== void 0 && options.timeoutMs > 0 ? options.timeoutMs : 500;
-  let buffer = "";
-  let lastAtMs = -Infinity;
-  const activeBuffer = (nowMs) => {
-    if (nowMs - lastAtMs > timeoutMs) {
-      buffer = "";
-    }
-    return buffer;
-  };
-  const matchKey = (rawChar, candidates, currentKey, nowMs = Date.now()) => {
-    const ch = rawChar.toLowerCase();
-    if (ch.length === 0) return null;
-    const prev = activeBuffer(nowMs);
-    const nextBuf = `${prev}${ch}`;
-    buffer = nextBuf;
-    lastAtMs = nowMs;
-    const enabled = candidates.filter((c) => c.disabled !== true && c.text.trim().length > 0);
-    if (enabled.length === 0) return null;
-    const curIdx = currentKey !== null ? enabled.findIndex((c) => c.key === currentKey) : -1;
-    const isRepeatedSingleChar = nextBuf.length > 1 && [...nextBuf].every((letter) => letter === ch);
-    const query = isRepeatedSingleChar ? ch : nextBuf;
-    const startOffset = isRepeatedSingleChar || prev.length === 0 ? curIdx + 1 : Math.max(0, curIdx);
-    for (let step = 0; step < enabled.length; step += 1) {
-      const candidate = enabled[(startOffset + step) % enabled.length];
-      if (candidate?.text.trim().toLowerCase().startsWith(query)) {
-        return candidate.key;
-      }
-    }
-    return null;
-  };
-  return {
-    getBuffer: (nowMs = Date.now()) => activeBuffer(nowMs),
-    reset: () => {
-      buffer = "";
-      lastAtMs = -Infinity;
-    },
-    matchKey,
-    matchFromEvent: (event, candidates, currentKey, nowMs = Date.now()) => {
-      const ch = extractTypeaheadChar(event, activeBuffer(nowMs).length > 0);
-      if (ch === null) return null;
-      return matchKey(ch, candidates, currentKey, nowMs);
-    }
-  };
 }
 
 // src/lib/simian-herdr-ui/components/keyboard-hint/keyboard-hint.ts
@@ -41281,10 +41064,8 @@ var menuPrimitive = definePrimitive({
       }
       const candidates = roving.items().map((c) => ({ key: c.key, text: c.props.label, disabled: c.disabled }));
       const matched = typeahead.matchFromEvent(event, candidates, fromKey);
-      if (matched !== null) {
-        event.stopPropagation();
-        roving.focus(matched);
-      }
+      if (isTypingKey(event)) event.stopPropagation();
+      if (matched !== null) roving.focus(matched);
     };
     return {
       roving,
@@ -41635,7 +41416,9 @@ var triggerMenuPrimitive = definePrimitive({
         pendingFocus = edge;
         return true;
       }
-      return false;
+      if (!(popup.isOpen() && isTypingKey(event))) return false;
+      event.stopPropagation();
+      return true;
     };
     return {
       isOpen: () => isVisible(context.store.get()),
@@ -42315,7 +42098,6 @@ function rosterControls(t, view, width, handle, focused, enabled, first, reduced
             open: view.sortCursor !== null,
             onOpenChange: (open) => {
               view.sortCursor = open ? view.order : null;
-              view.onSortPressed?.();
             },
             items: orderKeys(enabled).map((key) => ({
               id: key,
@@ -43418,11 +43200,6 @@ var AgentRosterView = class {
     return data;
   }
   sortCursor = null;
-  /**
-   * Called when a press opened or closed the Sort list. Herdr gives the keyboard to the pressed
-   * button, but this screen reads the keys of its button and its list itself.
-   */
-  onSortPressed = null;
   sortKey(key, handle) {
     if (!this.sortCursor) return false;
     const keys = orderKeys(this.enabled);
@@ -47330,6 +47107,10 @@ function formatExitConditionTooltip(condition) {
   const worded = formatExitCondition(condition);
   return worded === condition ? condition : `${worded}
 ${condition}`;
+}
+function formatPeoplePhase(cards, toDecide) {
+  if (toDecide === 0) return formatCountNoun(cards, "card", "cards");
+  return toDecide === cards ? `${cards} to decide` : `${toDecide} of ${cards} to decide`;
 }
 function humanizeGuardExpression(guardExpr) {
   const tokens4 = guardExpr.trim().split(/\s+(and|or)\s+/);
@@ -54146,14 +53927,11 @@ function buildPhaseTrailingZones(props2, colors, { phaseTotal, openDecisions: op
   if (!allUnavailable) {
     zones.push(renderPhaseFocusButton(t, phase, focusedPhase, handlers.onFocusPhase));
   }
-  if (openDecisions2 > 0)
-    zones.push(
-      div59().text_size(TEXT_SIZE.body).text_color(t.decision).child(`${openDecisions2} to decide ·`)
-    );
   const difference = overviewDifference(props2.factory, phase.id, phaseTotal);
   const people = props2.stations.some((s) => s.role === "decision" || s.role === "parked");
-  const total = people ? `${phaseTotal} ${phaseTotal === 1 ? "card" : "cards"}` : String(phaseTotal);
-  const count = div59().font_family(HEADING_FONT).text_size(TEXT_SIZE.lead).font_semibold().text_color(people ? t.text : colors.total);
+  const deciding = openDecisions2 > 0;
+  const total = people ? formatPeoplePhase(phaseTotal, openDecisions2) : String(phaseTotal);
+  const count = div59().font_family(HEADING_FONT).text_size(deciding ? TEXT_SIZE.body : TEXT_SIZE.lead).font_semibold().text_color(deciding ? t.decision : people ? t.text : colors.total);
   if (difference) count.tooltip(difference);
   zones.push(
     allUnavailable ? emptyState2(t, { variant: "inline", size: "sm", tone: "dim", title: "Unavailable" }) : count.child(difference ? `${total} ⓘ` : total)
@@ -54637,6 +54415,7 @@ function previewHeader(props2, factory) {
 function previewPhase(t, phase, stations, box, collapsed, decisions) {
   const people = stations.some((s) => s.role === "decision" || s.role === "parked");
   const total = stations.reduce((n, s) => n + (s.previewCount ?? 0), 0);
+  const deciding = decisions > 0 && stations.some((s) => s.role === "decision" && s.presence !== "blueprint-only");
   const panel3 = card2(t, {
     id: `preview-${phase.id}`,
     surface: "dense",
@@ -54644,14 +54423,7 @@ function previewPhase(t, phase, stations, box, collapsed, decisions) {
     overflowHidden: true
   }).p(SPACE.s0).gap(SPACE.s0).absolute().left(box.left).top(box.top).w(box.width).h(box.height).child(
     h_flex43().px(SPACE.s10).h(PHASE_HEADER_H).flex_none().items_center().justify_between().child(div63().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label)).child(
-      h_flex43().items_center().gap(SPACE.s6).flex_none().when(
-        decisions > 0 && stations.some((s) => s.role === "decision" && s.presence !== "blueprint-only"),
-        (row) => row.child(
-          div63().text_size(TEXT_SIZE.body).text_color(t.decision).child(`${decisions} to decide ·`)
-        )
-      ).child(
-        div63().text_color(people ? t.text : t.link).child(people ? `${total} ${total === 1 ? "card" : "cards"}` : String(total))
-      )
+      div63().flex_none().text_color(deciding ? t.decision : people ? t.text : t.link).when(deciding, (el) => el.text_size(TEXT_SIZE.body)).child(people ? formatPeoplePhase(total, deciding ? decisions : 0) : String(total))
     )
   );
   if (collapsed) return panel3;
@@ -59926,13 +59698,22 @@ function renderSettingsDataSection(props2) {
   const coverage = summarizeAgentUsageCoverage(snapshot, index, usageStatus);
   props2.reveal(focusedMemberId, CARD_OF_CONTROL.indexOf(focusedMemberId));
   const switchRow = h_flex71().w_full().items_center().justify_between().gap(SPACE.s12).child(
-    renderSwitch(kitContext2, {
-      id: AGENT_USAGE_SWITCH_ID,
-      checked: usageStatus.enabled,
-      label: AGENT_USAGE_SWITCH_LABEL,
-      focused: focusedMemberId === AGENT_USAGE_SWITCH_ID,
-      onCheckedChange: (next) => props2.onToggleEnabled(next)
-    })
+    // Without a host: the page itself reads this switch's keys and draws its mark. The host
+    // only keeps the switch, so that a render makes none anew.
+    renderSwitch(
+      { ...kitContext2, host: void 0 },
+      {
+        id: AGENT_USAGE_SWITCH_ID,
+        checked: usageStatus.enabled,
+        label: AGENT_USAGE_SWITCH_LABEL,
+        focused: focusedMemberId === AGENT_USAGE_SWITCH_ID,
+        onCheckedChange: (next) => props2.onToggleEnabled(next),
+        instance: kitContext2.host?.use(switchPrimitive, {
+          id: AGENT_USAGE_SWITCH_ID,
+          checked: usageStatus.enabled
+        })
+      }
+    )
   ).child(
     div101().id("settings-data-switch-state").text_size(TEXT_SIZE.compact).text_color(usageStatus.enabled ? t.cyan : t.textDim).child(usageStatus.enabled ? "On" : "Off")
   );
@@ -74680,7 +74461,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "edc8e9e491ffe938" : "source";
+var BUILD_MARK = true ? "1ef5d58be94b68ac" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -74782,6 +74563,9 @@ var ComponentsLoader = class {
   }
   hasFocus() {
     return this.host.hasFocusedPart() || this.screen?.hasFocus() === true;
+  }
+  leavesPageKeys() {
+    return this.host.hasFocusedPart() || this.screen?.leavesPageKeys() === true;
   }
   hasActiveModal() {
     return this.screen?.hasActiveModal() ?? false;
@@ -75115,8 +74899,8 @@ var DoorAtPlace = class {
 function planetPaths(marks) {
   const paths = [];
   for (const { site, x, y, radius: radius2 } of marks.values()) {
-    const sun = site.parent?.target.kind === "system" ? marks.get(site.parent.key) : void 0;
-    if (!sun) continue;
+    const sun = site.parentKey === null ? void 0 : marks.get(site.parentKey);
+    if (sun?.site.target.kind !== "system") continue;
     const lane = Math.hypot(x - sun.x, y - sun.y);
     const inner = Math.max(0, lane - radius2);
     paths.push({ x: sun.x, y: sun.y, inner, outer: lane + radius2 });
@@ -75297,7 +75081,7 @@ import { h_flex as h_flex94, v_flex as v_flex88 } from "gpui-base";
 import { div as div135 } from "gpui-kit";
 var INSPECT_W = 280;
 var INSPECT_EDGE = SPACE.s10;
-function inspect(p, site, rate, focus2, children, upperLeft) {
+function inspect(p, site, ancestor, rate, center2, children, upperLeft) {
   const { t, camera } = p;
   const w = Math.min(INSPECT_W, Math.max(1, p.canvasWidth - 2 * INSPECT_EDGE));
   const panel3 = v_flex88().absolute().left(INSPECT_EDGE).when(upperLeft, (el) => el.top(SPACE.s12)).when(!upperLeft, (el) => el.bottom(SPACE.s12)).w(w).max_h(Math.max(1, p.canvasHeight - 64)).id("atlas-inspect").bg(t.panelDenseBg).border(RULE.hairline).border_color(t.borderStrong).p(SPACE.s10).gap(SPACE.s6).child(
@@ -75330,8 +75114,7 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
     panel3.child(
       div135().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().tooltip(text3).child(text3)
     );
-  if (site.parent) {
-    const ancestor = site.parent;
+  if (ancestor) {
     panel3.child(
       button2(t, {
         id: "atlas-parent",
@@ -75366,7 +75149,7 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
     }
     panel3.child(list);
   }
-  return panel3.child(actions(p, site, focus2));
+  return panel3.child(actions(p, site, center2));
 }
 function detail(p, site, rate) {
   const { source } = site;
@@ -75432,7 +75215,7 @@ function actions(p, site, center2) {
       icon: ICONS.center,
       label: body ? void 0 : "Center",
       tooltip: "Center the map here",
-      onClick: (cx) => center2(site, cx)
+      onClick: center2
     }).accessibility_label("Center the map here")
   ).child(
     button2(t, {
@@ -75447,6 +75230,15 @@ function actions(p, site, center2) {
 }
 
 // src/mods/simian-space/views/atlas/positions.ts
+function homeOf(site, sites) {
+  let home = site;
+  while (home.target.kind === "body" && home.parentKey !== null) {
+    const parent = sites.get(home.parentKey);
+    if (!parent) break;
+    home = parent;
+  }
+  return home;
+}
 function keyFor(t) {
   switch (t.kind) {
     case "machine":
@@ -75481,9 +75273,9 @@ var AtlasPositions = class _AtlasPositions {
     const sites = /* @__PURE__ */ new Map();
     let changed = false;
     const add2 = (source, parent) => {
-      const site = describe(source, parent);
+      const site = describe(source, parent?.key ?? null);
       const old = previous.get(site.key);
-      if (!old || old.parent?.key !== parent?.key || old.radius !== site.radius) changed = true;
+      if (!old || old.parentKey !== site.parentKey || old.radius !== site.radius) changed = true;
       parent?.children.push(site);
       sites.set(site.key, site);
     };
@@ -75523,7 +75315,7 @@ var AtlasPositions = class _AtlasPositions {
     this.sites = sites;
     const retained = (site) => {
       const old = previous.get(site.key);
-      return old?.parent?.key === site.parent?.key ? old : void 0;
+      return old?.parentKey === site.parentKey ? old : void 0;
     };
     for (const node of nodes2) {
       const old = retained(node);
@@ -75599,8 +75391,8 @@ function activityByMachine(snapshot) {
   }
   return values;
 }
-function describe(source, parent) {
-  const origin = { x: 0, y: 0, parent, lane: 0, children: [] };
+function describe(source, parentKey) {
+  const origin = { x: 0, y: 0, parentKey, lane: 0, children: [] };
   if ("displayName" in source) {
     const radius3 = Math.min(124, 64 + 14 * Math.sqrt(source.totalAgents + source.systemIds.length));
     return {
@@ -75903,8 +75695,7 @@ function project3(site, p, profile, anchor, offset = 0) {
     Math.round(site.radius * zoom),
     "role" in source ? Math.round(base * scale * (source.role === "moon" ? 0.61 : 1) * Math.sqrt(site.radius / 14)) : 0
   );
-  const { parent } = site;
-  if (parent && anchor && "role" in source) {
+  if (anchor && "role" in source) {
     const dx = site.x;
     const dy = site.y;
     const distance2 = Math.max(
@@ -75916,13 +75707,14 @@ function project3(site, p, profile, anchor, offset = 0) {
     const localZoom = distance2 / site.lane;
     return {
       site,
+      home: anchor.home,
       color: color2,
       radius: radius2,
       x: anchor.x + localZoom * (dx * Math.cos(angle) - dy * Math.sin(angle)),
       y: anchor.y + localZoom * (dx * Math.sin(angle) + dy * Math.cos(angle))
     };
   }
-  return { site, x: x + site.x * zoom, y: y + site.y * zoom, radius: radius2, color: color2 };
+  return { site, home: site, x: x + site.x * zoom, y: y + site.y * zoom, radius: radius2, color: color2 };
 }
 function placeAtFit(sites, p, profile, center2) {
   const angles = /* @__PURE__ */ new Map();
@@ -75942,7 +75734,7 @@ function placeAtFit(sites, p, profile, center2) {
   const placed = /* @__PURE__ */ new Map();
   const reserved = [];
   for (const site of sites.values()) {
-    const parent = site.parent ? placed.get(site.parent.key) : void 0;
+    const parent = site.parentKey === null ? void 0 : placed.get(site.parentKey);
     const m = project3(site, scene, fitted, parent);
     if (parent && site.target.kind === "body") {
       const dx = m.x - parent.x, dy = m.y - parent.y;
@@ -76144,7 +75936,7 @@ var AtlasView = class {
       );
     camera.fit(bounds.x, bounds.y, bounds.width, bounds.height, true);
     const reveal = p.reveal && sites.get(keyFor(p.reveal));
-    if (reveal) focus(p, reveal);
+    if (reveal) focus(p, homeOf(reveal, sites));
     const selectedKey = keyFor(p.selection);
     const profile = fitProfile(p);
     const padding = Math.min(profile.padding, this.positions.maxPadding);
@@ -76160,7 +75952,7 @@ var AtlasView = class {
     }
     const marks = /* @__PURE__ */ new Map();
     for (const site of sites.values()) {
-      const parent = site.parent ? marks.get(site.parent.key) : void 0;
+      const parent = site.parentKey === null ? void 0 : marks.get(site.parentKey);
       const mark = project3(site, p, profile, parent, this.angles.get(site.key));
       marks.set(site.key, mark);
     }
@@ -76221,7 +76013,7 @@ var AtlasView = class {
     for (const m of marks.values()) {
       const source = m.site.source;
       if ("role" in source && source.status === "blocked" && !isHostUnavailable(source, p.index)) {
-        for (let node = m.site; node; node = node.parent) {
+        for (let node = m.site; node; node = sites.get(node.parentKey ?? "")) {
           if (node === m.site || node.target.kind !== "body") attention.add(node.key);
         }
       }
@@ -76344,8 +76136,9 @@ var AtlasView = class {
         inspect(
           p,
           site,
+          sites.get(site.parentKey ?? ""),
           activity.get(site.source.id),
-          (node, cx) => focus(p, node, cx),
+          (cx) => focus(p, active.home, cx),
           children,
           upperLeft
         )
@@ -76387,14 +76180,8 @@ function signAt(p, source, size2, urgent, failed) {
 function visible(p, { x, y }, r) {
   return x + r >= 0 && x - r <= p.canvasWidth && y + r >= 0 && y - r <= p.canvasHeight;
 }
-function home(site) {
-  let s = site;
-  while (s.target.kind === "body" && s.parent) s = s.parent;
-  return s;
-}
-function focus(p, site, cx) {
+function focus(p, anchor, cx) {
   const { canvasWidth: w, canvasHeight: h } = p;
-  const anchor = home(site);
   const inset = w >= 720 ? 290 : 0;
   let span2 = anchor.extent * 2 + 72;
   if (anchor.target.kind === "machine") {
@@ -76448,7 +76235,7 @@ function buttonAt(p, mark, side, id, place2 = {}) {
         return;
       }
       p.select(site.target, cx);
-      if (e.click_count > 1) focus(p, site, cx);
+      if (e.click_count > 1) focus(p, suns?.pressed ?? mark.home, cx);
     },
     {
       // The drawing is often replaced before the release, so the choice is made at the press.
@@ -76506,8 +76293,7 @@ function tracks2(p, marks, lanes) {
   let linked2 = false, known = false, unknown = false;
   for (const mark of marks.values()) {
     const { site, x, y } = mark;
-    if (!site.parent) continue;
-    const parent = marks.get(site.parent.key);
+    const parent = site.parentKey === null ? void 0 : marks.get(site.parentKey);
     if (!parent) continue;
     if (site.target.kind === "system") {
       links.move_to(parent.x, parent.y).line_to(x, y);
@@ -77718,7 +77504,7 @@ function drawMinimap({
   const hits = [];
   for (const dot2 of dots) {
     if (open) options.push(dot2);
-    const { x, y, site, host } = dot2;
+    const { x, y, site, parent, host } = dot2;
     const kind = site.target.kind;
     if (focus2 === `mini-${site.key}`) focused = dot2;
     const size2 = kind === "machine" ? 9 : kind === "system" ? 6 : 3;
@@ -77727,7 +77513,7 @@ function drawMinimap({
     );
     const id = `mini-${site.key}`;
     const hit = site.target.kind === "body" ? 7 : 24;
-    const label3 = site.name + (site.parent ? ` · ${site.parent.name}` : "");
+    const label3 = site.name + (parent ? ` · ${parent.name}` : "");
     hits.push(
       onPressClick(
         div143().id(id).absolute().left(x - hit / 2).top(y - hit / 2).size(hit).rounded(hit).cursor_pointer().accessibility_label(label3).opacity(HIDDEN).hover((s) => s.opacity(OPACITY.full).bg(alpha2(ink(host), "60"))).child(
@@ -77773,8 +77559,8 @@ function drawMinimap({
       const distance2 = (dot2) => Math.hypot(pin.x - dot2.x, pin.y - dot2.y);
       options.sort((a, b) => distance2(a) - distance2(b));
     }
-    const rows3 = options.map(({ site }) => {
-      const label3 = site.name + (site.parent ? ` · ${site.parent.name}` : "");
+    const rows3 = options.map(({ site, parent }) => {
+      const label3 = site.name + (parent ? ` · ${parent.name}` : "");
       const id = `choose-${site.key}`;
       const chosen = pin?.site.key === site.key;
       return onPressClick(
@@ -77865,9 +77651,7 @@ var Minimap = class {
         if (!node) return;
         center2 = { x: node.x + node.w / 2, y: node.y };
       } else {
-        let home2 = site;
-        while (home2.target.kind === "body" && home2.parent) home2 = home2.parent;
-        center2 = home2;
+        center2 = homeOf(site, atlas.sites);
       }
       const dest = destination(camera, w, h, center2, mode === "tree" ? TREE_MIN_ZOOM : 0);
       camera.set(dest.x, dest.y, dest.zoom, cx);
@@ -77911,10 +77695,10 @@ function chart2(atlas, width, height) {
   const dots = /* @__PURE__ */ new Map();
   const regions = [];
   for (const site of atlas.sites.values()) {
-    const parent = site.parent ? dots.get(site.parent.key) : void 0;
+    const parent = site.parentKey === null ? void 0 : dots.get(site.parentKey);
     const host = site.target.kind === "machine" ? site.target.machineId : parent?.host ?? "";
     const pos = site.target.kind === "body" && parent ? { x: parent.x + site.x * map.scale, y: parent.y + site.y * map.scale } : map.point(site);
-    dots.set(site.key, { ...pos, site, host });
+    dots.set(site.key, { ...pos, site, parent: parent?.site, host });
     if (site.target.kind !== "machine") continue;
     const shape = PathBuilder10.fill();
     for (const [i, pt] of border(site).entries()) {
@@ -79724,9 +79508,9 @@ var FocusController = class {
   }
   /** A pressed part of the page gives the keyboard back; false when none holds it. */
   takeFromPagePart() {
-    const { pageParts } = this.deps;
-    if (pageParts?.hasFocus() !== true) return false;
-    pageParts.clearFocus();
+    const part2 = this.deps.pageParts?.find((parts) => parts.hasFocus());
+    if (part2 === void 0) return false;
+    part2.clearFocus();
     this.takeKeysFromPress();
     return true;
   }
@@ -82195,9 +81979,9 @@ async function updateFactoryLooks(transform) {
   if (checking8()) {
     return transform(EMPTY_FACTORY_LOOKS);
   }
-  const home2 = appHome7();
-  const dir = join5(home2, "data/simian-space");
-  const path = join5(home2, LOOKS_FILE);
+  const home = appHome7();
+  const dir = join5(home, "data/simian-space");
+  const path = join5(home, LOOKS_FILE);
   await mkdir4(dir, { recursive: true });
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const raw = await readTextFile8(path);
@@ -82205,7 +81989,7 @@ async function updateFactoryLooks(transform) {
     if (raw !== null) {
       if (!looksReadable(raw)) {
         const preserved = await setAside(
-          join5(home2, UNREADABLE_LOOKS_FILE),
+          join5(home, UNREADABLE_LOOKS_FILE),
           raw,
           readTextFile8,
           writeTextFile6
@@ -86462,8 +86246,8 @@ async function readRecordPage(machine, request, deps = {}) {
   }
 }
 function recordsDir(deps) {
-  const home2 = (deps?.appHome ?? appHome8)().replace(/[\\/]+$/, "");
-  return `${home2}/${RECORDS_DIR}`;
+  const home = (deps?.appHome ?? appHome8)().replace(/[\\/]+$/, "");
+  return `${home}/${RECORDS_DIR}`;
 }
 function checkedId(factoryId) {
   if (!/^f-[a-z0-9-]{1,64}$/.test(factoryId)) throw new Error("Invalid factory ID.");
@@ -94121,11 +93905,11 @@ function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handle
     })
   });
 }
-function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home2) {
+function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home) {
   return card2(t, {
     id: "rail-board-setup",
     fixedHeight: narrowWindow ? 78 : 90,
-    tooltip: home2.hint,
+    tooltip: home.hint,
     fullWidth: false,
     surface: "panel",
     tone: "neutral",
@@ -94133,9 +93917,9 @@ function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home2) {
     gap: "tiny",
     focused: focusedId === "rail-board-setup",
     headerZone: sectionEyebrow(t, "Factories"),
-    contentZone: div155().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home2.line),
-    footerZone: div155().text_size(TEXT_SIZE.caption).text_color(home2.settings ? t.link : t.textDim).truncate().child(home2.detail),
-    onClick: (cx) => home2.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
+    contentZone: div155().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home.line),
+    footerZone: div155().text_size(TEXT_SIZE.caption).text_color(home.settings ? t.link : t.textDim).truncate().child(home.detail),
+    onClick: (cx) => home.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
   });
 }
 function renderUniverseRailCard(t, index, scale, planetId, hasUnknownStatus, focusedId, handlers) {
@@ -94307,16 +94091,16 @@ function renderLeftRail(props2) {
         })
       );
     if (isMap && showLowerCards && (snapshot.registered || snapshot.factories.length === 0)) {
-      const home2 = factoryHome(snapshot, nowMs);
+      const home = factoryHome(snapshot, nowMs);
       items2.push(
         button2(t, {
           id: "rail-board-setup",
-          ...home2.label ? { label: home2.label } : { icon: ICONS.factory },
-          tooltip: home2.hint,
+          ...home.mark,
+          tooltip: home.hint,
           focused: focusedId === "rail-board-setup",
           size: "toolbar",
           layout: "auto",
-          onClick: (cx) => home2.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
+          onClick: (cx) => home.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
         })
       );
     }
@@ -94910,7 +94694,13 @@ var SimianSpace = class extends View5 {
       focusBoundary: (edge, cx) => this.kitScreen().focusBoundary(edge, cx),
       moveFocus: (direction, cx) => this.kitScreen().moveFocus(direction, cx)
     },
-    pageParts: this.systemDay
+    pageParts: [
+      this.systemDay,
+      {
+        hasFocus: () => this.components.leavesPageKeys(),
+        clearFocus: () => this.components.clearFocus()
+      }
+    ]
   });
   handlers = createSurfaceHandlers({
     guardClick: (fn) => this.pointer.guardClick(fn),
@@ -94962,7 +94752,6 @@ var SimianSpace = class extends View5 {
     this.components.init(cx);
     if (isSection(cameraFields(this.nav.camera), "components")) this.components.enter();
     this.activity.init(cx, () => this.focus.focusRoot());
-    this.agentsView.onSortPressed = () => this.focus.takeKeysFromPress();
     this.handles.init({
       onInputFocus: (kind) => this.focus.onInputFocus(kind),
       onInputBlur: (kind) => this.focus.onInputBlur(kind),

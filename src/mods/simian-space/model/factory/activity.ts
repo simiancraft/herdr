@@ -1,3 +1,4 @@
+import { ICONS } from '../assets.ts';
 import { BURNDOWN_BLUEPRINT } from '../blueprint.data.ts';
 import { formatAge, formatShortAge } from '../format/time.ts';
 import type { Factory, SimianSpaceSnapshot } from '../types.ts';
@@ -117,12 +118,18 @@ export function bandRange(offset: number, column: number, columns: number, total
 export function factoryHome(snapshot: SimianSpaceSnapshot, now: number) {
   const status = snapshot.factoryRegister ?? snapshot.factories.length;
   if (status === 'pending')
-    return { line: '', detail: '', label: '', hint: 'Factories', settings: false };
+    return {
+      line: '',
+      detail: '',
+      mark: { icon: ICONS.factory },
+      hint: 'Factories',
+      settings: false,
+    };
   if (status === 'failed')
     return {
       line: 'The list cannot be read',
       detail: 'Settings  →',
-      label: '!',
+      mark: { icon: ICONS.failed },
       hint: 'The list cannot be read · Settings, Factories',
       settings: true,
     };
@@ -130,7 +137,7 @@ export function factoryHome(snapshot: SimianSpaceSnapshot, now: number) {
     return {
       line: 'No factories yet,',
       detail: 'add one  →',
-      label: '+',
+      mark: { icon: ICONS.plus },
       hint: 'No factories yet, add one',
       settings: true,
     };
@@ -147,7 +154,7 @@ export function factoryHome(snapshot: SimianSpaceSnapshot, now: number) {
   return {
     line,
     detail,
-    label: String(status),
+    mark: { label: String(status) },
     hint: ['Factories', line, detail].filter(Boolean).join(' · '),
     settings: false,
   };

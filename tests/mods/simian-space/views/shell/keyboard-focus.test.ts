@@ -11,7 +11,7 @@
  *   text field keeps its keys; refresh removing focused agent reconciles without transferring activation.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import { buildFocusPath } from '../../../../../src/mods/simian-space/model/focus/path.ts';
 import { shellModePresentation } from '../../../../../src/mods/simian-space/model/mode.ts';
@@ -46,6 +46,9 @@ const { default: SimianSpace } = await importMod<{ default: new () => SimianSpac
 const { KIT_CATALOGUE } = await import('../../../../../src/lib/simian-herdr-ui/catalogue.ts');
 const { DEFAULT_KITCHEN_SINK_PAGE_SIZE } = await import(
   '../../../../../src/lib/simian-herdr-ui/kitchen-sink.ts'
+);
+const { switchPrimitive } = await import(
+  '../../../../../src/lib/simian-herdr-ui/components/switch/switch.ts'
 );
 
 const NOW = 1_760_000_000_000;
@@ -812,6 +815,105 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
     }
   });
 
+  test('a pressed part of Components leaves the page its keys, a text field does not', async () => {
+    herdrMock.props = () => ({ demo: true, tab: 'components' });
+    const afterPress = async (press: (root: RecordedNode, cx: unknown) => void, key: string) => {
+      const cx = makeFakeContext();
+      const view = new SimianSpace();
+      view.init({}, cx);
+      try {
+        press(await drawnComponents(view), cx);
+        const root = view.render();
+        if (key === 'escape') root.onActions.get('simian-space:escape')?.({}, cx);
+        else root.onKeyDown?.({ key }, cx);
+        return findById(view.render(), 'tree-layout-flat') === null ? 'Components' : 'Tree';
+      } finally {
+        view.close(cx);
+      }
+    };
+    const pressButton = (root: RecordedNode, cx: unknown) =>
+      findById(root, 'sink-btn-variant-solid')?.onClick?.({ click_count: 1 }, cx);
+    const pressSearch = (root: RecordedNode, cx: unknown) => {
+      const field = findById(root, 'components-search-input') as RecordedNode;
+      const line = findNodes(field, (n) => n.mouseDown.has('left')).at(-1);
+      if (line === undefined) throw new Error('The search field takes no press');
+      line.mouseDown.get('left')?.({}, cx);
+    };
+    expect(await afterPress(pressButton, '2')).toBe('Tree');
+    expect(await afterPress(pressButton, 'x')).toBe('Components');
+    expect(await afterPress(pressSearch, '2')).toBe('Components');
+  });
+
+  test('the page keeps its keys after a press on the switch in Data', () => {
+    herdrMock.props = () => ({ demo: true });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const click = (id: string) => findById(view.render(), id)?.onClick?.({ click_count: 1 }, cx);
+      click('nav-settings');
+      click('settings-sec-data');
+      click('settings-agent-usage-switch');
+      view.render().onKeyDown?.({ key: '2' }, cx);
+      expect(findById(view.render(), 'tree-layout-flat')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('a render of Settings, Data makes no switch anew', () => {
+    herdrMock.props = () => ({ demo: true });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    const made = spyOn(switchPrimitive, 'create');
+    try {
+      for (const id of ['nav-settings', 'settings-sec-data'])
+        findById(view.render(), id)?.onClick?.({ click_count: 1 }, cx);
+      for (let i = 0; i < 3; i++)
+        expect(findById(view.render(), 'settings-agent-usage-switch')).not.toBeNull();
+      expect(made).toHaveBeenCalledTimes(1);
+    } finally {
+      made.mockRestore();
+      view.close(cx);
+    }
+  });
+
+  test('no part takes the keyboard on a page where nobody can take it back', () => {
+    herdrMock.props = () => ({ demo: true });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const taking = () =>
+        findNodes(view.render(), (n) => n.calls.some((c) => c.method === 'tab_index')).map(
+          (n) => n.idName,
+        );
+      const click = (id: string) => {
+        const action = findById(view.render(), id)?.onClick;
+        if (!action) throw new Error(`Expected a clickable ${id}`);
+        action({ click_count: 1 }, cx);
+      };
+      for (const width of [1353, 420]) {
+        view.render().onSizeChange?.({ width, height: 1085 }, cx);
+        for (const way of [
+          ['nav-factories'],
+          ['nav-agents'],
+          ['nav-settings', 'settings-sec-data'],
+        ]) {
+          for (const id of way) click(id);
+          expect([way, taking()]).toEqual([way, ['simian-space-root']]);
+        }
+      }
+      click('nav-agents');
+      click('agents-sort-next-trigger');
+      expect(findById(view.render(), 'agents-sort-next-menu-item-provider')).not.toBeNull();
+      expect(taking()).toEqual(['simian-space-root']);
+    } finally {
+      view.close(cx);
+    }
+  });
+
   test('moves native keyboard focus into and out of Dialog so Enter works without Tab, and routes Simian Space Escape to open kit layers first', async () => {
     herdrMock.props = () => ({ demo: true, tab: 'components' });
     const cx = makeFakeContext();
@@ -880,6 +982,11 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       trigger.onClick?.({ click_count: 1 }, cx);
       await settleFrames();
 
+      expect(findById(root, 'sink-dialog-trigger-example-panel')).not.toBeNull();
+
+      // The page behind an open dialog takes no number.
+      root.onKeyDown?.({ key: '2' }, cx);
+      root = view.render();
       expect(findById(root, 'sink-dialog-trigger-example-panel')).not.toBeNull();
 
       // Native focus moved onto the dialog close button ('×'), so Enter closes immediately without pressing Tab.

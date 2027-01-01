@@ -140,6 +140,10 @@ export class ComponentsLoader {
     return this.host.hasFocusedPart() || this.screen?.hasFocus() === true;
   }
 
+  leavesPageKeys(): boolean {
+    return this.host.hasFocusedPart() || this.screen?.leavesPageKeys() === true;
+  }
+
   hasActiveModal(): boolean {
     return this.screen?.hasActiveModal() ?? false;
   }

@@ -1,7 +1,7 @@
 import { type Context, type Path, PathBuilder } from 'gpui-kit';
 import { destination, footprint, miniSize, projection } from '../model/nav/minimap.ts';
 import { border } from '../views/atlas/hulls.ts';
-import { type AtlasPositions, keyFor, type Site } from '../views/atlas/positions.ts';
+import { type AtlasPositions, homeOf, keyFor, type Site } from '../views/atlas/positions.ts';
 import { alpha, machineColor } from '../views/atlas/spiral.ts';
 import { drawMinimap } from '../views/minimap/index.ts';
 import { pathFor, TREE_MIN_ZOOM } from '../views/tree/branches.ts';
@@ -94,9 +94,7 @@ export class Minimap {
         if (!node) return;
         center = { x: node.x + node.w / 2, y: node.y };
       } else {
-        let home = site;
-        while (home.target.kind === 'body' && home.parent) home = home.parent;
-        center = home;
+        center = homeOf(site, atlas.sites);
       }
       const dest = destination(camera, w, h, center, mode === 'tree' ? TREE_MIN_ZOOM : 0);
       camera.set(dest.x, dest.y, dest.zoom, cx);
@@ -139,16 +137,19 @@ export class Minimap {
 
 function chart(atlas: Readonly<AtlasPositions>, width: number, height: number) {
   const map = projection(atlas.bounds, width, height);
-  const dots = new Map<string, { x: number; y: number; site: Site; host: string }>();
+  const dots = new Map<
+    string,
+    { x: number; y: number; site: Site; parent: Site | undefined; host: string }
+  >();
   const regions: { host: string; path: Path }[] = [];
   for (const site of atlas.sites.values()) {
-    const parent = site.parent ? dots.get(site.parent.key) : undefined;
+    const parent = site.parentKey === null ? undefined : dots.get(site.parentKey);
     const host = site.target.kind === 'machine' ? site.target.machineId : (parent?.host ?? '');
     const pos =
       site.target.kind === 'body' && parent
         ? { x: parent.x + site.x * map.scale, y: parent.y + site.y * map.scale }
         : map.point(site);
-    dots.set(site.key, { ...pos, site, host });
+    dots.set(site.key, { ...pos, site, parent: parent?.site, host });
     if (site.target.kind !== 'machine') continue;
     const shape = PathBuilder.fill();
     for (const [i, pt] of border(site).entries()) {

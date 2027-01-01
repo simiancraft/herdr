@@ -37,7 +37,7 @@ import {
   type SelectionStateSlice,
   syncSelectionState,
 } from '../../behaviors/selection.ts';
-import { createTypeahead } from '../../behaviors/typeahead.ts';
+import { createTypeahead, isTypingKey } from '../../behaviors/typeahead.ts';
 import {
   type BaseSlotProps,
   definePrimitive,
@@ -290,8 +290,8 @@ export const selectPrimitive = definePrimitive({
             : popup.closePopup('trigger-key', 'keyboard');
         }
         const hit = match(ev, selection.getHighlightedKey(), nowMs);
+        if (isTypingKey(ev)) ev.stopPropagation();
         if (hit === null) return false;
-        ev.stopPropagation();
         selection.setHighlightedKey(hit);
         return true;
       }

@@ -16,7 +16,8 @@ export interface Point {
 }
 export interface Site extends Point {
   key: string;
-  parent: Site | null;
+  /** Only the key: a place and its parent that hold each other wait for a clean-up when dropped. */
+  parentKey: string | null;
   source: Source;
   target: Target;
   name: string;
@@ -24,6 +25,17 @@ export interface Site extends Point {
   extent: number;
   lane: number;
   children: Site[];
+}
+
+/** The system or machine that a place belongs to; itself, if it is one. */
+export function homeOf(site: Site, sites: ReadonlyMap<string, Site>): Site {
+  let home = site;
+  while (home.target.kind === 'body' && home.parentKey !== null) {
+    const parent = sites.get(home.parentKey);
+    if (!parent) break;
+    home = parent;
+  }
+  return home;
 }
 
 export function keyFor(t: SelectionTarget) {
@@ -69,9 +81,9 @@ export class AtlasPositions {
     const sites = new Map<string, Site>();
     let changed = false;
     const add = (source: Source, parent: Site | null) => {
-      const site = describe(source, parent);
+      const site = describe(source, parent?.key ?? null);
       const old = previous.get(site.key);
-      if (!old || old.parent?.key !== parent?.key || old.radius !== site.radius) changed = true;
+      if (!old || old.parentKey !== site.parentKey || old.radius !== site.radius) changed = true;
 
       parent?.children.push(site);
       sites.set(site.key, site);
@@ -116,7 +128,7 @@ export class AtlasPositions {
     this.sites = sites;
     const retained = (site: Site) => {
       const old = previous.get(site.key);
-      return old?.parent?.key === site.parent?.key ? old : undefined;
+      return old?.parentKey === site.parentKey ? old : undefined;
     };
     for (const node of nodes) {
       const old = retained(node);
@@ -218,8 +230,8 @@ function activityByMachine(snapshot: SimianSpaceSnapshot) {
   return values;
 }
 
-function describe(source: Source, parent: Site | null): Site {
-  const origin = { x: 0, y: 0, parent, lane: 0, children: [] };
+function describe(source: Source, parentKey: string | null): Site {
+  const origin = { x: 0, y: 0, parentKey, lane: 0, children: [] };
   if ('displayName' in source) {
     const radius = Math.min(124, 64 + 14 * Math.sqrt(source.totalAgents + source.systemIds.length));
     return {

@@ -356,6 +356,13 @@ export function formatExitConditionTooltip(condition: string): string {
   return worded === condition ? condition : `${worded}\n${condition}`;
 }
 
+/** How many cards stand in a phase where people act, with those that wait for a decision first. */
+export function formatPeoplePhase(cards: number, toDecide: number): string {
+  if (toDecide === 0) return formatCountNoun(cards, 'card', 'cards');
+  // The same number twice says nothing new and takes the room of the phase's name.
+  return toDecide === cards ? `${cards} to decide` : `${toDecide} of ${cards} to decide`;
+}
+
 function humanizeGuardExpression(guardExpr: string): string | null {
   const tokens = guardExpr.trim().split(/\s+(and|or)\s+/);
   if (tokens.length === 0) return null;

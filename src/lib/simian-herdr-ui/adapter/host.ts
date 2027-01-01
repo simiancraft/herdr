@@ -76,6 +76,8 @@ export interface KitHost {
   readonly isPartFocused: (partAddress: string) => boolean;
   readonly focusedPartAddress: () => string | null;
   readonly hasFocusedPart: () => boolean;
+  /** True while the focused part is a text field, which needs every key that is typed. */
+  readonly isTextFieldFocused: () => boolean;
   readonly beginTabOrderPass: () => void;
   readonly registerTabStop: (stop: KitTabStopRegistration) => void;
   readonly unregisterTabStops: (addresses: readonly string[]) => void;
@@ -130,11 +132,13 @@ export function createKitHost(): KitHost {
     return created;
   };
 
+  const hasNativeEditor = (partAddress: string): boolean =>
+    inputStates.has(partAddress) || textareaStates.has(partAddress);
+
   const tabOrder = createTabOrderCoordinator({
     ensureFocusHandle,
     getFocusHandle: (partAddress) => focusHandles.get(partAddress),
-    hasNativeEditor: (partAddress) =>
-      inputStates.has(partAddress) || textareaStates.has(partAddress),
+    hasNativeEditor,
     blurNativeEditors: (partAddress) => {
       inputStates.get(partAddress)?.blur();
       textareaStates.get(partAddress)?.blur();
@@ -251,6 +255,10 @@ export function createKitHost(): KitHost {
     isPartFocused: tabOrder.isPartFocused,
     focusedPartAddress: tabOrder.focusedPartAddress,
     hasFocusedPart: tabOrder.hasFocusedPart,
+    isTextFieldFocused: () => {
+      const focused = tabOrder.focusedPartAddress();
+      return focused !== null && hasNativeEditor(focused);
+    },
     beginTabOrderPass: tabOrder.beginTabOrderPass,
     registerTabStop: tabOrder.registerTabStop,
     unregisterTabStops: tabOrder.unregisterTabStops,

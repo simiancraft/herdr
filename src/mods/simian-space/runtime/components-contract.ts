@@ -25,6 +25,8 @@ export interface ComponentsScreen {
   ): NativeElement;
   syncScroll(cx?: Context): boolean;
   hasFocus(): boolean;
+  /** True while a part has the keyboard that needs none of the page's own keys. */
+  leavesPageKeys(): boolean;
   hasActiveModal(): boolean;
   handleEscape(cx: Context): boolean;
   clearFocus(): void;

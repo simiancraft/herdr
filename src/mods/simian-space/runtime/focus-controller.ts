@@ -59,7 +59,7 @@ interface CanvasTabFocusBridge {
   ) => 'moved' | 'leave-start' | 'leave-end' | 'none';
 }
 
-/** Charts and marks that a press gives the keyboard, on a page whose parts Tab does not reach. */
+/** Parts of a page that a press gives the keyboard, but that need none of the page's own keys. */
 interface PagePartFocus {
   readonly hasFocus: () => boolean;
   readonly clearFocus: () => void;
@@ -91,7 +91,7 @@ export interface FocusControllerDeps {
   onMeasureMemory?: (cx: Context) => void;
   onToggleLegend?: (cx: Context) => void;
   canvasFocus?: CanvasTabFocusBridge;
-  pageParts?: PagePartFocus;
+  pageParts?: readonly PagePartFocus[];
 }
 
 /**
@@ -159,9 +159,9 @@ export class FocusController {
 
   /** A pressed part of the page gives the keyboard back; false when none holds it. */
   takeFromPagePart(): boolean {
-    const { pageParts } = this.deps;
-    if (pageParts?.hasFocus() !== true) return false;
-    pageParts.clearFocus();
+    const part = this.deps.pageParts?.find((parts) => parts.hasFocus());
+    if (part === undefined) return false;
+    part.clearFocus();
     this.takeKeysFromPress();
     return true;
   }

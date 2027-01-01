@@ -119,7 +119,8 @@ describe('Registered Factory load states and registration form', () => {
     const parked = findById(root, 'station-P1') as RecordedNode;
     expect(collectText(parked)).toContain('7 cards · 5 open');
     const header = findById(root, 'phase-header-phase-human') as RecordedNode;
-    expect(collectText(header).join(' ')).toContain('5 to decide · 5 cards');
+    // One number where both are the same, so that the name of the phase keeps its room.
+    expect(collectText(header)).toEqual(['HUMAN DECISIONS', 'Exits', '5 to decide']);
     const closed = render({
       ...demoFac,
       cards: demoFac.cards.map((c) => ({ ...c, trackerState: 'closed' as const })),
@@ -167,7 +168,7 @@ describe('Registered Factory load states and registration form', () => {
     const header = findById(mixed, 'preview-phase-human') as RecordedNode;
     expect(
       collectText(header.childNodes[0]?.childNodes.at(-1) as RecordedNode).join(' '),
-    ).toContain('2 to decide · 9 cards');
+    ).toContain('2 of 9 to decide');
     const failed = renderFactoryCanvas(
       makeCanvasProps({ kind: 'failed', failure: 'Read timed out' }, props),
     );

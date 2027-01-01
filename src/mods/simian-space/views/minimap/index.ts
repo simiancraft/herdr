@@ -13,7 +13,8 @@ interface Dot {
   x: number;
   y: number;
   host: string;
-  site: { key: string; name: string; parent: { name: string } | null; target: { kind: string } };
+  site: { key: string; name: string; target: { kind: string } };
+  parent: { name: string } | undefined;
 }
 interface MiniProps {
   t: UiTokens;
@@ -79,7 +80,7 @@ export function drawMinimap({
   const hits: ReturnType<typeof div>[] = [];
   for (const dot of dots) {
     if (open) options.push(dot);
-    const { x, y, site, host } = dot;
+    const { x, y, site, parent, host } = dot;
     const kind = site.target.kind;
     if (focus === `mini-${site.key}`) focused = dot;
     const size = kind === 'machine' ? 9 : kind === 'system' ? 6 : 3;
@@ -94,7 +95,7 @@ export function drawMinimap({
     );
     const id = `mini-${site.key}`;
     const hit = site.target.kind === 'body' ? 7 : 24;
-    const label = site.name + (site.parent ? ` · ${site.parent.name}` : '');
+    const label = site.name + (parent ? ` · ${parent.name}` : '');
     hits.push(
       onPressClick(
         div()
@@ -208,8 +209,8 @@ export function drawMinimap({
       const distance = (dot: Dot) => Math.hypot(pin.x - dot.x, pin.y - dot.y);
       options.sort((a, b) => distance(a) - distance(b));
     }
-    const rows = options.map(({ site }) => {
-      const label = site.name + (site.parent ? ` · ${site.parent.name}` : '');
+    const rows = options.map(({ site, parent }) => {
+      const label = site.name + (parent ? ` · ${parent.name}` : '');
       const id = `choose-${site.key}`;
       const chosen = pin?.site.key === site.key;
       return onPressClick(

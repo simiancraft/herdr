@@ -175,7 +175,13 @@ export default class SimianSpace extends View {
       focusBoundary: (edge, cx) => this.kitScreen().focusBoundary(edge, cx),
       moveFocus: (direction, cx) => this.kitScreen().moveFocus(direction, cx),
     },
-    pageParts: this.systemDay,
+    pageParts: [
+      this.systemDay,
+      {
+        hasFocus: () => this.components.leavesPageKeys(),
+        clearFocus: () => this.components.clearFocus(),
+      },
+    ],
   });
 
   private readonly handlers = createSurfaceHandlers({
@@ -233,7 +239,6 @@ export default class SimianSpace extends View {
     this.components.init(cx);
     if (isSection(cameraFields(this.nav.camera), 'components')) this.components.enter();
     this.activity.init(cx, () => this.focus.focusRoot());
-    this.agentsView.onSortPressed = () => this.focus.takeKeysFromPress();
     this.handles.init({
       onInputFocus: (kind) => this.focus.onInputFocus(kind),
       onInputBlur: (kind) => this.focus.onInputBlur(kind),

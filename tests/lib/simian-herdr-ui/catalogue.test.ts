@@ -207,6 +207,50 @@ describe('catalogue', () => {
     ]);
   }, 30_000);
 
+  test.each(['select', 'trigger-menu', 'menubar'])(
+    'an open %s keeps typed keys from the page, also when nothing matches them',
+    (id) => {
+      const scene = KIT_CATALOGUE_BY_ID.get(id)?.scenes[0];
+      if (scene === undefined) throw new Error(`No scene of ${id}`);
+      const seen: string[] = [];
+      const view = mountKit((ctx) =>
+        div()
+          .id('page')
+          .on_key_down((event) => seen.push(event.key))
+          .child(scene.render(ctx)),
+      );
+      try {
+        const triggers = findAllNodes(view.root()).filter(
+          (node) => attrOfNode(node, 'aria-haspopup') !== undefined,
+        );
+        const isExpanded = (node: (typeof triggers)[number]) =>
+          attrOfNode(node, 'aria-expanded') === 'true';
+        const trigger = (triggers.find(isExpanded) ?? triggers[0])?.idName;
+        if (trigger === null || trigger === undefined) throw new Error(`No trigger of ${id}`);
+        const isOpen = () => {
+          const node = findNodeById(view.root(), trigger);
+          return node !== null && isExpanded(node);
+        };
+        view.focus(trigger);
+        if (isOpen()) view.pressKey('Escape');
+        view.pressKey('2');
+        expect(seen).toEqual(['2']);
+        seen.length = 0;
+        // After a press the trigger keeps the focus; after Enter an entry of the menu has it.
+        for (const way of ['press', 'Enter']) {
+          if (isOpen()) view.pressKey('Escape');
+          if (way === 'press') view.click(trigger);
+          else view.pressKey(way);
+          expect(isOpen()).toBe(true);
+          for (const key of ['2', 'm', 'q', 'Backspace']) view.pressKey(key);
+          expect([way, isOpen(), seen]).toEqual([way, true, []]);
+        }
+      } finally {
+        view.dispose();
+      }
+    },
+  );
+
   // Draws every entry again at each focus stop, about 1,500 drawings a skin: on a busy machine
   // both together can take longer than the 5 s Bun allows, so each skin has a test and its own limit.
   test.each([

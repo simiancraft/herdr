@@ -147,11 +147,6 @@ export class AgentRosterView {
     return data;
   }
   sortCursor: Order | null = null;
-  /**
-   * Called when a press opened or closed the Sort list. Herdr gives the keyboard to the pressed
-   * button, but this screen reads the keys of its button and its list itself.
-   */
-  onSortPressed: (() => void) | null = null;
   sortKey(key: string, handle: Parameters<AgentRosterView['activate']>[1]) {
     if (!this.sortCursor) return false;
     const keys = orderKeys(this.enabled);

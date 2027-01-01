@@ -375,8 +375,10 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
       (isFocusable && env.host !== undefined ? env.host.isPartFocused(partAddress) : false);
 
   let registeredTabStopAddress: string | null = null;
+  // Herdr gives a pressed part with a tab index the keyboard. Without a host nobody knows that or
+  // can take it back, so such a part gets a tab index only when the caller asks for one.
   const resolvedTabOrder =
-    isFocusable || options.tabIndex !== undefined
+    (isFocusable && env.host !== undefined) || options.tabIndex !== undefined
       ? resolveTabOrder(part, options.tabIndex, isNativeDisabled)
       : TAB_ORDER_NONE;
   if (resolvedTabOrder.tabIndex !== null) {

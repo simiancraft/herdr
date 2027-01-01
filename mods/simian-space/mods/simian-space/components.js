@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "edc8e9e491ffe938" : "source";
+var BUILD_MARK = true ? "1ef5d58be94b68ac" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -4113,6 +4113,131 @@ function buildColorPickerFocusRing(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-option-row.ts
+function neutralOptionRow(t) {
+  return {
+    groupLabel: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.semibold
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 }
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 }
+        }
+      }
+    },
+    glyph: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.glyph,
+        height: t.density.regular.glyph,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.glyph,
+          height: t.density.compact.glyph,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          width: t.density.regular.glyph,
+          height: t.density.regular.glyph,
+          textSize: t.fontSize.sm
+        }
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    label: {
+      base: {
+        minWidth: t.space.s0,
+        truncate: true,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.body,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground,
+          fontWeight: t.fontWeight.semibold
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    description: {
+      base: {
+        minWidth: t.space.s0,
+        truncate: "end",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    meta: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "end",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    empty: {
+      base: {
+        width: "full",
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
+        }
+      }
+    }
+  };
+}
+
 // src/lib/simian-herdr-ui/skins/neutral-combobox.ts
 var SURFACE_MIN_WIDTH_COMPACT = 220;
 var SURFACE_MIN_WIDTH_REGULAR = 260;
@@ -4122,6 +4247,7 @@ function buildNeutralComboboxSkin(t) {
   const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
+  const row2 = neutralOptionRow(t);
   return {
     root: {
       base: {
@@ -4385,24 +4511,7 @@ function buildNeutralComboboxSkin(t) {
         bg: t.colors.transparent
       }
     },
-    groupLabel: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.semibold
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 }
-        }
-      }
-    },
+    groupLabel: row2.groupLabel,
     option: {
       base: {
         position: "relative",
@@ -4506,76 +4615,10 @@ function buildNeutralComboboxSkin(t) {
         }
       }
     },
-    optionLabel: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    optionDescription: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    optionMeta: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
-        }
-      }
-    }
+    optionLabel: row2.label,
+    optionDescription: row2.description,
+    optionMeta: row2.meta,
+    empty: row2.empty
   };
 }
 function buildComboboxFocusRing(t, inset) {
@@ -6959,10 +7002,8 @@ function buildCropperFocusRing(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-input.ts
-function buildNeutralInputSkin(t) {
-  const focusRing = buildInputFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildInputFocusRing(t, t.stroke.strong);
+// src/lib/simian-herdr-ui/skins/neutral-text-field.ts
+function neutralTextField(t, focusRing, invalidFocusRing) {
   return {
     root: {
       base: {
@@ -7062,6 +7103,56 @@ function buildNeutralInputSkin(t) {
         }
       ]
     },
+    editor: {
+      base: {
+        flexGrow: t.space.s1,
+        flexShrink: t.space.s1,
+        minWidth: t.space.s0,
+        alignItems: "center",
+        overflowHidden: true,
+        textColor: t.colors.foreground
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    message: {
+      base: {
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      },
+      tones: {
+        neutral: { textColor: t.colors.muted },
+        accent: { textColor: t.colors.accent },
+        info: { textColor: t.colors.info },
+        success: { textColor: t.colors.success },
+        warning: { textColor: t.colors.warning },
+        danger: { textColor: t.colors.danger }
+      },
+      states: {
+        invalid: {
+          textColor: t.colors.danger
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-input.ts
+function buildNeutralInputSkin(t) {
+  const focusRing = buildInputFocusRing(t, t.space.s0);
+  const invalidFocusRing = buildInputFocusRing(t, t.stroke.strong);
+  const text = neutralTextField(t, focusRing, invalidFocusRing);
+  return {
+    root: text.root,
+    field: text.field,
     leading: {
       base: {
         flexShrink: t.space.s0,
@@ -7078,21 +7169,7 @@ function buildNeutralInputSkin(t) {
         }
       }
     },
-    editor: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        alignItems: "center",
-        overflowHidden: true,
-        textColor: t.colors.foreground
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    editor: text.editor,
     clear: {
       base: {
         position: "relative",
@@ -7151,30 +7228,7 @@ function buildNeutralInputSkin(t) {
         }
       }
     },
-    message: {
-      base: {
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      tones: {
-        neutral: { textColor: t.colors.muted },
-        accent: { textColor: t.colors.accent },
-        info: { textColor: t.colors.info },
-        success: { textColor: t.colors.success },
-        warning: { textColor: t.colors.warning },
-        danger: { textColor: t.colors.danger }
-      },
-      states: {
-        invalid: {
-          textColor: t.colors.danger
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    }
+    message: text.message
   };
 }
 function buildInputFocusRing(t, inset) {
@@ -8139,6 +8193,7 @@ function buildNeutralListboxSkin(t) {
   const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
+  const row2 = neutralOptionRow(t);
   return {
     root: {
       base: {
@@ -8159,24 +8214,7 @@ function buildNeutralListboxSkin(t) {
         }
       }
     },
-    groupLabel: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.semibold
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 }
-        }
-      }
-    },
+    groupLabel: row2.groupLabel,
     option: {
       base: {
         position: "relative",
@@ -8323,107 +8361,11 @@ function buildNeutralListboxSkin(t) {
         }
       }
     },
-    glyph: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    label: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    description: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    meta: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
-        }
-      }
-    }
+    glyph: row2.glyph,
+    label: row2.label,
+    description: row2.description,
+    meta: row2.meta,
+    empty: row2.empty
   };
 }
 function buildListboxFocusRing(t) {
@@ -10241,84 +10183,13 @@ function buildNeutralPanelSkin(t) {
 function buildNeutralPasswordInputSkin(t) {
   const focusRing = buildPasswordFocusRing(t, t.space.s0);
   const insetFocusRing = buildPasswordFocusRing(t, t.stroke.strong);
+  const text = neutralTextField(t, focusRing, insetFocusRing);
   return {
-    root: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        gap: t.space.s4,
-        alignItems: "stretch"
-      },
-      densities: {
-        compact: {
-          gap: t.space.s2
-        },
-        regular: {
-          gap: t.space.s4
-        }
-      }
-    },
+    root: text.root,
     field: {
-      base: {
-        position: "relative",
-        width: "full",
-        minWidth: t.space.s0,
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
-        alignItems: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.none,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.regular,
-        hover: {
-          borderColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4,
-          textSize: t.fontSize.sm,
-          lineHeight: t.lineHeight.sm
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6,
-          textSize: t.fontSize.md,
-          lineHeight: t.lineHeight.body
-        }
-      },
-      tones: {
-        neutral: {},
-        accent: { borderColor: t.colors.accent },
-        info: { borderColor: t.colors.info },
-        success: { borderColor: t.colors.success },
-        warning: { borderColor: t.colors.warning },
-        danger: { borderColor: t.colors.danger }
-      },
+      ...text.field,
       states: {
-        readonly: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          cursor: "default",
-          hover: null
-        },
-        invalid: {
-          borderColor: t.colors.danger,
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.danger }
-          },
-          hover: {
-            borderColor: t.colors.danger
-          }
-        },
+        ...text.field.states,
         active: {
           borderColor: t.colors.warning,
           edgeRules: {
@@ -10327,17 +10198,6 @@ function buildNeutralPasswordInputSkin(t) {
           hover: {
             borderColor: t.colors.warning
           }
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null
         }
       },
       whenStates: [
@@ -10353,12 +10213,7 @@ function buildNeutralPasswordInputSkin(t) {
             }
           }
         },
-        {
-          all: ["invalid", "focused"],
-          style: {
-            focusRing: insetFocusRing
-          }
-        },
+        ...text.field.whenStates,
         {
           all: ["active", "focused"],
           none: ["invalid"],
@@ -10368,21 +10223,7 @@ function buildNeutralPasswordInputSkin(t) {
         }
       ]
     },
-    editor: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        alignItems: "center",
-        overflowHidden: true,
-        textColor: t.colors.foreground
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    editor: text.editor,
     reveal: {
       base: {
         position: "relative",
@@ -10442,30 +10283,7 @@ function buildNeutralPasswordInputSkin(t) {
         }
       }
     },
-    message: {
-      base: {
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      tones: {
-        neutral: { textColor: t.colors.muted },
-        accent: { textColor: t.colors.accent },
-        info: { textColor: t.colors.info },
-        success: { textColor: t.colors.success },
-        warning: { textColor: t.colors.warning },
-        danger: { textColor: t.colors.danger }
-      },
-      states: {
-        invalid: {
-          textColor: t.colors.danger
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    }
+    message: text.message
   };
 }
 function buildPasswordFocusRing(t, inset) {
@@ -16258,6 +16076,7 @@ function buildNeutralTreeSkin(t) {
   const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
+  const row2 = neutralOptionRow(t);
   return {
     root: {
       base: {
@@ -16493,37 +16312,7 @@ function buildNeutralTreeSkin(t) {
         }
       }
     },
-    glyph: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    glyph: row2.glyph,
     label: {
       base: {
         minWidth: t.space.s0,
@@ -16564,27 +16353,7 @@ function buildNeutralTreeSkin(t) {
         }
       }
     },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
-        }
-      }
-    }
+    empty: row2.empty
   };
 }
 function buildTreeFocusRing(t) {
@@ -19524,10 +19293,11 @@ function createKitHost() {
     tabOrder.requestFocusSync();
     return created;
   };
+  const hasNativeEditor = (partAddress) => inputStates.has(partAddress) || textareaStates.has(partAddress);
   const tabOrder = createTabOrderCoordinator({
     ensureFocusHandle,
     getFocusHandle: (partAddress) => focusHandles.get(partAddress),
-    hasNativeEditor: (partAddress) => inputStates.has(partAddress) || textareaStates.has(partAddress),
+    hasNativeEditor,
     blurNativeEditors: (partAddress) => {
       inputStates.get(partAddress)?.blur();
       textareaStates.get(partAddress)?.blur();
@@ -19626,6 +19396,10 @@ function createKitHost() {
     isPartFocused: tabOrder.isPartFocused,
     focusedPartAddress: tabOrder.focusedPartAddress,
     hasFocusedPart: tabOrder.hasFocusedPart,
+    isTextFieldFocused: () => {
+      const focused = tabOrder.focusedPartAddress();
+      return focused !== null && hasNativeEditor(focused);
+    },
     beginTabOrderPass: tabOrder.beginTabOrderPass,
     registerTabStop: tabOrder.registerTabStop,
     unregisterTabStops: tabOrder.unregisterTabStops,
@@ -19898,7 +19672,7 @@ function renderPart(options) {
   const hostHasLiveFocus = hasHostFocusActivity(env.host);
   const isFocused = hostHasLiveFocus ? isKeyboardFocusable ? env.host?.isPartFocused(partAddress) === true : part.focusMode === "active-descendant" ? options.focused === true || stateRecord.focused === true : options.focused === true : options.focused === true || stateRecord.focused === true || (isFocusable && env.host !== void 0 ? env.host.isPartFocused(partAddress) : false);
   let registeredTabStopAddress = null;
-  const resolvedTabOrder = isFocusable || options.tabIndex !== void 0 ? resolveTabOrder(part, options.tabIndex, isNativeDisabled) : TAB_ORDER_NONE;
+  const resolvedTabOrder = isFocusable && env.host !== void 0 || options.tabIndex !== void 0 ? resolveTabOrder(part, options.tabIndex, isNativeDisabled) : TAB_ORDER_NONE;
   if (resolvedTabOrder.tabIndex !== null) {
     el.tab_index(resolvedTabOrder.tabIndex);
     el.tab_stop(resolvedTabOrder.tabStop);
@@ -45188,6 +44962,75 @@ function resolveGlyphSize(t, size2, density) {
   return density === "compact" ? t.density.compact.glyph : t.density.regular.glyph;
 }
 
+// src/lib/simian-herdr-ui/components/image-cropper/crop-geometry.ts
+function computePreviewMetrics(crop, imageSize, previewMaxWidth) {
+  const cropW = Math.max(1, crop.width);
+  const cropH = Math.max(1, crop.height);
+  const boxWidth = cropW >= cropH ? previewMaxWidth : Math.max(1, Math.round(previewMaxWidth * cropW / cropH));
+  const boxHeight = cropW >= cropH ? Math.max(1, Math.round(previewMaxWidth * cropH / cropW)) : previewMaxWidth;
+  const scale = boxWidth / cropW;
+  return {
+    width: boxWidth,
+    height: boxHeight,
+    scaledImageW: Math.max(1, Math.round(imageSize.width * scale)),
+    scaledImageH: Math.max(1, Math.round(imageSize.height * scale)),
+    offsetX: -Math.round(crop.x * scale),
+    offsetY: -Math.round(crop.y * scale)
+  };
+}
+function computeDefaultCrop(imageSize, minCropSize, clampOpts) {
+  const rawW = Math.max(minCropSize, Math.round(imageSize.width * 0.6));
+  const rawH = Math.max(minCropSize, Math.round(imageSize.height * 0.6));
+  const sized = clampCropRect({ x: 0, y: 0, width: rawW, height: rawH }, imageSize, clampOpts);
+  return clampCropRect(
+    {
+      x: Math.round((imageSize.width - sized.width) / 2),
+      y: Math.round((imageSize.height - sized.height) / 2),
+      width: sized.width,
+      height: sized.height
+    },
+    imageSize,
+    clampOpts
+  );
+}
+function recenterClampedCrop(current, targetW, targetH, imageSize, clampOpts) {
+  const sized = clampCropRect(
+    { x: 0, y: 0, width: targetW, height: targetH },
+    imageSize,
+    clampOpts
+  );
+  const centerX = current.x + current.width / 2;
+  const centerY = current.y + current.height / 2;
+  return clampCropRect(
+    {
+      x: centerX - sized.width / 2,
+      y: centerY - sized.height / 2,
+      width: sized.width,
+      height: sized.height
+    },
+    imageSize,
+    clampOpts
+  );
+}
+function aspectPresetToRatio(preset) {
+  switch (preset) {
+    case "1:1":
+      return 1;
+    case "16:9":
+      return 16 / 9;
+    case "4:3":
+      return 4 / 3;
+    case "free":
+      return null;
+  }
+}
+function isCropAspectPreset(value) {
+  return value === "free" || value === "1:1" || value === "16:9" || value === "4:3";
+}
+function sameCropRect(left, right) {
+  return left.x === right.x && left.y === right.y && left.width === right.width && left.height === right.height;
+}
+
 // src/lib/simian-herdr-ui/components/image-cropper/image-cropper.ts
 var DEFAULT_SOURCE_WIDTH = 320;
 var DEFAULT_SOURCE_HEIGHT = 200;
@@ -45848,73 +45691,6 @@ function handleResizeDrag(phase, event, state, api, store) {
     aspectRatio: ratio
   });
   api.setCrop(next, { reason: "resize", source: "pointer" });
-}
-function computePreviewMetrics(crop, imageSize, previewMaxWidth) {
-  const cropW = Math.max(1, crop.width);
-  const cropH = Math.max(1, crop.height);
-  const boxWidth = cropW >= cropH ? previewMaxWidth : Math.max(1, Math.round(previewMaxWidth * cropW / cropH));
-  const boxHeight = cropW >= cropH ? Math.max(1, Math.round(previewMaxWidth * cropH / cropW)) : previewMaxWidth;
-  const scale = boxWidth / cropW;
-  return {
-    width: boxWidth,
-    height: boxHeight,
-    scaledImageW: Math.max(1, Math.round(imageSize.width * scale)),
-    scaledImageH: Math.max(1, Math.round(imageSize.height * scale)),
-    offsetX: -Math.round(crop.x * scale),
-    offsetY: -Math.round(crop.y * scale)
-  };
-}
-function computeDefaultCrop(imageSize, minCropSize, clampOpts) {
-  const rawW = Math.max(minCropSize, Math.round(imageSize.width * 0.6));
-  const rawH = Math.max(minCropSize, Math.round(imageSize.height * 0.6));
-  const sized = clampCropRect({ x: 0, y: 0, width: rawW, height: rawH }, imageSize, clampOpts);
-  return clampCropRect(
-    {
-      x: Math.round((imageSize.width - sized.width) / 2),
-      y: Math.round((imageSize.height - sized.height) / 2),
-      width: sized.width,
-      height: sized.height
-    },
-    imageSize,
-    clampOpts
-  );
-}
-function recenterClampedCrop(current, targetW, targetH, imageSize, clampOpts) {
-  const sized = clampCropRect(
-    { x: 0, y: 0, width: targetW, height: targetH },
-    imageSize,
-    clampOpts
-  );
-  const centerX = current.x + current.width / 2;
-  const centerY = current.y + current.height / 2;
-  return clampCropRect(
-    {
-      x: centerX - sized.width / 2,
-      y: centerY - sized.height / 2,
-      width: sized.width,
-      height: sized.height
-    },
-    imageSize,
-    clampOpts
-  );
-}
-function aspectPresetToRatio(preset) {
-  switch (preset) {
-    case "1:1":
-      return 1;
-    case "16:9":
-      return 16 / 9;
-    case "4:3":
-      return 4 / 3;
-    case "free":
-      return null;
-  }
-}
-function isCropAspectPreset(value) {
-  return value === "free" || value === "1:1" || value === "16:9" || value === "4:3";
-}
-function sameCropRect(left, right) {
-  return left.x === right.x && left.y === right.y && left.width === right.width && left.height === right.height;
 }
 function isCropAccepted(s) {
   return s.acceptedCrop !== null && sameCropRect(s.acceptedCrop, s.crop);
@@ -48415,6 +48191,9 @@ function extractTypeaheadChar(event, bufferActive) {
   }
   return null;
 }
+function isTypingKey(event) {
+  return event.key === "Backspace" || extractTypeaheadChar(event, false) !== null;
+}
 function createTypeahead(options) {
   const timeoutMs = options?.timeoutMs !== void 0 && options.timeoutMs > 0 ? options.timeoutMs : 500;
   let buffer = "";
@@ -49089,10 +48868,8 @@ var menuPrimitive = definePrimitive({
       }
       const candidates = roving.items().map((c) => ({ key: c.key, text: c.props.label, disabled: c.disabled }));
       const matched = typeahead.matchFromEvent(event, candidates, fromKey);
-      if (matched !== null) {
-        event.stopPropagation();
-        roving.focus(matched);
-      }
+      if (isTypingKey(event)) event.stopPropagation();
+      if (matched !== null) roving.focus(matched);
     };
     return {
       roving,
@@ -49604,6 +49381,10 @@ var menubarPrimitive = definePrimitive({
           event.stopPropagation();
           close("escape-key", "keyboard");
         }
+        return;
+      }
+      if (change.latest("openMenuId") !== null && isTypingKey(event)) {
+        event.stopPropagation();
         return;
       }
       const key = headingId ?? change.latest("openMenuId") ?? roving.activeStop();
@@ -54098,8 +53879,8 @@ var selectPrimitive = definePrimitive({
           return active !== null && isEnabledOption(opts(), active) ? commitOption(active, { reason: "item-key", source: "keyboard" }) : popup.closePopup("trigger-key", "keyboard");
         }
         const hit2 = match(ev, selection.getHighlightedKey(), nowMs);
+        if (isTypingKey(ev)) ev.stopPropagation();
         if (hit2 === null) return false;
-        ev.stopPropagation();
         selection.setHighlightedKey(hit2);
         return true;
       }
@@ -69233,7 +69014,9 @@ var triggerMenuPrimitive = definePrimitive({
         pendingFocus = edge;
         return true;
       }
-      return false;
+      if (!(popup.isOpen() && isTypingKey(event))) return false;
+      event.stopPropagation();
+      return true;
     };
     return {
       isOpen: () => isVisible3(context.store.get()),
@@ -78750,6 +78533,10 @@ var ComponentsController = class {
   }
   hasFocus() {
     return this.host.hasFocusedPart();
+  }
+  leavesPageKeys() {
+    const { host } = this;
+    return host.hasFocusedPart() && !host.isTextFieldFocused() && !host.hasActiveModalLayer();
   }
   hasActiveModal() {
     return this.host.hasActiveModalLayer();

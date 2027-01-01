@@ -39,8 +39,7 @@ export function project(
       ? Math.round(base * scale * (source.role === 'moon' ? 0.61 : 1) * Math.sqrt(site.radius / 14))
       : 0,
   );
-  const { parent } = site;
-  if (parent && anchor && 'role' in source) {
+  if (anchor && 'role' in source) {
     const dx = site.x;
     const dy = site.y;
 
@@ -53,13 +52,14 @@ export function project(
     const localZoom = distance / site.lane;
     return {
       site,
+      home: anchor.home,
       color,
       radius,
       x: anchor.x + localZoom * (dx * Math.cos(angle) - dy * Math.sin(angle)),
       y: anchor.y + localZoom * (dx * Math.sin(angle) + dy * Math.cos(angle)),
     };
   }
-  return { site, x: x + site.x * zoom, y: y + site.y * zoom, radius, color };
+  return { site, home: site, x: x + site.x * zoom, y: y + site.y * zoom, radius, color };
 }
 
 // Try nearby longitudes once at Fit, before applying live orbital phases.
@@ -87,7 +87,7 @@ export function placeAtFit(
   const placed = new Map<string, Mark>();
   const reserved: { x: number; y: number; w: number; h: number }[] = [];
   for (const site of sites.values()) {
-    const parent = site.parent ? placed.get(site.parent.key) : undefined;
+    const parent = site.parentKey === null ? undefined : placed.get(site.parentKey);
     const m = project(site, scene, fitted, parent);
     if (parent && site.target.kind === 'body') {
       const dx = m.x - parent.x,

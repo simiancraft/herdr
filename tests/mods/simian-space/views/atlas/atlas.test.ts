@@ -11,6 +11,7 @@ import type {
 } from '../../../../../src/mods/simian-space/model/types.ts';
 import {
   AtlasPositions,
+  homeOf,
   keyFor,
 } from '../../../../../src/mods/simian-space/views/atlas/positions.ts';
 import {
@@ -143,6 +144,54 @@ describe('Universe atlas', () => {
       expect(next?.x).toEqual(point.x);
       expect(next?.y).toEqual(point.y);
     }
+  });
+  test('no set of places holds itself, kept or dropped, so none waits for a clean-up', () => {
+    const s = buildDemoSnapshot(nowMs);
+    const atlas = new AtlasPositions();
+    atlas.prepare(s);
+    const kept = atlas.sites;
+    const before = JSON.stringify(Array.from(kept.values()));
+    expect(atlas.prepare(s)).toBe(false);
+    expect(atlas.sites).toBe(kept);
+    expect(atlas.compactAlternative(s)).toBeNull();
+    expect(JSON.stringify(Array.from(kept.values()))).toBe(before);
+    const leaving = s.bodies.findIndex((b) => b.id === 'moon-schema');
+    expect(leaving).toBeGreaterThanOrEqual(0);
+    s.bodies.splice(leaving, 1);
+    expect(atlas.prepare(s)).toBe(true);
+    expect(atlas.sites).not.toBe(kept);
+    // A value that leads back to itself cannot be written as JSON.
+    for (const sites of [kept, atlas.sites])
+      expect(() => JSON.stringify(Array.from(sites.values()))).not.toThrow();
+  });
+  test('a helper belongs to the system of its planet, and a place of its own to itself', () => {
+    const atlas = new AtlasPositions();
+    atlas.prepare(buildDemoSnapshot(nowMs));
+    const at = (key: string) => {
+      const site = atlas.sites.get(key);
+      if (!site) throw new Error(`No place ${key}`);
+      return site;
+    };
+    expect(homeOf(at('world/moon-schema'), atlas.sites)).toBe(at('star/sys-nav'));
+    expect(homeOf(at('star/sys-nav'), atlas.sites)).toBe(at('star/sys-nav'));
+    expect(homeOf(at('galaxy/mach-orbital'), atlas.sites)).toBe(at('galaxy/mach-orbital'));
+  });
+  test('Center and a second click on a planet frame the same system as on its sun', () => {
+    const framed = (press: (h: ReturnType<typeof harness>) => void) => {
+      const h = harness();
+      h.props.selection = { kind: 'body', bodyId: 'moon-schema' };
+      h.draw();
+      press(h);
+      const { x, y, zoom } = h.props.camera;
+      return [x, y, zoom];
+    };
+    const sun = framed((h) => {
+      h.props.selection = system;
+      h.click('atlas-center');
+    });
+    expect(framed((h) => h.click('atlas-center'))).toEqual(sun);
+    expect(framed((h) => h.click('atlas-point-world/planet-arch', 2))).toEqual(sun);
+    expect(framed(() => undefined)).not.toEqual(sun);
   });
   test('helpers use the parent size scale, with clearance for a full revolution', () => {
     const s = buildDemoSnapshot(nowMs);
@@ -577,10 +626,10 @@ function harness() {
     orbitPhase: (body: Body) => (body.id === 'planet-arch' ? phase : 0),
   };
   const draw = () => view.render(props);
-  const click = (id: string) => {
+  const click = (id: string, count = 1) => {
     const element = findById(draw(), id);
     if (!element?.onClick) throw new Error(`Missing click ${id}`);
-    element.onClick({ click_count: 1 }, makeFakeContext());
+    element.onClick({ click_count: count }, makeFakeContext());
   };
   return {
     draw,

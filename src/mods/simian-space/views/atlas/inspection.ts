@@ -28,8 +28,9 @@ export const INSPECT_EDGE = SPACE.s10;
 export function inspect(
   p: SpatialProps,
   site: Site,
+  ancestor: Site | undefined,
   rate: Activity | undefined,
-  focus: (site: Site, cx: Context) => void,
+  center: (cx: Context) => void,
   children: Site[],
   upperLeft: boolean,
 ) {
@@ -88,8 +89,7 @@ export function inspect(
     panel.child(
       div().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().tooltip(text).child(text),
     );
-  if (site.parent) {
-    const ancestor = site.parent;
+  if (ancestor) {
     panel.child(
       button(t, {
         id: 'atlas-parent',
@@ -147,7 +147,7 @@ export function inspect(
     }
     panel.child(list);
   }
-  return panel.child(actions(p, site, focus));
+  return panel.child(actions(p, site, center));
 }
 
 export function detail(p: SpatialProps, site: Site, rate: Activity | undefined) {
@@ -197,7 +197,7 @@ export function detail(p: SpatialProps, site: Site, rate: Activity | undefined) 
 }
 
 /** Terminal and Focus keep their words; beside them Center and Tree shrink to icons. */
-function actions(p: SpatialProps, site: Site, center: (site: Site, cx: Context) => void) {
+function actions(p: SpatialProps, site: Site, center: (cx: Context) => void) {
   const { t } = p;
   const { source } = site;
   const body = 'role' in source ? source : null;
@@ -237,7 +237,7 @@ function actions(p: SpatialProps, site: Site, center: (site: Site, cx: Context) 
         icon: ICONS.center,
         label: body ? undefined : 'Center',
         tooltip: 'Center the map here',
-        onClick: (cx) => center(site, cx),
+        onClick: center,
       }).accessibility_label('Center the map here'),
     )
     .child(

@@ -127,8 +127,8 @@ export class DoorAtPlace {
 export function planetPaths(marks: ReadonlyMap<string, Mark>): Orbit[] {
   const paths: Orbit[] = [];
   for (const { site, x, y, radius } of marks.values()) {
-    const sun = site.parent?.target.kind === 'system' ? marks.get(site.parent.key) : undefined;
-    if (!sun) continue;
+    const sun = site.parentKey === null ? undefined : marks.get(site.parentKey);
+    if (sun?.site.target.kind !== 'system') continue;
     const lane = Math.hypot(x - sun.x, y - sun.y);
     const inner = Math.max(0, lane - radius);
     paths.push({ x: sun.x, y: sun.y, inner, outer: lane + radius });

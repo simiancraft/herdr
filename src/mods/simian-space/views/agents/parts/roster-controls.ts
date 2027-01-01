@@ -87,7 +87,6 @@ export function rosterControls(
             open: view.sortCursor !== null,
             onOpenChange: (open) => {
               view.sortCursor = open ? view.order : null;
-              view.onSortPressed?.();
             },
             items: orderKeys(enabled).map((key) => ({
               id: key,
