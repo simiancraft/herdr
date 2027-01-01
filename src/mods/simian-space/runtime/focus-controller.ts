@@ -7,6 +7,7 @@ import { placesOf } from '../model/agent-places.ts';
 import type { ActivationKeyToken } from '../model/focus/keys.ts';
 import {
   activationKeyToken,
+  isPageKey,
   keyToIntent,
   resolveEscapeLadder,
   SCOPED_KEY_BINDINGS,
@@ -65,6 +66,12 @@ interface CanvasTabFocusBridge {
   ) => 'moved' | 'leave-start' | 'leave-end' | 'none';
 }
 
+/** Charts and marks that a press gives the keyboard, on a page whose parts Tab does not reach. */
+interface PagePartFocus {
+  readonly hasFocus: () => boolean;
+  readonly clearFocus: () => void;
+}
+
 export interface FocusControllerDeps {
   agentsView?: AgentRosterView;
   getNav: () => NavState;
@@ -89,6 +96,7 @@ export interface FocusControllerDeps {
   onRetrySaveAgentUsage?: (cx: Context) => void;
   hasAgentUsageSaveFailure?: () => boolean;
   canvasFocus?: CanvasTabFocusBridge;
+  pageParts?: PagePartFocus;
 }
 
 /**
@@ -140,6 +148,17 @@ export class FocusController {
 
   focusRoot(): void {
     this.focusHandle?.focus();
+  }
+
+  /** A pressed part of the page gives the keyboard back; false when none holds it. */
+  takeFromPagePart(): boolean {
+    const { pageParts } = this.deps;
+    if (pageParts?.hasFocus() !== true) return false;
+    pageParts.clearFocus();
+    this.focusRoot();
+    this.lastRootFocused = true;
+    this.pointerFocused = false;
+    return true;
   }
 
   onInputFocus(kind: 'lane-search' | 'board-url'): void {
@@ -443,7 +462,7 @@ export class FocusController {
       }
     }
 
-    if (!this.ownsKeyboardFocus()) return;
+    if (!(this.takeFromPagePart() || this.ownsKeyboardFocus())) return;
     this.lastRootFocused = true;
     this.pointerFocused = false;
     this.deps.onResetClickSuppression();
@@ -497,9 +516,10 @@ export class FocusController {
         return;
       }
     }
-    if (!this.ownsKeyboardFocus()) return;
+    const fromPart = this.takeFromPagePart();
+    if (!(fromPart || this.ownsKeyboardFocus())) return;
     this.deps.onResetClickSuppression();
-    this.performEscape(this.isTextFieldFocused(), cx);
+    this.performEscape(!fromPart && this.isTextFieldFocused(), cx);
   }
 
   handleKeyUp(event: KeyEvent): void {
@@ -511,12 +531,13 @@ export class FocusController {
 
   handleKeyDown(event: KeyEvent, cx: Context): void {
     this.deps.onResetClickSuppression();
-    const textFieldFocused = this.isTextFieldFocused();
+    const nav = this.deps.getNav();
+    const fromPart = isPageKey(event.key) && this.takeFromPagePart();
+    const textFieldFocused = !fromPart && this.isTextFieldFocused();
     if (!textFieldFocused) {
       this.lastRootFocused = true;
       this.pointerFocused = false;
     }
-    const nav = this.deps.getNav();
     if (
       nav.camera.tab === 'agents' &&
       !textFieldFocused &&

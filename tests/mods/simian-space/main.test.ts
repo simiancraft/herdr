@@ -464,6 +464,90 @@ describe('SimianSpace main.ts integration behavior', () => {
     }
   });
 
+  describe('after a press in the row of planets', () => {
+    const NEXT = `${ROW}-next`;
+
+    /** Presses a part of the row in a narrow window, then gives one key to the page. */
+    function afterPress(press: (marks: readonly string[]) => readonly string[]) {
+      herdrMock.props = () => ({ demo: true });
+      const ticks: ((cx: unknown) => void)[] = [];
+      const cx = {
+        ...makeFakeContext(),
+        timer: {
+          every(ms: number, fn: (cx: unknown) => void) {
+            if (ms === 100) ticks.push(fn);
+            return { cancel: () => {} };
+          },
+        },
+      };
+      const view = new SimianSpace();
+      view.init({}, cx);
+      const click = (id: string) => {
+        const action = findById(view.render(), id)?.onClick;
+        if (!action) throw new Error(`Expected a clickable ${id}`);
+        action({ click_count: 1 }, cx);
+        for (const tick of ticks) tick(cx);
+      };
+      view.render().onSizeChange?.({ width: 700, height: 1180 }, cx);
+      click('nav-tree');
+      click('tree-system-sys-nav');
+      for (const id of press(markIds(view.render()).map((mark) => `${ROW}-mark-${mark}`))) {
+        click(id);
+      }
+      return { view, cx };
+    }
+
+    const presses = {
+      mark: (marks: readonly string[]) => marks.slice(-1),
+      arrow: () => ['system-rank-planet-arch', NEXT],
+      'mark and then an arrow': (marks: readonly string[]) => [...marks.slice(0, 1), NEXT],
+    };
+
+    for (const [name, press] of Object.entries(presses)) {
+      test(`Tab, Esc, Backspace, M, and the numbers work again: ${name}`, () => {
+        const shown = (key: string): RecordedNode => {
+          const { view, cx } = afterPress(press);
+          try {
+            // No press with the pointer shows the keyboard's own mark.
+            expect(findById(view.render(), 'keyboard-focus-mark')).toBeNull();
+            const root = view.render();
+            if (key === 'tab') root.onActions.get('simian-space:focus-next')?.({}, cx);
+            else if (key === 'escape') root.onActions.get('simian-space:escape')?.({}, cx);
+            else root.onKeyDown?.({ key }, cx);
+            return view.render();
+          } finally {
+            view.close(cx);
+          }
+        };
+        expect(findById(shown('tab'), 'keyboard-focus-mark')).not.toBeNull();
+        // A planet is chosen in each case, and Esc closes its panel first.
+        expect(findById(shown('no key'), 'inspector-body-scroll')).not.toBeNull();
+        expect(findById(shown('escape'), 'inspector-body-scroll')).toBeNull();
+        expect(planetRow(shown('backspace'))).toBeNull();
+        expect(planetRow(shown('2'))).toBeNull();
+        const motion = (root: RecordedNode) =>
+          collectText(findById(root, 'toggle-reduced-motion') as RecordedNode).join(' ');
+        expect(motion(shown('m'))).not.toBe(motion(shown('no key')));
+      });
+    }
+
+    test('left and right stay with a pressed mark', () => {
+      const { view, cx } = afterPress((marks) => marks.slice(-1));
+      try {
+        const before = JSON.stringify(
+          markIds(view.render()).map((id) => isInView(view.render(), id)),
+        );
+        view.render().onKeyDown?.({ key: 'left' }, cx);
+        expect(findById(view.render(), 'keyboard-focus-mark')).toBeNull();
+        expect(
+          JSON.stringify(markIds(view.render()).map((id) => isInView(view.render(), id))),
+        ).toBe(before);
+      } finally {
+        view.close(cx);
+      }
+    });
+  });
+
   test('the row is ordered anew once the window was hidden, and not before', () => {
     seedLiveLead();
     const lead = herdrMock.terminals()[0] as Record<string, unknown>;

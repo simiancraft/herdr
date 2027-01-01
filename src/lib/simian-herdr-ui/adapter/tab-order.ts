@@ -179,108 +179,21 @@ export function recordElementEscapeHandler(
  * Collects ordered tab-stop part addresses recorded beneath `zone`.
  */
 export function collectZoneTabStops(zone: unknown): readonly string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  const visit = (item: unknown): void => {
-    if (item === null || item === undefined || typeof item !== 'object') {
-      return;
-    }
-    if (Array.isArray(item)) {
-      for (const entry of item) {
-        visit(entry);
-      }
-      return;
-    }
-    const recorded = ELEMENT_TAB_STOPS.get(item);
-    if (recorded !== undefined) {
-      for (const addr of recorded) {
-        if (!seen.has(addr)) {
-          seen.add(addr);
-          out.push(addr);
-        }
-      }
-      return;
-    }
-    const childNodes = (item as { readonly childNodes?: unknown }).childNodes;
-    if (Array.isArray(childNodes)) {
-      for (const child of childNodes) {
-        visit(child);
-      }
-    }
-  };
-  visit(zone);
-  return out;
+  return [...collectRecorded(zone, ELEMENT_TAB_STOPS, false, new Set())];
 }
 
 /**
  * Collects open modal layer IDs recorded beneath `zone`.
  */
 export function collectZoneModalIds(zone: unknown): readonly string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  const visit = (item: unknown): void => {
-    if (item === null || item === undefined || typeof item !== 'object') {
-      return;
-    }
-    if (Array.isArray(item)) {
-      for (const entry of item) {
-        visit(entry);
-      }
-      return;
-    }
-    const recorded = ELEMENT_MODAL_IDS.get(item);
-    if (recorded !== undefined) {
-      for (const id of recorded) {
-        if (!seen.has(id)) {
-          seen.add(id);
-          out.push(id);
-        }
-      }
-    }
-    const childNodes = (item as { readonly childNodes?: unknown }).childNodes;
-    if (Array.isArray(childNodes)) {
-      for (const child of childNodes) {
-        visit(child);
-      }
-    }
-  };
-  visit(zone);
-  return out;
+  return [...collectRecorded(zone, ELEMENT_MODAL_IDS, true, new Set())];
 }
 
 /**
  * Collects `Escape` callbacks recorded beneath `zone` (surface before trigger).
  */
 export function collectZoneEscapeHandlers(zone: unknown): readonly (() => boolean)[] {
-  const out: (() => boolean)[] = [];
-  const visit = (item: unknown): void => {
-    if (item === null || item === undefined || typeof item !== 'object') {
-      return;
-    }
-    if (Array.isArray(item)) {
-      for (const entry of item) {
-        visit(entry);
-      }
-      return;
-    }
-    const recorded = ELEMENT_ESCAPE_HANDLERS.get(item);
-    if (recorded !== undefined) {
-      for (const fn of recorded) {
-        if (!out.includes(fn)) {
-          out.push(fn);
-        }
-      }
-      return;
-    }
-    const childNodes = (item as { readonly childNodes?: unknown }).childNodes;
-    if (Array.isArray(childNodes)) {
-      for (const child of childNodes) {
-        visit(child);
-      }
-    }
-  };
-  visit(zone);
-  return out;
+  return [...collectRecorded(zone, ELEMENT_ESCAPE_HANDLERS, false, new Set())];
 }
 
 /**
@@ -729,4 +642,26 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
       activeFocusAddress = null;
     },
   };
+}
+
+// Every part of every render comes through here. At the top level: a local function that calls
+// itself is freed only in a clean-up of the engine, which can stop a render.
+function collectRecorded<T>(
+  item: unknown,
+  recorded: WeakMap<object, readonly T[]>,
+  belowRecorded: boolean,
+  found: Set<T>,
+): Set<T> {
+  if (item === null || typeof item !== 'object') return found;
+  if (Array.isArray(item)) {
+    for (const entry of item) collectRecorded(entry, recorded, belowRecorded, found);
+    return found;
+  }
+  const own = recorded.get(item);
+  for (const value of own ?? []) found.add(value);
+  if (own !== undefined && !belowRecorded) return found;
+  const { childNodes } = item as { readonly childNodes?: unknown };
+  return Array.isArray(childNodes)
+    ? collectRecorded(childNodes, recorded, belowRecorded, found)
+    : found;
 }

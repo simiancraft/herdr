@@ -5,7 +5,11 @@
  */
 
 import { type Context, div, type NativeElement } from 'gpui-kit';
-import { createKitHost, type KitHost } from '../../../lib/simian-herdr-ui/adapter/host.ts';
+import {
+  createKitHost,
+  formatPartAddress,
+  type KitHost,
+} from '../../../lib/simian-herdr-ui/adapter/host.ts';
 import type { KitRenderContext } from '../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import type { TrendPoint } from '../../../lib/simian-herdr-ui/behaviors/trend-geometry.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
@@ -52,6 +56,8 @@ export interface SystemDayOptions {
   readonly unsaved: () => readonly HistoryDayRecord[];
   readonly trails: TrailSource;
   readonly load?: (nowMs: number) => Promise<readonly HistoryDayRecord[]>;
+  /** Gives the keyboard of a pressed part back to the window. */
+  readonly returnKeys?: () => void;
 }
 
 export interface SystemSceneInput {
@@ -195,16 +201,18 @@ export class SystemDayView {
       this.ask(planetId, !arrives);
     }
     const byId = new Map(planets.map((body) => [body.id, body]));
+    const rowId = `system-row-${scope}`;
     return {
       planets: order.ids.flatMap((id) => byId.get(id) ?? []),
       styles,
       band: this.band(planets, day, input),
       row: {
-        id: `system-row-${scope}`,
+        id: rowId,
         context: this.context(input.reducedMotion),
         reveal: this.asks !== null && order.ids.includes(this.asks.id) ? this.asks : null,
         onMove: () => {
           this.readingMoved = true;
+          this.returnKeysOfArrow(rowId);
         },
         ink: ({ color }) => this.lineInk(color),
       },
@@ -219,6 +227,22 @@ export class SystemDayView {
         });
       },
     };
+  }
+
+  /** A pressed chart or mark holds the keyboard. */
+  hasFocus(): boolean {
+    return this.host.hasFocusedPart();
+  }
+
+  clearFocus(): void {
+    this.host.clearFocus();
+  }
+
+  // An arrow leaves at the end of the row, and a focus that leaves with it would end every key.
+  private returnKeysOfArrow(rowId: string): void {
+    const focused = this.host.focusedPartAddress();
+    const arrows = ['previous', 'next'].map((slot) => formatPartAddress(rowId, slot, ''));
+    if (focused !== null && arrows.includes(focused)) this.options.returnKeys?.();
   }
 
   /** The band and the height it takes. */

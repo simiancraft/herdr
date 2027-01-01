@@ -77,15 +77,7 @@ export class FilterGraph {
       } else attrs[key] = field.result;
     }
     const node = element(kind, attrs, children);
-    const checkInputs = (entry: Element): void => {
-      for (const key of ['in', 'in2']) {
-        const value = entry.attributes[key];
-        if (value !== undefined && this.names.has(value) === false)
-          throw new Error(`Missing input: ${value}`);
-      }
-      entry.children.forEach(checkInputs);
-    };
-    checkInputs(node);
+    checkInputs(node, this.names);
     const result = attrs.result;
     if (result !== undefined) {
       if (result.length === 0 || this.names.has(result))
@@ -97,4 +89,15 @@ export class FilterGraph {
     this.handles.add(field);
     return field;
   }
+}
+
+// At the top level: the engine frees a local function that calls itself only in a clean-up,
+// and a clean-up in the middle of a render can pass Herdr's time limit.
+function checkInputs(entry: Element, names: ReadonlySet<string>): void {
+  for (const key of ['in', 'in2']) {
+    const value = entry.attributes[key];
+    if (value !== undefined && names.has(value) === false)
+      throw new Error(`Missing input: ${value}`);
+  }
+  for (const child of entry.children) checkInputs(child, names);
 }

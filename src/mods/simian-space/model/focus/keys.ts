@@ -98,6 +98,12 @@ export function activationKeyToken(key: string): ActivationKeyToken | null {
   return key === 'enter' ? 'enter' : 'space';
 }
 
+/** Keys that mean the same wherever the focus is on a page: the views, Motion, and the way back. */
+export function isPageKey(key: string): boolean {
+  const kind = KEY_INTENT_TABLE.get(key)?.kind;
+  return kind === 'shortcut' || kind === 'back';
+}
+
 /** Maps a raw host key event + context into one closed `KeyIntent`. */
 export function keyToIntent(key: string, isHeld: boolean, context: KeyIntentContext): KeyIntent {
   const entry = KEY_INTENT_TABLE.get(key);

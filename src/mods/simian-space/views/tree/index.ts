@@ -138,13 +138,18 @@ export class TreeView {
           }),
         );
       }
-      for (const child of node.children) draw(child);
     };
-    for (const root of forest.roots) draw(root);
+    for (const root of forest.roots) for (const node of withAllBelow(root)) draw(node);
     if (selected) canvas.child(trail(p, forest, path, selected));
     else if (!forest.polar) jumps(canvas, p, forest);
     return canvas;
   }
+}
+
+// At the top level: a local function that calls itself is freed only in a clean-up of the
+// engine, and a clean-up in the middle of a render can pass Herdr's time limit.
+function withAllBelow(node: Branch): Branch[] {
+  return [node, ...node.children.flatMap(withAllBelow)];
 }
 
 function jumps(canvas: NativeElement, p: SpatialProps, forest: Forest) {
