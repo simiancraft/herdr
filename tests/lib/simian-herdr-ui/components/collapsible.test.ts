@@ -6,17 +6,15 @@ await setupKitTestEnv();
 const { collapsiblePrimitive, createCollapsibleController, renderCollapsible } = await import(
   '../../../../src/lib/simian-herdr-ui/components/collapsible/collapsible.ts'
 );
-const { COLLAPSIBLE_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/collapsible/scene.ts'
-);
 const { resolvePartStyle } = await import('../../../../src/lib/simian-herdr-ui/skins/contract.ts');
 const { NEUTRAL_SKIN } = await import('../../../../src/lib/simian-herdr-ui/skins/neutral.ts');
 const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
 const { checkPattern } = await import(
   '../../../../src/lib/simian-herdr-ui/testing/check-pattern.ts'
 );
-const { attrOfNode, findDuplicateIds, findNodeById, findNodesBySlot, readLastCallArg, roleOfNode } =
-  await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
+const { attrOfNode, findNodeById, findNodesBySlot, readLastCallArg, roleOfNode } = await import(
+  '../../../../src/lib/simian-herdr-ui/testing/tree.ts'
+);
 
 describe('components/collapsible', () => {
   test('passes WAI-ARIA disclosure pattern check in closed, open, and keepMounted configurations', () => {
@@ -325,15 +323,6 @@ describe('components/collapsible', () => {
         expect(titleNode.calls.some((call) => call.method === 'truncate')).toBe(true);
       }
     } finally {
-      view.dispose();
-    }
-  });
-
-  test('renders every scene in COLLAPSIBLE_CATALOGUE_ENTRY cleanly with unique IDs', () => {
-    for (const scene of COLLAPSIBLE_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
       view.dispose();
     }
   });

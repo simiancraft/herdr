@@ -18,7 +18,6 @@ const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/s
 const {
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   gpuiRoleOfNode,
   readLastCallArg,
@@ -365,7 +364,7 @@ describe('components/popover', () => {
     }
   });
 
-  test('applies neutral skin tokens and renders all POPOVER_CATALOGUE_ENTRY scenes cleanly across regular and compact densities', () => {
+  test('applies neutral skin tokens', () => {
     const tokens = resolveKitTokens();
 
     const compactSurface = resolvePartStyle(NEUTRAL_SKIN, tokens, {
@@ -409,18 +408,6 @@ describe('components/popover', () => {
     expect(POPOVER_CATALOGUE_ENTRY.title).toBe('Popover');
     expect(POPOVER_CATALOGUE_ENTRY.category).toBe('layers-and-collections');
     expect(POPOVER_CATALOGUE_ENTRY.scenes.length).toBe(3);
-
-    for (const density of ['regular', 'compact'] as const) {
-      for (const scene of POPOVER_CATALOGUE_ENTRY.scenes) {
-        const view = mountKit((ctx) => scene.render(ctx), { density });
-        try {
-          expect(view.root().childNodes.length).toBeGreaterThan(0);
-          expect(findDuplicateIds(view.root())).toEqual([]);
-        } finally {
-          view.dispose();
-        }
-      }
-    }
   });
 
   test('omits floating surface while anchorVisible is false and restores it when scrolled into view', () => {

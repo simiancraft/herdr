@@ -9,13 +9,9 @@ const {
   paginationPrimitive,
   renderPagination,
 } = await import('../../../../src/lib/simian-herdr-ui/components/pagination/pagination.ts');
-const { PAGINATION_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/pagination/scene.ts'
-);
 const {
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   findNodesBySlot,
   isNodeDisabled,
@@ -178,14 +174,5 @@ describe('components/pagination', () => {
     pending.click('pg-pend-next');
     expect(attrOfNode(pending.root(), 'data-page')).toBe('5');
     pending.dispose();
-  });
-
-  test('renders every scene in PAGINATION_CATALOGUE_ENTRY cleanly with unique IDs', () => {
-    for (const scene of PAGINATION_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
-      view.dispose();
-    }
   });
 });

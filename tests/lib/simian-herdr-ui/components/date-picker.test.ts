@@ -24,7 +24,6 @@ const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/s
 const {
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   gpuiRoleOfNode,
   readLastCallArg,
@@ -409,7 +408,7 @@ describe('components/date-picker', () => {
     }
   });
 
-  test('applies neutral skin tokens and renders every DATE_PICKER_CATALOGUE_ENTRY scene cleanly across densities', () => {
+  test('applies neutral skin tokens', () => {
     const tokens = resolveKitTokens();
     const surfaceStyle = resolvePartStyle(NEUTRAL_SKIN, tokens, {
       component: 'date-picker',
@@ -432,17 +431,5 @@ describe('components/date-picker', () => {
     expect(DATE_PICKER_CATALOGUE_ENTRY.title).toBe('Date Picker');
     expect(DATE_PICKER_CATALOGUE_ENTRY.category).toBe('layers-and-collections');
     expect(DATE_PICKER_CATALOGUE_ENTRY.scenes.length).toBe(3);
-
-    for (const density of ['regular', 'compact'] as const) {
-      for (const scene of DATE_PICKER_CATALOGUE_ENTRY.scenes) {
-        const view = mountKit((ctx) => scene.render(ctx), { density });
-        try {
-          expect(view.root().childNodes.length).toBeGreaterThan(0);
-          expect(findDuplicateIds(view.root())).toEqual([]);
-        } finally {
-          view.dispose();
-        }
-      }
-    }
   });
 });

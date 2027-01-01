@@ -476,21 +476,10 @@ describe('components/radar-chart', () => {
     }
   });
 
-  test('renders every catalogue scene in regular and compact density with zero duplicate IDs', () => {
+  test('is listed in the catalogue', () => {
     expect(RADAR_CHART_CATALOGUE_ENTRY.id).toBe('radar-chart');
     expect(RADAR_CHART_CATALOGUE_ENTRY.title).toBe('Radar Chart');
     expect(RADAR_CHART_CATALOGUE_ENTRY.category).toBe('canvas-and-charts');
     expect(RADAR_CHART_CATALOGUE_ENTRY.scenes.length).toBe(3);
-
-    for (const scene of RADAR_CHART_CATALOGUE_ENTRY.scenes) {
-      for (const density of ['regular', 'compact'] as const) {
-        const view = mountKit((ctx) => scene.render({ ...ctx, density }));
-        try {
-          expect(findDuplicateIds(view.root())).toEqual([]);
-        } finally {
-          view.dispose();
-        }
-      }
-    }
   });
 });

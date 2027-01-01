@@ -10,15 +10,8 @@ const { LABEL_VALUE_CATALOGUE_ENTRY } = await import(
   '../../../../src/lib/simian-herdr-ui/components/label-value/scene.ts'
 );
 const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
-const {
-  attrOfNode,
-  collectNodeText,
-  findDuplicateIds,
-  findNodesBySlot,
-  readLastCallArg,
-  roleOfNode,
-  tabStopInfoOf,
-} = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
+const { attrOfNode, collectNodeText, findNodesBySlot, readLastCallArg, roleOfNode, tabStopInfoOf } =
+  await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 describe('components/label-value', () => {
   test('renders inline telemetry row with glyph, soft caption, end-aligned truncating value, and caption unit', () => {
@@ -256,7 +249,7 @@ describe('components/label-value', () => {
     }
   });
 
-  test('syncs primitive API and renders every scene in LABEL_VALUE_CATALOGUE_ENTRY without duplicate IDs', () => {
+  test('syncs primitive API', () => {
     const inst = labelValuePrimitive.create({
       id: 'lv-api',
       label: 'Temp',
@@ -291,14 +284,5 @@ describe('components/label-value', () => {
     inst.destroy();
 
     expect(LABEL_VALUE_CATALOGUE_ENTRY.category).toBe('basics');
-    for (const scene of LABEL_VALUE_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(view.root().childNodes.length).toBeGreaterThan(0);
-        expect(findDuplicateIds(view.root())).toEqual([]);
-      } finally {
-        view.dispose();
-      }
-    }
   });
 });

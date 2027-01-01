@@ -31,7 +31,6 @@ const {
   attrOfNode,
   collectNodeText,
   findAllNodes,
-  findDuplicateIds,
   findNodeById,
   findNodesByRole,
   gpuiRoleOfNode,
@@ -464,7 +463,7 @@ describe('components/autocomplete', () => {
     }
   });
 
-  test('applies neutral skin tokens and renders all AUTOCOMPLETE_CATALOGUE_ENTRY scenes cleanly across densities', () => {
+  test('applies neutral skin tokens', () => {
     const tokens = resolveKitTokens();
     const highlightedRow = resolvePartStyle(NEUTRAL_SKIN, tokens, {
       component: 'autocomplete',
@@ -485,17 +484,5 @@ describe('components/autocomplete', () => {
     expect(AUTOCOMPLETE_CATALOGUE_ENTRY.title).toBe('Autocomplete');
     expect(AUTOCOMPLETE_CATALOGUE_ENTRY.category).toBe('layers-and-collections');
     expect(AUTOCOMPLETE_CATALOGUE_ENTRY.scenes.length).toBe(3);
-
-    for (const density of ['regular', 'compact'] as const) {
-      for (const scene of AUTOCOMPLETE_CATALOGUE_ENTRY.scenes) {
-        const view = mountKit((ctx) => scene.render(ctx), { density });
-        try {
-          expect(view.root().childNodes.length).toBeGreaterThan(0);
-          expect(findDuplicateIds(view.root())).toEqual([]);
-        } finally {
-          view.dispose();
-        }
-      }
-    }
   });
 });

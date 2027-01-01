@@ -8,8 +8,12 @@ const { KIT_CATALOGUE, KIT_CATALOGUE_BY_ID } = await import(
   '../../../src/lib/simian-herdr-ui/catalogue.ts'
 );
 const { defineSkin } = await import('../../../src/lib/simian-herdr-ui/skins/contract.ts');
+const { NEUTRAL_SKIN } = await import('../../../src/lib/simian-herdr-ui/skins/neutral.ts');
 const { SIMIAN_SPACE_SKIN } = await import(
   '../../../src/lib/simian-herdr-ui/skins/simian-space/skin.ts'
+);
+const { resolveKitTokens, simianSpaceTokens } = await import(
+  '../../../src/lib/simian-herdr-ui/skins/tokens.ts'
 );
 const { renderKitchenSink } = await import('../../../src/lib/simian-herdr-ui/kitchen-sink.ts');
 const { collectNodeText, findAllNodes, findDuplicateIds, findNodeById } = await import(
@@ -17,7 +21,7 @@ const { collectNodeText, findAllNodes, findDuplicateIds, findNodeById } = await 
 );
 
 describe('catalogue & kitchen-sink', () => {
-  test('KIT_CATALOGUE contains unique entries, unique scene IDs, and zero duplicate element IDs', () => {
+  test('KIT_CATALOGUE contains unique entries and unique scene IDs', () => {
     expect(KIT_CATALOGUE.length).toBeGreaterThanOrEqual(3);
     expect(KIT_CATALOGUE_BY_ID.size).toBe(KIT_CATALOGUE.length);
 
@@ -32,6 +36,37 @@ describe('catalogue & kitchen-sink', () => {
       }
     }
   });
+
+  test.each([
+    ['neutral', NEUTRAL_SKIN, resolveKitTokens()],
+    ['simian-space', SIMIAN_SPACE_SKIN, simianSpaceTokens()],
+  ] as const)(
+    'every scene of every entry draws something, with no element ID twice, in each density and without one (%s)',
+    (_skinName, skin, tokens) => {
+      const empty: string[] = [];
+      const doubled: string[] = [];
+      for (const entry of KIT_CATALOGUE) {
+        for (const scene of entry.scenes) {
+          for (const density of ['regular', 'compact', undefined] as const) {
+            const view = mountKit((ctx) => scene.render(ctx), { skin, tokens, density });
+            try {
+              const root = view.root();
+              const place = `${entry.id}/${scene.id} ${density ?? 'no density'}`;
+              if (root.childNodes.length === 0) empty.push(place);
+              const ids = findDuplicateIds(root);
+              if (ids.length > 0) doubled.push(`${place}: ${ids.join(', ')}`);
+            } finally {
+              view.dispose();
+            }
+          }
+        }
+      }
+
+      expect(empty).toEqual([]);
+      expect(doubled).toEqual([]);
+    },
+    30_000,
+  );
 
   test('renderKitchenSink renders host diagnostics, headless vs skinned badges, density switch, and jump filters', () => {
     const view = mountKit((ctx) =>

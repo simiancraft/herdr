@@ -15,7 +15,6 @@ const {
   accessibleNameOf,
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   findNodesBySlot,
   gpuiRoleOfNode,
@@ -304,7 +303,7 @@ describe('components/alert', () => {
     }
   });
 
-  test('syncs primitive API state and renders all scenes in ALERT_CATALOGUE_ENTRY without duplicate IDs', () => {
+  test('syncs primitive API state', () => {
     const inst = alertPrimitive.create({ id: 'alert-sync', tone: 'info' });
     expect(inst.api.getRole()).toBe('status');
     expect(inst.api.getTone()).toBe('info');
@@ -319,14 +318,5 @@ describe('components/alert', () => {
     inst.destroy();
 
     expect(ALERT_CATALOGUE_ENTRY.category).toBe('basics');
-    for (const scene of ALERT_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(view.root().childNodes.length).toBeGreaterThan(0);
-        expect(findDuplicateIds(view.root())).toEqual([]);
-      } finally {
-        view.dispose();
-      }
-    }
   });
 });

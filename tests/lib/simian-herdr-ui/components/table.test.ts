@@ -33,7 +33,6 @@ const {
   attrOfNode,
   buildParentMap,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   findNodesByRole,
   findNodesBySlot,
@@ -502,7 +501,7 @@ describe('components/table', () => {
     }
   });
 
-  test('registers TABLE_CATALOGUE_ENTRY and renders all scenes cleanly across regular and compact densities', () => {
+  test('registers TABLE_CATALOGUE_ENTRY and resolves its neutral row heights', () => {
     const tokens = simianSpaceTokens();
     expect(TABLE_CATALOGUE_ENTRY.id).toBe('table');
     expect(TABLE_CATALOGUE_ENTRY.title).toBe('Table');
@@ -552,17 +551,5 @@ describe('components/table', () => {
         variant: 'single-compact',
       }).minHeight,
     ).toBe(32);
-
-    for (const density of ['regular', 'compact'] as const) {
-      for (const scene of TABLE_CATALOGUE_ENTRY.scenes) {
-        const view = mountKit((ctx) => scene.render(ctx), { density, tokens });
-        try {
-          expect(view.root().childNodes.length).toBeGreaterThan(0);
-          expect(findDuplicateIds(view.root())).toEqual([]);
-        } finally {
-          view.dispose();
-        }
-      }
-    }
   });
 });

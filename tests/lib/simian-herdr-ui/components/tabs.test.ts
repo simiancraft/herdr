@@ -8,14 +8,12 @@ await setupKitTestEnv();
 const { createTabsController, renderTabs, tabsPrimitive } = await import(
   '../../../../src/lib/simian-herdr-ui/components/tabs/tabs.ts'
 );
-const { TABS_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/tabs/scene.ts'
-);
 const { checkPattern } = await import(
   '../../../../src/lib/simian-herdr-ui/testing/check-pattern.ts'
 );
-const { attrOfNode, findDuplicateIds, findNodeById, findNodesBySlot, readLastCallArg } =
-  await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
+const { attrOfNode, findNodeById, findNodesBySlot, readLastCallArg } = await import(
+  '../../../../src/lib/simian-herdr-ui/testing/tree.ts'
+);
 
 describe('components/tabs', () => {
   test('passes WAI-ARIA tabs pattern check in horizontal, manual, vertical, and keepMounted modes', () => {
@@ -264,15 +262,6 @@ describe('components/tabs', () => {
       expect(tabsPrimitive.definitionName).toBe('tabs');
     } finally {
       controlledView.dispose();
-    }
-  });
-
-  test('renders every scene in TABS_CATALOGUE_ENTRY cleanly without duplicate IDs', () => {
-    for (const scene of TABS_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
-      view.dispose();
     }
   });
 });

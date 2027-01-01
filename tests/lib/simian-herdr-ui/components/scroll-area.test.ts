@@ -4,23 +4,14 @@ import { makeFakeContext, mountKit, setupKitTestEnv } from '../standin.ts';
 await setupKitTestEnv();
 
 const { div } = await import('gpui-kit');
-const { SCROLL_AREA_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/scroll-area/scene.ts'
-);
 const {
   computeScrollThumbMetrics,
   createScrollAreaController,
   renderScrollArea,
   scrollAreaPrimitive,
 } = await import('../../../../src/lib/simian-herdr-ui/components/scroll-area/scroll-area.ts');
-const {
-  attrOfNode,
-  collectNodeText,
-  findDuplicateIds,
-  findNodeById,
-  findNodesBySlot,
-  readLastCallArg,
-} = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
+const { attrOfNode, collectNodeText, findNodeById, findNodesBySlot, readLastCallArg } =
+  await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 describe('components/scroll-area', () => {
   test('computeScrollThumbMetrics calculates proportional thumb length, min clamp, and scroll-end bounds deterministically', () => {
@@ -191,14 +182,5 @@ describe('components/scroll-area', () => {
     disabled.pressKey('End');
     expect(attrOfNode(disabled.root(), 'data-scroll-offset')).toBe('50');
     disabled.dispose();
-  });
-
-  test('renders every scene in SCROLL_AREA_CATALOGUE_ENTRY cleanly with unique IDs', () => {
-    for (const scene of SCROLL_AREA_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
-      view.dispose();
-    }
   });
 });

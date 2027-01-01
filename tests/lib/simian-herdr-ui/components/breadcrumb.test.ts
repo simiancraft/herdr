@@ -6,9 +6,6 @@ await setupKitTestEnv();
 const { breadcrumbPrimitive, renderBreadcrumb } = await import(
   '../../../../src/lib/simian-herdr-ui/components/breadcrumb/breadcrumb.ts'
 );
-const { BREADCRUMB_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/breadcrumb/scene.ts'
-);
 const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
 const {
   attrOfNode,
@@ -389,7 +386,7 @@ describe('components/breadcrumb', () => {
     }
   });
 
-  test('syncs primitive options and renders every scene in BREADCRUMB_CATALOGUE_ENTRY without duplicate IDs', () => {
+  test('syncs primitive options', () => {
     const inst = breadcrumbPrimitive.create({
       id: 'bc-sync',
       items: [
@@ -419,15 +416,5 @@ describe('components/breadcrumb', () => {
     expect(inst.api.getLastActivatedId()).toBe('a');
     expect(inst.api.activate('d')).toBe(false);
     inst.destroy();
-
-    for (const scene of BREADCRUMB_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(view.root().childNodes.length).toBeGreaterThan(0);
-        expect(findDuplicateIds(view.root())).toEqual([]);
-      } finally {
-        view.dispose();
-      }
-    }
   });
 });

@@ -14,7 +14,6 @@ const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/s
 const {
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   findNodesBySlot,
   readLastCallArg,
@@ -218,7 +217,7 @@ describe('components/empty-state', () => {
     }
   });
 
-  test('syncs primitive options and renders every EMPTY_STATE_CATALOGUE_ENTRY scene cleanly', () => {
+  test('syncs primitive options', () => {
     const inst = emptyStatePrimitive.create({
       id: 'empty-sync',
       heading: 'No items',
@@ -243,15 +242,5 @@ describe('components/empty-state', () => {
 
     expect(EMPTY_STATE_CATALOGUE_ENTRY.category).toBe('basics');
     expect(EMPTY_STATE_CATALOGUE_ENTRY.parts).toEqual(['root', 'heading', 'reason', 'action']);
-
-    for (const scene of EMPTY_STATE_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(view.root().childNodes.length).toBeGreaterThan(0);
-        expect(findDuplicateIds(view.root())).toEqual([]);
-      } finally {
-        view.dispose();
-      }
-    }
   });
 });

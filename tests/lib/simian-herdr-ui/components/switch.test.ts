@@ -3,9 +3,6 @@ import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
-const { SWITCH_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/switch/scene.ts'
-);
 const { createSwitchController, renderSwitch, switchPrimitive } = await import(
   '../../../../src/lib/simian-herdr-ui/components/switch/switch.ts'
 );
@@ -98,14 +95,6 @@ describe('components/switch', () => {
     roView.click('sw-ro');
     expect(attrOfNode(roView.root(), 'aria-checked')).toBe('true');
     roView.dispose();
-  });
-
-  test('renders every scene in SWITCH_CATALOGUE_ENTRY cleanly', () => {
-    for (const scene of SWITCH_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      view.dispose();
-    }
   });
 
   test('toggles once when Space is held for 300 ms or 700 ms with auto-repeat before release, and still responds to mouse clicks', async () => {

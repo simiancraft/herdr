@@ -3,14 +3,12 @@ import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
-const { SPINNER_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/spinner/scene.ts'
-);
 const { renderSpinner, spinnerPrimitive } = await import(
   '../../../../src/lib/simian-herdr-ui/components/spinner/spinner.ts'
 );
-const { attrOfNode, collectNodeText, findAllNodes, findDuplicateIds, findNodesBySlot, roleOfNode } =
-  await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
+const { attrOfNode, collectNodeText, findAllNodes, findNodesBySlot, roleOfNode } = await import(
+  '../../../../src/lib/simian-herdr-ui/testing/tree.ts'
+);
 
 describe('components/spinner', () => {
   test('uses animated frames when motion is allowed, static arc when reducedMotion is true, and never implies a percentage', () => {
@@ -66,14 +64,5 @@ describe('components/spinner', () => {
     expect(attrOfNode(disabled.root(), 'aria-disabled')).toBe('true');
     expect(collectNodeText(disabled.root())).toContain('Waiting');
     disabled.dispose();
-  });
-
-  test('renders every scene in SPINNER_CATALOGUE_ENTRY cleanly with unique IDs', () => {
-    for (const scene of SPINNER_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
-      view.dispose();
-    }
   });
 });

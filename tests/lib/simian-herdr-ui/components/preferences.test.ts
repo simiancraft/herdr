@@ -431,22 +431,16 @@ describe('components/preferences', () => {
     expect(disInst.api.setActiveGroup('network')).toBe(false);
   });
 
-  test('renders all catalogue scenes cleanly in regular and compact density within the skin-part budget', () => {
+  test('the regular catalogue scenes stay within the skin-part budget', () => {
     let regularSceneSkinParts = 0;
 
     for (const scene of PREFERENCES_CATALOGUE_ENTRY.scenes) {
-      for (const density of ['regular', 'compact'] as const) {
-        const view = mountKit((ctx) => scene.render({ ...ctx, density }));
-        try {
-          const root = view.root();
-          expect(findDuplicateIds(root)).toEqual([]);
-          if (density === 'regular') {
-            const parts = findAllNodes(root).filter((n) => getPartMeta(n) !== undefined);
-            regularSceneSkinParts += parts.length;
-          }
-        } finally {
-          view.dispose();
-        }
+      const view = mountKit((ctx) => scene.render({ ...ctx, density: 'regular' }));
+      try {
+        const parts = findAllNodes(view.root()).filter((n) => getPartMeta(n) !== undefined);
+        regularSceneSkinParts += parts.length;
+      } finally {
+        view.dispose();
       }
     }
 

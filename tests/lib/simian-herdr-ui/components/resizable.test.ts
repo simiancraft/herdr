@@ -8,15 +8,11 @@ await setupKitTestEnv();
 const { createResizableController, renderResizable, resizablePrimitive } = await import(
   '../../../../src/lib/simian-herdr-ui/components/resizable/resizable.ts'
 );
-const { RESIZABLE_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/resizable/scene.ts'
-);
 const { NEUTRAL_SKIN } = await import('../../../../src/lib/simian-herdr-ui/skins/neutral.ts');
 const { resolvePartStyle } = await import('../../../../src/lib/simian-herdr-ui/skins/contract.ts');
 const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
 const {
   attrOfNode,
-  findDuplicateIds,
   findNodeById,
   findNodesBySlot,
   isNodeDisabled,
@@ -442,18 +438,6 @@ describe('components/resizable', () => {
       expect(resolvedDisabledGrip.active).toBeUndefined();
     } finally {
       disabledView.dispose();
-    }
-  });
-
-  test('renders every scene in RESIZABLE_CATALOGUE_ENTRY cleanly without duplicate IDs', () => {
-    for (const scene of RESIZABLE_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(view.root().childNodes.length).toBeGreaterThan(0);
-        expect(findDuplicateIds(view.root())).toEqual([]);
-      } finally {
-        view.dispose();
-      }
     }
   });
 });

@@ -13,9 +13,6 @@ import type {
   ChartTooltipSeriesRow,
 } from '../../../../src/lib/simian-herdr-ui/components/chart-tooltip/chart-tooltip.ts';
 
-const { CHART_TOOLTIP_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/chart-tooltip/scene.ts'
-);
 const { collectNodeText, findDuplicateIds, findNodeById, readLastCallArg } = await import(
   '../../../../src/lib/simian-herdr-ui/testing/tree.ts'
 );
@@ -117,7 +114,7 @@ describe('components/chart-tooltip', () => {
     }
   });
 
-  test('omits card contents when open is false and renders all catalogue scenes cleanly', () => {
+  test('omits card contents when open is false', () => {
     const closed = mountKit((ctx) =>
       renderChartTooltip(ctx, {
         id: 'ct-closed',
@@ -131,17 +128,6 @@ describe('components/chart-tooltip', () => {
       expect(findNodeById(closed.root(), 'ct-closed-title')).toBeNull();
     } finally {
       closed.dispose();
-    }
-
-    for (const scene of CHART_TOOLTIP_CATALOGUE_ENTRY.scenes) {
-      for (const density of ['regular', 'compact'] as const) {
-        const view = mountKit((ctx) => scene.render({ ...ctx, density }));
-        try {
-          expect(findDuplicateIds(view.root())).toEqual([]);
-        } finally {
-          view.dispose();
-        }
-      }
     }
   });
 });

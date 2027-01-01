@@ -32,7 +32,6 @@ const { checkPattern } = await import(
 const {
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   gpuiRoleOfNode,
   readLastCallArg,
@@ -445,7 +444,7 @@ describe('components/hover-card', () => {
     }
   });
 
-  test('renders all catalogue scenes across regular and compact densities with zero duplicate IDs and resolves neutral skin density metrics', () => {
+  test('resolves neutral skin density metrics', () => {
     const tokens = resolveKitTokens();
     const compactSurface = resolvePartStyle(NEUTRAL_SKIN, tokens, {
       component: 'hover-card',
@@ -465,17 +464,5 @@ describe('components/hover-card', () => {
     expect(HOVER_CARD_CATALOGUE_ENTRY.id).toBe('hover-card');
     expect(HOVER_CARD_CATALOGUE_ENTRY.category).toBe('layers-and-collections');
     expect(HOVER_CARD_CATALOGUE_ENTRY.scenes.length).toBe(3);
-
-    for (const density of ['regular', 'compact'] as const) {
-      for (const scene of HOVER_CARD_CATALOGUE_ENTRY.scenes) {
-        const view = mountKit((ctx) => scene.render(ctx), { density });
-        try {
-          expect(view.root().childNodes.length).toBeGreaterThan(0);
-          expect(findDuplicateIds(view.root())).toEqual([]);
-        } finally {
-          view.dispose();
-        }
-      }
-    }
   });
 });

@@ -6,19 +6,9 @@ await setupKitTestEnv();
 const { renderSeparator, separatorPrimitive } = await import(
   '../../../../src/lib/simian-herdr-ui/components/separator/separator.ts'
 );
-const { SEPARATOR_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/separator/scene.ts'
-);
 const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
-const {
-  attrOfNode,
-  collectNodeText,
-  findDuplicateIds,
-  findNodesBySlot,
-  readLastCallArg,
-  roleOfNode,
-  tabStopInfoOf,
-} = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
+const { attrOfNode, collectNodeText, findNodesBySlot, readLastCallArg, roleOfNode, tabStopInfoOf } =
+  await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 describe('components/separator', () => {
   test('renders horizontal and vertical orientations with aria-orientation and non-focusable root', () => {
@@ -240,7 +230,7 @@ describe('components/separator', () => {
     regularVertical.dispose();
   });
 
-  test('syncs primitive options and renders every scene in SEPARATOR_CATALOGUE_ENTRY without duplicate IDs', () => {
+  test('syncs primitive options', () => {
     const inst = separatorPrimitive.create({ id: 'sep-sync' });
     expect(inst.api.getOrientation()).toBe('horizontal');
     expect(inst.api.isDecorative()).toBe(true);
@@ -259,15 +249,5 @@ describe('components/separator', () => {
     expect(inst.api.isInset()).toBe(true);
     expect(inst.api.getCaption()).toBe('Section');
     inst.destroy();
-
-    for (const scene of SEPARATOR_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(view.root().childNodes.length).toBeGreaterThan(0);
-        expect(findDuplicateIds(view.root())).toEqual([]);
-      } finally {
-        view.dispose();
-      }
-    }
   });
 });

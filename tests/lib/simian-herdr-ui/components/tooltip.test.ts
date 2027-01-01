@@ -19,7 +19,6 @@ const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/s
 const {
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   findNodesBySlot,
   gpuiRoleOfNode,
@@ -344,7 +343,7 @@ describe('components/tooltip', () => {
     }
   });
 
-  test('suppresses disabled tooltips while supporting disabled-control reason tooltips and renders all catalogue scenes', () => {
+  test('suppresses disabled tooltips while supporting disabled-control reason tooltips', () => {
     const suppressed = mountKit((ctx) =>
       renderTooltip(ctx, {
         id: 'tip-disabled',
@@ -392,15 +391,5 @@ describe('components/tooltip', () => {
       .map((scene) => scene.description)
       .join(' ');
     expect(combinedDescriptions).toContain('Element.tooltip(str)');
-
-    for (const scene of TOOLTIP_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      try {
-        expect(view.root().childNodes.length).toBeGreaterThan(0);
-        expect(findDuplicateIds(view.root())).toEqual([]);
-      } finally {
-        view.dispose();
-      }
-    }
   });
 });

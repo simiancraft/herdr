@@ -21,7 +21,6 @@ const {
   accessibleNameOf,
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   findNodesBySlot,
   gpuiRoleOfNode,
@@ -367,7 +366,7 @@ describe('components/alert-dialog', () => {
     }
   });
 
-  test('renders external pending prop and all ALERT_DIALOG_CATALOGUE_ENTRY scenes cleanly across regular and compact densities', () => {
+  test('renders the external pending prop', () => {
     expect(ALERT_DIALOG_CATALOGUE_ENTRY.id).toBe('alert-dialog');
     expect(ALERT_DIALOG_CATALOGUE_ENTRY.title).toBe('Alert Dialog');
     expect(ALERT_DIALOG_CATALOGUE_ENTRY.category).toBe('layers-and-collections');
@@ -386,18 +385,6 @@ describe('components/alert-dialog', () => {
       'confirmAction',
     ]);
     expect(ALERT_DIALOG_CATALOGUE_ENTRY.scenes.length).toBe(3);
-
-    for (const density of ['regular', 'compact'] as const) {
-      for (const scene of ALERT_DIALOG_CATALOGUE_ENTRY.scenes) {
-        const view = mountKit((ctx) => scene.render(ctx), { density });
-        try {
-          expect(view.root().childNodes.length).toBeGreaterThan(0);
-          expect(findDuplicateIds(view.root())).toEqual([]);
-        } finally {
-          view.dispose();
-        }
-      }
-    }
 
     const pendingView = mountKit(
       (ctx) =>

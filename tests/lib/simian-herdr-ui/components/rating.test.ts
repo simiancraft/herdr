@@ -6,13 +6,9 @@ await setupKitTestEnv();
 const { createRatingController, ratingPrimitive, renderRating } = await import(
   '../../../../src/lib/simian-herdr-ui/components/rating/rating.ts'
 );
-const { RATING_CATALOGUE_ENTRY } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/rating/scene.ts'
-);
 const {
   attrOfNode,
   collectNodeText,
-  findDuplicateIds,
   findNodeById,
   findNodesByRole,
   findNodesBySlot,
@@ -207,14 +203,5 @@ describe('components/rating', () => {
     pending.click('rt-pend-mark-1');
     expect(attrOfNode(pending.root(), 'data-value')).toBe('4');
     pending.dispose();
-  });
-
-  test('renders every scene in RATING_CATALOGUE_ENTRY cleanly with unique IDs', () => {
-    for (const scene of RATING_CATALOGUE_ENTRY.scenes) {
-      const view = mountKit((ctx) => scene.render(ctx));
-      expect(view.root().childNodes.length).toBeGreaterThan(0);
-      expect(findDuplicateIds(view.root())).toEqual([]);
-      view.dispose();
-    }
   });
 });
