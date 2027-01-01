@@ -2,6 +2,7 @@ import type { SpatialProps } from '../../bodies/spatial.ts';
 import type { Mark } from './index.ts';
 import type { Point, Site } from './positions.ts';
 import { machineColor } from './spiral.ts';
+import { sunSize } from './sun.ts';
 
 // Estimate the space available for a body, its caption, and adjacent orbits.
 // Fade the floor out for crowded maps. Natural world scale takes over on zoom.
@@ -39,6 +40,9 @@ export function project(
       ? Math.round(base * scale * (source.role === 'moon' ? 0.61 : 1) * Math.sqrt(site.radius / 14))
       : 0,
   );
+  const sun = 'planetIds' in source ? sunSize(zoom) : null;
+  // A sun stays a small star however close the camera comes.
+  const reach = sun ? sun.ring / 2 : Math.max(8, radius);
   if (anchor && 'role' in source) {
     const dx = site.x;
     const dy = site.y;
@@ -55,11 +59,22 @@ export function project(
       home: anchor.home,
       color,
       radius,
+      reach,
+      sun,
       x: anchor.x + localZoom * (dx * Math.cos(angle) - dy * Math.sin(angle)),
       y: anchor.y + localZoom * (dx * Math.sin(angle) + dy * Math.cos(angle)),
     };
   }
-  return { site, home: site, x: x + site.x * zoom, y: y + site.y * zoom, radius, color };
+  return {
+    site,
+    home: site,
+    x: x + site.x * zoom,
+    y: y + site.y * zoom,
+    radius: sun ? Math.min(radius, reach) : radius,
+    reach,
+    sun,
+    color,
+  };
 }
 
 // Try nearby longitudes once at Fit, before applying live orbital phases.

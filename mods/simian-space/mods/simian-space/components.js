@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "41466e6ca6d6514e" : "source";
+var BUILD_MARK = true ? "477c96aef5574417" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -71257,6 +71257,8 @@ var ART = {
   sky: "mods/simian-space/sky.svg",
   galaxy: "mods/simian-space/galaxy.webp",
   system: "mods/simian-space/system.png",
+  /** The glow and the rays of a sun on the map: a mask that takes the color of its machine. */
+  starGlow: "mods/simian-space/star-glow.svg",
   orbit: "mods/simian-space/orbit.svg",
   orbitDashed: "mods/simian-space/orbit-dashed.svg",
   galaxyVariants: [

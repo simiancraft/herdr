@@ -7,6 +7,8 @@ export const ART = {
   sky: 'mods/simian-space/sky.svg',
   galaxy: 'mods/simian-space/galaxy.webp',
   system: 'mods/simian-space/system.png',
+  /** The glow and the rays of a sun on the map: a mask that takes the color of its machine. */
+  starGlow: 'mods/simian-space/star-glow.svg',
   orbit: 'mods/simian-space/orbit.svg',
   orbitDashed: 'mods/simian-space/orbit-dashed.svg',
   galaxyVariants: [

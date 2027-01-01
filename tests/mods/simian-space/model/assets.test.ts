@@ -26,6 +26,7 @@ describe('simian-space art and icon assets', () => {
     assertAssetExists(ART.sky);
     assertAssetExists(ART.galaxy);
     assertAssetExists(ART.system);
+    assertAssetExists(ART.starGlow);
     assertAssetExists(ART.orbit);
     assertAssetExists(ART.orbitDashed);
     for (const p of ART.galaxyVariants) assertAssetExists(p);

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { ActionAvailability } from '../../../../../src/mods/simian-space/model/actions.ts';
+import { ART } from '../../../../../src/mods/simian-space/model/assets.ts';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import type { NavAction } from '../../../../../src/mods/simian-space/model/nav/state.ts';
 import type { WayIn } from '../../../../../src/mods/simian-space/model/nav/way-in.ts';
@@ -37,6 +38,9 @@ const { AtlasView } = await importMod<{
     render(p: Record<string, unknown>): RecordedNode;
   };
 }>('views/atlas/index.ts');
+const { sunSize } = await importMod<{ sunSize: (zoom: number) => { glow: number } }>(
+  'views/atlas/sun.ts',
+);
 const nowMs = 1_760_000_000_000;
 const system: SelectionTarget = { kind: 'system', systemId: 'sys-nav' };
 const architect: SelectionTarget = { kind: 'body', bodyId: 'planet-arch' };
@@ -517,11 +521,12 @@ describe('Universe atlas', () => {
 });
 
 describe('the way into a chosen sun', () => {
-  const box = (h: ReturnType<typeof harness>, id: string) => {
-    const node = findById(h.draw(), id);
+  const box = (h: ReturnType<typeof harness>, id: string) => boxOf(h.draw(), id);
+  const boxOf = (root: RecordedNode, id: string) => {
+    const node = findById(root, id);
     if (!node) return null;
     const last = (method: string) => Number(lastCallArg(node, method));
-    return { x: last('left'), y: last('top'), w: last('w'), h: id === 'atlas-door' ? 28 : 22 };
+    return { x: last('left'), y: last('top'), w: widthOf(node), h: id === 'atlas-door' ? 28 : 22 };
   };
   type Rect = NonNullable<ReturnType<typeof box>>;
   const overlap = (a: Rect, b: Rect) =>
@@ -573,7 +578,7 @@ describe('the way into a chosen sun', () => {
       const door = box(h, 'atlas-door');
       const planet = findById(h.draw(), 'atlas-point-world/planet-arch');
       if (!(door && planet)) throw new Error('Missing button or planet');
-      const half = Number(lastCallArg(planet, 'w')) / 2;
+      const half = widthOf(planet) / 2;
       const at = (method: string) => Number(lastCallArg(planet, method)) + half;
       return [door.x + door.w / 2 - at('left'), door.y + door.h / 2 - at('top')];
     };
@@ -637,7 +642,7 @@ describe('the way into a chosen sun', () => {
         expect(box(h, 'atlas-door'), `step ${step}`).toEqual(first);
         const planet = findById(h.draw(), 'atlas-point-world/planet-arch');
         if (!planet) throw new Error('Missing planet');
-        const size = Number(lastCallArg(planet, 'w'));
+        const size = widthOf(planet);
         const at = {
           x: Number(lastCallArg(planet, 'left')),
           y: Number(lastCallArg(planet, 'top')),
@@ -655,6 +660,115 @@ describe('the way into a chosen sun', () => {
     },
   );
 
+  describe('a small bright star', () => {
+    const ZOOMS = Array.from({ length: 60 }, (_, step) => 0.03 * 1.095 ** step);
+    const suns = (root: RecordedNode) =>
+      root.childNodes.filter(({ idName }) => idName?.startsWith('atlas-point-star/'));
+    const glowOf = (sun: RecordedNode) => {
+      const glow = sun.childNodes.find(({ srcPath }) => srcPath === ART.starGlow);
+      if (!glow) throw new Error(`No glow in ${sun.idName}`);
+      return glow;
+    };
+    const size = (node: RecordedNode | undefined) => (node ? Number(lastCallArg(node, 'size')) : 0);
+
+    test('its picture has two sizes over the whole zoom, and one color for each machine', () => {
+      const h = harness();
+      const sizes = new Set<number>();
+      const colors = new Map<string, Set<unknown>>();
+      for (const zoom of ZOOMS) {
+        h.props.camera.zoom = zoom;
+        for (const sun of suns(h.draw())) {
+          const glow = glowOf(sun);
+          sizes.add(size(glow));
+          const id = h.props.index.systemById.get(sun.idName?.split('/')[1] ?? '')?.machineId;
+          if (!id) throw new Error(`No machine for ${sun.idName}`);
+          colors.set(id, (colors.get(id) ?? new Set()).add(lastCallArg(glow, 'text_color')));
+        }
+      }
+      expect(sizes).toEqual(new Set([sunSize(0.03).glow, sunSize(6).glow]));
+      expect(sizes.size).toBe(2);
+      expect(colors.size).toBeGreaterThan(1);
+      for (const [id, own] of colors) expect(own.size, id).toBe(1);
+      expect(new Set([...colors.values()].flatMap((own) => [...own])).size).toBe(colors.size);
+    });
+
+    test('the pictures all suns ask for are as many after 600 steps of the zoom as after 12', () => {
+      const pictures = (steps: number) => {
+        const h = harness();
+        const asked = new Set<string>();
+        const collect = (node: RecordedNode) => {
+          if (node.srcPath !== null)
+            asked.add([node.srcPath, size(node), lastCallArg(node, 'text_color')].join(' '));
+          node.childNodes.forEach(collect);
+        };
+        for (let step = 0; step < steps; step++) {
+          h.props.camera.zoom = 0.03 * 200 ** (step / (steps - 1));
+          suns(h.draw()).forEach(collect);
+        }
+        return [...asked].sort();
+      };
+      const few = pictures(12);
+      expect(few.filter((picture) => picture.startsWith(ART.starGlow)).length).toBeGreaterThan(2);
+      expect(few.length).toBeLessThanOrEqual(10);
+      for (const picture of few) expect(Number(picture.split(' ')[1]), picture).toBeGreaterThan(0);
+      expect(pictures(600)).toEqual(few);
+    });
+
+    test('its waiting mark is large enough to read, and no name, button, or bright middle is under or over it', () => {
+      let names = 0;
+      for (const zoom of ZOOMS) {
+        const h = harness();
+        h.props.selection = system;
+        bringSun(h, 600, 400, zoom);
+        const where = `zoom ${zoom}`;
+        const root = h.draw();
+        const door = boxOf(root, 'atlas-door');
+        const sun = findById(root, 'atlas-point-star/sys-nav');
+        if (!sun) throw new Error(`Missing sun, ${where}`);
+        const sign = sun.childNodes.find((node) => signsOf(node).includes('[attention]'));
+        if (!sign) throw new Error(`Missing mark, ${where}`);
+        const side = size(sign);
+        expect(side, where).toBeGreaterThanOrEqual(14);
+        const frame = widthOf(sun);
+        const away = frame / 2 - Number(lastCallArg(sign, 'right')) - side / 2;
+        const core = size(sun.childNodes.find((node) => node.kind !== 'svg'));
+        expect(core, where).toBeGreaterThan(0);
+        expect(Math.hypot(away, away), where).toBeGreaterThanOrEqual((core + side) / 2);
+        const disc = { x: 600 + away - side / 2, y: 400 - away - side / 2, w: side, h: side };
+        if (!door) throw new Error(`Missing button, ${where}`);
+        expect(overlap(disc, door), `button, ${where}`).toBe(false);
+        for (const { idName } of root.childNodes) {
+          if (!idName?.startsWith('atlas-label-') || idName.includes('galaxy/')) continue;
+          const name = boxOf(root, idName);
+          if (!name) throw new Error(`Missing ${idName}`);
+          names += 1;
+          expect(overlap(disc, name), `${idName}, ${where}`).toBe(false);
+        }
+      }
+      expect(names).toBeGreaterThan(0);
+    });
+
+    test('its ring goes around the bright middle and stays inside the area that can be pressed', () => {
+      for (const zoom of ZOOMS) {
+        const h = harness();
+        h.props.selection = system;
+        bringSun(h, 600, 400, zoom);
+        const root = h.draw();
+        const where = `zoom ${zoom}`;
+        const sun = findById(root, 'atlas-point-star/sys-nav');
+        const area = findById(root, 'atlas-area-star/sys-nav');
+        if (!(sun && area)) throw new Error(`Missing sun or area, ${where}`);
+        const ring = sun.childNodes.find((node) => node.calls.some((c) => c.method === 'inset_0'));
+        expect(ring, where).toBeDefined();
+        const across = widthOf(sun);
+        expect(across, where).toBeGreaterThanOrEqual(
+          size(sun.childNodes.find((node) => node.kind !== 'svg')) + 8,
+        );
+        expect(widthOf(area), where).toBeGreaterThanOrEqual(Math.max(32, across));
+      }
+    });
+  });
+
   test('a sun answers for 32 px around it, and of two close ones the nearest is meant', () => {
     const h = harness();
     h.props.camera.zoom = 0.05;
@@ -662,7 +776,7 @@ describe('the way into a chosen sun', () => {
     const [a, b] = suns.map(({ id }) => {
       const area = findById(h.draw(), `atlas-area-star/${id}`);
       if (!area) throw new Error(`Missing area of ${id}`);
-      expect(Number(lastCallArg(area, 'w'))).toBe(32);
+      expect(widthOf(area)).toBe(32);
       return {
         id,
         x: Number(lastCallArg(area, 'left')) + 16,
@@ -803,6 +917,11 @@ function harness() {
       phase = n;
     },
   };
+}
+
+/** What is as high as it is wide says both at once. */
+function widthOf(node: RecordedNode): number {
+  return Number(lastCallArg(node, 'w') ?? lastCallArg(node, 'size'));
 }
 
 /** Ids of everything that can be pressed, in the order it is drawn. */
