@@ -15,10 +15,11 @@ const NAMED: ReadonlyMap<string, string> = new Map([
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 /**
- * Herdr's renderer stops the whole app on some pictures with `feDisplacementMap`: where the filter's
- * region reaches past the picture, the two inputs of the effect can be cut to different sizes.
- * Nothing in a person's file tells for certain whether that happens, so every use is refused.
- * Returns what to tell the person, or null.
+ * Herdr's renderer stops the whole app when the region of a filter with `feDisplacementMap` reaches
+ * more than two picture sizes past an edge: it cuts the layer there, and the effect's inputs then
+ * differ in size. Our own drawings stay far inside. In a person's file units, transforms, and the
+ * filtered shapes decide how far the region reaches, so every use is refused. Returns what to tell
+ * the person, or null.
  *
  * XML allows no escapes in an element's name, so the plain word finds each prefix and also a
  * comment that only mentions it. What could bring in markup unseen is refused: entities, and links
