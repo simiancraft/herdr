@@ -1183,6 +1183,141 @@ function fnv1a32(input, offsetBasis) {
   return hash2 >>> 0;
 }
 
+// src/mods/simian-space/model/history/observed.ts
+var SPAN_MERGE_EPSILON_MS = 1e3;
+function coalesceSpans(raw) {
+  const valid = raw.filter((s) => isValidEpochMs(s.startMs) && isValidEpochMs(s.endMs) && s.endMs >= s.startMs).sort((x, y) => x.startMs - y.startMs || x.endMs - y.endMs);
+  const out = [];
+  for (const span2 of valid) {
+    const prev = out[out.length - 1];
+    if (prev !== void 0 && span2.startMs <= prev.endMs + SPAN_MERGE_EPSILON_MS) {
+      out[out.length - 1] = {
+        startMs: prev.startMs,
+        endMs: Math.max(prev.endMs, span2.endMs)
+      };
+    } else {
+      out.push({ startMs: span2.startMs, endMs: span2.endMs });
+    }
+  }
+  return out;
+}
+function deduplicateAndSortChanges(raw) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const change of raw) {
+    const key = changeDedupKey(change);
+    if (!seen.has(key)) {
+      seen.set(key, change);
+    }
+  }
+  return [...seen.values()].sort((x, y) => {
+    if (x.atMs !== y.atMs) return x.atMs - y.atMs;
+    const kx = formatHistoryAgentKey(x.agent);
+    const ky = formatHistoryAgentKey(y.agent);
+    if (kx !== ky) return kx < ky ? -1 : 1;
+    const xInit = x.from === null ? 0 : 1;
+    const yInit = y.from === null ? 0 : 1;
+    if (xInit !== yInit) return xInit - yInit;
+    const tx = x.turn ?? -1;
+    const ty = y.turn ?? -1;
+    if (tx !== ty) return tx - ty;
+    const fx = x.from ?? "";
+    const fy = y.from ?? "";
+    if (fx !== fy) return fx < fy ? -1 : 1;
+    return x.to < y.to ? -1 : x.to > y.to ? 1 : 0;
+  });
+}
+function cutLegacyFullFileAtNextSpan(coalescedSpans, dedupedChanges) {
+  const firstKept = dedupedChanges[0];
+  if (firstKept === void 0) {
+    return { spans: [], changes: [] };
+  }
+  const nextSpan = coalescedSpans.find((s) => s.startMs > firstKept.atMs);
+  if (nextSpan === void 0) {
+    return { spans: [], changes: [] };
+  }
+  const cutMs = nextSpan.startMs;
+  return {
+    spans: coalescedSpans.filter((s) => s.startMs >= cutMs),
+    changes: dedupedChanges.filter((c) => c.atMs >= cutMs)
+  };
+}
+function sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep) {
+  if (keep <= 0) {
+    return {
+      spans: dedupedChanges.length > 0 ? [] : [...coalescedSpans],
+      changes: []
+    };
+  }
+  if (keep >= dedupedChanges.length) {
+    return { spans: [...coalescedSpans], changes: [...dedupedChanges] };
+  }
+  const splitIdx = dedupedChanges.length - keep;
+  const keptTail = dedupedChanges.slice(splitIdx);
+  const firstKept = keptTail[0];
+  if (firstKept === void 0) {
+    return { spans: [], changes: [] };
+  }
+  const cutMs = firstKept.atMs;
+  const cutSpans = [];
+  let splitSpan = null;
+  for (const span2 of coalescedSpans) {
+    if (span2.endMs < cutMs) continue;
+    if (span2.startMs <= cutMs) {
+      splitSpan = span2;
+      cutSpans.push({ startMs: cutMs, endMs: span2.endMs });
+    } else {
+      cutSpans.push(span2);
+    }
+  }
+  if (splitSpan === null) {
+    return { spans: cutSpans, changes: keptTail };
+  }
+  const activeAtCut = /* @__PURE__ */ new Map();
+  for (let i = 0; i < splitIdx; i += 1) {
+    const c = dedupedChanges[i];
+    if (c === void 0) continue;
+    if (c.atMs < splitSpan.startMs || c.atMs > splitSpan.endMs) continue;
+    const key = formatHistoryAgentKey(c.agent);
+    const prev = activeAtCut.get(key);
+    activeAtCut.set(key, {
+      agent: c.agent,
+      state: c.to,
+      turn: c.turn ?? prev?.turn ?? null
+    });
+  }
+  if (activeAtCut.size === 0) {
+    return { spans: cutSpans, changes: keptTail };
+  }
+  const sightedAtCut = /* @__PURE__ */ new Set();
+  for (const c of keptTail) {
+    if (c.atMs > cutMs) break;
+    if (c.atMs === cutMs && c.from === null) {
+      sightedAtCut.add(formatHistoryAgentKey(c.agent));
+    }
+  }
+  const rolled = [];
+  for (const [key, snap] of activeAtCut.entries()) {
+    if (sightedAtCut.has(key)) continue;
+    rolled.push({
+      atMs: cutMs,
+      agent: snap.agent,
+      from: null,
+      to: snap.state,
+      turn: snap.turn
+    });
+  }
+  if (rolled.length === 0) {
+    return { spans: cutSpans, changes: keptTail };
+  }
+  return {
+    spans: cutSpans,
+    changes: deduplicateAndSortChanges([...rolled, ...keptTail])
+  };
+}
+function changeDedupKey(change) {
+  return `${change.atMs}|${formatHistoryAgentKey(change.agent)}|${change.from ?? ""}|${change.to}|${change.turn ?? ""}`;
+}
+
 // src/mods/simian-space/model/history/time.ts
 var DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 var OWNED_FILE_PATTERN = /^(\d{4}-\d{2}-\d{2})(?:\.unreadable)?\.json$/;
@@ -1556,7 +1691,6 @@ var VALID_AFTERWARDS_SOFTWARE = /* @__PURE__ */ new Set([
 var VALID_AFTERWARDS_STATES = /* @__PURE__ */ new Set(["live", "ended"]);
 var BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
 var PHASE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
-var SPAN_MERGE_EPSILON_MS = 1e3;
 var OBSERVED_TURN_MATCH_TOLERANCE_MS = 3e4;
 var LEGACY_FULL_FILE_SLACK_BYTES = 512;
 function createEmptyDayRecord(date) {
@@ -1790,138 +1924,6 @@ function writeDay(day) {
 }
 function newest(entries, keep) {
   return entries.slice(entries.length - keep);
-}
-function cutLegacyFullFileAtNextSpan(coalescedSpans, dedupedChanges) {
-  const firstKept = dedupedChanges[0];
-  if (firstKept === void 0) {
-    return { spans: [], changes: [] };
-  }
-  const nextSpan = coalescedSpans.find((s) => s.startMs > firstKept.atMs);
-  if (nextSpan === void 0) {
-    return { spans: [], changes: [] };
-  }
-  const cutMs = nextSpan.startMs;
-  return {
-    spans: coalescedSpans.filter((s) => s.startMs >= cutMs),
-    changes: dedupedChanges.filter((c) => c.atMs >= cutMs)
-  };
-}
-function sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep) {
-  if (keep <= 0) {
-    return {
-      spans: dedupedChanges.length > 0 ? [] : [...coalescedSpans],
-      changes: []
-    };
-  }
-  if (keep >= dedupedChanges.length) {
-    return { spans: [...coalescedSpans], changes: [...dedupedChanges] };
-  }
-  const splitIdx = dedupedChanges.length - keep;
-  const keptTail = dedupedChanges.slice(splitIdx);
-  const firstKept = keptTail[0];
-  if (firstKept === void 0) {
-    return { spans: [], changes: [] };
-  }
-  const cutMs = firstKept.atMs;
-  const cutSpans = [];
-  let splitSpan = null;
-  for (const span2 of coalescedSpans) {
-    if (span2.endMs < cutMs) continue;
-    if (span2.startMs <= cutMs) {
-      splitSpan = span2;
-      cutSpans.push({ startMs: cutMs, endMs: span2.endMs });
-    } else {
-      cutSpans.push(span2);
-    }
-  }
-  if (splitSpan === null) {
-    return { spans: cutSpans, changes: keptTail };
-  }
-  const activeAtCut = /* @__PURE__ */ new Map();
-  for (let i = 0; i < splitIdx; i += 1) {
-    const c = dedupedChanges[i];
-    if (c === void 0) continue;
-    if (c.atMs < splitSpan.startMs || c.atMs > splitSpan.endMs) continue;
-    const key = formatHistoryAgentKey(c.agent);
-    const prev = activeAtCut.get(key);
-    activeAtCut.set(key, {
-      agent: c.agent,
-      state: c.to,
-      turn: c.turn ?? prev?.turn ?? null
-    });
-  }
-  if (activeAtCut.size === 0) {
-    return { spans: cutSpans, changes: keptTail };
-  }
-  const sightedAtCut = /* @__PURE__ */ new Set();
-  for (const c of keptTail) {
-    if (c.atMs > cutMs) break;
-    if (c.atMs === cutMs && c.from === null) {
-      sightedAtCut.add(formatHistoryAgentKey(c.agent));
-    }
-  }
-  const rolled = [];
-  for (const [key, snap] of activeAtCut.entries()) {
-    if (sightedAtCut.has(key)) continue;
-    rolled.push({
-      atMs: cutMs,
-      agent: snap.agent,
-      from: null,
-      to: snap.state,
-      turn: snap.turn
-    });
-  }
-  if (rolled.length === 0) {
-    return { spans: cutSpans, changes: keptTail };
-  }
-  return {
-    spans: cutSpans,
-    changes: deduplicateAndSortChanges([...rolled, ...keptTail])
-  };
-}
-function coalesceSpans(raw) {
-  const valid = raw.filter((s) => isValidEpochMs(s.startMs) && isValidEpochMs(s.endMs) && s.endMs >= s.startMs).sort((x, y) => x.startMs - y.startMs || x.endMs - y.endMs);
-  const out = [];
-  for (const span2 of valid) {
-    const prev = out[out.length - 1];
-    if (prev !== void 0 && span2.startMs <= prev.endMs + SPAN_MERGE_EPSILON_MS) {
-      out[out.length - 1] = {
-        startMs: prev.startMs,
-        endMs: Math.max(prev.endMs, span2.endMs)
-      };
-    } else {
-      out.push({ startMs: span2.startMs, endMs: span2.endMs });
-    }
-  }
-  return out;
-}
-function changeDedupKey(change) {
-  return `${change.atMs}|${formatHistoryAgentKey(change.agent)}|${change.from ?? ""}|${change.to}|${change.turn ?? ""}`;
-}
-function deduplicateAndSortChanges(raw) {
-  const seen = /* @__PURE__ */ new Map();
-  for (const change of raw) {
-    const key = changeDedupKey(change);
-    if (!seen.has(key)) {
-      seen.set(key, change);
-    }
-  }
-  return [...seen.values()].sort((x, y) => {
-    if (x.atMs !== y.atMs) return x.atMs - y.atMs;
-    const kx = formatHistoryAgentKey(x.agent);
-    const ky = formatHistoryAgentKey(y.agent);
-    if (kx !== ky) return kx < ky ? -1 : 1;
-    const xInit = x.from === null ? 0 : 1;
-    const yInit = y.from === null ? 0 : 1;
-    if (xInit !== yInit) return xInit - yInit;
-    const tx = x.turn ?? -1;
-    const ty = y.turn ?? -1;
-    if (tx !== ty) return tx - ty;
-    const fx = x.from ?? "";
-    const fy = y.from ?? "";
-    if (fx !== fy) return fx < fy ? -1 : 1;
-    return x.to < y.to ? -1 : x.to > y.to ? 1 : 0;
-  });
 }
 function mergeBoardHours(raw) {
   const byKey = /* @__PURE__ */ new Map();
@@ -77484,7 +77486,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "3bbe3b3c6625be2f" : "source";
+var BUILD_MARK = true ? "4f2c9fdaa09e39d8" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
