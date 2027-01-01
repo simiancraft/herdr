@@ -8,10 +8,12 @@ import { type Context, div, type NativeElement } from 'gpui-kit';
 import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { renderTrendChart } from '../../../../../lib/simian-herdr-ui/components/trend-chart/trend-chart.ts';
 import { ICONS } from '../../../model/assets.ts';
+import { formatNeedsYouCount } from '../../../model/format/fleet.ts';
 import { formatClock } from '../../../model/format/time.ts';
 import { HOUR_MS } from '../../../model/system/day.ts';
 import { formatMeasure, type Measure } from '../../../model/system/words.ts';
 import { button } from '../../../ui/button.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import { seriesMark } from '../parts/series-mark.ts';
 import type { BandLine, BandModel } from './types.ts';
@@ -24,7 +26,7 @@ const TABS: readonly {
 }[] = [
   { id: 'working', label: 'Working', icon: ICONS.activity, tip: 'Minutes working per hour' },
   { id: 'turns', label: 'Turns', icon: ICONS.refresh, tip: 'Turns finished per hour' },
-  { id: 'waiting', label: 'Waiting', icon: ICONS.attention, tip: 'Minutes waiting per hour' },
+  { id: 'waiting', label: 'Waiting', icon: ICONS.waiting, tip: 'Minutes waiting per hour' },
   { id: 'context', label: 'Context', icon: ICONS.layoutRadial, tip: 'How full each context is' },
   { id: 'tokens', label: 'Tokens', icon: ICONS.layoutFlat, tip: 'Tokens written per hour' },
 ];
@@ -123,9 +125,13 @@ function renderHeader(props: BandProps, inner: number, oneRow: boolean): NativeE
     .text_size(TEXT_SIZE.compact)
     .children([
       figure(t.textDim, 'Last 24h'),
-      figure(t.working, `◈ ${totals.working} working`),
-      figure(totals.waiting > 0 ? t.blocked : t.textDim, `! ${totals.waiting} waiting`),
-      figure(t.textMuted, `○ ${totals.idle} idle`),
+      figure(t.working, `${totals.working} working`, ICONS.working),
+      figure(
+        totals.waiting > 0 ? t.blocked : t.textDim,
+        formatNeedsYouCount(totals.waiting),
+        ICONS.attention,
+      ),
+      figure(t.textMuted, `${totals.idle} idle`, ICONS.idle),
       figure(t.text, totals.turns),
       figure(t.text, totals.worked),
     ]);
@@ -142,8 +148,8 @@ function renderHeader(props: BandProps, inner: number, oneRow: boolean): NativeE
     .child(h_flex().w_full().h(NOTE_H).child(figures.justify_start()));
 }
 
-function figure(color: UiTokens['text'], text: string): NativeElement {
-  return div().flex_none().text_color(color).child(text);
+function figure(color: UiTokens['text'], word: string, icon: string | null = null): NativeElement {
+  return iconWord({ icon, word, color }).flex_none();
 }
 
 // Counted from the window and the planets alone, so that the cards below never move by themselves.

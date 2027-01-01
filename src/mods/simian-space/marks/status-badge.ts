@@ -14,7 +14,7 @@ const STATUS_BADGE_TONE: Record<AgentStatus, BadgeTone> = {
   unknown: 'dim',
 };
 
-/** Status badge that always pairs color with a distinct glyph and text label. */
+/** Status badge that always pairs color with a distinct icon and a word; Unknown is the word alone. */
 export function statusBadge(
   t: UiTokens,
   status: AgentStatus,
@@ -27,7 +27,7 @@ export function statusBadge(
     tone: STATUS_BADGE_TONE[status],
     variant: 'subtle',
     size: options?.compact ? 'sm' : 'md',
-    glyph: meta.glyph,
+    icon: meta.icon ?? undefined,
     label: text.primary,
     secondaryLabel: text.secondary ?? undefined,
     tooltip: options?.tooltip,

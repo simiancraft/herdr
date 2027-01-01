@@ -1,15 +1,15 @@
 import type { Context, NativeElement } from 'gpui-kit';
-import { ART, planetArtPath, planetThumbPath, stableHash } from '../model/assets.ts';
+import { ART, ICONS, planetArtPath, planetThumbPath, stableHash } from '../model/assets.ts';
 import { formatHelperSubtreeTooltip, formatMoonSatelliteTooltip } from '../model/format/agent.ts';
-import { formatAttentionBadge } from '../model/format/fleet.ts';
+import { attentionWords } from '../model/format/fleet.ts';
 import { formatCountNoun } from '../model/format/grammar.ts';
 import { layoutPlanetMoons, selectOrbitalMoons } from '../model/geometry.ts';
-import { planetDiameter, STATUS_PRESENTATION } from '../model/presentation.ts';
+import { callSign, planetDiameter, STATUS_PRESENTATION } from '../model/presentation.ts';
 import type { AgentStatus, Body } from '../model/types.ts';
 import type { UiTokens } from '../ui/tokens.ts';
-import { type MoonAlertKind, type MoonTone, moonBody } from './moon.ts';
+import { type MoonTone, moonBody } from './moon.ts';
 import type { OrbitalOverflowProps, OrbitalSlot, OrbitalTone } from './orbital.ts';
-import { type PlanetAlertMark, type PlanetTone, planetBody } from './planet.ts';
+import { type PlanetTone, planetBody } from './planet.ts';
 
 export interface PlanetVisualOptions {
   scale: 'card' | 'zoom';
@@ -64,13 +64,6 @@ export function planetVisual(
   const isError = planet.status === 'error';
   const alert = planet.status === 'blocked' || isError;
   const tone = STATUS_TO_BODY_TONE[planet.status];
-  const alertMark: PlanetAlertMark = isError
-    ? 'error'
-    : planet.status === 'blocked'
-      ? 'attention'
-      : planet.unreadCompletion === true
-        ? 'unread'
-        : 'none';
 
   const track = Math.round(size * ORBIT_TRACK_MULTIPLIER);
   const orbitSrc = isError && track >= DASHED_ORBIT_MIN_TRACK_PX ? ART.orbitDashed : ART.orbit;
@@ -102,7 +95,7 @@ export function planetVisual(
     ringSrc,
     selectionRimDiameter: zoom ? track + SELECTION_RIM_OUTSET_PX : undefined,
     selected: options.selected,
-    alertMark,
+    alert: callSign(planet),
     tone,
     orbital: {
       trackDiameter: track,
@@ -137,7 +130,8 @@ function buildOrbitalMoonSlots(
       : moonWaiting
         ? 'blocked'
         : STATUS_TO_BODY_TONE[moon.status];
-    const alertKind: MoonAlertKind = moonError ? 'error' : moonWaiting ? 'attention' : 'none';
+    const calls =
+      moonWaiting && !moonError ? { icon: ICONS.attention, quiet: false } : callSign(moon);
     const moonSelected =
       options.selectedMoonId !== null &&
       options.selectedMoonId !== undefined &&
@@ -149,7 +143,7 @@ function buildOrbitalMoonSlots(
         thumbSrc: planetThumbPath(moon.id),
         diameter: moonLayout.diameter,
         tone: moonTone,
-        alertKind,
+        alert: calls,
         selected: moonSelected,
         left: pos.left,
         top: pos.top,
@@ -179,7 +173,7 @@ function buildMoonOverflowPill(
     options.blockedMoons.length,
     blockedLastKnown,
   );
-  const blockedBadge = formatAttentionBadge(options.blockedMoons.length, blockedLastKnown, {
+  const blockedBadge = attentionWords(options.blockedMoons.length, blockedLastKnown, {
     compact: true,
   });
   const hasBlockedClick = Boolean(blocked) && blockedBadge !== null;
@@ -187,7 +181,7 @@ function buildMoonOverflowPill(
   return {
     id: `moon-request-${planetId}`,
     label: formatCountNoun(options.totalMoons, 'moon', 'moons'),
-    badgeText: hasBlockedClick ? (blockedBadge ?? undefined) : undefined,
+    badge: hasBlockedClick ? (blockedBadge ?? undefined) : undefined,
     tone: blocked ? 'blocked' : 'muted',
     tooltip: pillTip,
     onClick: hasBlockedClick

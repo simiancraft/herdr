@@ -1,6 +1,6 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
+import { div, svg } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { closeOrbit } from '../../../bodies/close-orbit.ts';
 import { planetVisual } from '../../../bodies/planet-visual.ts';
@@ -21,7 +21,7 @@ import type { LineStyle } from '../../../model/system/styles.ts';
 import type { Body, ScanMode } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { type CardTone, card } from '../../../ui/card.ts';
-import { OPACITY, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { ICON_SIZE, OPACITY, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import type { UniverseViewHandlers } from '../types.ts';
 import { seriesMark } from './series-mark.ts';
 
@@ -196,7 +196,8 @@ export function helperLinks(
     items.push(
       button(t, {
         id: `helper-${parent.id}-${first.id}`,
-        label: asks ? `! ${label} ${group.length === 1 ? 'asks' : 'ask'}` : `× ${label} failed`,
+        icon: asks ? ICONS.attention : ICONS.failed,
+        label: asks ? `${label} ${group.length === 1 ? 'needs' : 'need'} you` : `${label} failed`,
         tone: asks ? 'attention' : 'danger',
         size: 'sm',
         tooltip: group.map((m) => m.label).join(', '),
@@ -366,7 +367,13 @@ function renderPeerHeading(
             .child(heading),
         )
         .when(planet.pinned === true, (el) =>
-          el.child(div().flex_none().text_size(TEXT_SIZE.caption).text_color(t.cyan).child('★')),
+          el.child(
+            svg(ICONS.pin)
+              .size(ICON_SIZE.sm)
+              .flex_none()
+              .text_color(t.cyan)
+              .accessibility_label('Pinned'),
+          ),
         ),
     )
     .child(

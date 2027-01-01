@@ -14,13 +14,9 @@ const ALLOWED = new Set([
 
 /** Files that still draw a symbol where an icon belongs. This list only gets shorter. */
 const TO_DO: readonly string[] = [
-  'bodies/moon.ts',
-  'bodies/planet.ts',
   'marks/issue-chip.ts',
   'model/factory/activity.ts',
   'model/family.ts',
-  'model/format/agent.ts',
-  'model/format/fleet.ts',
   'model/format/station.ts',
   'model/presentation.ts',
   'runtime/factory-looks-view.ts',
@@ -46,10 +42,7 @@ const TO_DO: readonly string[] = [
   'views/shell/top-bar.ts',
   'views/tree/index.ts',
   'views/tree/tile.ts',
-  'views/universe/band/system-band.ts',
   'views/universe/dock/shuttle.ts',
-  'views/universe/parts/peer-card.ts',
-  'views/universe/parts/system-card.ts',
   'views/universe/spatial-stage.ts',
 ];
 

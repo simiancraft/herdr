@@ -11,7 +11,6 @@ import {
   AGENTS_UNSEEN_TOOLTIP,
   attentionWords,
   formatAgentsSummary,
-  formatAttentionBadge,
   formatConnection,
   formatMachineNeedsYouRow,
   formatMachineSummary,
@@ -51,19 +50,6 @@ describe('formatMachineSummary', () => {
 });
 
 describe('attention badges and working tooltip', () => {
-  test('formats the attention badge of the universe cards', () => {
-    expect(formatAttentionBadge(0, false)).toBeNull();
-    expect(formatAttentionBadge(0, true)).toBeNull();
-    expect(formatAttentionBadge(1, false)).toBe('! 1 needs you');
-    expect(formatAttentionBadge(3, false)).toBe('! 3 need you');
-    expect(formatAttentionBadge(1, true)).toBe('! 1 · Last known');
-    expect(formatAttentionBadge(4, true)).toBe('! 4 · Last known');
-    expect(formatAttentionBadge(0, false, { compact: true })).toBeNull();
-    expect(formatAttentionBadge(1, false, { compact: true })).toBe('! 1');
-    expect(formatAttentionBadge(2, false, { compact: true })).toBe('! 2');
-    expect(formatAttentionBadge(1, true, { compact: true })).toBe('! 1 · Last known');
-  });
-
   test('formats attention badge for online and unavailable machines and keeps exact unavailable/working copy', () => {
     expect(attentionWords(0, false)).toBeNull();
     expect(attentionWords(0, true)).toBeNull();

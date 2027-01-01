@@ -52,7 +52,7 @@ describe('model/mode eventsModePresentation', () => {
       ['working', 'Working'],
       ['done', 'Finished'],
       ['idle', 'Idle'],
-      ['error', 'Error'],
+      ['error', 'Failed'],
     ]);
     expect(live.uncollectedNote).toContain('Exchanges');
     expect(live.uncollectedNote).toContain('Gaps');
@@ -63,7 +63,7 @@ describe('model/mode eventsModePresentation', () => {
     expect(agentStatusLabel('idle')).toBe('Idle');
     expect(agentStatusLabel('done')).toBe('Finished');
     expect(agentStatusLabel('blocked')).toBe('Needs you');
-    expect(agentStatusLabel('error')).toBe('Error');
+    expect(agentStatusLabel('error')).toBe('Failed');
     expect(agentStatusLabel('unknown')).toBe('Unknown');
     expect(agentStatusLabel(null)).toBe('Unknown');
 
@@ -83,7 +83,7 @@ describe('model/mode eventsModePresentation', () => {
     expect(eventBadgePresentation({ kind: 'transition' }, 'error', live)).toEqual({
       icon: ICONS.failed,
       ink: 'error',
-      label: 'Error',
+      label: 'Failed',
       tone: 'error',
     });
     expect(eventBadgePresentation({ kind: 'transition' }, 'unknown', live)).toEqual({
@@ -119,7 +119,7 @@ describe('model/mode eventsModePresentation', () => {
       ['working', 'Working'],
       ['done', 'Finished'],
       ['idle', 'Idle'],
-      ['error', 'Error'],
+      ['error', 'Failed'],
       ['unknown', 'Unknown'],
     ]);
     expect(matchesEventFilter({ kind: 'transition' }, 'unknown', 'unknown', liveWithUnknown)).toBe(

@@ -55,7 +55,7 @@ describe('model/presentation', () => {
       ['blocked', ICONS.attention, 'Needs you', t.blocked, t.blockedFill],
       ['done', ICONS.finished, 'Finished', t.done, t.doneFill],
       ['idle', ICONS.idle, 'Idle', t.idle, t.cardBg],
-      ['error', ICONS.failed, 'Error', t.error, t.errorFill],
+      ['error', ICONS.failed, 'Failed', t.error, t.errorFill],
       ['unknown', null, 'Unknown', t.textDim, t.cardBg],
     ];
     for (const [status, icon, label, expectedColor, expectedFill] of cases) {

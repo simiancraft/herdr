@@ -1,6 +1,6 @@
 import type { Context, NativeElement } from 'gpui-kit';
 import { ICONS } from '../../../model/assets.ts';
-import { formatAttentionBadge } from '../../../model/format/fleet.ts';
+import { attentionWords } from '../../../model/format/fleet.ts';
 import { badge } from '../../../ui/badge.ts';
 import { button } from '../../../ui/button.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
@@ -12,12 +12,13 @@ export function requestMark(
   unavailable = false,
   options?: { id?: string; tooltip?: string | null; failed?: number },
 ): NativeElement {
-  const label = formatAttentionBadge(count, unavailable, options);
+  const shown = attentionWords(count, unavailable, options);
   return badge(t, {
     variant: 'soft',
     tone: count ? 'warning' : 'danger',
     size: 'lg',
-    label: label ?? '',
+    icon: shown?.icon,
+    label: shown?.text ?? '',
     ...(options?.id !== undefined ? { id: options.id } : {}),
     ...(options?.tooltip !== null && options?.tooltip !== undefined
       ? { tooltip: options.tooltip }

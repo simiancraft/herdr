@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  collectText,
   createNode,
   findById,
   importMod,
@@ -10,19 +9,22 @@ import {
   lastCallArg,
   makeFakeContext,
   type RecordedNode,
+  signsOf,
 } from '../kit-standin.ts';
 
 await installKitStandin();
 
 type MoonTone = 'working' | 'blocked' | 'done' | 'idle' | 'error' | 'muted';
-type MoonAlertKind = 'none' | 'attention' | 'error';
+type MoonAlert = { icon: string; quiet: boolean };
+const attention: MoonAlert = { icon: 'mods/simian-space/attention.svg', quiet: false };
+const finished: MoonAlert = { icon: 'mods/simian-space/finished.svg', quiet: true };
 
 interface TestMoonProps {
   id?: string;
   thumbSrc: string;
   diameter: number;
   tone: MoonTone;
-  alertKind?: MoonAlertKind;
+  alert?: MoonAlert;
   selected?: boolean;
   disabled?: boolean;
   focused?: boolean;
@@ -107,26 +109,26 @@ describe('moonBody primitive', () => {
     }
   });
 
-  test('renders inner disc sizing, border weight, and corner alert badge for each alertKind', () => {
+  test('renders inner disc sizing, border weight, and corner disc for each alert', () => {
     const cases: readonly {
-      alertKind: MoonAlertKind;
+      alert?: MoonAlert;
       tone: MoonTone;
       borderWidth: number;
       thumbSize: number;
-      badgeGlyph: string | null;
+      sign: string;
     }[] = [
-      { alertKind: 'none', tone: 'working', borderWidth: 1, thumbSize: 18, badgeGlyph: null },
-      { alertKind: 'attention', tone: 'blocked', borderWidth: 2, thumbSize: 16, badgeGlyph: '!' },
-      { alertKind: 'error', tone: 'error', borderWidth: 2, thumbSize: 16, badgeGlyph: '×' },
+      { tone: 'working', borderWidth: 1, thumbSize: 18, sign: '' },
+      { alert: attention, tone: 'blocked', borderWidth: 2, thumbSize: 16, sign: '[attention]' },
+      { alert: finished, tone: 'done', borderWidth: 1, thumbSize: 18, sign: '[finished]' },
     ];
 
     for (const c of cases) {
       const node = moonBody(t, {
-        id: `moon-alert-${c.alertKind}`,
+        id: `moon-alert-${c.tone}`,
         thumbSrc: 'mods/simian-space/thumb-2.png',
         diameter: 26,
         tone: c.tone,
-        alertKind: c.alertKind,
+        ...(c.alert ? { alert: c.alert } : {}),
       });
       expect(lastCallArg(node, 'size')).toBe(26);
       expect(lastCallArg(node, 'rounded')).toBe(13);
@@ -143,14 +145,14 @@ describe('moonBody primitive', () => {
       expect(thumb?.srcPath).toBe('mods/simian-space/thumb-2.png');
       expect(lastCallArg(thumb as RecordedNode, 'size')).toBe(c.thumbSize);
 
-      if (c.badgeGlyph === null) {
+      if (c.alert === undefined) {
         expect(node.childNodes).toHaveLength(1);
       } else {
         expect(node.childNodes).toHaveLength(2);
         const badge = node.childNodes[1];
         expect(badge?.isAbsolute).toBe(true);
         expect(lastCallArg(badge as RecordedNode, 'size')).toBe(14);
-        expect(collectText(badge as RecordedNode)).toEqual([c.badgeGlyph]);
+        expect(signsOf(badge as RecordedNode)).toBe(c.sign);
       }
     }
   });
@@ -181,7 +183,6 @@ describe('moonBody primitive', () => {
       thumbSrc: 'mods/simian-space/thumb-4.png',
       diameter: 46,
       tone: 'done',
-      alertKind: 'none',
     });
     const innerDisc = node.childNodes[0];
     const thumb = innerDisc?.childNodes[0];
@@ -190,25 +191,25 @@ describe('moonBody primitive', () => {
     expect(lastCallArg(thumb as RecordedNode, 'size')).toBe(38);
   });
 
-  test('composes selected ring independently from tone and alertKind', () => {
+  test('composes selected ring independently from tone and alert', () => {
     const selectedAlert = moonBody(t, {
       thumbSrc: 'mods/simian-space/thumb-1.png',
       diameter: 26,
       tone: 'blocked',
-      alertKind: 'attention',
+      alert: attention,
       selected: true,
     });
     const unselectedAlert = moonBody(t, {
       thumbSrc: 'mods/simian-space/thumb-1.png',
       diameter: 26,
       tone: 'blocked',
-      alertKind: 'attention',
+      alert: attention,
       selected: false,
     });
 
     expect(lastCallArg(selectedAlert, 'border_color')).toBe(t.cyan);
     expect(lastCallArg(unselectedAlert, 'border_color')).toBe(t.transparent);
-    expect(collectText(selectedAlert)).toEqual(['!']);
+    expect(signsOf(selectedAlert)).toBe('[attention]');
   });
 
   test('stops click propagation so clicking an inner moon does not trigger a parent card', () => {

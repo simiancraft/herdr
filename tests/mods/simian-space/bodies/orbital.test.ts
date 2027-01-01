@@ -10,6 +10,7 @@ import {
   lastCallArg,
   makeFakeContext,
   type RecordedNode,
+  signsOf,
 } from '../kit-standin.ts';
 
 await installKitStandin();
@@ -26,7 +27,7 @@ interface TestOrbitalSlot {
 interface TestOrbitalOverflow {
   id?: string;
   label: string;
-  badgeText?: string;
+  badge?: { icon: string; text: string };
   tone?: OrbitalTone;
   tooltip?: string;
   disabled?: boolean;
@@ -332,7 +333,7 @@ describe('orbitalRing primitive', () => {
       overflow: {
         id: 'moon-request-p1',
         label: '3 moons',
-        badgeText: '! 1',
+        badge: { icon: 'mods/simian-space/attention.svg', text: '1' },
         tone: 'blocked',
         tooltip: '3 moons · 1 needs you',
         focused: true,
@@ -355,7 +356,7 @@ describe('orbitalRing primitive', () => {
     expect(pill?.isAbsolute).toBe(true);
     expect(pill?.tooltipText).toBe('3 moons · 1 needs you');
     expect(lastCallArg(pill as RecordedNode, 'text_color')).toBe(t.blocked);
-    expect(collectText(pill as RecordedNode)).toEqual(['3 moons', '! 1']);
+    expect(signsOf(pill as RecordedNode)).toBe('3 moons [attention] 1');
     expect(findById(pill as RecordedNode, 'keyboard-focus-mark')).not.toBeNull();
 
     const overflowDispatch = dispatchBubblingClick([pill as RecordedNode, parentCard]);

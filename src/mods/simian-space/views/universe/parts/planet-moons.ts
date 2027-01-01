@@ -4,14 +4,16 @@ import { div } from 'gpui-kit';
 import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
 import { ICONS } from '../../../model/assets.ts';
-import { bodyLabel, formatMoonWaitingDescendants } from '../../../model/format/agent.ts';
+import { formatMoonWaitingDescendants } from '../../../model/format/agent.ts';
 import { formatAgeLabel } from '../../../model/format/time.ts';
+import { ROLE_ICON } from '../../../model/presentation.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
 import { hasWaitingInSubtree, summarizeHelpersBelow } from '../../../model/select/subtree.ts';
 import type { Body, SelectionTarget } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { type CardTone, card } from '../../../ui/card.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
 /** Renders the parent-planet jump chip shown when zoomed into a moon. */
@@ -108,7 +110,11 @@ function renderDirectMoonChip(
       gap: 'compact',
       selected: moonSelected,
       itemZones: [
-        div().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).child(bodyLabel(moon)),
+        div()
+          .text_size(TEXT_SIZE.bodyLg)
+          .font_semibold()
+          .text_color(t.text)
+          .child(iconWord({ ...ROLE_ICON[moon.role], word: moon.label, color: t.text })),
         statusBadge(t, moon.status, {
           compact: true,
           lastKnown: isHostUnavailable(moon, index),

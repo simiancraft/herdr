@@ -5,7 +5,7 @@ import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts
 import { galaxyBody } from '../../../bodies/galaxy.ts';
 import { ART, ICONS } from '../../../model/assets.ts';
 import {
-  formatAttentionBadge,
+  attentionWords,
   formatConnection,
   formatMachineNeedsYouRow,
 } from '../../../model/format/fleet.ts';
@@ -17,6 +17,7 @@ import { sampleWithPriority } from '../../../model/select/sample.ts';
 import type { Machine, System } from '../../../model/types.ts';
 import { card } from '../../../ui/card.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import { labelValue } from '../../../ui/label-value.ts';
 import { listItem } from '../../../ui/list-item.ts';
 import { CONTROL, OPACITY, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
@@ -254,17 +255,22 @@ function renderSystemPreviewRow(
 ): NativeElement {
   const attentionSummary = summarizeSystemAttentionUnavailable(sys);
   const attentionTooltip = formatMachineNeedsYouRow(sys.attentionCount, attentionSummary).tooltip;
-  const attentionText = formatAttentionBadge(sys.attentionCount, attentionSummary.allUnavailable, {
+  const attention = attentionWords(sys.attentionCount, attentionSummary.allUnavailable, {
     compact: true,
     failed,
   });
   let attentionBadge: NativeElement | null = null;
-  if (attentionText !== null) {
+  if (attention !== null) {
     attentionBadge = div()
       .flex_none()
       .text_size(TEXT_SIZE.body)
-      .text_color(sys.attentionCount ? t.blocked : t.error)
-      .child(attentionText);
+      .child(
+        iconWord({
+          icon: attention.icon,
+          word: attention.text,
+          color: sys.attentionCount ? t.blocked : t.error,
+        }),
+      );
     if (attentionTooltip !== null) {
       attentionBadge.id(`m-sys-req-${sys.id}`).tooltip(attentionTooltip);
     }

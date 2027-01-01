@@ -2,11 +2,10 @@ import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div, image } from 'gpui-kit';
 import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from '../ui/focus.ts';
-import { CONTROL, OPACITY, RADIUS, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../ui/tokens.ts';
+import { iconDisc } from '../ui/icon-disc.ts';
+import { CONTROL, OPACITY, RULE, SPACE, type UiTokens } from '../ui/tokens.ts';
 
 export type MoonTone = 'working' | 'blocked' | 'done' | 'idle' | 'error' | 'muted';
-
-export type MoonAlertKind = 'none' | 'attention' | 'error';
 
 export interface MoonBodyProps {
   /** Stable element id for hover, tooltips, and hit testing. */
@@ -17,8 +16,8 @@ export interface MoonBodyProps {
   diameter: number;
   /** Visual tone controlling the inner status ring and corner badge fill. */
   tone: MoonTone;
-  /** Optional corner alert badge ('attention' shows '!', 'error' shows '×'). */
-  alertKind?: MoonAlertKind | undefined;
+  /** Corner disc with the icon of what calls the person; one that is not quiet widens the ring. */
+  alert?: { readonly icon: string; readonly quiet: boolean } | undefined;
   /** Highlights the outer selection ring in cyan when true. */
   selected?: boolean | undefined;
   /** Disables pointer interaction and dims the moon when true. */
@@ -35,11 +34,6 @@ export interface MoonBodyProps {
   onClick?: ((cx: Context) => void) | undefined;
 }
 
-interface MoonAlertSpec {
-  readonly borderWidth: number;
-  readonly glyph: string | null;
-}
-
 const MOON_TONE_COLOR: Record<MoonTone, (t: UiTokens) => Color> = {
   working: (t) => t.working,
   blocked: (t) => t.blocked,
@@ -47,12 +41,6 @@ const MOON_TONE_COLOR: Record<MoonTone, (t: UiTokens) => Color> = {
   idle: (t) => t.idle,
   error: (t) => t.error,
   muted: (t) => t.textDim,
-};
-
-const MOON_ALERT_SPEC: Record<MoonAlertKind, MoonAlertSpec> = {
-  none: { borderWidth: RULE.hairline, glyph: null },
-  attention: { borderWidth: RULE.strong, glyph: '!' },
-  error: { borderWidth: RULE.strong, glyph: '×' },
 };
 
 const MOON_RING_INSET_PX = SPACE.s6;
@@ -64,8 +52,8 @@ const MOON_MIN_THUMB_SIZE_PX = SPACE.s2;
  * Renders the outer selection ring, inner thumbnail disc with status ring, and optional corner alert mark.
  */
 export function moonBody(t: UiTokens, props: MoonBodyProps): NativeElement {
-  const alertKind: MoonAlertKind = props.alertKind ?? 'none';
-  const alertSpec = MOON_ALERT_SPEC[alertKind];
+  const { alert } = props;
+  const ringWidth = alert === undefined || alert.quiet ? RULE.hairline : RULE.strong;
   const ringColor = MOON_TONE_COLOR[props.tone](t);
   const selected = props.selected === true;
   const disabled = props.disabled === true;
@@ -75,7 +63,7 @@ export function moonBody(t: UiTokens, props: MoonBodyProps): NativeElement {
   const hasPosition = props.left !== undefined && props.top !== undefined;
 
   const innerDiameter = Math.max(MOON_MIN_INNER_DIAMETER_PX, props.diameter - MOON_RING_INSET_PX);
-  const thumbSize = Math.max(MOON_MIN_THUMB_SIZE_PX, innerDiameter - alertSpec.borderWidth * 2);
+  const thumbSize = Math.max(MOON_MIN_THUMB_SIZE_PX, innerDiameter - ringWidth * 2);
 
   const root = div();
   if (props.id !== undefined) root.id(props.id);
@@ -110,27 +98,22 @@ export function moonBody(t: UiTokens, props: MoonBodyProps): NativeElement {
       .size(innerDiameter)
       .rounded(innerDiameter / 2)
       .bg(t.canvasBg)
-      .border(alertSpec.borderWidth)
+      .border(ringWidth)
       .border_color(ringColor)
       .child(image(props.thumbSrc).size(thumbSize)),
   );
 
-  if (alertSpec.glyph !== null) {
+  if (alert !== undefined) {
     root.child(
-      div()
+      iconDisc({
+        icon: alert.icon,
+        side: CONTROL.alertBadgeSmSize,
+        fill: ringColor,
+        ink: t.canvasBg,
+      })
         .absolute()
         .right(-SPACE.s4)
-        .top(-SPACE.s4)
-        .size(CONTROL.alertBadgeSmSize)
-        .rounded(RADIUS.indicatorSm)
-        .bg(ringColor)
-        .text_color(t.canvasBg)
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_size(TEXT_SIZE.caption)
-        .font_bold()
-        .child(alertSpec.glyph),
+        .top(-SPACE.s4),
     );
   }
 

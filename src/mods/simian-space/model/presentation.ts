@@ -57,7 +57,6 @@ export function planetDiameter(band: SizeBand): number {
 interface StatusPresentation {
   /** `null`: nothing is known, so the word stands alone. */
   readonly icon: string | null;
-  readonly glyph: string;
   readonly label: string;
   readonly tone: SemanticTone;
   readonly fillTone: SemanticFillTone;
@@ -66,22 +65,20 @@ interface StatusPresentation {
 export const STATUS_PRESENTATION: Record<AgentStatus, StatusPresentation> = {
   working: {
     icon: ICONS.working,
-    glyph: '◈',
     label: 'Working',
     tone: 'working',
     fillTone: 'working',
   },
   blocked: {
     icon: ICONS.attention,
-    glyph: '!',
     label: 'Needs you',
     tone: 'blocked',
     fillTone: 'blocked',
   },
-  done: { icon: ICONS.finished, glyph: '●', label: 'Finished', tone: 'done', fillTone: 'done' },
-  idle: { icon: ICONS.idle, glyph: '○', label: 'Idle', tone: 'idle', fillTone: 'card' },
-  error: { icon: ICONS.failed, glyph: '×', label: 'Error', tone: 'error', fillTone: 'error' },
-  unknown: { icon: null, glyph: '?', label: 'Unknown', tone: 'dim', fillTone: 'card' },
+  done: { icon: ICONS.finished, label: 'Finished', tone: 'done', fillTone: 'done' },
+  idle: { icon: ICONS.idle, label: 'Idle', tone: 'idle', fillTone: 'card' },
+  error: { icon: ICONS.failed, label: 'Failed', tone: 'error', fillTone: 'error' },
+  unknown: { icon: null, label: 'Unknown', tone: 'dim', fillTone: 'card' },
 };
 
 /**

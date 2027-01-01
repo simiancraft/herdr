@@ -3,6 +3,7 @@ import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from '../ui/focus.ts';
+import { iconWord } from '../ui/icon-word.ts';
 import { OPACITY, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../ui/tokens.ts';
 
 export type OrbitalTone =
@@ -22,8 +23,8 @@ export interface OrbitalOverflowProps {
   id?: string | undefined;
   /** Primary count text (for example, "3 moons" or "+2"). */
   label: string;
-  /** Optional secondary badge text appended after `label` (for example, "! 1"). */
-  badgeText?: string | undefined;
+  /** Optional count with its icon, drawn after `label` in the color of the pill. */
+  badge?: { readonly icon: string; readonly text: string } | undefined;
   /** Tone for the pill text; defaults to 'muted'. */
   tone?: OrbitalTone | undefined;
   /** Optional hover tooltip copy. */
@@ -213,8 +214,14 @@ function renderOverflowPill(t: UiTokens, props: OrbitalOverflowProps): NativeEle
     pill.tooltip(props.tooltip);
   }
   pill.child(props.label);
-  if (props.badgeText !== undefined && props.badgeText.length > 0) {
-    pill.child(props.badgeText);
+  if (props.badge !== undefined) {
+    pill.child(
+      iconWord({
+        icon: props.badge.icon,
+        word: props.badge.text,
+        color: ORBITAL_TONE_COLOR[tone](t),
+      }),
+    );
   }
   if (disabled) {
     pill.opacity(OPACITY.disabledIcon);

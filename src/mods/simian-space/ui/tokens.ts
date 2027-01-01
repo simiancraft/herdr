@@ -228,14 +228,14 @@ export const CONTROL = {
   dotSize: 6,
   /** 7 px: legend color swatch side length. */
   swatchSize: 7,
-  /** 9 px: quiet circular completion indicator dot diameter. */
-  unreadDotSize: 9,
-  /** 14 px: compact circular alert badge diameter. */
+  /** 14 px: compact circular alert badge diameter, the smallest disc whose icon reads. */
   alertBadgeSmSize: 14,
   /** 16 px: compact inline glyph slot width. */
   glyphSlotW: 16,
   /** 18 px: compact inline glyph slot height. */
   glyphSlotH: 18,
+  /** 18 px: disc of a result nobody has looked at, a little smaller than an alert badge. */
+  unreadDiscSize: 18,
   /** 20 px: dense inline chip and helper pill height. */
   chipH: 20,
   /** 22 px: standard circular alert badge diameter. */

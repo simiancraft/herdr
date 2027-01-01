@@ -225,7 +225,7 @@ export function formatStretchState(stretch: AgentStretch): string {
     case 'waiting':
       return 'Needs you';
     case 'idle':
-      return stretch.status === 'error' ? 'Stopped with an error' : 'Idle';
+      return stretch.status === 'error' ? 'Failed' : 'Idle';
   }
 }
 

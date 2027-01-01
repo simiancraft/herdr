@@ -42,16 +42,6 @@ export function bodyWords(body: Pick<Body, 'label' | 'role'>): string {
   return body.role === 'moon' ? `Moon ${body.label}` : body.label;
 }
 
-/** Prefixes moon labels with `☾ ` and leaves planet labels bare. */
-export function bodyLabel(body: Pick<Body, 'label' | 'role'>): string {
-  switch (body.role) {
-    case 'moon':
-      return `☾ ${body.label}`;
-    case 'planet':
-      return body.label;
-  }
-}
-
 /** Returns the glossary selection heading for a planet, moon, or missing (`null`) role. */
 export function formatRoleHeading(role: BodyRole | null): string {
   switch (role) {
