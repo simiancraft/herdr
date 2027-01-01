@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { hasCall } from '../../../drawn-tree.ts';
+import { clickById, hasCall } from '../../../drawn-tree.ts';
 import {
   collectText,
   createNode,
@@ -46,36 +46,6 @@ function makeActionButton(
     })
     .child(label);
   return node;
-}
-
-function findPathById(root: RecordedNode, id: string): RecordedNode[] | null {
-  if (root.idName === id) return [root];
-  for (const child of root.childNodes) {
-    const sub = findPathById(child, id);
-    if (sub !== null) return [root, ...sub];
-  }
-  return null;
-}
-
-function dispatchClickBubble(root: RecordedNode, targetId: string): { stopped: boolean } {
-  const path = findPathById(root, targetId);
-  if (path === null) {
-    throw new Error(`Target id not found: ${targetId}`);
-  }
-  let stopped = false;
-  const cx = {
-    stop_propagation: () => {
-      stopped = true;
-    },
-  };
-  for (let i = path.length - 1; i >= 0; i -= 1) {
-    const node = path[i];
-    if (node?.onClick) {
-      node.onClick({ click_count: 1 }, cx);
-      if (stopped) break;
-    }
-  }
-  return { stopped };
 }
 
 function findByKind(root: RecordedNode, kind: string): RecordedNode | null {
@@ -194,7 +164,7 @@ describe('alert primitive', () => {
     expect(lastCallArg(disabledAlert, 'disabled')).toBe(true);
     expect(lastCallArg(disabledAlert, 'opacity')).toBe(0.45);
     expect(disabledAlert.onClick).toBeNull();
-    dispatchClickBubble(disabledAlert, 'disabled-alert');
+    clickById(disabledAlert, 'disabled-alert');
     expect(clicks).toBe(0);
   });
 
@@ -236,17 +206,17 @@ describe('alert primitive', () => {
       },
     });
 
-    const dismissResult = dispatchClickBubble(node, 'alert-dismiss');
+    const dismissResult = clickById(node, 'alert-dismiss');
     expect(dismissResult.stopped).toBe(true);
     expect(dismissClicks).toBe(1);
     expect(alertClicks).toBe(0);
 
-    const retryResult = dispatchClickBubble(node, 'alert-retry');
+    const retryResult = clickById(node, 'alert-retry');
     expect(retryResult.stopped).toBe(true);
     expect(retryClicks).toBe(1);
     expect(alertClicks).toBe(0);
 
-    const alertResult = dispatchClickBubble(node, 'interactive-alert');
+    const alertResult = clickById(node, 'interactive-alert');
     expect(alertResult.stopped).toBe(true);
     expect(alertClicks).toBe(1);
   });

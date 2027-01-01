@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { hasCall } from '../../../drawn-tree.ts';
+import { clickById, hasCall } from '../../../drawn-tree.ts';
 import {
   collectText,
   createNode,
@@ -42,36 +42,6 @@ function makeButton(id: string, label: string, onClick: () => void, stopProp = t
     })
     .child(label);
   return node;
-}
-
-function findPathById(root: RecordedNode, id: string): RecordedNode[] | null {
-  if (root.idName === id) return [root];
-  for (const child of root.childNodes) {
-    const sub = findPathById(child, id);
-    if (sub !== null) return [root, ...sub];
-  }
-  return null;
-}
-
-function dispatchClickBubble(root: RecordedNode, targetId: string): { stopped: boolean } {
-  const path = findPathById(root, targetId);
-  if (path === null) {
-    throw new Error(`Target id not found: ${targetId}`);
-  }
-  let stopped = false;
-  const cx = {
-    stop_propagation: () => {
-      stopped = true;
-    },
-  };
-  for (let i = path.length - 1; i >= 0; i -= 1) {
-    const node = path[i];
-    if (node?.onClick) {
-      node.onClick({ click_count: 1 }, cx);
-      if (stopped) break;
-    }
-  }
-  return { stopped };
 }
 
 describe('accordion primitive', () => {
@@ -177,7 +147,7 @@ describe('accordion primitive', () => {
     expect(disabledHeader && lastCallArg(disabledHeader, 'opacity')).toBe(0.45);
     expect(disabledHeader?.onClick).toBeNull();
     expect(lastCallArg(disabledNode, 'border_color')).toBe(t.hairline);
-    dispatchClickBubble(disabledNode, 'acc-disabled');
+    clickById(disabledNode, 'acc-disabled');
     expect(toggles).toBe(0);
   });
 
@@ -219,17 +189,17 @@ describe('accordion primitive', () => {
       },
     });
 
-    const exitsResult = dispatchClickBubble(node, 'phase-exits-btn');
+    const exitsResult = clickById(node, 'phase-exits-btn');
     expect(exitsResult.stopped).toBe(true);
     expect(exitsClicks).toBe(1);
     expect(headerToggles).toBe(0);
 
-    const passiveResult = dispatchClickBubble(node, 'phase-extra-btn');
+    const passiveResult = clickById(node, 'phase-extra-btn');
     expect(passiveResult.stopped).toBe(true);
     expect(passiveTrailingClicks).toBe(1);
     expect(headerToggles).toBe(0);
 
-    const headerResult = dispatchClickBubble(node, 'phase-header');
+    const headerResult = clickById(node, 'phase-header');
     expect(headerResult.stopped).toBe(true);
     expect(headerToggles).toBe(1);
   });
