@@ -8,12 +8,13 @@
  * - Safe with two windows on one Herdr home: reads, merges (deduplicating changes and
  *   coalescing spans), and writes with compare-and-swap retry so no entry is lost or
  *   counted twice.
+ * - A save cut off at any point leaves the day as it was or as it should be, never half of it.
  * - Zero titles, names, prompts, or free text are ever persisted.
  */
 
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr exposes the bare module.
 import { mkdir, readdir, unlink } from 'fs/promises';
-import { appHome, checking, readTextFile, writeTextFile } from 'herdr';
+import { appHome, checking } from 'herdr';
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr exposes the bare module.
 import { join } from 'path';
 import {
@@ -33,6 +34,7 @@ import {
   type HistoryDayRecord,
 } from '../model/history/types.ts';
 import { setAside } from './set-aside.ts';
+import { readWholeFile, writeWholeFile } from './whole-file.ts';
 
 const HISTORY_SUBDIR = 'data/simian-space/history';
 const MAX_CAS_ATTEMPTS = 4;
@@ -104,10 +106,9 @@ export async function loadHistoryDay(
 ): Promise<HistoryDayRecord | null> {
   const path = resolveHistoryFilePath(dateKey, deps);
   if (path === null) return null;
-  const read = deps?.readTextFile ?? readTextFile;
   let text: string | null;
   try {
-    text = await read(path);
+    text = await readWholeFile(path, deps?.readTextFile);
   } catch {
     deps?.onReadFailure?.('The local history file could not be read.', dateKey);
     return null;
@@ -154,8 +155,9 @@ export async function mergeAndSaveHistoryDay(
 
   const dir = resolveHistoryDir(deps);
   const ensureDir = deps?.mkdir ?? mkdir;
-  const read = deps?.readTextFile ?? readTextFile;
-  const write = deps?.writeTextFile ?? writeTextFile;
+  const read = (file: string) => readWholeFile(file, deps?.readTextFile);
+  const write = (file: string, text: string, expected: string | null) =>
+    writeWholeFile(file, text, expected, deps?.writeTextFile);
   const maxBytes = deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
 
   try {
