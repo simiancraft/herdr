@@ -22,8 +22,15 @@ export function registrationParts(t: UiTokens, busy: boolean) {
       .bg(t.panelDenseBg)
       .p(SPACE.s12)
       .gap(SPACE.s8);
-  const action = (id: string, title: string, onClick: (cx: Context) => void, disabled = false) =>
+  const action = (
+    id: string,
+    title: string,
+    onClick: (cx: Context) => void,
+    disabled = false,
+    icon?: string,
+  ) =>
     button(t, {
+      icon,
       variant: 'compact',
       id: `registration-${id}`,
       label: title,

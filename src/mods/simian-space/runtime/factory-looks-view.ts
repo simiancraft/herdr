@@ -3,6 +3,7 @@ import { type Color, type Context, div, image, type NativeElement } from 'gpui-k
 import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import type { KitRenderContext } from '../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import { renderColorPicker } from '../../../lib/simian-herdr-ui/components/color-picker/color-picker.ts';
+import { ICONS } from '../model/assets.ts';
 import {
   FACTORY_LOOK_SWATCHES,
   FACTORY_SKY_PRESETS,
@@ -147,7 +148,8 @@ export function createFactoryLooksRegistrationAdapter(options: {
               button(t, {
                 variant: 'compact',
                 id: `registration-looks-${id}`,
-                label: editorOpen ? 'Close looks ▴' : 'Looks ▾',
+                label: editorOpen ? 'Close looks' : 'Looks',
+                icon: editorOpen ? ICONS.chevronUp : ICONS.chevronDown,
                 size: 'md',
                 tone: 'default',
                 onClick: (cx) => controller.toggleEditor(id, cx),

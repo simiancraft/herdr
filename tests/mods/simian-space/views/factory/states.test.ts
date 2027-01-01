@@ -375,10 +375,13 @@ describe('Registered Factory load states and registration form', () => {
       expect(collectText(root)).toContain(
         'A factory reads a GitHub Projects board; Simian Space only writes when you press Create board in Settings.',
       );
-      expect(collectText(root)).toContain('+ Add factory');
+      expect(collectText(root)).toContain('Add factory');
       findById(root, 'registration-open')?.onClick?.({ click_count: 1 }, cx);
       await new Promise((r) => setTimeout(r, 0));
       expect(findById(view.render(), 'registration-field')).not.toBeNull();
+      const machine = findById(view.render(), 'registration-machine-0') as RecordedNode;
+      expect(lastCallArg(machine, 'bg')).toBe(uiTokens().cyanFill);
+      expect(lastCallArg(machine, 'accessibility_label')).toBe('This machine, in use');
       const boardInput = inputMock.created.find((i) => i.placeholder.includes('github.com'));
       expect(boardInput).toBeDefined();
 
@@ -452,7 +455,7 @@ test('paused registrations offer a route to Resume instead of a first board', as
     },
   );
   expect(collectText(root)).toContain('All factories are paused');
-  expect(collectText(root)).not.toContain('+ Add factory');
+  expect(collectText(root)).not.toContain('Add factory');
   findById(root, 'registration-open')?.onClick?.({ click_count: 1 }, makeFakeContext());
   expect(opened).toBe(true);
 });

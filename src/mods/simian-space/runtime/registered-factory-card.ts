@@ -3,6 +3,7 @@
 import { v_flex } from 'gpui-base';
 import { type Context, div, image, type NativeElement } from 'gpui-kit';
 import type { Registration } from '../io/factory-register.ts';
+import { ICONS } from '../model/assets.ts';
 import { formatAgeAgo } from '../model/format/time.ts';
 import type { Factory } from '../model/types.ts';
 import { button } from '../ui/button.ts';
@@ -62,10 +63,16 @@ export function renderRegisteredFactoryCard(params: RegisteredFactoryCard): Nati
       .child(action(`check-${id}`, 'Check now', (cx) => state.check(entry, cx), !!paused))
       .child(div().flex_1())
       .child(
-        action(`more-${id}`, open ? 'Close ▴' : 'More ▾', (cx) => {
-          state.menu = open ? null : id;
-          cx.notify();
-        }),
+        action(
+          `more-${id}`,
+          open ? 'Close' : 'More',
+          (cx) => {
+            state.menu = open ? null : id;
+            cx.notify();
+          },
+          false,
+          open ? ICONS.chevronUp : ICONS.chevronDown,
+        ),
       ),
   );
   if (open) card.child(renderMenu(params));

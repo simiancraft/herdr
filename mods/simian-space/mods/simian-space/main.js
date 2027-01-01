@@ -67693,7 +67693,8 @@ function createFactoryLooksRegistrationAdapter(options) {
             button2(t, {
               variant: "compact",
               id: `registration-looks-${id}`,
-              label: editorOpen ? "Close looks ▴" : "Looks ▾",
+              label: editorOpen ? "Close looks" : "Looks",
+              icon: editorOpen ? ICONS.chevronUp : ICONS.chevronDown,
               size: "md",
               tone: "default",
               onClick: (cx) => controller.toggleEditor(id, cx)
@@ -70415,7 +70416,8 @@ function registrationParts(t, busy) {
   const label3 = (s, strong = false) => div142().text_size(strong ? TEXT_SIZE.titleSm : TEXT_SIZE.body).text_color(strong ? t.text : t.textMuted).whitespace_normal().child(s);
   const row = () => h_flex101().w_full().flex_wrap().items_center().gap(SPACE.s8);
   const panel3 = () => v_flex88().w_full().flex_none().border(RULE.hairline).border_color(t.borderStrong).bg(t.panelDenseBg).p(SPACE.s12).gap(SPACE.s8);
-  const action = (id, title2, onClick, disabled = false) => button2(t, {
+  const action = (id, title2, onClick, disabled = false, icon) => button2(t, {
+    icon,
     variant: "compact",
     id: `registration-${id}`,
     label: title2,
@@ -70682,10 +70684,16 @@ function renderRegisteredFactoryCard(params) {
   const open = state.menu === id;
   card3.child(
     row().child(action(`check-${id}`, "Check now", (cx) => state.check(entry, cx), !!paused)).child(div144().flex_1()).child(
-      action(`more-${id}`, open ? "Close ▴" : "More ▾", (cx) => {
-        state.menu = open ? null : id;
-        cx.notify();
-      })
+      action(
+        `more-${id}`,
+        open ? "Close" : "More",
+        (cx) => {
+          state.menu = open ? null : id;
+          cx.notify();
+        },
+        false,
+        open ? ICONS.chevronUp : ICONS.chevronDown
+      )
     )
   );
   if (open) card3.child(renderMenu2(params));
@@ -77172,7 +77180,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
         bodyZone: label3(
           paused ? "In Settings, choose More › Resume on a paused factory." : "A factory reads a GitHub Projects board; Simian Space only writes when you press Create board in Settings."
         ),
-        footerZone: action("open", paused ? "Resume a factory" : "+ Add factory", add2)
+        footerZone: paused ? action("open", "Resume a factory", add2) : action("open", "Add factory", add2, false, ICONS.plus)
       }
     );
     return scrollArea2({
@@ -77199,11 +77207,15 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
     const readerLabel = choices2.get(state.machine) ?? state.machine ?? "This machine";
     for (const [key, name] of choices2)
       machines2.child(
-        action(
-          `machine-${i++}`,
-          state.machine === key ? `✓ ${name}` : name,
-          (cx) => state.select(key, cx)
-        )
+        toggleChip(t, {
+          id: `registration-machine-${i++}`,
+          label: name,
+          active: state.machine === key,
+          size: "sm",
+          disabled: state.busy,
+          tooltip: state.machine === key ? "In use" : "",
+          onClick: (cx) => state.select(key, cx)
+        }).accessibility_label(state.machine === key ? `${name}, in use` : name)
       );
     top.child(machines2);
     const controls = row().child(action("find", "Find boards", (cx) => state.find(cx), !state.register)).child(action("reload", "Reload list", (cx) => state.load(loaderHost(cx))));
@@ -77333,8 +77345,10 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
             contentZone: label3(repo.repository, true),
             footerZone: action(
               `add-repo-${idx}`,
-              "+ Add",
-              (cx) => state.addPendingRepository(repo, readerLabel, spaceFolders, cx)
+              "Add",
+              (cx) => state.addPendingRepository(repo, readerLabel, spaceFolders, cx),
+              false,
+              ICONS.plus
             )
           }).tooltip(repo.url ?? repo.repository).flex_none()
         );
@@ -78030,7 +78044,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "fcc74aff8509fc58" : "source";
+var BUILD_MARK = true ? "d2a541391d855bb6" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
