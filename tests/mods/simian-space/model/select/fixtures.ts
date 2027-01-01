@@ -62,7 +62,7 @@ export function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>
   };
 }
 
-function makeCard(overrides: Partial<Card> & Pick<Card, 'id' | 'title'>): Card {
+export function makeCard(overrides: Partial<Card> & Pick<Card, 'id' | 'title'>): Card {
   return {
     itemType: overrides.number !== undefined && overrides.number !== null ? 'issue' : 'draft',
     repository: null,
@@ -93,7 +93,7 @@ function makeCard(overrides: Partial<Card> & Pick<Card, 'id' | 'title'>): Card {
   };
 }
 
-function makeStation(
+export function makeStation(
   overrides: Partial<Station> & Pick<Station, 'id' | 'code' | 'label'>,
 ): Station {
   return {
