@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "d0fa6cd21f9c723d" : "source";
+var BUILD_MARK = true ? "5c951a5671135d52" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -66941,15 +66941,11 @@ function collectEnabledBranches(nodes, parentDisabled) {
   }
   return out;
 }
-function indexTreeNodes(nodes) {
-  const map = /* @__PURE__ */ new Map();
-  const walk = (list) => {
-    for (const node of list) {
-      map.set(node.id, node);
-      if (node.children?.length) walk(node.children);
-    }
-  };
-  walk(nodes);
+function indexTreeNodes(nodes, map = /* @__PURE__ */ new Map()) {
+  for (const node of nodes) {
+    map.set(node.id, node);
+    if (node.children?.length) indexTreeNodes(node.children, map);
+  }
   return map;
 }
 function buildAncestryTrail(labels, emptyFallback, fg, soft) {

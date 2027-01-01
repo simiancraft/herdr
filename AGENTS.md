@@ -20,6 +20,8 @@ Nothing that runs in a render or for a picture may hold itself: no local functio
 (declare it at the top level), no two that call each other, and no object whose own function
 names it. Herdr's script engine frees such a thing only in a clean-up that stops everything, and one
 in the middle of a render can pass Herdr's limit of 50 ms; the view then shows an error instead.
+A render makes no part of the library anew either (`create` leaves the same kind of work behind): a
+screen with a host makes it once, through `host.use`, and keeps it.
 
 ## Where things go
 
