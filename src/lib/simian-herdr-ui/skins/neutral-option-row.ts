@@ -1,8 +1,12 @@
-import type { ComponentSkinParts } from './contract.ts';
+import type { ComponentSkinParts, SkinEdgeRules, SkinFocusRingSpec } from './contract.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** What the neutral skin draws the same in every list of options one can choose from. */
 export function neutralOptionRow(t: KitTokens) {
+  const selectedEdge: SkinEdgeRules = {
+    left: { width: t.stroke.strong, color: t.colors.accent },
+  };
+
   return {
     groupLabel: {
       base: {
@@ -21,6 +25,79 @@ export function neutralOptionRow(t: KitTokens) {
           padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
         },
       },
+    },
+    option: {
+      base: {
+        position: 'relative',
+        width: 'full',
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+        gap: t.space.s8,
+        alignItems: 'center',
+        bg: t.colors.plate,
+        textColor: t.colors.foreground,
+        cursor: 'pointer',
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground,
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground,
+        },
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
+          gap: t.space.s6,
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+          gap: t.space.s8,
+        },
+      },
+      states: {
+        selected: {
+          bg: t.colors.selected,
+          textColor: t.colors.foreground,
+          edgeRules: selectedEdge,
+          hover: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground,
+          },
+        },
+        active: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground,
+        },
+        readonly: {
+          cursor: 'default',
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: 'not-allowed',
+          hover: null,
+          active: null,
+        },
+      },
+      whenStates: [
+        {
+          all: ['selected', 'active'],
+          style: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground,
+            edgeRules: selectedEdge,
+          },
+        },
+        {
+          all: ['selected', 'disabled'],
+          style: {
+            edgeRules: selectedEdge,
+          },
+        },
+      ],
     },
     glyph: {
       base: {
@@ -124,4 +201,30 @@ export function neutralOptionRow(t: KitTokens) {
       },
     },
   } satisfies ComponentSkinParts;
+}
+
+/** The option of `neutralOptionRow` where the row itself takes the keys, as in `listbox` and `tree`. */
+export function neutralFocusableOption(t: KitTokens, focusRing: SkinFocusRingSpec) {
+  const { option } = neutralOptionRow(t);
+  const { selected } = option.states;
+  // Past the edge that marks the selected option.
+  const ringPastEdge = { ...focusRing, inset: t.stroke.strong };
+  return {
+    ...option,
+    states: {
+      ...option.states,
+      selected: {
+        ...selected,
+        active: { bg: t.colors.press, textColor: t.colors.foreground },
+      },
+      focused: { focusRing },
+    },
+    whenStates: [
+      ...option.whenStates,
+      {
+        all: ['selected', 'focused'],
+        style: { edgeRules: selected.edgeRules, focusRing: ringPastEdge },
+      },
+    ],
+  } satisfies ComponentSkinParts[string];
 }

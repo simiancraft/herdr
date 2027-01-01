@@ -8,7 +8,7 @@
  * keyboard-focused controls render a warm inset focus frame.
  */
 
-import type { ComponentSkinParts, SkinEdgeRules } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
 import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { neutralOptionRow } from './neutral-option-row.ts';
 import { neutralTextField } from './neutral-text-field.ts';
@@ -22,9 +22,6 @@ export function buildNeutralComboboxSkin(t: KitTokens): ComponentSkinParts {
   const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.sm });
   const text = neutralTextField(t, focusRing, invalidFocusRing);
-  const selectedEdge: SkinEdgeRules = {
-    left: { width: t.stroke.strong, color: t.colors.accent },
-  };
 
   const row = neutralOptionRow(t);
 
@@ -151,79 +148,7 @@ export function buildNeutralComboboxSkin(t: KitTokens): ComponentSkinParts {
       },
     },
     groupLabel: row.groupLabel,
-    option: {
-      base: {
-        position: 'relative',
-        width: 'full',
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: 'center',
-        bg: t.colors.plate,
-        textColor: t.colors.foreground,
-        cursor: 'pointer',
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground,
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground,
-        },
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s6,
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s8,
-        },
-      },
-      states: {
-        selected: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: selectedEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground,
-          },
-        },
-        active: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground,
-        },
-        readonly: {
-          cursor: 'default',
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: 'not-allowed',
-          hover: null,
-          active: null,
-        },
-      },
-      whenStates: [
-        {
-          all: ['selected', 'active'],
-          style: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground,
-            edgeRules: selectedEdge,
-          },
-        },
-        {
-          all: ['selected', 'disabled'],
-          style: {
-            edgeRules: selectedEdge,
-          },
-        },
-      ],
-    },
+    option: row.option,
     indicator: {
       base: {
         flexShrink: t.space.s0,
