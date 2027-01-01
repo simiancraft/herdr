@@ -36926,14 +36926,16 @@ function createFlatTerrainBake(definition, width = 256, height = 128, domainWidt
     throw new RangeError("Integer dimensions");
   const graph = new FilterGraph();
   buildTerrain(graph, resolvePlanet(definition));
+  const last = throughSurface ? "surface" : "terrain";
+  const lastUse = lastUses(graph.primitives);
   const outputs = /* @__PURE__ */ new Map();
-  let previous = new Float64Array(width * height * 4);
+  let previous = new Float64Array();
   const surfaceBytes = new Uint8Array(width * height * 4);
   const waterBytes = new Uint8Array(width * height * 4);
   let done = false;
   let completed = 0;
   function* work() {
-    for (const node of graph.primitives) {
+    for (const [step, node] of graph.primitives.entries()) {
       const a = node.attributes;
       const source = a.in ? outputs.get(a.in) : previous;
       const other = a.in2 ? outputs.get(a.in2) : void 0;
@@ -36943,7 +36945,7 @@ function createFlatTerrainBake(definition, width = 256, height = 128, domainWidt
       const tables = node.children.map(
         (child) => (child.attributes.tableValues ?? "").split(/\s+/).map(Number)
       );
-      const out = new Float64Array(previous.length);
+      const out = new Float64Array(width * height * 4);
       let kernel;
       const arithmetic = node.kind === "feComposite";
       if (noise2) {
@@ -37026,8 +37028,10 @@ function createFlatTerrainBake(definition, width = 256, height = 128, domainWidt
         yield;
       }
       previous = out;
+      if (a.result === "height") yield* fillWater(waterBytes, out, width);
       if (a.result) outputs.set(a.result, out);
-      if (a.result === (throughSurface ? "surface" : "terrain")) break;
+      for (const name of outputs.keys()) if ((lastUse.get(name) ?? 0) <= step) outputs.delete(name);
+      if (a.result === last) break;
     }
     const rowLen = width * 4;
     for (let y = 0; y < height; y++) {
@@ -37038,19 +37042,8 @@ function createFlatTerrainBake(definition, width = 256, height = 128, domainWidt
       }
       if (y % 16 === 15) yield;
     }
-    yield;
-    const heights = outputs.get("height");
-    waterBytes.fill(255);
-    for (let y = 0; y < height; y++) {
-      const start = y * rowLen;
-      const end = start + rowLen;
-      for (let i = start + 3; i < end; i += 4) {
-        waterBytes[i] = Math.floor(
-          255 * Math.max(0, Math.min(1, 21 - 48 * (heights?.[i - 3] ?? 0)))
-        );
-      }
-      if (y % 16 === 15) yield;
-    }
+    outputs.clear();
+    previous = new Float64Array();
     done = true;
   }
   const iterator = work();
@@ -37070,6 +37063,22 @@ function createFlatTerrainBake(definition, width = 256, height = 128, domainWidt
       return new Uint8Array(surfaceBytes);
     }
   };
+}
+function lastUses(steps) {
+  const uses = /* @__PURE__ */ new Map();
+  for (const [step, { attributes }] of steps.entries())
+    for (const name of [attributes.in, attributes.in2]) if (name) uses.set(name, step);
+  return uses;
+}
+function* fillWater(water, heights, width) {
+  const part2 = width * 4 * 16;
+  for (let start = 0; start < water.length; start += part2) {
+    const end = Math.min(water.length, start + part2);
+    water.fill(255, start, end);
+    for (let i = start; i < end; i += 4)
+      water[i + 3] = Math.floor(255 * Math.max(0, Math.min(1, 21 - 48 * (heights[i] ?? 0))));
+    yield;
+  }
 }
 function* isGrey(pixels, width) {
   if (!pixels) return true;
@@ -77825,7 +77834,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "57dc37bc3e5abc4e" : "source";
+var BUILD_MARK = true ? "cf6887d3f7ea7782" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
