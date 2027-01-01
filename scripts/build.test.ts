@@ -91,6 +91,62 @@ describe('build', () => {
     await expect(build(root)).rejects.toThrow('collides with');
   });
 
+  test('builds what a mod loads by import() into a file of its own, whole in itself', async () => {
+    put('src/lib/shared.ts', "export const shared = 'in both';\n");
+    mod(
+      'alpha',
+      "import { shared } from '../../lib/shared.ts';\nexport default [shared, () => import('./late.ts')];\n",
+    );
+    put(
+      'src/mods/alpha/late.ts',
+      "import { shared } from '../../lib/shared.ts';\nexport const late = [shared, 'only here'];\n",
+    );
+    await run();
+    expect(read(out('alpha'))).toContain('import("./late.js")');
+    expect(read(out('alpha'))).toContain('in both');
+    expect(read(out('alpha'))).not.toContain('only here');
+    expect(read(out('alpha', 'late.js'))).toContain('in both');
+    expect(read(out('alpha', 'late.js'))).toContain('only here');
+    expect(read(out('alpha', 'late.js'))).toStartWith(
+      '// Built from TypeScript: edit src/mods/alpha/late.ts, not this file.',
+    );
+    expect(read(out('alpha', 'late.js'))).not.toMatch(/^import /m);
+
+    mod('alpha', "export default () => import('../beta/late.ts');\n");
+    put('src/mods/beta/late.ts', '');
+    await expect(build(root)).rejects.toThrow('a part must be a file beside main.ts');
+    mod('alpha', "export default () => import('./gone.ts');\n");
+    await expect(build(root)).rejects.toThrow('a part must be a file beside main.ts');
+  });
+
+  test('marks the files of one build alike, and the same source always the same', async () => {
+    const marked = (text: string) =>
+      `declare const SIMIAN_BUILD_MARK: string;\nexport const mark = SIMIAN_BUILD_MARK;\nexport const text = '${text}';\n`;
+    const source = (main: string, late: string) => {
+      mod('alpha', `${marked(main)}export const load = () => import('./late.ts');\n`);
+      put('src/mods/alpha/late.ts', marked(late));
+    };
+    const markOf = async () => {
+      await run();
+      const [main, late] = ['main.js', 'late.js'].map(
+        (file) => read(out('alpha', file)).match(/mark = "([0-9a-f]{16})"/)?.[1],
+      );
+      expect(main).toBeDefined();
+      expect(late).toBe(main);
+      return main;
+    };
+    source('one', 'two');
+    const first = await markOf();
+    expect(await markOf()).toBe(first);
+    source('one', 'changed');
+    const second = await markOf();
+    expect(second).not.toBe(first);
+    source('changed', 'two');
+    expect(await markOf()).not.toBe(first);
+    source('one', 'two');
+    expect(await markOf()).toBe(first);
+  });
+
   test('refuses what Herdr could not load', async () => {
     mod('alpha', "import x from 'left-pad';\nexport default x;\n");
     await expect(build(root)).rejects.toThrow('left-pad');

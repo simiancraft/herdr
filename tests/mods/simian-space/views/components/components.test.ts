@@ -13,6 +13,7 @@ import {
   resetHerdrMock,
   scrollMock,
 } from '../../kit-standin.ts';
+import { drawnComponents } from '../../settle.ts';
 
 await installKitStandin();
 
@@ -700,13 +701,13 @@ describe('views/components search filter', () => {
     }
   });
 
-  test('keeps search text when leaving Components for another tab and coming back', () => {
+  test('keeps search text when leaving Components for another tab and coming back', async () => {
     herdrMock.props = () => ({ demo: true, tab: 'components' });
     const cx = makeFakeContext();
     const view = new SimianSpace();
     view.init({}, cx);
     try {
-      let root = view.render();
+      let root = await drawnComponents(view);
       const searchEditor = findById(root, 'components-search-editor');
       expect(searchEditor).not.toBeNull();
       searchEditor?.mouseDown.get('left')?.({}, cx);

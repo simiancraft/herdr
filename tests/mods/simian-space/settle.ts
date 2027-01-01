@@ -3,6 +3,8 @@
  * a test slower and never makes it fail.
  */
 
+import { findById, type RecordedNode } from './kit-standin.ts';
+
 /** Collects the tasks a test host starts and waits for all of them, also the ones they start. */
 export function taskTracker() {
   const pending: Promise<unknown>[] = [];
@@ -24,4 +26,13 @@ export async function until(condition: () => boolean, what: string, limitMs = 4_
     if (Date.now() > end) throw new Error(`Still not true after ${limitMs} ms: ${what}`);
     await new Promise((resolve) => setTimeout(resolve, 2));
   }
+}
+
+/** Draws until the Components screen, which comes from a file of its own, is there. */
+export async function drawnComponents(view: { render(): RecordedNode }): Promise<RecordedNode> {
+  await until(
+    () => findById(view.render(), 'components-screen-root') !== null,
+    'the Components screen is drawn',
+  );
+  return view.render();
 }

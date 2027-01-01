@@ -15,7 +15,7 @@ import {
   resetHerdrMock,
   scrollMock,
 } from './kit-standin.ts';
-import { until } from './settle.ts';
+import { drawnComponents, until } from './settle.ts';
 
 await installKitStandin();
 
@@ -1790,7 +1790,7 @@ describe('SimianSpace main.ts integration behavior', () => {
     expect(trackedHandle?.released).toBe(true);
   });
 
-  test('Debug leaves the navigation rail and saved debug or components tabs open Settings at Components', () => {
+  test('Debug leaves the navigation rail and saved debug or components tabs open Settings at Components', async () => {
     seedLiveLead('live');
     herdrMock.checking = () => true;
     const cx = makeFakeContext();
@@ -1810,9 +1810,8 @@ describe('SimianSpace main.ts integration behavior', () => {
       const savedView = new SimianSpace();
       savedView.init({}, cx);
       try {
-        const root = savedView.render();
+        const root = await drawnComponents(savedView);
         expect(findById(root, 'settings-screen-root')).not.toBeNull();
-        expect(findById(root, 'components-screen-root')).not.toBeNull();
       } finally {
         savedView.close(cx);
       }

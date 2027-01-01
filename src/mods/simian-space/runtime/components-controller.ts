@@ -1,10 +1,6 @@
 import { KIT_CATALOGUE } from '../../../lib/simian-herdr-ui/catalogue.ts';
 import { getCatalogueIndex } from '../../../lib/simian-herdr-ui/kitchen-sink.ts';
-import {
-  type DrawingTimes,
-  type spaceEntries,
-  withSpaceCatalogue,
-} from '../views/components/space.ts';
+import { type ComponentsNeeds, withSpaceCatalogue } from '../views/components/space.ts';
 /**
  * Retained lifecycle controller for the Components catalogue screen.
  * Owns one `KitHost` instance so interactive component state, focus handles,
@@ -23,10 +19,11 @@ import type { KitTabMoveResult } from '../../../lib/simian-herdr-ui/adapter/tab-
 import { SIMIAN_SPACE_SKIN } from '../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { renderComponentsTab } from '../views/components/index.ts';
+import type { ComponentsScreen } from './components-contract.ts';
 
 const SCROLL_SYNC_DELAY_MS = 16;
 
-export class ComponentsController {
+export class ComponentsController implements ComponentsScreen {
   private readonly host: KitHost = createKitHost();
   private readonly tokens = simianSpaceTokens();
   private readonly scrollTracker: ScrollAnchorTracker = createScrollAnchorTracker();
@@ -34,9 +31,10 @@ export class ComponentsController {
   private scrollFollowUpTask: Task | null = null;
 
   private readonly entries: typeof KIT_CATALOGUE;
-  constructor(worlds?: Parameters<typeof spaceEntries>[0], meter?: DrawingTimes) {
-    this.entries =
-      worlds && meter ? withSpaceCatalogue(KIT_CATALOGUE, worlds, meter) : KIT_CATALOGUE;
+  constructor(needs?: ComponentsNeeds) {
+    this.entries = needs
+      ? withSpaceCatalogue(KIT_CATALOGUE, needs.worlds, needs.meter)
+      : KIT_CATALOGUE;
   }
 
   init(): void {
@@ -46,7 +44,7 @@ export class ComponentsController {
     }
   }
 
-  renderContext(reducedMotion: boolean, canvasWidth?: number): KitRenderContext {
+  private renderContext(reducedMotion: boolean, canvasWidth?: number): KitRenderContext {
     return {
       host: this.host,
       tokens: this.tokens,

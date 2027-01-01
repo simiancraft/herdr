@@ -39,6 +39,7 @@ import {
   type RecordedNode,
   resetHerdrMock,
 } from '../../kit-standin.ts';
+import { drawnComponents } from '../../settle.ts';
 
 await installKitStandin();
 
@@ -179,7 +180,7 @@ describe('Settings screen and sections', () => {
     expect(resolveSettingsSection('about')).toBe('about');
   });
 
-  test('switches sections with Back history, preserves Components search, renders the interactive Guide, and opens About via footer i', () => {
+  test('switches sections with Back history, preserves Components search, renders the interactive Guide, and opens About via footer i', async () => {
     const openedUrls: string[] = [];
     let nextOpenError: string | null = null;
     herdrMock.props = () => ({ demo: true, overlay: 'ov-nav1' });
@@ -231,7 +232,7 @@ describe('Settings screen and sections', () => {
 
       // Switch to Components -> Components screen + search live inside Settings.
       clickNode(root, 'settings-sec-components', cx);
-      root = view.render();
+      root = await drawnComponents(view);
       expect(findById(root, 'components-screen-root')).not.toBeNull();
       const searchEditor = findById(root, 'components-search-editor');
       expect(searchEditor).not.toBeNull();
