@@ -14,7 +14,7 @@ await setupKitTestEnv();
 
 const { getPartMeta } = await import('../../../../src/lib/simian-herdr-ui/adapter/meta.ts');
 const { computeCartesianLineGeometry } = await import(
-  '../../../../src/lib/simian-herdr-ui/behaviors/chart-geometry.ts'
+  '../../../../src/lib/simian-herdr-ui/behaviors/category-geometry.ts'
 );
 const { createLineChartController, lineChartPrimitive, renderLineChart } = await import(
   '../../../../src/lib/simian-herdr-ui/components/line-chart/line-chart.ts'

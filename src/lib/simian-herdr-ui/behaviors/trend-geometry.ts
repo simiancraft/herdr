@@ -12,7 +12,7 @@ import {
   computeNiceLinearDomain,
   createLinearScale,
   type LinearDomainResult,
-} from './chart-geometry.ts';
+} from './value-axis.ts';
 
 export type TrendDash = 'solid' | 'dashed' | 'dotted' | 'long-dash';
 

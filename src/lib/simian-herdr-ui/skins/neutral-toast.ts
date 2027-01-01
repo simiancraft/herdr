@@ -7,7 +7,8 @@
  * densities, and a reserved inset focus frame on the dismiss button.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { type KitTokens, READOUT_FONT } from './tokens.ts';
 
 const TOAST_MAX_WIDTH_COMPACT = 340;
@@ -15,14 +16,7 @@ const TOAST_MAX_WIDTH_REGULAR = 380;
 
 /** Builds the neutral skin part table for `toast`. */
 export function buildNeutralToastSkin(t: KitTokens): ComponentSkinParts {
-  const dismissFocusRing: SkinFocusRingSpec = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.xs,
-  };
+  const dismissFocusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.xs });
 
   return {
     region: {

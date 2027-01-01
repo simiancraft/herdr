@@ -160,7 +160,8 @@ export class PlanetRecords {
   /**
    * The sections have a view of their own while the records stay the same: a pointer that reads a
    * chart does not redraw the planet, and a turning planet does not redraw the charts. It is one
-   * view for all of them, because an hour pointed at in one shows in all.
+   * view for all of them, because an hour pointed at in one shows in all. A new reading redraws
+   * that view alone, so that no render of the window has the lines to draw as well.
    */
   private readonly sectionsView = new KeptView(() => this.drawSections());
   private drawn: { readonly input: PlanetSectionsInput; readonly records: Records } | null = null;
@@ -206,7 +207,7 @@ export class PlanetRecords {
     }
     const records = this.recordsOf(input);
     if (records.stretch !== null) this.place ??= openingPlace(records.stretch);
-    const before = this.drawn?.records;
+    const before = this.drawn?.input.planet.id === planet.id ? this.drawn.records : undefined;
     this.drawn = { input, records };
     const drawnId = records.stretch === null ? null : planet.id;
     // Only the watch of a window brings the rest.
@@ -217,17 +218,22 @@ export class PlanetRecords {
     } else if (before !== undefined && before !== records && this.cx !== null) {
       this.former = { records: before, window: this.window, step: 'below' };
     }
-    const part = this.sectionsView.place([
-      uiTokens(),
+    const { context } = records;
+    const part = this.sectionsView.place(
+      [
+        uiTokens(),
+        planet.id,
+        drawnId,
+        context.kind === 'none' ? context.why : context.kind,
+        bodyWords(planet),
+        input.styles.get(planet.id),
+        input.width,
+        input.reducedMotion,
+      ],
       records,
-      this.turn,
-      this.former?.step,
-      planet.id,
-      bodyWords(planet),
-      input.styles.get(planet.id),
-      input.width,
-      input.reducedMotion,
-    ]);
+    );
+    // Not at the next look of the watch: the facts beside the planet have the new number already.
+    if (this.sectionsView.waits) this.cx?.timer.after(0, (cx) => this.sectionsView.flush(cx));
     return ['release' in part ? div().w_full().flex_none().child(part) : part];
   }
 
@@ -237,14 +243,9 @@ export class PlanetRecords {
     if (shown === null) this.leave();
     this.keepKeys(cx);
     this.scroll.tend(cx);
+    // Each step is drawn before the next one begins.
+    if (!this.sectionsView.waits && this.nextStep() && !this.sectionsView.redraw()) cx.notify();
     this.sectionsView.flush(cx);
-    if (this.drawnId !== null && this.turn < TURN.rest) {
-      this.turn += 1;
-      cx.notify();
-    } else if (this.former !== null) {
-      this.former = this.former.step === 'below' ? { ...this.former, step: 'strip' } : null;
-      cx.notify();
-    }
     this.ask(
       shown === null || shown.demo
         ? []
@@ -297,6 +298,17 @@ export class PlanetRecords {
     const result = this.host.moveFocus(direction, cx);
     this.follow(cx);
     return result;
+  }
+
+  /** The next part gets its line, or its newest one; false once all have it. */
+  private nextStep(): boolean {
+    if (this.drawnId !== null && this.turn < TURN.rest) {
+      this.turn += 1;
+      return true;
+    }
+    if (this.former === null) return false;
+    this.former = this.former.step === 'below' ? { ...this.former, step: 'strip' } : null;
+    return true;
   }
 
   /** Whoever comes back finds the last hours again; until then no series is kept. */

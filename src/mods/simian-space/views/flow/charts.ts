@@ -3,7 +3,7 @@ import {
   renderVectorSurface,
   type VectorShapeSpec,
 } from '../../../../lib/simian-herdr-ui/adapter/vector-canvas.ts';
-import { createLinearScale } from '../../../../lib/simian-herdr-ui/behaviors/chart-geometry.ts';
+import { createLinearScale } from '../../../../lib/simian-herdr-ui/behaviors/value-axis.ts';
 import {
   type FlowBucket,
   type FlowSummary,

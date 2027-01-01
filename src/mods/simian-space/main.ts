@@ -210,7 +210,6 @@ export default class SimianSpace extends View {
         cx,
         () => this.currentData().index,
         (action, innerCx) => this.dispatch(action, innerCx),
-        this.nav.camera.tab === 'tree',
       ),
     handleMapClick: (kind, id, count, choose, cx) =>
       this.pointer.handleMapClick(
@@ -357,7 +356,11 @@ export default class SimianSpace extends View {
       this.agentsView.leave();
       return {
         ...data,
-        index: this.openPlanet.join(data.index, cameraFields(this.nav.camera).planetId),
+        index: this.openPlanet.join(
+          data.index,
+          cameraFields(this.nav.camera).planetId,
+          this.nav.history.map(({ camera }) => cameraFields(camera).planetId),
+        ),
       };
     }
     return {

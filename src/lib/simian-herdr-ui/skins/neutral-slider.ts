@@ -6,20 +6,15 @@
  * frame, right-aligned reserved value slot, and pending spinner.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 /**
  * Builds the neutral skin part table for `slider`.
  */
 export function buildNeutralSliderSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing: SkinFocusRingSpec = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.pill,
-  };
+  const focusRing = neutralFocusRing(t, { radius: t.radius.pill });
 
   return {
     root: {

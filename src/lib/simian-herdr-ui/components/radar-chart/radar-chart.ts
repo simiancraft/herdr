@@ -21,8 +21,8 @@ import {
   computeRadarChartGeometry,
   type RadarChartGeometry,
   type RadarSeriesInput,
-  resolveSeriesDashPattern,
-} from '../../behaviors/chart-geometry.ts';
+} from '../../behaviors/round-geometry.ts';
+import { resolveSeriesDashPattern } from '../../behaviors/series-look.ts';
 import {
   type BaseSlotProps,
   definePrimitive,

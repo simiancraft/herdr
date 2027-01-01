@@ -7,7 +7,8 @@
  * warm focus frame on interactive anchors.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 const TOOLTIP_MAX_WIDTH_COMPACT = 280;
@@ -17,14 +18,7 @@ const TOOLTIP_MAX_WIDTH_REGULAR = 320;
  * Builds the neutral skin part table for `tooltip`.
  */
 export function buildNeutralTooltipSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing: SkinFocusRingSpec = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none,
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
 
   return {
     root: {

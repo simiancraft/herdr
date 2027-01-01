@@ -23,14 +23,13 @@ import {
   type BarChartGeometry,
   type BarRectGeometry,
   type CartesianSeriesInput,
-  type ChartPlotBox,
   computeBarChartGeometry,
   computeCategoryTotal,
   findNearestCategoryIndex,
   hasCartesianData,
-  resolveSeriesColorKey,
-  resolveSeriesMarker,
-} from '../../behaviors/chart-geometry.ts';
+} from '../../behaviors/category-geometry.ts';
+import { resolveSeriesColorKey, resolveSeriesMarker } from '../../behaviors/series-look.ts';
+import type { ChartPlotBox } from '../../behaviors/value-axis.ts';
 import {
   type BaseSlotProps,
   definePrimitive,

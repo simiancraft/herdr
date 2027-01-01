@@ -11,12 +11,13 @@ import { h_flex, v_flex } from 'gpui-base';
 import { type Color, div, type NativeElement } from 'gpui-kit';
 import { type RenderPartOptions, renderPart } from '../adapter/render-part.ts';
 import type { VectorShapeSpec } from '../adapter/vector-canvas.ts';
-import type { ChartPlotBox, ChartSeriesColorKey } from '../behaviors/chart-geometry.ts';
+import type { ChartSeriesColorKey } from '../behaviors/series-look.ts';
 import {
   computeHatchLines,
   type TrendGapBand,
   type TrendPixel,
 } from '../behaviors/trend-geometry.ts';
+import type { ChartPlotBox } from '../behaviors/value-axis.ts';
 import type { BaseSlotProps } from '../define-primitive.ts';
 import type { HandledKey } from '../roles.ts';
 import { HEADING_FONT, type KitTokens, READOUT_FONT } from '../skins/tokens.ts';
@@ -464,6 +465,14 @@ export function createChartMemo<Value extends object>(): (
 /** Writes a number with at most two decimals. */
 export function formatChartNumber(value: number): string {
   return String(Number.isInteger(value) ? value : Math.round(value * 100) / 100);
+}
+
+/** Writes a value the way the caller asked for, or as a plain number. */
+export function formatChartValue(
+  value: number,
+  formatValue: ChartNumberFormat | undefined,
+): string {
+  return formatValue !== undefined ? formatValue(value) : formatChartNumber(value);
 }
 
 /** Makes a tooltip row for every series; a value that is not known stays `null`. */

@@ -7,21 +7,15 @@
  * keyboard focus framing, and an aligned content panel.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 /**
  * Builds the neutral skin part table for `tabs`.
  */
 export function buildNeutralTabsSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing: SkinFocusRingSpec = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none,
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
 
   return {
     root: {

@@ -16,6 +16,7 @@ const {
   describeActiveDatum,
   describeChart,
   formatChartNumber,
+  formatChartValue,
   gapShapes,
   handleChartDatumKey,
   handleChartReadingKey,
@@ -297,5 +298,10 @@ describe('components/chart-parts', () => {
     expect(gapShapes('gap', [], 0, 100, tokens)).toEqual([]);
     const shapes = gapShapes('gap', [{ left: 10, right: 40, label: undefined }], 0, 100, tokens);
     expect(shapes.map(({ id }) => id)).toEqual(['gap-hatch', 'gap-edges']);
+  });
+
+  test('a value is written the way the caller asked for, or as a plain number', () => {
+    expect(formatChartValue(12.345, (value) => `${value} kg`)).toBe('12.345 kg');
+    expect(formatChartValue(12.345, undefined)).toBe('12.35');
   });
 });

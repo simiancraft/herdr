@@ -6,17 +6,13 @@
  * compact interactive port buttons exclusively from `KitTokens`.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { type KitTokens, READOUT_FONT } from './tokens.ts';
 
 /** Builds the neutral skin part map for `flow-graph`. */
 export function buildNeutralFlowGraphSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing: SkinFocusRingSpec = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-  };
+  const focusRing = neutralFocusRing(t);
 
   return {
     root: {

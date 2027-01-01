@@ -7,7 +7,8 @@
  * note, and ruled action footer.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { type KitTokens, READOUT_FONT } from './tokens.ts';
 
 const HANDLE_SIZE_COMPACT = 10;
@@ -15,7 +16,7 @@ const HANDLE_SIZE_REGULAR = 12;
 
 /** Builds the neutral skin part table for `image-cropper`. */
 export function buildNeutralImageCropperSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildCropperFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.none });
   return {
     root: {
       base: {
@@ -226,15 +227,5 @@ export function buildNeutralImageCropperSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
-}
-
-function buildCropperFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none,
   };
 }

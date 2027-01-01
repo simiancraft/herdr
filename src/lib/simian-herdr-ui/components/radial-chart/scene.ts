@@ -4,7 +4,7 @@
 
 import { h_flex } from 'gpui-base';
 import { resolveRenderEnvironment } from '../../adapter/render-part.ts';
-import type { RadialRingInput } from '../../behaviors/chart-geometry.ts';
+import type { RadialRingInput } from '../../behaviors/round-geometry.ts';
 import type { KitCatalogueEntry } from '../scene-types.ts';
 import { renderRadialChart } from './radial-chart.ts';
 

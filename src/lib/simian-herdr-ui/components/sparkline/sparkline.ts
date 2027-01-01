@@ -16,12 +16,11 @@ import {
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
 import { renderVectorSurface, type VectorShapeSpec } from '../../adapter/vector-canvas.ts';
+import { type ChartSeriesColorKey, resolveSeriesColorKey } from '../../behaviors/series-look.ts';
 import {
-  type ChartSeriesColorKey,
   computeSparklineGeometry,
-  resolveSeriesColorKey,
   type SparklineGeometry,
-} from '../../behaviors/chart-geometry.ts';
+} from '../../behaviors/sparkline-geometry.ts';
 import {
   type BaseSlotProps,
   definePrimitive,

@@ -285,7 +285,7 @@ describe('SimianSpace main.ts integration behavior', () => {
           throw new Error('Missing gesture');
         if (drag) move({ position: { x: 630, y: 400 } }, cx);
         release(point, cx);
-        expect(!!planetRow(view.render())).toBe(!drag);
+        expect(findById(view.render(), 'planet-next') !== null).toBe(!drag);
       }
     } finally {
       view.close(cx);
@@ -386,9 +386,12 @@ describe('SimianSpace main.ts integration behavior', () => {
       click('nav-tree');
       expect(pose()).toEqual(inspected);
       expect(findById(view.render(), 'insp-open-system')).not.toBeNull();
+      // As everywhere, a double click on an agent opens its own screen.
       click(agent, 2);
-      expect(planetRow(view.render())).not.toBeNull();
-      expect(findById(view.render(), 'insp-zoom-planet')).not.toBeNull();
+      expect(planetRow(view.render())).toBeNull();
+      expect(findById(view.render(), 'planet-next')).not.toBeNull();
+      click('top-back');
+      expect(pose()).toEqual(inspected);
       click('nav-universe');
       expect(findById(view.render(), 'spatial-atlas')).not.toBeNull();
     } finally {
@@ -928,6 +931,105 @@ describe('SimianSpace main.ts integration behavior', () => {
         click('atlas-close');
         view.render().onKeyDown?.({ key: 'enter' }, cx);
         expect(opened()).toBe(false);
+      } finally {
+        view.close(cx);
+      }
+    },
+  );
+
+  test('Back leads to the map an agent was opened from, also after a step to the next agent', () => {
+    herdrMock.props = () => ({ demo: true });
+    const timers: ((cx: unknown) => void)[] = [];
+    const cx = {
+      ...makeFakeContext(),
+      timer: {
+        every(ms: number, fn: (cx: unknown) => void) {
+          if (ms === 100) timers.push(fn);
+          return { cancel: () => {} };
+        },
+        after: () => ({ cancel: () => {} }),
+      },
+    };
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const click = (id: string) => {
+        const action = findById(view.render(), id)?.onClick;
+        if (!action) throw new Error(`Expected a clickable ${id}`);
+        action({ click_count: 1 }, cx);
+      };
+      const onMap = () => findById(view.render(), 'atlas-point-star/sys-nav') !== null;
+      view.render().onSizeChange?.({ width: 1440, height: 1180 }, cx);
+      click('toggle-reduced-motion');
+      view.render();
+      for (const fn of timers) fn(cx);
+      for (const step of [false, true]) {
+        click('traffic-ex-1');
+        click('ex-goto-from');
+        expect(onMap()).toBe(true);
+        click('insp-zoom-planet');
+        expect(onMap()).toBe(false);
+        if (step) click('planet-next');
+        click('top-back');
+        expect([step, onMap()]).toEqual([step, true]);
+        click('inspector-close');
+      }
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test.each([
+    ['one step', ['planet-next'], 1, 'planet-prev'],
+    ['two steps', ['planet-next', 'planet-next'], 1, 'planet-next'],
+    ['a step and Solar system', ['planet-next', 'crumb-system'], 2, 'planet-prev'],
+    ['Solar system and a step', ['crumb-system', 'top-back', 'planet-next'], 1, 'planet-prev'],
+  ])(
+    'from a planet pressed on the map, Back after %s marks the agent stepped to on the map',
+    (_name, way, backs, toFirst) => {
+      herdrMock.props = () => ({ demo: true });
+      const timers: ((cx: unknown) => void)[] = [];
+      const cx = {
+        ...makeFakeContext(),
+        timer: {
+          every(ms: number, fn: (cx: unknown) => void) {
+            if (ms === 100) timers.push(fn);
+            return { cancel: () => {} };
+          },
+          after: () => ({ cancel: () => {} }),
+        },
+      };
+      const view = new SimianSpace();
+      view.init({}, cx);
+      try {
+        const click = (id: string) => {
+          const action = findById(view.render(), id)?.onClick;
+          if (!action) throw new Error(`Expected a clickable ${id}`);
+          action({ click_count: 1 }, cx);
+        };
+        const place = () => {
+          const node = findById(view.render(), 'atlas-point-star/sys-nav');
+          return node && ['left', 'top', 'w'].map((method) => Number(lastCallArg(node, method)));
+        };
+        view.render().onSizeChange?.({ width: 1440, height: 1180 }, cx);
+        click('toggle-reduced-motion');
+        view.render();
+        for (const fn of timers) fn(cx);
+        click('atlas-point-world/planet-arch');
+        const before = place();
+        const panel = collectText(view.render()).join(' ');
+        expect(before).not.toBeNull();
+        click('atlas-door');
+        for (const id of way) click(id);
+        expect(place()).toBeNull();
+        for (let at = 0; at < backs; at += 1) click('top-back');
+        expect(place()).toEqual(before);
+        expect(collectText(view.render()).join(' ')).not.toBe(panel);
+        // The door stands beside the marked agent: from its screen one step leads to the first.
+        click('atlas-door');
+        click(toFirst);
+        click('top-back');
+        expect(collectText(view.render()).join(' ')).toBe(panel);
       } finally {
         view.close(cx);
       }

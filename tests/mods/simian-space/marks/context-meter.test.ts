@@ -26,37 +26,30 @@ function segmentNodes(meter: RecordedNode): RecordedNode[] {
 }
 
 describe('marks/context-meter', () => {
-  test('renders Unknown when usage is missing or capacity is non-positive, and shows absolute tokens without a bar when capacity is unreported', () => {
+  test('a context without a share has its words and no bar, whose place stays', () => {
     const t = uiTokens();
-    for (const [used, cap] of [
-      [null, null],
-      [null, 200_000],
-      [12_000, 0],
-    ] as const) {
-      const node = contextMeter(t, used, cap);
-      expect(collectText(node)).toEqual(['CTX', 'Unknown']);
-      const segments = segmentNodes(node);
-      expect(segments).toHaveLength(10);
-      expect(segments.every((seg) => lastCallArg(seg, 'bg') === undefined)).toBe(true);
-      expect(segments.every((seg) => lastCallArg(seg, 'border_color') === t.hairline)).toBe(true);
-    }
-
-    const absoluteOnly = contextMeter(t, 12_000, null);
-    expect(collectText(absoluteOnly)).toEqual(['CTX', '12k · size not known']);
-    expect(collectText(contextMeter(t, 12_000, null, true))).toEqual(['CTX', '12k']);
-    // An empty bar would read as zero; its place is kept, so that no card changes its height.
-    expect(segmentNodes(absoluteOnly)).toEqual([]);
     const placeOf = (node: RecordedNode): unknown =>
       lastCallArg(node.childNodes[1] as RecordedNode, 'h');
-    expect(placeOf(absoluteOnly)).toBe(
-      lastCallArg(segmentNodes(contextMeter(t, 12_000, 200_000))[0] as RecordedNode, 'h'),
+    const barH = lastCallArg(
+      segmentNodes(contextMeter(t, 12_000, 200_000))[0] as RecordedNode,
+      'h',
     );
-
-    const switchedOff = contextMeter(t, null, null, false, 'off');
-    expect(collectText(switchedOff)).toEqual(['CTX', 'Off']);
-    expect(segmentNodes(switchedOff).every((seg) => lastCallArg(seg, 'bg') === undefined)).toBe(
-      true,
-    );
+    for (const [used, cap, usage, words] of [
+      [null, null, 'on', 'Unknown'],
+      [null, 200_000, 'on', 'Unknown'],
+      [12_000, 0, 'on', 'Unknown'],
+      [12_000, null, 'on', '12k · size not known'],
+      [null, null, 'off', 'Off'],
+    ] as const) {
+      const node = contextMeter(t, used, cap, false, usage);
+      expect(collectText(node)).toEqual(['CTX', words]);
+      // An empty bar would read as zero; its place is kept, so that no card changes its height.
+      expect(segmentNodes(node)).toEqual([]);
+      expect(placeOf(node)).toBe(barH);
+    }
+    expect(collectText(contextMeter(t, 12_000, null, true))).toEqual(['CTX', '12k']);
+    // Nothing used is known, and zero is then the truth.
+    expect(segmentNodes(contextMeter(t, 0, 200_000))).toHaveLength(10);
   });
 
   test('selects normal, warm, and full band colors and fills segments proportionally', () => {

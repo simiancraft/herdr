@@ -58,11 +58,25 @@ function stage(
     demoWork: () => null,
   });
   let redrawn = 0;
+  let windows = 0;
+  /** What stood on the screen, one picture for each time the sections were drawn. */
+  const pictures: RecordedNode[] = [];
+  const soon: ((cx: Context) => void)[] = [];
+  let isPlaced = false;
+  const ownPicture = (): void => {
+    const own = views.at(-1);
+    if (own !== undefined) pictures.push(own.render());
+  };
   const owner = {
     ...makeFakeContext(),
+    timer: { after: (_ms: number, run: (cx: Context) => void) => soon.push(run) },
     // The view is told to draw again; without one the window is.
     notify: (view?: unknown) => {
-      if (view !== undefined) redrawn += 1;
+      if (view === undefined) windows += 1;
+      else {
+        redrawn += 1;
+        ownPicture();
+      }
     },
     new(ViewClass: NestedViewClass<RecordedNode>, props: unknown) {
       let released = false;
@@ -80,8 +94,8 @@ function stage(
       return { release: () => (released = true) };
     },
   } as unknown as Context;
-  /** One frame and the watch after it; the section as it is drawn in place. */
-  const show = (at = 0, demo = false, later: Later = {}): RecordedNode => {
+  /** One frame, and what it asked to have done right after it. */
+  const render = (at = 0, demo = false, later: Later = {}): RecordedNode => {
     const found = planets[at];
     if (found === undefined) throw new Error('the system has this planet');
     const planet = { ...found, contextUsed: later.contextUsed ?? found.contextUsed };
@@ -98,13 +112,27 @@ function stage(
       reducedMotion: true,
       onOpenData: () => {},
     });
+    const drawn = section as unknown as RecordedNode;
+    const inPlace = drawn.idName === 'planet-record-sections';
+    if (inPlace) pictures.push(drawn);
+    else if (!isPlaced) ownPicture();
+    isPlaced = !inPlace;
+    for (const run of soon.splice(0)) run(owner);
+    return drawn;
+  };
+  /** One frame and the watch after it; the section as it is drawn in place. */
+  const show = (at = 0, demo = false, later: Later = {}): RecordedNode => {
+    const drawn = render(at, demo, later);
     records.flush(owner);
-    return section as unknown as RecordedNode;
+    return drawn;
   };
   return {
     records,
     owner,
     redrawn: () => redrawn,
+    windows: () => windows,
+    pictures,
+    render,
     asked,
     views,
     show,
@@ -130,8 +158,8 @@ const says = (section: RecordedNode): string =>
 
 describe('runtime/planet-records', () => {
   test('gives the sections of a planet their lines one after the other, each in its place', () => {
-    const { records, show, leave } = stage(lasting(NOW, 26));
-    records.init(makeFakeContext() as unknown as AsyncContext, NO_KEYS);
+    const { records, owner, pictures, show, leave } = stage(lasting(NOW, 26));
+    records.init(owner as AsyncContext, NO_KEYS);
     const charts = [
       'planet-context-chart-plotFrame',
       'planet-tokens-chart-plotFrame',
@@ -142,33 +170,70 @@ describe('runtime/planet-records', () => {
       ['planet-context-section', 'planet-tokens-section', 'planet-work-section'].map((id) =>
         lastCallArg(part(section, id), 'h'),
       );
-    const frames = [show(0), show(0), show(0), show(0)];
+    for (let frame = 0; frame < 4; frame += 1) show(0);
+    const frames = [...pictures];
     expect(frames.map(drawn)).toEqual([[], [], charts.slice(0, 1), charts]);
     expect(new Set(frames.map((frame) => heights(frame).join(' '))).size).toBe(1);
     expect(drawn(show(1))).toEqual([]);
     leave();
   });
 
+  test('no section says of an agent what was true of the one shown before it', () => {
+    const { records, owner, pictures, show } = stage({ kind: 'not-reported' }, 3, {
+      'sample/p1': { kind: 'waiting' },
+    });
+    records.init(owner as AsyncContext, NO_KEYS);
+    for (let frame = 0; frame < 4; frame += 1) show(0);
+    const from = pictures.length;
+    for (let frame = 0; frame < 4; frame += 1) show(1);
+    const words = pictures.slice(from).map((section) => collectText(section).join(' '));
+    expect(words.filter((text) => text.includes('not reported'))).toEqual([]);
+    records.close();
+  });
+
   test('a later reading gives the first chart its line, then the two below it, and the strip last', () => {
-    const { records, show, read } = stage(lasting(NOW, 26));
-    records.init(makeFakeContext() as unknown as AsyncContext, NO_KEYS);
-    for (let frame = 0; frame < 3; frame += 1) show();
+    const { records, owner, pictures, views, show, read, windows } = stage(lasting(NOW, 26));
+    records.init(owner as AsyncContext, NO_KEYS);
+    for (let frame = 0; frame < 4; frame += 1) show();
     const stripOf = (section: RecordedNode) =>
       JSON.stringify(part(section, 'planet-context-strip'));
-    const former = stripOf(show());
+    const former = stripOf(pictures.at(-1) as RecordedNode);
+    const before = { pictures: pictures.length, windows: windows() };
     read(lasting(NOW, 61));
     const spans = (section: RecordedNode) =>
       ['context', 'tokens', 'work'].map(
         (name) =>
           /of (\d+) h/.exec(collectText(part(section, `planet-${name}-reading`)).join(''))?.[1],
       );
-    const frames = [show(), show(), show()];
+    for (let frame = 0; frame < 4; frame += 1) show();
+    const frames = pictures.slice(before.pictures);
     expect(frames.map(stripOf).map((strip) => strip === former)).toEqual([true, true, false]);
     expect(frames.map(spans)).toEqual([
       ['61', '26', '26'],
       ['61', '61', '61'],
       ['61', '61', '61'],
     ]);
+    // The sections were drawn alone each time, by the one view they have had from the start.
+    expect(windows()).toBe(before.windows);
+    expect(views).toHaveLength(1);
+    records.close();
+  });
+
+  test('a new context value stands on the chart right after the facts have it, before any watch', () => {
+    const { records, owner, pictures, views, render, show, windows } = stage(lasting(NOW, 26));
+    records.init(owner as AsyncContext, NO_KEYS);
+    const shares = (section: RecordedNode): string =>
+      collectText(part(section, 'planet-context-chart')).join(' ');
+    for (let frame = 0; frame < 6; frame += 1) show(0, false, { contextUsed: 114_000 });
+    const before = { pictures: pictures.length, windows: windows() };
+    expect(shares(pictures.at(-1) as RecordedNode)).toContain('57%');
+    // What the facts beside the planet are drawn from in this render.
+    render(0, false, { contextUsed: 150_000 });
+    const news = pictures.slice(before.pictures);
+    expect(news.map((section) => shares(section).includes('75%'))).toEqual([true]);
+    expect(shares(news[0] as RecordedNode)).not.toContain('57%');
+    expect(windows()).toBe(before.windows);
+    expect(views).toHaveLength(1);
     records.close();
   });
 

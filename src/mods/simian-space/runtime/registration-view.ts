@@ -1,19 +1,20 @@
 import { type InputState, v_flex } from 'gpui-base';
 import { type Context, div, type NativeElement } from 'gpui-kit';
-import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { onPressClick, stopEvent } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { renderAlertDialog } from '../../../lib/simian-herdr-ui/components/alert-dialog/alert-dialog.ts';
 import { renderCard } from '../../../lib/simian-herdr-ui/components/card/card.ts';
 import { renderCheckbox } from '../../../lib/simian-herdr-ui/components/checkbox/checkbox.ts';
 import type { KitSkin } from '../../../lib/simian-herdr-ui/skins/contract.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts';
-import { ART } from '../model/assets.ts';
+import { ART, ICONS } from '../model/assets.ts';
 import { parseBoardUrl, parseRepositoryAddress } from '../model/board-url.ts';
 import type { SimianSpaceSnapshot } from '../model/types.ts';
 import { button } from '../ui/button.ts';
 import { card as surface } from '../ui/card.ts';
 import { textInput } from '../ui/input.ts';
 import { scrollArea } from '../ui/scroll-area.ts';
+import { toggleChip } from '../ui/toggle.ts';
 import { SPACE, type UiTokens } from '../ui/tokens.ts';
 import { collectSpaceFolders } from './board-setup/find-checkout.ts';
 import { renderRepositoryCard } from './board-setup/repository-card.ts';
@@ -47,7 +48,7 @@ export function renderRegistration(
         .child(
           label('Check data/simian-space/factories.json in this Herdr home, then read it again.'),
         )
-        .child(action('retry', 'Read again', (cx) => state.readAgain(cx)));
+        .child(action('registration-retry', 'Read again', (cx) => state.readAgain(cx)));
     if (add ? state.registerState === 'pending' : !state.register)
       return panel().id('registration-pending').child(label('Reading registered factories…'));
   }
@@ -64,7 +65,9 @@ export function renderRegistration(
             ? 'In Settings, choose More › Resume on a paused factory.'
             : 'A factory reads a GitHub Projects board; Simian Space only writes when you press Create board in Settings.',
         ),
-        footerZone: action('open', paused ? 'Resume a factory' : '+ Add factory', add),
+        footerZone: paused
+          ? action('registration-open', 'Resume a factory', add)
+          : action('registration-open', 'Add factory', add, false, ICONS.plus),
       },
     );
     return scrollArea({
@@ -82,7 +85,7 @@ export function renderRegistration(
   if (snapshot.mode === 'demo') {
     top
       .child(label('Demo uses fictional boards. Switch to Live to manage this home’s factories.'))
-      .child(action('live', 'Switch to Live', toggle));
+      .child(action('registration-live', 'Switch to Live', toggle));
     looks?.appendDemoCards(t, items, snapshot, skies, now, width);
   } else if (input) {
     const machines = row().child(label('Read on'));
@@ -93,21 +96,30 @@ export function renderRegistration(
     const readerLabel = choices.get(state.machine) ?? state.machine ?? 'This machine';
     for (const [key, name] of choices)
       machines.child(
-        action(`machine-${i++}`, state.machine === key ? `✓ ${name}` : name, (cx) =>
-          state.select(key, cx),
-        ),
+        toggleChip(t, {
+          id: `registration-machine-${i++}`,
+          label: name,
+          active: state.machine === key,
+          size: 'sm',
+          disabled: state.busy,
+          tooltip: state.machine === key ? 'In use' : '',
+          onClick: (cx) => state.select(key, cx),
+        }).accessibility_label(state.machine === key ? `${name}, in use` : name),
       );
     top.child(machines);
     const controls = row()
-      .child(action('find', 'Find boards', (cx) => state.find(cx), !state.register))
-      .child(action('reload', 'Reload list', (cx) => state.load(loaderHost(cx))));
+      .child(action('registration-find', 'Find boards', (cx) => state.find(cx), !state.register))
+      .child(action('registration-reload', 'Reload list', (cx) => state.load(loaderHost(cx))));
     const undo = state.undo;
     if (undo)
       controls.child(
-        action('undo', 'Undo removal', (cx) => state.save({ kind: 'restore', ...undo }, cx)),
+        action('registration-undo', 'Undo removal', (cx) =>
+          state.save({ kind: 'restore', ...undo }, cx),
+        ),
       );
     top.child(controls);
-    if (state.discoveryWarning) top.child(notice('incomplete', 'slate', state.discoveryWarning));
+    if (state.discoveryWarning)
+      top.child(notice('registration-incomplete', 'slate', state.discoveryWarning));
     if (state.message) top.child(label(state.message));
     const spaceFolders = collectSpaceFolders(snapshot, state.machine);
     if (state.register) {
@@ -130,13 +142,14 @@ export function renderRegistration(
         )
         .child(
           action(
-            'submit',
+            'registration-submit',
             state.editing ? 'Save name' : 'Add',
             (cx) => state.submit(cx, spaceFolders, readerLabel),
             state.editing ? !state.draft.trim() : !(parsedBoard || parsedRepo),
           ),
         );
-      if (state.editing) form.child(action('cancel', 'Cancel', (cx) => state.edit(null, cx)));
+      if (state.editing)
+        form.child(action('registration-cancel', 'Cancel', (cx) => state.edit(null, cx)));
       top
         .child(
           label(
@@ -150,7 +163,13 @@ export function renderRegistration(
     const provisioning = state.provisioning;
     const warning = provisioning?.lastWarning;
     if (warning)
-      top.child(notice('provision-warning', 'amber', `${warning.sentence} ${warning.nextStep}`));
+      top.child(
+        notice(
+          'registration-provision-warning',
+          'amber',
+          `${warning.sentence} ${warning.nextStep}`,
+        ),
+      );
     if (state.found.length) {
       const selected = state.found.filter((b) => b.checked);
       const picks = panel().child(label('Found boards', true));
@@ -248,8 +267,12 @@ export function renderRegistration(
             padding: 'compact',
             gap: 'sm',
             contentZone: label(repo.repository, true),
-            footerZone: action(`add-repo-${idx}`, '+ Add', (cx) =>
-              state.addPendingRepository(repo, readerLabel, spaceFolders, cx),
+            footerZone: action(
+              `registration-add-repo-${idx}`,
+              'Add',
+              (cx) => state.addPendingRepository(repo, readerLabel, spaceFolders, cx),
+              false,
+              ICONS.plus,
             ),
           })
             .tooltip(repo.url ?? repo.repository)
@@ -391,16 +414,12 @@ export function renderProvisionConfirmDialog(
     .items_center()
     .justify_center()
     .p(SPACE.s16)
-    .on_mouse_down('left', stopModalPointer)
-    .on_mouse_down('right', stopModalPointer)
-    .on_mouse_down('middle', stopModalPointer)
-    .on_mouse_up('left', stopModalPointer)
-    .on_mouse_up('right', stopModalPointer)
-    .on_mouse_up('middle', stopModalPointer)
-    .on_scroll_wheel(stopModalPointer)
+    .on_mouse_down('left', stopEvent)
+    .on_mouse_down('right', stopEvent)
+    .on_mouse_down('middle', stopEvent)
+    .on_mouse_up('left', stopEvent)
+    .on_mouse_up('right', stopEvent)
+    .on_mouse_up('middle', stopEvent)
+    .on_scroll_wheel(stopEvent)
     .child(dialogEl);
-}
-
-function stopModalPointer(_event: unknown, cx: Context): void {
-  cx.stop_propagation();
 }

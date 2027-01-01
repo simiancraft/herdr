@@ -14,6 +14,7 @@ import { resolveSettingsSection } from './settings.ts';
 import type { Camera, NavAction, NavState } from './state.ts';
 import {
   captureAttentionScrollAnchor,
+  chosenAfterSteps,
   cloneCollapsedPhases,
   currentFactoryId,
   currentMachineId,
@@ -278,7 +279,7 @@ function reduceZoomBody(
     // The screen itself says what the detail column would.
     selection: { kind: 'none' },
     expandedLists: [],
-    history: pushHistory(state, undefined, undefined, attentionAnchor),
+    history: pushHistory(state, undefined, undefined, attentionAnchor, action.bodyId),
   };
 }
 
@@ -325,9 +326,10 @@ function reduceBack(
   const prev = state.history[state.history.length - 1];
   if (prev === undefined) return state;
 
-  const restored = prev.selection;
+  const restored = chosenAfterSteps(state, prev.selection);
   const body = restored.kind === 'body' ? index.bodyById.get(restored.bodyId) : undefined;
-  let inspectorScrollIndex = prev.inspectorScrollIndex;
+  // The place in the side panel belongs to the agent that was chosen.
+  let inspectorScrollIndex = restored === prev.selection ? prev.inspectorScrollIndex : null;
   let expandedLists: string[] = [];
   if (prev.selection.kind === 'attention' && prev.attentionScrollAnchor !== null) {
     const restore = resolveAttentionScrollRestore(
@@ -348,7 +350,7 @@ function reduceBack(
       restored.kind === 'body' &&
       !(body && index.systemById.has(body.systemId))
         ? { kind: 'none' }
-        : prev.selection,
+        : restored,
     familyKey: prev.familyKey,
     laneFilter: prev.laneFilter,
     laneScrollAnchorId: prev.laneScrollAnchorId,

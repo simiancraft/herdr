@@ -23,7 +23,7 @@ import {
   type PieChartGeometry,
   type PieDatumInput,
   type PieSliceGeometry,
-} from '../../behaviors/chart-geometry.ts';
+} from '../../behaviors/round-geometry.ts';
 import {
   type BaseSlotProps,
   definePrimitive,
@@ -52,7 +52,7 @@ import {
   createChartDatum,
   describeActiveDatum,
   describeChart,
-  formatChartNumber,
+  formatChartValue,
   handleChartDatumKey,
   renderChartEmpty,
   renderChartHeader,
@@ -810,7 +810,7 @@ function buildActiveSliceTooltipRow(
   return {
     id: slice.id,
     label: slice.label,
-    value: formatDisplayValue(slice.value, formatValue),
+    value: formatChartValue(slice.value, formatValue),
     unit,
     seriesIndex: slice.seriesIndex,
     colorKey: slice.colorKey,
@@ -828,19 +828,12 @@ function buildShareSubtitle(
   return `${formatPercent(percent)} of ${formatTotalWithUnit(total, unit, formatValue)}`;
 }
 
-function formatDisplayValue(
-  value: number,
-  formatValue: ((value: number) => string) | undefined,
-): string {
-  return formatValue !== undefined ? formatValue(value) : formatChartNumber(value);
-}
-
 function formatTotalWithUnit(
   value: number,
   unit: string | undefined,
   formatValue: ((value: number) => string) | undefined,
 ): string {
-  const formatted = formatDisplayValue(value, formatValue);
+  const formatted = formatChartValue(value, formatValue);
   if (unit === undefined || unit.length === 0) return formatted;
   return unit === '%' ? `${formatted}%` : `${formatted} ${unit}`;
 }

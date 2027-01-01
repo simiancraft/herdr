@@ -3,11 +3,12 @@
 import { v_flex } from 'gpui-base';
 import { type Context, div, image, type NativeElement } from 'gpui-kit';
 import type { Registration } from '../io/factory-register.ts';
+import { ICONS } from '../model/assets.ts';
 import { formatAgeAgo } from '../model/format/time.ts';
 import type { Factory } from '../model/types.ts';
 import { button } from '../ui/button.ts';
 import { SPACE, type UiTokens } from '../ui/tokens.ts';
-import { factoryCard } from './factory-cards.ts';
+import { factoryCardFrame } from './factory-cards.ts';
 import {
   type FactoryLooksRegistrationAdapter,
   renderSettingsPictureThumb,
@@ -45,7 +46,7 @@ export function renderRegisteredFactoryCard(params: RegisteredFactoryCard): Nati
         ? `Read ${age}`
         : 'Not read';
   const rawName = label(name, true);
-  const card = factoryCard(t, id, {
+  const card = factoryCardFrame(t, id, {
     picture: looks
       ? renderSettingsPictureThumb(t, path)
       : (path ? image(path) : div().bg(t.cardBg)).w(88).h(52).flex_none(),
@@ -59,13 +60,21 @@ export function renderRegisteredFactoryCard(params: RegisteredFactoryCard): Nati
   const open = state.menu === id;
   card.child(
     row()
-      .child(action(`check-${id}`, 'Check now', (cx) => state.check(entry, cx), !!paused))
+      .child(
+        action(`registration-check-${id}`, 'Check now', (cx) => state.check(entry, cx), !!paused),
+      )
       .child(div().flex_1())
       .child(
-        action(`more-${id}`, open ? 'Close ▴' : 'More ▾', (cx) => {
-          state.menu = open ? null : id;
-          cx.notify();
-        }),
+        action(
+          `registration-more-${id}`,
+          open ? 'Close' : 'More',
+          (cx) => {
+            state.menu = open ? null : id;
+            cx.notify();
+          },
+          false,
+          open ? ICONS.chevronUp : ICONS.chevronDown,
+        ),
       ),
   );
   if (open) card.child(renderMenu(params));

@@ -95,7 +95,7 @@ export class PointerClickTracker {
       this.lastEntityClick = null;
       this.suppressNextClick = true;
       cx.stop_propagation();
-      const action = resolveEntityZoomAction(matched.kind, matched.targetId, getIndex(), tree);
+      const action = resolveEntityZoomAction(matched.kind, matched.targetId, getIndex());
       if (tree && matched.kind === 'body') this.pendingTreeClick = action;
       else dispatch(action, cx);
       return;
@@ -130,7 +130,7 @@ export class PointerClickTracker {
     );
     if (outcome.shouldZoom) {
       this.lastEntityClick = null;
-      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex(), false), cx);
+      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex()), cx);
       return;
     }
     // Choosing can close the inspector, and that step forgets the last click.
@@ -145,7 +145,6 @@ export class PointerClickTracker {
     cx: Context,
     getIndex: () => SnapshotIndex,
     dispatch: (action: NavAction, cx: Context) => void,
-    tree = false,
   ): void {
     if (this.suppressNextClick) return;
     const outcome = resolveRepeatClick(
@@ -160,7 +159,7 @@ export class PointerClickTracker {
     this.lastEntityClick = outcome.nextState;
 
     if (outcome.shouldZoom) {
-      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex(), tree), cx);
+      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex()), cx);
       return;
     }
     if (kind === 'machine') {
@@ -180,14 +179,7 @@ function resolveEntityZoomAction(
   kind: RepeatClickKind,
   targetId: string,
   index: SnapshotIndex,
-  tree: boolean,
 ): NavAction {
-  if (tree && kind === 'body') {
-    const body = index.bodyById.get(targetId);
-    return body
-      ? { type: 'zoom-system', systemId: body.systemId, bodyId: body.id }
-      : { type: 'close-inspector' };
-  }
   if (kind === 'machine') {
     const machine = index.machineById.get(targetId);
     return machine?.connection === 'connected'

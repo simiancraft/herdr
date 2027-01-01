@@ -8,7 +8,6 @@
 
 import type { Color } from 'gpui-kit';
 import type { VectorShapeSpec } from '../../adapter/vector-canvas.ts';
-import { createLinearScale } from '../../behaviors/chart-geometry.ts';
 import { nameLeader, spansBesideNames } from '../../behaviors/label-placement.ts';
 import { type ChartMark, type MarkPoint, markOutlines } from '../../behaviors/mark-geometry.ts';
 import {
@@ -17,6 +16,7 @@ import {
   TREND_DASH_PATTERNS,
   type TrendPixel,
 } from '../../behaviors/trend-geometry.ts';
+import { createLinearScale } from '../../behaviors/value-axis.ts';
 import type { KitTokens } from '../../skins/tokens.ts';
 import { createChartMemo, gapShapes, polylineShapes } from '../chart-parts.ts';
 import { CHART_TOOLTIP_MARK_SIZE } from '../chart-tooltip/chart-tooltip.ts';

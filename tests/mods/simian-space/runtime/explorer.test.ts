@@ -262,6 +262,48 @@ test('Back keeps the sun chosen while it is listed, and chooses nothing once it 
   }
 });
 
+test('Back from the steps of an open agent marks the last one on the map, at the same place', () => {
+  const snapshot = buildDemoSnapshot(1_800_000_000_000);
+  const index = indexSnapshot(snapshot);
+  const first = { kind: 'body', bodyId: 'planet-arch' } as const;
+  const other = { kind: 'system', systemId: 'sys-nav' } as const;
+  for (const [chosen, steps] of [
+    [first, 0],
+    [first, 1],
+    [first, 2],
+    [first, 3],
+    [other, 1],
+  ] as const) {
+    const explorer = new Explorer(
+      new AgentWorlds(),
+      () => {},
+      () => {},
+    );
+    explorer.chosen = chosen;
+    const camera = explorer.cameras.atlas;
+    camera.resize(1000, 800);
+    camera.fit(0, 0, 300, 300, true);
+    const before = [camera.x, camera.y, camera.zoom];
+    let state = createInitialNavState({ demo: true, initialTab: null, initialScale: null });
+    const go = (action: NavAction) => {
+      const next = navigate(state, action, snapshot, index);
+      explorer.restoreMap(state, next, action, index);
+      state = next;
+    };
+    go({ type: 'zoom-body', bodyId: first.bodyId });
+    explorer.cards();
+    for (let step = 0; step < steps; step += 1) go({ type: 'step-peer', delta: 1 });
+    const { camera: shown } = state;
+    if (shown.tab !== 'universe' || shown.scale !== 'planet') throw new Error('No agent is open');
+    // Three agents: the third step leads round to the first.
+    expect(shown.bodyId === first.bodyId).toBe(steps % 3 === 0);
+    camera.fit(-500, -400, 1800, 1200, true);
+    go({ type: 'back' });
+    expect(explorer.chosenKey).toBe(chosen === other ? 'star/sys-nav' : `world/${shown.bodyId}`);
+    expect([camera.x, camera.y, camera.zoom]).toEqual(before);
+  }
+});
+
 test('messages go along with the steps of the orbits and never ask for more renders', () => {
   const asked: number[] = [];
   const cx = {

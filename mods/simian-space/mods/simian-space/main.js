@@ -3245,14 +3245,15 @@ function cloneCollapsedPhases(byFactory) {
   }
   return copy;
 }
-function pushHistory(state, laneScrollAnchorOverride, inspectorScrollIndexOverride, attentionScrollAnchorOverride) {
+function pushHistory(state, laneScrollAnchorOverride, inspectorScrollIndexOverride, attentionScrollAnchorOverride, openedId) {
   const next = [
     ...state.history,
     makeHistoryEntry(
       state,
       laneScrollAnchorOverride,
       inspectorScrollIndexOverride,
-      attentionScrollAnchorOverride
+      attentionScrollAnchorOverride,
+      openedId
     )
   ];
   if (next.length > MAX_HISTORY_ENTRIES) {
@@ -3372,6 +3373,11 @@ function canNavigateBack(state) {
 }
 function systemFromTree(state) {
   return state.camera.tab === "universe" && state.camera.scale === "system" && state.history.at(-1)?.camera.tab === "tree";
+}
+function chosenAfterSteps(state, chosen) {
+  const { camera, history } = state;
+  if (camera.tab !== "universe" || camera.scale !== "planet") return chosen;
+  return chosen.kind === "body" && chosen.bodyId === history.at(-1)?.openedId && chosen.bodyId !== camera.bodyId ? { kind: "body", bodyId: camera.bodyId } : chosen;
 }
 function defaultCameraForTab(tab) {
   switch (tab) {
@@ -3559,7 +3565,7 @@ function resolveEscape(state) {
     shouldCloseOverlay: true
   };
 }
-function makeHistoryEntry(state, laneScrollAnchorOverride, inspectorScrollIndexOverride, attentionScrollAnchorOverride) {
+function makeHistoryEntry(state, laneScrollAnchorOverride, inspectorScrollIndexOverride, attentionScrollAnchorOverride, openedId = null) {
   return {
     camera: state.camera,
     scan: state.scan,
@@ -3569,6 +3575,7 @@ function makeHistoryEntry(state, laneScrollAnchorOverride, inspectorScrollIndexO
     laneScrollAnchorId: laneScrollAnchorOverride !== void 0 ? laneScrollAnchorOverride : state.laneScrollAnchorId,
     inspectorScrollIndex: inspectorScrollIndexOverride !== void 0 ? inspectorScrollIndexOverride : state.inspectorScrollIndex,
     attentionScrollAnchor: attentionScrollAnchorOverride !== void 0 ? attentionScrollAnchorOverride : null,
+    openedId,
     narrowFactoryBranch: state.narrowFactoryBranch,
     focusedPhaseId: state.focusedPhaseId,
     eventFilter: state.eventFilter,
@@ -8891,7 +8898,7 @@ function reduceZoomBody(state, action, snapshot, index) {
     // The screen itself says what the detail column would.
     selection: { kind: "none" },
     expandedLists: [],
-    history: pushHistory(state, void 0, void 0, attentionAnchor)
+    history: pushHistory(state, void 0, void 0, attentionAnchor, action.bodyId)
   };
 }
 function reduceStepPeer(state, action, index) {
@@ -8924,9 +8931,9 @@ function reduceBack(state, snapshot, index) {
   }
   const prev = state.history[state.history.length - 1];
   if (prev === void 0) return state;
-  const restored = prev.selection;
+  const restored = chosenAfterSteps(state, prev.selection);
   const body = restored.kind === "body" ? index.bodyById.get(restored.bodyId) : void 0;
-  let inspectorScrollIndex = prev.inspectorScrollIndex;
+  let inspectorScrollIndex = restored === prev.selection ? prev.inspectorScrollIndex : null;
   let expandedLists = [];
   if (prev.selection.kind === "attention" && prev.attentionScrollAnchor !== null) {
     const restore = resolveAttentionScrollRestore(
@@ -8942,7 +8949,7 @@ function reduceBack(state, snapshot, index) {
     ...state,
     camera: prev.camera,
     scan: prev.scan,
-    selection: prev.camera.tab === "tree" && restored.kind === "body" && !(body && index.systemById.has(body.systemId)) ? { kind: "none" } : prev.selection,
+    selection: prev.camera.tab === "tree" && restored.kind === "body" && !(body && index.systemById.has(body.systemId)) ? { kind: "none" } : restored,
     familyKey: prev.familyKey,
     laneFilter: prev.laneFilter,
     laneScrollAnchorId: prev.laneScrollAnchorId,
@@ -10935,20 +10942,24 @@ function alert(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-focus-ring.ts
+function neutralFocusRing(t, shape = {}) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    ...shape
+  };
+}
+
 // src/lib/simian-herdr-ui/skins/neutral-dialog.ts
 var DIALOG_MAX_WIDTH_XS = 320;
 var DIALOG_MAX_WIDTH_SM = 380;
 var DIALOG_MAX_WIDTH_MD = 480;
 var DIALOG_MAX_WIDTH_LG = 600;
 function buildNeutralDialogSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   return {
     root: {
       base: {
@@ -12290,16 +12301,6 @@ function button(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-focus-ring.ts
-function neutralFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
-  };
-}
-
 // src/lib/simian-herdr-ui/skins/neutral-calendar.ts
 function buildNeutralCalendarSkin(t) {
   const focusRing = neutralFocusRing(t);
@@ -13386,7 +13387,7 @@ function collapsible(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-color-picker.ts
 function buildNeutralColorPickerSkin(t) {
-  const focusRing = buildColorPickerFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.sm });
   return {
     root: {
       base: {
@@ -13589,15 +13590,6 @@ function buildNeutralColorPickerSkin(t) {
         lineHeight: t.lineHeight.tight
       }
     }
-  };
-}
-function buildColorPickerFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.sm
   };
 }
 
@@ -14797,14 +14789,7 @@ function dialog(t) {
 var DRAWER_DEFAULT_WIDTH = 320;
 var DRAWER_DEFAULT_HEIGHT = 220;
 function buildNeutralDrawerSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const rightDock = {
     width: DRAWER_DEFAULT_WIDTH,
     height: "full",
@@ -15165,12 +15150,7 @@ function emptyState(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-flow-graph.ts
 function buildNeutralFlowGraphSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
-  };
+  const focusRing = neutralFocusRing(t);
   return {
     root: {
       base: {
@@ -15415,14 +15395,7 @@ var HOVER_CARD_MIN_WIDTH_REGULAR = 280;
 var HOVER_CARD_MAX_WIDTH_COMPACT = 320;
 var HOVER_CARD_MAX_WIDTH_REGULAR = 360;
 function buildNeutralHoverCardSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -15667,7 +15640,7 @@ function hoverCard(t) {
 var HANDLE_SIZE_COMPACT = 10;
 var HANDLE_SIZE_REGULAR = 12;
 function buildNeutralImageCropperSkin(t) {
-  const focusRing = buildCropperFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.none });
   return {
     root: {
       base: {
@@ -15878,15 +15851,6 @@ function buildNeutralImageCropperSkin(t) {
         }
       }
     }
-  };
-}
-function buildCropperFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none
   };
 }
 
@@ -16639,7 +16603,7 @@ function listbox(t) {
 var MENU_MIN_WIDTH_COMPACT = 200;
 var MENU_MIN_WIDTH_REGULAR = 240;
 function buildNeutralMenuSkin(t) {
-  const focusRing = buildMenuFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const interactiveRow = buildMenuRowRule(t, focusRing);
   return {
     root: {
@@ -16794,16 +16758,6 @@ function buildNeutralMenuSkin(t) {
     }
   };
 }
-function buildMenuFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
-}
 function buildMenuRowRule(t, focusRing) {
   return {
     base: {
@@ -16904,7 +16858,7 @@ function menu(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-menubar.ts
 function buildNeutralMenubarSkin(t) {
-  const focusRing = buildMenubarFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   return {
     root: {
       base: {
@@ -17054,16 +17008,6 @@ function buildNeutralMenubarSkin(t) {
         }
       }
     }
-  };
-}
-function buildMenubarFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
   };
 }
 
@@ -17288,7 +17232,7 @@ function momentRows(t) {
 var NAV_VIEWPORT_MIN_WIDTH_COMPACT = 216;
 var NAV_VIEWPORT_MIN_WIDTH_REGULAR = 248;
 function buildNeutralNavigationMenuSkin(t) {
-  const focusRing = buildNavFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const destinationRule = buildDestinationRule(t, focusRing);
   return {
     root: {
@@ -17605,16 +17549,6 @@ function buildNeutralNavigationMenuSkin(t) {
         }
       }
     }
-  };
-}
-function buildNavFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
   };
 }
 function buildDestinationRule(t, focusRing) {
@@ -19264,8 +19198,8 @@ var SELECT_SURFACE_MAX_WIDTH_COMPACT = 280;
 var SELECT_SURFACE_MIN_WIDTH_REGULAR = 220;
 var SELECT_SURFACE_MAX_WIDTH_REGULAR = 320;
 function buildNeutralSelectSkin(t) {
-  const focusRing = buildSelectFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildSelectFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -19586,16 +19520,6 @@ function buildNeutralSelectSkin(t) {
         }
       }
     }
-  };
-}
-function buildSelectFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none
   };
 }
 
@@ -21230,14 +21154,7 @@ function timeline(t) {
 var TOAST_MAX_WIDTH_COMPACT = 340;
 var TOAST_MAX_WIDTH_REGULAR = 380;
 function buildNeutralToastSkin(t) {
-  const dismissFocusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.xs
-  };
+  const dismissFocusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.xs });
   return {
     region: {
       base: {
@@ -22392,12 +22309,7 @@ function triggerMenu(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-viewport.ts
 function buildNeutralViewportSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
-  };
+  const focusRing = neutralFocusRing(t);
   return {
     root: {
       base: {
@@ -22540,7 +22452,7 @@ function viewport(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-virtual-list.ts
 function buildNeutralVirtualListSkin(t) {
-  const focusRing = buildVirtualListFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
@@ -22793,16 +22705,6 @@ function buildNeutralVirtualListSkin(t) {
         fontFamily: READOUT_FONT
       }
     }
-  };
-}
-function buildVirtualListFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
   };
 }
 
@@ -23459,14 +23361,7 @@ function buildNeutralBadgeSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-breadcrumb.ts
 function buildNeutralBreadcrumbSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -23627,8 +23522,8 @@ function buildNeutralBreadcrumbSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-card.ts
 function buildNeutralCardSkin(t) {
-  const focusRing = buildCardFocusRing(t, t.space.s0);
-  const insetFocusRing = buildCardFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const insetFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -23817,27 +23712,10 @@ function buildNeutralCardSkin(t) {
     }
   };
 }
-function buildCardFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-carousel.ts
 function buildNeutralCarouselSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const compactSlideW = t.space.s32 + t.space.s32 + t.space.s32 + t.space.s16;
   const compactSlideH = t.space.s32 + t.space.s32;
   const regularSlideW = t.space.s32 + t.space.s32 + t.space.s32 + t.space.s32 + t.space.s16;
@@ -24395,7 +24273,7 @@ function buildNeutralCheckboxSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-collapsible.ts
 function buildNeutralCollapsibleSkin(t) {
-  const focusRing = buildCollapsibleFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -24572,16 +24450,6 @@ function buildNeutralCollapsibleSkin(t) {
         }
       }
     }
-  };
-}
-function buildCollapsibleFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
   };
 }
 
@@ -24941,7 +24809,7 @@ function buildNeutralFieldSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-file-input.ts
 function buildNeutralFileInputSkin(t) {
-  const focusRing = buildFileInputFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -25232,16 +25100,6 @@ function buildNeutralFileInputSkin(t) {
         }
       }
     }
-  };
-}
-function buildFileInputFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
   };
 }
 
@@ -25955,7 +25813,7 @@ function buildNeutralLabelValueSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-list-item.ts
 function buildNeutralListItemSkin(t) {
-  const focusRing = buildListItemFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
@@ -26293,16 +26151,6 @@ function buildNeutralListItemSkin(t) {
         }
       }
     }
-  };
-}
-function buildListItemFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
   };
 }
 
@@ -27489,7 +27337,7 @@ function buildNeutralProgressSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-radio.ts
 function buildNeutralRadioSkin(t) {
-  const focusRing = radioFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.none });
   return {
     root: {
       base: {
@@ -27660,15 +27508,6 @@ function buildNeutralRadioSkin(t) {
         }
       }
     }
-  };
-}
-function radioFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none
   };
 }
 
@@ -27861,14 +27700,7 @@ function buildNeutralRatingSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-resizable.ts
 function buildNeutralResizableSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const paneRule = {
     base: {
       minWidth: t.space.s0,
@@ -28322,7 +28154,7 @@ function buildSearchFocusRing(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-segmented-control.ts
 function buildNeutralSegmentedControlSkin(t) {
-  const focusRing = segmentedFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.none });
   return {
     root: {
       base: {
@@ -28467,15 +28299,6 @@ function buildNeutralSegmentedControlSkin(t) {
         bg: t.colors.rule
       }
     }
-  };
-}
-function segmentedFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none
   };
 }
 
@@ -28676,13 +28499,7 @@ function buildNeutralSkeletonSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-slider.ts
 function buildNeutralSliderSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.pill
-  };
+  const focusRing = neutralFocusRing(t, { radius: t.radius.pill });
   return {
     root: {
       base: {
@@ -29219,14 +29036,7 @@ function buildNeutralStepperSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-tabs.ts
 function buildNeutralTabsSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -29390,8 +29200,8 @@ function buildNeutralTabsSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-tag.ts
 function buildNeutralTagSkin(t) {
-  const focusRing = buildTagFocusRing(t, t.space.s0);
-  const selectedFocusRing = buildTagFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const selectedFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -29650,20 +29460,10 @@ function buildNeutralTagSkin(t) {
     }
   };
 }
-function buildTagFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-textarea.ts
 function buildNeutralTextareaSkin(t) {
-  const focusRing = standardFocusRing3(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.none });
   return {
     root: {
       base: {
@@ -29851,15 +29651,6 @@ function buildNeutralTextareaSkin(t) {
     }
   };
 }
-function standardFocusRing3(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-time-input.ts
 function buildNeutralTimeInputSkin(t) {
@@ -29892,7 +29683,7 @@ function buildNeutralTimeInputSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-timeline.ts
 function buildNeutralTimelineSkin(t) {
-  const focusRing = timelineFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const compactTimestampW = t.space.s32 + t.space.s32 + t.space.s16;
   const regularTimestampW = t.space.s32 + t.space.s32 + t.space.s24;
   return {
@@ -30181,27 +29972,10 @@ function buildNeutralTimelineSkin(t) {
     }
   };
 }
-function timelineFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-toggle.ts
 function buildNeutralToggleSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.stroke.strong,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   const latchedRootStyle = {
     bg: t.colors.selected,
     textColor: t.colors.foreground,
@@ -30848,14 +30622,7 @@ function buildNeutralToolbarSkin(t) {
 var TOOLTIP_MAX_WIDTH_COMPACT2 = 280;
 var TOOLTIP_MAX_WIDTH_REGULAR2 = 320;
 function buildNeutralTooltipSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -31022,7 +30789,7 @@ var NEUTRAL_SKIN = defineSkin({
   },
   fallback: buildNeutralFallbackSkin
 });
-function standardFocusRing4(t) {
+function standardFocusRing3(t) {
   return {
     frameColor: t.colors.focusRing,
     frameWidth: t.stroke.focusFrame,
@@ -31031,7 +30798,7 @@ function standardFocusRing4(t) {
   };
 }
 function buildNeutralButtonSkin(t) {
-  const focusRing = standardFocusRing4(t);
+  const focusRing = standardFocusRing3(t);
   return {
     root: {
       base: {
@@ -31278,7 +31045,7 @@ function buildNeutralButtonSkin(t) {
   };
 }
 function buildNeutralSwitchSkin(t) {
-  const focusRing = standardFocusRing4(t);
+  const focusRing = standardFocusRing3(t);
   return {
     root: {
       base: {
@@ -31495,7 +31262,7 @@ function buildNeutralSwitchSkin(t) {
   };
 }
 function buildNeutralAccordionSkin(t) {
-  const focusRing = standardFocusRing4(t);
+  const focusRing = standardFocusRing3(t);
   return {
     root: {
       base: {
@@ -31743,7 +31510,7 @@ function buildNeutralAccordionSkin(t) {
   };
 }
 function buildNeutralFallbackSkin(t) {
-  const focusRing = standardFocusRing4(t);
+  const focusRing = standardFocusRing3(t);
   return {
     root: {
       base: {
@@ -43354,16 +43121,20 @@ function agentUsage(t, body, scale, room = CARD_ROOM_W) {
   const copy = usageText(body);
   const ink = share !== null && share >= 0.8 ? t.contextFull : t.text;
   const line = (text3, color2) => div22().text_size(TEXT_SIZE.caption).text_color(color2).truncate().child(text3);
-  const bar = (fraction, color2) => div22().w(152).h(SPACE.s3).bg(t.borderStrong).child(
-    div22().h_full().w(fraction > 0 ? Math.max(1, 152 * Math.min(1, fraction)) : 0).bg(color2)
-  );
+  const bar = (fraction, color2) => {
+    const place3 = div22().w(152).h(SPACE.s3);
+    if (fraction === null) return place3;
+    return place3.bg(t.borderStrong).child(
+      div22().h_full().w(fraction > 0 ? Math.max(1, 152 * Math.min(1, fraction)) : 0).bg(color2)
+    );
+  };
   const comparison = scale?.highest ? `Compared with the busiest agent, ${scale.highest.label}` : "Read and Written compared with the busiest agent";
   const block = v_flex9().min_w(SPACE.s0).gap(SPACE.s2).tooltip(`${copy.tip}
 ${comparison}`);
   block.child(line(copy.context, ink));
-  block.child(bar(share ?? 0, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
+  block.child(bar(share, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
   block.child(line(rateLine(body, charsPerLine(room, TEXT_SIZE.caption)), t.text));
-  block.child(bar(scale?.peak ? (total ?? 0) / scale.peak : 0, t.discrepancy));
+  block.child(bar(total === null ? null : scale?.peak ? total / scale.peak : 0, t.discrepancy));
   return block;
 }
 
@@ -48167,24 +47938,7 @@ function resolveTickStep(weight, maxWeight, steps) {
   return Math.min(steps, Math.ceil(weight / maxWeight * steps));
 }
 
-// src/lib/simian-herdr-ui/behaviors/chart-geometry.ts
-var CHART_SERIES_KEYS = [
-  "series1",
-  "series2",
-  "series3",
-  "series4",
-  "series5",
-  "series6"
-];
-var CHART_SERIES_MARKERS = ["●", "■", "▲", "◆", "✚", "★"];
-function resolveSeriesColorKey(seriesIndex) {
-  const safe = Math.abs(Math.trunc(seriesIndex)) % CHART_SERIES_KEYS.length;
-  return CHART_SERIES_KEYS[safe] ?? "series1";
-}
-function resolveSeriesMarker(seriesIndex) {
-  const safe = Math.abs(Math.trunc(seriesIndex)) % CHART_SERIES_MARKERS.length;
-  return CHART_SERIES_MARKERS[safe] ?? "●";
-}
+// src/lib/simian-herdr-ui/behaviors/value-axis.ts
 function computeNiceLinearDomain(values, options) {
   const finite = values.filter((v) => Number.isFinite(v));
   const includeZero = options?.includeZero ?? true;
@@ -48228,145 +47982,8 @@ function createLinearScale(domainMin, domainMax, rangeStart, rangeEnd) {
   }
   return (value) => rangeStart + (value - domainMin) / span2 * (rangeEnd - rangeStart);
 }
-function hasCartesianData(categories, series) {
-  return series.some(
-    ({ values }) => categories.some((_category, index) => Number.isFinite(values[index]))
-  );
-}
-function computeCategoryTotal(series, categoryIndex) {
-  let total = 0;
-  for (const { values } of series) {
-    const value = values[categoryIndex] ?? null;
-    if (value !== null && Number.isFinite(value)) total += Math.max(0, value);
-  }
-  return total;
-}
-function computeBarChartGeometry(categories, series, plotBox, options) {
-  const mode = options?.mode ?? "grouped";
-  const orientation = options?.orientation ?? "vertical";
-  const totals2 = new Array(categories.length).fill(0);
-  const domainValues = [0];
-  const bound = options?.domainMax;
-  if (bound !== void 0 && Number.isFinite(bound) && bound > 0) domainValues.push(bound);
-  for (const s of series) {
-    for (let i = 0; i < categories.length; i += 1) {
-      const v = Math.max(0, Number.isFinite(s.values[i] ?? NaN) ? s.values[i] ?? 0 : 0);
-      if (mode === "stacked") {
-        totals2[i] = (totals2[i] ?? 0) + v;
-        domainValues.push(totals2[i] ?? 0);
-      } else {
-        domainValues.push(v);
-      }
-    }
-  }
-  const domain = computeNiceLinearDomain(domainValues, {
-    includeZero: true,
-    ...options?.tickCount !== void 0 ? { tickCount: options.tickCount } : {},
-    ...options?.integer !== void 0 ? { integer: options.integer } : {}
-  });
-  const isVertical = orientation === "vertical";
-  const valueScale = isVertical ? createLinearScale(domain.min, domain.max, plotBox.y + plotBox.height, plotBox.y) : createLinearScale(domain.min, domain.max, plotBox.x, plotBox.x + plotBox.width);
-  const ticks2 = domain.ticks.map((value) => ({ value, pos: valueScale(value) }));
-  const catSpanStart = isVertical ? plotBox.x : plotBox.y;
-  const catSpanLength = isVertical ? plotBox.width : plotBox.height;
-  const bands = computeBandPositions(categories.length, catSpanStart, catSpanStart + catSpanLength);
-  const categoryAnchors = categories.map((label3, index) => ({
-    index,
-    label: label3,
-    center: (bands.positions[index] ?? catSpanStart) + bands.bandWidth / 2
-  }));
-  const bars = [];
-  const seriesCount = Math.max(1, series.length);
-  const innerGap = mode === "grouped" && seriesCount > 1 ? 2 : 0;
-  const subBandWidth = mode === "grouped" ? Math.max(2, (bands.bandWidth - innerGap * (seriesCount - 1)) / seriesCount) : bands.bandWidth;
-  for (let catIdx = 0; catIdx < categories.length; catIdx += 1) {
-    const bandStart = bands.positions[catIdx] ?? catSpanStart;
-    const categoryLabel = categories[catIdx] ?? "";
-    let stackAcc = 0;
-    for (let sIdx = 0; sIdx < series.length; sIdx += 1) {
-      const s = series[sIdx];
-      if (s === void 0) continue;
-      const raw = Math.max(
-        0,
-        Number.isFinite(s.values[catIdx] ?? NaN) ? s.values[catIdx] ?? 0 : 0
-      );
-      const startVal = mode === "stacked" ? stackAcc : 0;
-      const endVal = startVal + raw;
-      if (mode === "stacked") {
-        stackAcc = endVal;
-      }
-      const catPos = mode === "grouped" ? bandStart + sIdx * (subBandWidth + innerGap) : bandStart;
-      const p0 = valueScale(startVal);
-      const p1 = valueScale(endVal);
-      if (isVertical) {
-        const diamond = options?.markSubpixel && mode === "grouped" && raw > 0 && Math.abs(p0 - p1) < 1;
-        const height = diamond ? 4 : Math.max(raw > 0 ? 1 : 0, Math.abs(p0 - p1));
-        const top = diamond ? p0 - height : Math.min(p0, p1);
-        bars.push({
-          ...diamond ? { diamond: true } : {},
-          seriesId: s.id,
-          seriesLabel: s.label,
-          seriesIndex: sIdx,
-          colorKey: resolveSeriesColorKey(sIdx),
-          marker: resolveSeriesMarker(sIdx),
-          categoryIndex: catIdx,
-          categoryLabel,
-          value: raw,
-          x: catPos,
-          y: top,
-          width: subBandWidth,
-          height
-        });
-      } else {
-        const left = Math.min(p0, p1);
-        const width = Math.max(raw > 0 ? 1 : 0, Math.abs(p1 - p0));
-        bars.push({
-          seriesId: s.id,
-          seriesLabel: s.label,
-          seriesIndex: sIdx,
-          colorKey: resolveSeriesColorKey(sIdx),
-          marker: resolveSeriesMarker(sIdx),
-          categoryIndex: catIdx,
-          categoryLabel,
-          value: raw,
-          x: left,
-          y: catPos,
-          width,
-          height: subBandWidth
-        });
-      }
-    }
-  }
-  return { domain, ticks: ticks2, categoryAnchors, bars };
-}
-function computeBandPositions(count, rangeStart, rangeEnd, paddingRatio = 0.24) {
-  const safeCount = Math.max(1, count);
-  const total = Math.max(1, rangeEnd - rangeStart);
-  const clampedPad = Math.min(0.6, Math.max(0, paddingRatio));
-  const step = total / safeCount;
-  const bandWidth = Math.max(2, step * (1 - clampedPad));
-  const offset = (step - bandWidth) / 2;
-  const positions = [];
-  for (let i = 0; i < count; i += 1) {
-    positions.push(rangeStart + i * step + offset);
-  }
-  return { bandWidth, step, positions };
-}
-function findNearestCategoryIndex(anchors, pointerX) {
-  const first = anchors[0];
-  if (first === void 0) return -1;
-  let bestIndex = first.index;
-  let bestDist = Math.abs(pointerX - first.x);
-  for (let i = 1; i < anchors.length; i += 1) {
-    const candidate = anchors[i];
-    if (candidate === void 0) continue;
-    const dist = Math.abs(pointerX - candidate.x);
-    if (dist < bestDist) {
-      bestDist = dist;
-      bestIndex = candidate.index;
-    }
-  }
-  return bestIndex;
+function roundClean(value) {
+  return Math.round(value * 1e6) / 1e6;
 }
 function computeNiceStep(rawStep) {
   if (!Number.isFinite(rawStep) || rawStep <= 0) return 1;
@@ -48377,9 +47994,6 @@ function computeNiceStep(rawStep) {
   if (fraction <= 2) return 2 * power;
   if (fraction <= 5) return 5 * power;
   return 10 * power;
-}
-function roundClean(value) {
-  return Math.round(value * 1e6) / 1e6;
 }
 
 // src/lib/simian-herdr-ui/behaviors/trend-geometry.ts
@@ -49428,6 +49042,27 @@ import { div as div47 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/chart-tooltip/chart-tooltip.ts
 import { div as div46 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/behaviors/series-look.ts
+var CHART_SERIES_KEYS = [
+  "series1",
+  "series2",
+  "series3",
+  "series4",
+  "series5",
+  "series6"
+];
+var CHART_SERIES_MARKERS = ["●", "■", "▲", "◆", "✚", "★"];
+function resolveSeriesColorKey(seriesIndex) {
+  const safe = Math.abs(Math.trunc(seriesIndex)) % CHART_SERIES_KEYS.length;
+  return CHART_SERIES_KEYS[safe] ?? "series1";
+}
+function resolveSeriesMarker(seriesIndex) {
+  const safe = Math.abs(Math.trunc(seriesIndex)) % CHART_SERIES_MARKERS.length;
+  return CHART_SERIES_MARKERS[safe] ?? "●";
+}
+
+// src/lib/simian-herdr-ui/components/chart-tooltip/chart-tooltip.ts
 var CHART_TOOLTIP_MARK_SIZE = 12;
 var ROW_ID_SCHEMA = { id: "string" };
 var chartTooltipPrimitive = definePrimitive({
@@ -52040,6 +51675,150 @@ import { div as div51 } from "gpui-kit";
 // src/lib/simian-herdr-ui/components/bar-chart/bar-chart.ts
 import { h_flex as h_flex30 } from "gpui-base";
 import { div as div49 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/behaviors/category-geometry.ts
+function hasCartesianData(categories, series) {
+  return series.some(
+    ({ values }) => categories.some((_category, index) => Number.isFinite(values[index]))
+  );
+}
+function computeCategoryTotal(series, categoryIndex) {
+  let total = 0;
+  for (const { values } of series) {
+    const value = values[categoryIndex] ?? null;
+    if (value !== null && Number.isFinite(value)) total += Math.max(0, value);
+  }
+  return total;
+}
+function computeBarChartGeometry(categories, series, plotBox, options) {
+  const mode = options?.mode ?? "grouped";
+  const orientation = options?.orientation ?? "vertical";
+  const totals2 = new Array(categories.length).fill(0);
+  const domainValues = [0];
+  const bound = options?.domainMax;
+  if (bound !== void 0 && Number.isFinite(bound) && bound > 0) domainValues.push(bound);
+  for (const s of series) {
+    for (let i = 0; i < categories.length; i += 1) {
+      const v = Math.max(0, Number.isFinite(s.values[i] ?? NaN) ? s.values[i] ?? 0 : 0);
+      if (mode === "stacked") {
+        totals2[i] = (totals2[i] ?? 0) + v;
+        domainValues.push(totals2[i] ?? 0);
+      } else {
+        domainValues.push(v);
+      }
+    }
+  }
+  const domain = computeNiceLinearDomain(domainValues, {
+    includeZero: true,
+    ...options?.tickCount !== void 0 ? { tickCount: options.tickCount } : {},
+    ...options?.integer !== void 0 ? { integer: options.integer } : {}
+  });
+  const isVertical = orientation === "vertical";
+  const valueScale = isVertical ? createLinearScale(domain.min, domain.max, plotBox.y + plotBox.height, plotBox.y) : createLinearScale(domain.min, domain.max, plotBox.x, plotBox.x + plotBox.width);
+  const ticks2 = domain.ticks.map((value) => ({ value, pos: valueScale(value) }));
+  const catSpanStart = isVertical ? plotBox.x : plotBox.y;
+  const catSpanLength = isVertical ? plotBox.width : plotBox.height;
+  const bands = computeBandPositions(categories.length, catSpanStart, catSpanStart + catSpanLength);
+  const categoryAnchors = categories.map((label3, index) => ({
+    index,
+    label: label3,
+    center: (bands.positions[index] ?? catSpanStart) + bands.bandWidth / 2
+  }));
+  const bars = [];
+  const seriesCount = Math.max(1, series.length);
+  const innerGap = mode === "grouped" && seriesCount > 1 ? 2 : 0;
+  const subBandWidth = mode === "grouped" ? Math.max(2, (bands.bandWidth - innerGap * (seriesCount - 1)) / seriesCount) : bands.bandWidth;
+  for (let catIdx = 0; catIdx < categories.length; catIdx += 1) {
+    const bandStart = bands.positions[catIdx] ?? catSpanStart;
+    const categoryLabel = categories[catIdx] ?? "";
+    let stackAcc = 0;
+    for (let sIdx = 0; sIdx < series.length; sIdx += 1) {
+      const s = series[sIdx];
+      if (s === void 0) continue;
+      const raw = Math.max(
+        0,
+        Number.isFinite(s.values[catIdx] ?? NaN) ? s.values[catIdx] ?? 0 : 0
+      );
+      const startVal = mode === "stacked" ? stackAcc : 0;
+      const endVal = startVal + raw;
+      if (mode === "stacked") {
+        stackAcc = endVal;
+      }
+      const catPos = mode === "grouped" ? bandStart + sIdx * (subBandWidth + innerGap) : bandStart;
+      const p0 = valueScale(startVal);
+      const p1 = valueScale(endVal);
+      if (isVertical) {
+        const diamond = options?.markSubpixel && mode === "grouped" && raw > 0 && Math.abs(p0 - p1) < 1;
+        const height = diamond ? 4 : Math.max(raw > 0 ? 1 : 0, Math.abs(p0 - p1));
+        const top = diamond ? p0 - height : Math.min(p0, p1);
+        bars.push({
+          ...diamond ? { diamond: true } : {},
+          seriesId: s.id,
+          seriesLabel: s.label,
+          seriesIndex: sIdx,
+          colorKey: resolveSeriesColorKey(sIdx),
+          marker: resolveSeriesMarker(sIdx),
+          categoryIndex: catIdx,
+          categoryLabel,
+          value: raw,
+          x: catPos,
+          y: top,
+          width: subBandWidth,
+          height
+        });
+      } else {
+        const left = Math.min(p0, p1);
+        const width = Math.max(raw > 0 ? 1 : 0, Math.abs(p1 - p0));
+        bars.push({
+          seriesId: s.id,
+          seriesLabel: s.label,
+          seriesIndex: sIdx,
+          colorKey: resolveSeriesColorKey(sIdx),
+          marker: resolveSeriesMarker(sIdx),
+          categoryIndex: catIdx,
+          categoryLabel,
+          value: raw,
+          x: left,
+          y: catPos,
+          width,
+          height: subBandWidth
+        });
+      }
+    }
+  }
+  return { domain, ticks: ticks2, categoryAnchors, bars };
+}
+function computeBandPositions(count, rangeStart, rangeEnd, paddingRatio = 0.24) {
+  const safeCount = Math.max(1, count);
+  const total = Math.max(1, rangeEnd - rangeStart);
+  const clampedPad = Math.min(0.6, Math.max(0, paddingRatio));
+  const step = total / safeCount;
+  const bandWidth = Math.max(2, step * (1 - clampedPad));
+  const offset = (step - bandWidth) / 2;
+  const positions = [];
+  for (let i = 0; i < count; i += 1) {
+    positions.push(rangeStart + i * step + offset);
+  }
+  return { bandWidth, step, positions };
+}
+function findNearestCategoryIndex(anchors, pointerX) {
+  const first = anchors[0];
+  if (first === void 0) return -1;
+  let bestIndex = first.index;
+  let bestDist = Math.abs(pointerX - first.x);
+  for (let i = 1; i < anchors.length; i += 1) {
+    const candidate = anchors[i];
+    if (candidate === void 0) continue;
+    const dist = Math.abs(pointerX - candidate.x);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIndex = candidate.index;
+    }
+  }
+  return bestIndex;
+}
+
+// src/lib/simian-herdr-ui/components/bar-chart/bar-chart.ts
 var PRESSED_BAR_BY_SURFACE = /* @__PURE__ */ new Map();
 var DEFAULT_CHART_WIDTH = 500;
 var DEFAULT_CHART_HEIGHT = 220;
@@ -55817,7 +55596,7 @@ function segmentedProgress(t, options) {
     }
     root = root.child(header);
   }
-  if (options.hasBar === false) return root.child(div69().w_full().h(segmentHeight));
+  if (!(known && options.hasBar !== false)) return root.child(div69().w_full().h(segmentHeight));
   return root.child(h_flex47().w_full().gap(SPACE.s2).children(segNodes));
 }
 
@@ -67565,7 +67344,7 @@ function hexToSlotKey(hex) {
 // src/mods/simian-space/runtime/factory-cards.ts
 import { h_flex as h_flex97, v_flex as v_flex85 } from "gpui-base";
 import { div as div136 } from "gpui-kit";
-function factoryCard2(t, id, head) {
+function factoryCardFrame(t, id, head) {
   const text3 = v_flex85().min_w(SPACE.s0).flex_1().items_start().gap(SPACE.s4);
   const row = h_flex97().w_full().items_center().gap(SPACE.s8).child(head.picture).child(text3.child(head.name).child(head.line));
   return card2(t, {
@@ -67662,7 +67441,7 @@ function createFactoryLooksRegistrationAdapter(options) {
           div137().text_size(nameSize).text_color(t.text).truncate().child(factory.name),
           id
         );
-        const card3 = factoryCard2(t, id, {
+        const card3 = factoryCardFrame(t, id, {
           picture: thumb,
           name: nameNode,
           line: div137().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(`${factory.repository} · ${status}`)
@@ -67674,7 +67453,8 @@ function createFactoryLooksRegistrationAdapter(options) {
             button2(t, {
               variant: "compact",
               id: `registration-looks-${id}`,
-              label: editorOpen ? "Close looks ▴" : "Looks ▾",
+              label: editorOpen ? "Close looks" : "Looks",
+              icon: editorOpen ? ICONS.chevronUp : ICONS.chevronDown,
               size: "md",
               tone: "default",
               onClick: (cx) => controller.toggleEditor(id, cx)
@@ -70396,9 +70176,10 @@ function registrationParts(t, busy) {
   const label3 = (s, strong = false) => div142().text_size(strong ? TEXT_SIZE.titleSm : TEXT_SIZE.body).text_color(strong ? t.text : t.textMuted).whitespace_normal().child(s);
   const row = () => h_flex101().w_full().flex_wrap().items_center().gap(SPACE.s8);
   const panel3 = () => v_flex88().w_full().flex_none().border(RULE.hairline).border_color(t.borderStrong).bg(t.panelDenseBg).p(SPACE.s12).gap(SPACE.s8);
-  const action = (id, title2, onClick, disabled = false) => button2(t, {
+  const action = (id, title2, onClick, disabled = false, icon) => button2(t, {
+    icon,
     variant: "compact",
-    id: `registration-${id}`,
+    id,
     label: title2,
     size: "md",
     tone: "default",
@@ -70406,7 +70187,7 @@ function registrationParts(t, busy) {
     onClick
   });
   const notice = (id, tone, text3) => alert2(t, {
-    id: `registration-${id}`,
+    id,
     variant: "strip",
     tone,
     titleZone: label3(text3).flex_1().min_w(SPACE.s0)
@@ -70438,7 +70219,7 @@ function renderRepositoryCard(params) {
   if (entry.machine !== null && stop?.kind !== "no-unix-shell")
     appendPathFields(card3, params, stop);
   if (stop) appendStop(card3, params, stop);
-  return card3.child(renderPresses(params, stop));
+  return card3.child(renderActions2(params, stop));
 }
 function statusOf({ state, entry, now }) {
   const prov = state.provisioning;
@@ -70483,12 +70264,12 @@ function appendFoundFolders(card3, { t, state, entry }) {
   };
   const { checkoutChoicesByRepo, skillChoicesByRepo } = state.provisioning;
   append(
-    "checkout",
+    "registration-checkout",
     (checkoutChoicesByRepo.get(entry.id) ?? []).map(({ folder }) => folder),
     (folder, cx) => state.chooseRepositoryFolder(entry.id, folder, cx)
   );
   append(
-    "skill-choice",
+    "registration-skill-choice",
     skillChoicesByRepo.get(entry.id) ?? [],
     (folder, cx) => state.chooseSkillFolder(entry.id, entry.machine, folder, cx)
   );
@@ -70501,10 +70282,12 @@ function appendPathFields(card3, params, stop) {
     card3.child(
       renderPathField(params, {
         kind: "checkout",
+        inputId: "registration-remote-checkout",
+        actionId: "registration-save-remote-checkout",
         name: "Checkout",
         example: entry.repository.split("/")[1] ?? "repo",
         value: prov.checkoutDraftByRepo.get(entry.id) ?? entry.folder ?? "",
-        press: "Use folder",
+        actionLabel: "Use folder",
         save: (cx) => state.saveRemoteCheckoutPath(entry, machineLabel, cx)
       })
     );
@@ -70512,21 +70295,23 @@ function appendPathFields(card3, params, stop) {
     card3.child(
       renderPathField(params, {
         kind: "skill",
+        inputId: "registration-remote-skill",
+        actionId: "registration-save-remote-skill",
         name: "Skill folder",
         example: "burn-down-github-issues",
         value: prov.skillDraftByRepo.get(entry.id) ?? savedSkillDir(params),
-        press: "Use skill",
+        actionLabel: "Use skill",
         save: (cx) => state.saveRemoteSkillPath(entry, machineLabel, cx)
       })
     );
 }
 function renderPathField({ t, state, entry, machineLabel, now }, field) {
   const { row, action } = registrationParts(t, state.busy);
-  const { kind, name, example, value, press, save } = field;
+  const { kind, inputId, actionId, name, example, value, actionLabel, save } = field;
   const input = renderInput(
     { ...kitContext(), host: state.provisioning.dialogHost },
     {
-      id: `registration-remote-${kind}-${entry.id}`,
+      id: `${inputId}-${entry.id}`,
       ariaLabel: `${name} path on ${machineLabel}`,
       placeholder: `/path/to/${example} on ${machineLabel}`,
       value,
@@ -70534,15 +70319,13 @@ function renderPathField({ t, state, entry, machineLabel, now }, field) {
       onValueChange: (path) => state.setRemotePathDraft(entry.id, kind, path)
     }
   );
-  return row().child(div143().flex_1().min_w(160).child(input)).child(
-    action(`save-remote-${kind}-${entry.id}`, press, save, isProvisionLockActive(entry, now))
-  );
+  return row().child(div143().flex_1().min_w(160).child(input)).child(action(`${actionId}-${entry.id}`, actionLabel, save, isProvisionLockActive(entry, now)));
 }
 function appendStop(card3, { t, state, entry }, { kind, sentence: sentence2, nextStep, command: command2 }) {
   const { action, notice } = registrationParts(t, state.busy);
   card3.child(
     notice(
-      `repo-stop-${entry.id}`,
+      `registration-repo-stop-${entry.id}`,
       kind === "unlinked-warning" ? "amber" : "slate",
       `${sentence2} ${nextStep}`
     )
@@ -70555,64 +70338,72 @@ function appendStop(card3, { t, state, entry }, { kind, sentence: sentence2, nex
       div143().flex_1().min_w(SPACE.s0).text_size(TEXT_SIZE.compact).text_color(t.text).whitespace_normal().child(command2)
     ).child(
       action(
-        `copy-scope-${entry.id}`,
+        `registration-copy-scope-${entry.id}`,
         prov.copiedKey === copyKey ? "Copied" : "Copy",
         (cx) => prov.copyCommand(copyKey, command2, cx)
       )
     )
   );
 }
-function renderPresses(params, stop) {
+function renderActions2(params, stop) {
   const { t, state, snapshot, entry, machineLabel, now } = params;
   const { row, action } = registrationParts(t, state.busy);
   const locked = isProvisionLockActive(entry, now);
   const spaceFolders = collectSpaceFolders(snapshot, entry.machine);
-  const presses = row();
-  const press = (id, title2, run2, disabled = locked) => presses.child(action(`${id}-${entry.id}`, title2, run2, disabled));
+  const actions2 = row();
+  const addAction = (id, title2, run2, disabled = locked) => actions2.child(action(`${id}-${entry.id}`, title2, run2, disabled));
   const noUnixShell = stop?.kind === "no-unix-shell";
   if (entry.phase === "creating" || stop?.kind === "timeout" || stop?.kind === "create-uncertain" || stop?.kind === "lock-active")
-    press(
-      "check-repo",
+    addAction(
+      "registration-check-repo",
       "Check boards",
       (cx) => state.checkRepositoryAfterTimeout(entry, cx),
       false
     );
   else if (entry.phase === "lanes-missing" && stop?.kind === "board-has-cards")
-    press("add-existing", "Add board", (cx) => state.addExistingRepositoryBoard(entry, cx));
+    addAction(
+      "registration-add-existing",
+      "Add board",
+      (cx) => state.addExistingRepositoryBoard(entry, cx)
+    );
   else if (entry.phase === "lanes-missing")
-    press(
-      "finish-repo",
+    addAction(
+      "registration-finish-repo",
       "Finish setup",
       (cx) => state.finishRepositorySetup(entry, machineLabel, spaceFolders, cx)
     );
   else if (stop?.kind !== "no-config" && !noUnixShell)
-    press(
-      "setup-repo",
+    addAction(
+      "registration-setup-repo",
       "Set up board",
       (cx) => state.prepareRepositorySetup(entry, machineLabel, spaceFolders, cx)
     );
   if (!noUnixShell && entry.machine === null) {
-    press(
-      "folder-repo",
+    addAction(
+      "registration-folder-repo",
       entry.folder ? "Change folder" : "Choose folder",
       (cx) => state.pickRepositoryFolder(entry, cx)
     );
     if (stop?.kind === "no-skill" || stop?.kind === "multiple-skills")
-      press("skill-repo", "Choose skill", (cx) => state.pickSkillFolder(entry, cx));
+      addAction(
+        "registration-skill-repo",
+        "Choose skill",
+        (cx) => state.pickSkillFolder(entry, cx)
+      );
   } else if (!noUnixShell) {
-    press(
-      "folder-repo",
+    addAction(
+      "registration-folder-repo",
       entry.folder ? "Change folder" : "Enter folder",
       (cx) => state.openRemotePathEditor(entry.id, "checkout", entry.folder ?? "", cx)
     );
-    press(
-      "skill-repo",
+    addAction(
+      "registration-skill-repo",
       "Skill path",
       (cx) => state.openRemotePathEditor(entry.id, "skill", savedSkillDir(params), cx)
     );
   }
-  press("remove-repo", "Remove", (cx) => state.removeRepository(entry.id, cx));
-  return presses;
+  addAction("registration-remove-repo", "Remove", (cx) => state.removeRepository(entry.id, cx));
+  return actions2;
 }
 function savedSkillDir({ state, entry }) {
   return getSkillDirForMachine(state.provisioning.register, entry.machine) ?? "";
@@ -70651,7 +70442,7 @@ function renderRegisteredFactoryCard(params) {
   const age = time ? formatAgeAgo(time, now) : null;
   const status = paused ? "Paused" : factory?.staleError ? "Could not read" : age ? `Read ${age}` : "Not read";
   const rawName = label3(name, true);
-  const card3 = factoryCard2(t, id, {
+  const card3 = factoryCardFrame(t, id, {
     picture: looks2 ? renderSettingsPictureThumb(t, path) : (path ? image16(path) : div144().bg(t.cardBg)).w(88).h(52).flex_none(),
     name: looks2 ? looks2.styleName(rawName, id) : rawName,
     line: label3(`${machineNames.get(machine) ?? machine} · ${status}`),
@@ -70662,11 +70453,19 @@ function renderRegisteredFactoryCard(params) {
   if (repos?.length) card3.child(label3(repos.join(" · ")));
   const open = state.menu === id;
   card3.child(
-    row().child(action(`check-${id}`, "Check now", (cx) => state.check(entry, cx), !!paused)).child(div144().flex_1()).child(
-      action(`more-${id}`, open ? "Close ▴" : "More ▾", (cx) => {
-        state.menu = open ? null : id;
-        cx.notify();
-      })
+    row().child(
+      action(`registration-check-${id}`, "Check now", (cx) => state.check(entry, cx), !!paused)
+    ).child(div144().flex_1()).child(
+      action(
+        `registration-more-${id}`,
+        open ? "Close" : "More",
+        (cx) => {
+          state.menu = open ? null : id;
+          cx.notify();
+        },
+        false,
+        open ? ICONS.chevronUp : ICONS.chevronDown
+      )
     )
   );
   if (open) card3.child(renderMenu2(params));
@@ -77138,7 +76937,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
     if (failed)
       return panel3().id("registration-error").child(label3(state.registerNotice ?? "Cannot read the factory register.", true)).child(
         label3("Check data/simian-space/factories.json in this Herdr home, then read it again.")
-      ).child(action("retry", "Read again", (cx) => state.readAgain(cx)));
+      ).child(action("registration-retry", "Read again", (cx) => state.readAgain(cx)));
     if (add2 ? state.registerState === "pending" : !state.register)
       return panel3().id("registration-pending").child(label3("Reading registered factories…"));
   }
@@ -77153,7 +76952,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
         bodyZone: label3(
           paused ? "In Settings, choose More › Resume on a paused factory." : "A factory reads a GitHub Projects board; Simian Space only writes when you press Create board in Settings."
         ),
-        footerZone: action("open", paused ? "Resume a factory" : "+ Add factory", add2)
+        footerZone: paused ? action("registration-open", "Resume a factory", add2) : action("registration-open", "Add factory", add2, false, ICONS.plus)
       }
     );
     return scrollArea2({
@@ -77169,7 +76968,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
   const top = panel3().child(label3("Factories", true));
   items.push(top);
   if (snapshot.mode === "demo") {
-    top.child(label3("Demo uses fictional boards. Switch to Live to manage this home’s factories.")).child(action("live", "Switch to Live", toggle2));
+    top.child(label3("Demo uses fictional boards. Switch to Live to manage this home’s factories.")).child(action("registration-live", "Switch to Live", toggle2));
     looks2?.appendDemoCards(t, items, snapshot, skies, now, width);
   } else if (input) {
     const machines2 = row().child(label3("Read on"));
@@ -77180,21 +76979,30 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
     const readerLabel = choices2.get(state.machine) ?? state.machine ?? "This machine";
     for (const [key, name] of choices2)
       machines2.child(
-        action(
-          `machine-${i++}`,
-          state.machine === key ? `✓ ${name}` : name,
-          (cx) => state.select(key, cx)
-        )
+        toggleChip(t, {
+          id: `registration-machine-${i++}`,
+          label: name,
+          active: state.machine === key,
+          size: "sm",
+          disabled: state.busy,
+          tooltip: state.machine === key ? "In use" : "",
+          onClick: (cx) => state.select(key, cx)
+        }).accessibility_label(state.machine === key ? `${name}, in use` : name)
       );
     top.child(machines2);
-    const controls = row().child(action("find", "Find boards", (cx) => state.find(cx), !state.register)).child(action("reload", "Reload list", (cx) => state.load(loaderHost(cx))));
+    const controls = row().child(action("registration-find", "Find boards", (cx) => state.find(cx), !state.register)).child(action("registration-reload", "Reload list", (cx) => state.load(loaderHost(cx))));
     const undo = state.undo;
     if (undo)
       controls.child(
-        action("undo", "Undo removal", (cx) => state.save({ kind: "restore", ...undo }, cx))
+        action(
+          "registration-undo",
+          "Undo removal",
+          (cx) => state.save({ kind: "restore", ...undo }, cx)
+        )
       );
     top.child(controls);
-    if (state.discoveryWarning) top.child(notice("incomplete", "slate", state.discoveryWarning));
+    if (state.discoveryWarning)
+      top.child(notice("registration-incomplete", "slate", state.discoveryWarning));
     if (state.message) top.child(label3(state.message));
     const spaceFolders = collectSpaceFolders(snapshot, state.machine);
     if (state.register) {
@@ -77212,13 +77020,14 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
         )
       ).child(
         action(
-          "submit",
+          "registration-submit",
           state.editing ? "Save name" : "Add",
           (cx) => state.submit(cx, spaceFolders, readerLabel),
           state.editing ? !state.draft.trim() : !(parsedBoard || parsedRepo)
         )
       );
-      if (state.editing) form.child(action("cancel", "Cancel", (cx) => state.edit(null, cx)));
+      if (state.editing)
+        form.child(action("registration-cancel", "Cancel", (cx) => state.edit(null, cx)));
       top.child(
         label3(
           state.editing ? "Factory name" : "Or paste a GitHub project address or repository (owner/repo)"
@@ -77228,7 +77037,13 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
     const provisioning = state.provisioning;
     const warning = provisioning?.lastWarning;
     if (warning)
-      top.child(notice("provision-warning", "amber", `${warning.sentence} ${warning.nextStep}`));
+      top.child(
+        notice(
+          "registration-provision-warning",
+          "amber",
+          `${warning.sentence} ${warning.nextStep}`
+        )
+      );
     if (state.found.length) {
       const selected = state.found.filter((b) => b.checked);
       const picks = panel3().child(label3("Found boards", true));
@@ -77313,9 +77128,11 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
             gap: "sm",
             contentZone: label3(repo.repository, true),
             footerZone: action(
-              `add-repo-${idx}`,
-              "+ Add",
-              (cx) => state.addPendingRepository(repo, readerLabel, spaceFolders, cx)
+              `registration-add-repo-${idx}`,
+              "Add",
+              (cx) => state.addPendingRepository(repo, readerLabel, spaceFolders, cx),
+              false,
+              ICONS.plus
             )
           }).tooltip(repo.url ?? repo.repository).flex_none()
         );
@@ -77429,10 +77246,7 @@ function renderProvisionConfirmDialog(t, state) {
       }
     }
   );
-  return div145().id("registration-provision-overlay").absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("left", stopModalPointer).on_mouse_down("right", stopModalPointer).on_mouse_down("middle", stopModalPointer).on_mouse_up("left", stopModalPointer).on_mouse_up("right", stopModalPointer).on_mouse_up("middle", stopModalPointer).on_scroll_wheel(stopModalPointer).child(dialogEl);
-}
-function stopModalPointer(_event, cx) {
-  cx.stop_propagation();
+  return div145().id("registration-provision-overlay").absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("left", stopEvent).on_mouse_down("right", stopEvent).on_mouse_down("middle", stopEvent).on_mouse_up("left", stopEvent).on_mouse_up("right", stopEvent).on_mouse_up("middle", stopEvent).on_scroll_wheel(stopEvent).child(dialogEl);
 }
 
 // src/mods/simian-space/runtime/canvas-zones.ts
@@ -78011,7 +77825,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "ff81075b2e1990eb" : "source";
+var BUILD_MARK = true ? "216df1f7a3191f54" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -81643,7 +81457,7 @@ var Explorer = class {
     if (next.camera.tab === "tree" && last?.camera.tab === "tree" && next.history.length < prev.history.length) {
       this.mode = "tree";
       this.reveal = null;
-      this.chosen = this.mapOrigins.get(last)?.chosen ?? { kind: "none" };
+      this.chosen = chosenAfterSteps(prev, this.mapOrigins.get(last)?.chosen ?? { kind: "none" });
       return true;
     }
     if (this.mode === "atlas" && prev.camera.tab === "universe" && entry && entry !== prev.history.at(-1) && action.type !== "back")
@@ -81653,7 +81467,8 @@ var Explorer = class {
     if (!origin) return false;
     this.mode = "atlas";
     this.reveal = null;
-    this.chosen = isListed(origin.chosen, index) ? origin.chosen : { kind: "none" };
+    const chosen = chosenAfterSteps(prev, origin.chosen);
+    this.chosen = isListed(chosen, index) ? chosen : { kind: "none" };
     if (origin.place) this.cameras.atlas.returnTo(origin.place);
     return true;
   }
@@ -91151,20 +90966,27 @@ var LiveData = class {
 
 // src/mods/simian-space/runtime/open-planet.ts
 var OpenPlanet = class {
-  held = null;
+  held = /* @__PURE__ */ new Map();
   joined = null;
-  /** The index as it is, or with the agent of the open screen when that one is gone. */
-  join(index, planetId) {
+  /**
+   * The index as it is, or with the agent of the open screen when that one is gone. `behind` names
+   * the planets whose screens Back can still open.
+   */
+  join(index, planetId, behind = []) {
+    for (const id of this.held.keys()) {
+      if (id !== planetId && !behind.includes(id)) this.held.delete(id);
+    }
     const body = planetId === null ? void 0 : index.bodyById.get(planetId);
-    if (planetId === null || body !== void 0) {
+    if (body !== void 0) {
+      this.held.set(body.id, { body, order: peersOf(index, body.id).map(({ id }) => id) });
+    }
+    const former = planetId === null || body !== void 0 ? void 0 : this.held.get(planetId);
+    if (former === void 0) {
       this.joined = null;
-      this.held = body === void 0 ? null : { body, order: peersOf(index, body.id).map(({ id }) => id) };
       return index;
     }
-    const { held } = this;
-    if (held?.body.id !== planetId) return index;
-    if (this.joined?.of !== index || this.joined.former !== held) {
-      this.joined = { of: index, former: held, index: { ...index, former: held } };
+    if (this.joined?.of !== index || this.joined.former !== former) {
+      this.joined = { of: index, former, index: { ...index, former } };
     }
     return this.joined.index;
   }
@@ -94306,10 +94128,13 @@ function sameKey2(a, b) {
 var KeptView = class {
   view = null;
   key = null;
+  news = null;
   /** Unchanged since an earlier frame, so the view pays off. */
   settled = false;
   /** The view shows the part as it is now. */
   current = false;
+  /** The view stays in place, but something new waits for the watch. */
+  behind = false;
   draw;
   constructor(draw) {
     this.draw = draw;
@@ -94318,9 +94143,19 @@ var KeptView = class {
   get shown() {
     return this.current;
   }
-  /** `key` names everything `draw` reads, except what the part itself redraws for. */
-  place(key) {
+  /** True while the view has something new to show that the watch has not asked for yet. */
+  get waits() {
+    return this.behind;
+  }
+  /**
+   * `key` names everything `draw` reads, except what the part itself redraws for, and `news`: the
+   * object that may show a moment later, such as a new reading.
+   */
+  place(key, news = null) {
+    const isNew = this.news !== news;
+    this.news = news;
     if (this.key !== null && sameKey2(this.key, key)) {
+      if (isNew) this.redraw();
       this.settled = true;
       return this.current && this.view !== null ? this.view.entity : this.draw();
     }
@@ -94328,20 +94163,28 @@ var KeptView = class {
     this.renew();
     return this.draw();
   }
+  /** Lets the next watch redraw the view alone; false where the part is drawn in place. */
+  redraw() {
+    this.behind = this.current;
+    return this.behind;
+  }
   /** The view no longer shows the part as it is. */
   renew() {
     this.settled = false;
     this.current = false;
+    this.behind = false;
   }
   /** The part is not shown for now: nothing it was drawn from is kept. */
   forget() {
     this.key = null;
+    this.news = null;
     this.renew();
   }
   /** The host makes no view during a render; the watch does it between two. */
   flush(cx) {
     this.view?.look(cx);
-    if (!this.settled || this.current || !makesViews(cx)) return;
+    if (!this.settled || this.current && !this.behind || !makesViews(cx)) return;
+    this.behind = false;
     if (this.view !== null) {
       cx.notify(this.view.entity);
     } else {
@@ -94451,7 +94294,8 @@ var PlanetRecords = class {
   /**
    * The sections have a view of their own while the records stay the same: a pointer that reads a
    * chart does not redraw the planet, and a turning planet does not redraw the charts. It is one
-   * view for all of them, because an hour pointed at in one shows in all.
+   * view for all of them, because an hour pointed at in one shows in all. A new reading redraws
+   * that view alone, so that no render of the window has the lines to draw as well.
    */
   sectionsView = new KeptView(() => this.drawSections());
   drawn = null;
@@ -94492,7 +94336,7 @@ var PlanetRecords = class {
     }
     const records = this.recordsOf(input);
     if (records.stretch !== null) this.place ??= openingPlace(records.stretch);
-    const before = this.drawn?.records;
+    const before = this.drawn?.input.planet.id === planet2.id ? this.drawn.records : void 0;
     this.drawn = { input, records };
     const drawnId = records.stretch === null ? null : planet2.id;
     if (this.drawnId !== drawnId) {
@@ -94502,17 +94346,21 @@ var PlanetRecords = class {
     } else if (before !== void 0 && before !== records && this.cx !== null) {
       this.former = { records: before, window: this.window, step: "below" };
     }
-    const part2 = this.sectionsView.place([
-      uiTokens(),
-      records,
-      this.turn,
-      this.former?.step,
-      planet2.id,
-      bodyWords(planet2),
-      input.styles.get(planet2.id),
-      input.width,
-      input.reducedMotion
-    ]);
+    const { context } = records;
+    const part2 = this.sectionsView.place(
+      [
+        uiTokens(),
+        planet2.id,
+        drawnId,
+        context.kind === "none" ? context.why : context.kind,
+        bodyWords(planet2),
+        input.styles.get(planet2.id),
+        input.width,
+        input.reducedMotion
+      ],
+      records
+    );
+    if (this.sectionsView.waits) this.cx?.timer.after(0, (cx) => this.sectionsView.flush(cx));
     return ["release" in part2 ? div162().w_full().flex_none().child(part2) : part2];
   }
   /** Between renders: names the agents whose records are read, and keeps sections that rest. */
@@ -94521,14 +94369,8 @@ var PlanetRecords = class {
     if (shown === null) this.leave();
     this.keepKeys(cx);
     this.scroll.tend(cx);
+    if (!this.sectionsView.waits && this.nextStep() && !this.sectionsView.redraw()) cx.notify();
     this.sectionsView.flush(cx);
-    if (this.drawnId !== null && this.turn < TURN.rest) {
-      this.turn += 1;
-      cx.notify();
-    } else if (this.former !== null) {
-      this.former = this.former.step === "below" ? { ...this.former, step: "strip" } : null;
-      cx.notify();
-    }
     this.ask(
       shown === null || shown.demo ? [] : [shown.planet, ...othersOf(shown)].map((body) => body.address)
     );
@@ -94571,6 +94413,16 @@ var PlanetRecords = class {
     const result = this.host.moveFocus(direction, cx);
     this.follow(cx);
     return result;
+  }
+  /** The next part gets its line, or its newest one; false once all have it. */
+  nextStep() {
+    if (this.drawnId !== null && this.turn < TURN.rest) {
+      this.turn += 1;
+      return true;
+    }
+    if (this.former === null) return false;
+    this.former = this.former.step === "below" ? { ...this.former, step: "strip" } : null;
+    return true;
   }
   /** Whoever comes back finds the last hours again; until then no series is kept. */
   leave() {
@@ -94967,7 +94819,7 @@ var PointerClickTracker = class {
       this.lastEntityClick = null;
       this.suppressNextClick = true;
       cx.stop_propagation();
-      const action = resolveEntityZoomAction(matched.kind, matched.targetId, getIndex(), tree2);
+      const action = resolveEntityZoomAction(matched.kind, matched.targetId, getIndex());
       if (tree2 && matched.kind === "body") this.pendingTreeClick = action;
       else dispatch(action, cx);
       return;
@@ -94993,13 +94845,13 @@ var PointerClickTracker = class {
     );
     if (outcome.shouldZoom) {
       this.lastEntityClick = null;
-      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex(), false), cx);
+      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex()), cx);
       return;
     }
     choose();
     this.lastEntityClick = outcome.nextState;
   }
-  handleEntityClick(kind, clickedId, clickCount, cx, getIndex, dispatch, tree2 = false) {
+  handleEntityClick(kind, clickedId, clickCount, cx, getIndex, dispatch) {
     if (this.suppressNextClick) return;
     const outcome = resolveRepeatClick(
       this.lastEntityClick,
@@ -95012,7 +94864,7 @@ var PointerClickTracker = class {
     );
     this.lastEntityClick = outcome.nextState;
     if (outcome.shouldZoom) {
-      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex(), tree2), cx);
+      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex()), cx);
       return;
     }
     if (kind === "machine") {
@@ -95026,11 +94878,7 @@ var PointerClickTracker = class {
     dispatch({ type: "select-body", bodyId: outcome.targetId }, cx);
   }
 };
-function resolveEntityZoomAction(kind, targetId, index, tree2) {
-  if (tree2 && kind === "body") {
-    const body = index.bodyById.get(targetId);
-    return body ? { type: "zoom-system", systemId: body.systemId, bodyId: body.id } : { type: "close-inspector" };
-  }
+function resolveEntityZoomAction(kind, targetId, index) {
   if (kind === "machine") {
     const machine = index.machineById.get(targetId);
     return machine?.connection === "connected" ? { type: "zoom-machine", machineId: targetId } : { type: "select-machine", machineId: targetId };
@@ -98298,8 +98146,7 @@ var SimianSpace = class extends View2 {
       count,
       cx,
       () => this.currentData().index,
-      (action, innerCx) => this.dispatch(action, innerCx),
-      this.nav.camera.tab === "tree"
+      (action, innerCx) => this.dispatch(action, innerCx)
     ),
     handleMapClick: (kind, id, count, choose, cx) => this.pointer.handleMapClick(
       kind,
@@ -98423,7 +98270,11 @@ var SimianSpace = class extends View2 {
       this.agentsView.leave();
       return {
         ...data,
-        index: this.openPlanet.join(data.index, cameraFields(this.nav.camera).planetId)
+        index: this.openPlanet.join(
+          data.index,
+          cameraFields(this.nav.camera).planetId,
+          this.nav.history.map(({ camera }) => cameraFields(camera).planetId)
+        )
       };
     }
     return {

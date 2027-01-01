@@ -7,13 +7,14 @@
  * body rows with an 8px gap, and a ruled footer bar for embedded actions.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin part map for `card`. */
 export function buildNeutralCardSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildCardFocusRing(t, t.space.s0);
-  const insetFocusRing = buildCardFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const insetFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
 
   return {
     root: {
@@ -201,16 +202,5 @@ export function buildNeutralCardSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
-}
-
-function buildCardFocusRing(t: KitTokens, inset: number): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none,
   };
 }

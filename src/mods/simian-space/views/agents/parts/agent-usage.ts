@@ -27,24 +27,24 @@ export function agentUsage(
   const ink = share !== null && share >= 0.8 ? t.contextFull : t.text;
   const line = (text: string, color: Color) =>
     div().text_size(TEXT_SIZE.caption).text_color(color).truncate().child(text);
-  const bar = (fraction: number, color: Color) =>
-    div()
-      .w(152)
-      .h(SPACE.s3)
-      .bg(t.borderStrong)
-      .child(
-        div()
-          .h_full()
-          .w(fraction > 0 ? Math.max(1, 152 * Math.min(1, fraction)) : 0)
-          .bg(color),
-      );
+  // An empty bar would read as zero, so an unknown share leaves its place empty.
+  const bar = (fraction: number | null, color: Color) => {
+    const place = div().w(152).h(SPACE.s3);
+    if (fraction === null) return place;
+    return place.bg(t.borderStrong).child(
+      div()
+        .h_full()
+        .w(fraction > 0 ? Math.max(1, 152 * Math.min(1, fraction)) : 0)
+        .bg(color),
+    );
+  };
   const comparison = scale?.highest
     ? `Compared with the busiest agent, ${scale.highest.label}`
     : 'Read and Written compared with the busiest agent';
   const block = v_flex().min_w(SPACE.s0).gap(SPACE.s2).tooltip(`${copy.tip}\n${comparison}`);
   block.child(line(copy.context, ink));
-  block.child(bar(share ?? 0, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
+  block.child(bar(share, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
   block.child(line(rateLine(body, charsPerLine(room, TEXT_SIZE.caption)), t.text));
-  block.child(bar(scale?.peak ? (total ?? 0) / scale.peak : 0, t.discrepancy));
+  block.child(bar(total === null ? null : scale?.peak ? total / scale.peak : 0, t.discrepancy));
   return block;
 }

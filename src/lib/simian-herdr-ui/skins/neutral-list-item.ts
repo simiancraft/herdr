@@ -9,12 +9,13 @@
  * states, and a reserved non-shifting inset focus frame.
  */
 
-import type { ComponentSkinParts, SkinEdgeRules, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts, SkinEdgeRules } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin part map for `list-item`. */
 export function buildNeutralListItemSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildListItemFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const selectedEdge: SkinEdgeRules = {
     left: { width: t.stroke.strong, color: t.colors.accent },
   };
@@ -353,16 +354,5 @@ export function buildNeutralListItemSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
-}
-
-function buildListItemFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none,
   };
 }

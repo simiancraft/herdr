@@ -59,7 +59,7 @@ describe('ui/progress primitive', () => {
     }
   });
 
-  test('renders unknown state with zero filled segments and dim value ink', () => {
+  test('an unknown value has dim ink and no bar, whose place stays', () => {
     const t = uiTokens();
     const node = segmentedProgress(t, {
       id: 'ctx-unknown',
@@ -81,12 +81,8 @@ describe('ui/progress primitive', () => {
     expect(lastCallArg(header?.childNodes[1] as RecordedNode, 'text_color')).toBe(t.textDim);
 
     const barRow = node.childNodes[1];
-    expect(barRow?.childNodes.length).toBe(10);
-    for (const seg of barRow?.childNodes ?? []) {
-      expect(lastCallArg(seg, 'h')).toBe(5);
-      expect(lastCallArg(seg, 'bg')).toBeUndefined();
-      expect(lastCallArg(seg, 'border_color')).toBe(t.hairline);
-    }
+    expect(barRow?.childNodes).toEqual([]);
+    expect(lastCallArg(barRow as RecordedNode, 'h')).toBe(5);
   });
 
   test('omits header row when neither label nor valueLabel is given', () => {

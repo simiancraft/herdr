@@ -7,12 +7,13 @@
  * vertical group layout.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin part table for `radio`. */
 export function buildNeutralRadioSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = radioFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.none });
   return {
     root: {
       base: {
@@ -183,15 +184,5 @@ export function buildNeutralRadioSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
-}
-
-function radioFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none,
   };
 }

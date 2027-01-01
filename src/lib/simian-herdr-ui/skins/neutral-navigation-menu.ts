@@ -9,6 +9,7 @@
  */
 
 import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 const NAV_VIEWPORT_MIN_WIDTH_COMPACT = 216;
@@ -16,7 +17,7 @@ const NAV_VIEWPORT_MIN_WIDTH_REGULAR = 248;
 
 /** Builds the neutral skin part table for `navigation-menu`. */
 export function buildNeutralNavigationMenuSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildNavFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const destinationRule = buildDestinationRule(t, focusRing);
 
   return {
@@ -334,17 +335,6 @@ export function buildNeutralNavigationMenuSkin(t: KitTokens): ComponentSkinParts
         },
       },
     },
-  };
-}
-
-function buildNavFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm,
   };
 }
 

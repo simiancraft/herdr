@@ -6,12 +6,13 @@
  * headings, disabled muted ink, and a reserved inset focus ring.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin part table for `menubar`. */
 export function buildNeutralMenubarSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildMenubarFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
 
   return {
     root: {
@@ -162,16 +163,5 @@ export function buildNeutralMenubarSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
-}
-
-function buildMenubarFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm,
   };
 }

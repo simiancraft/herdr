@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "ff81075b2e1990eb" : "source";
+var BUILD_MARK = true ? "216df1f7a3191f54" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -438,20 +438,24 @@ function buildNeutralAlertSkin(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-focus-ring.ts
+function neutralFocusRing(t, shape = {}) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    ...shape
+  };
+}
+
 // src/lib/simian-herdr-ui/skins/neutral-dialog.ts
 var DIALOG_MAX_WIDTH_XS = 320;
 var DIALOG_MAX_WIDTH_SM = 380;
 var DIALOG_MAX_WIDTH_MD = 480;
 var DIALOG_MAX_WIDTH_LG = 600;
 function buildNeutralDialogSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   return {
     root: {
       base: {
@@ -2114,14 +2118,7 @@ function buildNeutralBarChartSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-breadcrumb.ts
 function buildNeutralBreadcrumbSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -2277,16 +2274,6 @@ function buildNeutralBreadcrumbSkin(t) {
         }
       }
     }
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-focus-ring.ts
-function neutralFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
   };
 }
 
@@ -2600,8 +2587,8 @@ function buildNeutralCalendarSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-card.ts
 function buildNeutralCardSkin(t) {
-  const focusRing = buildCardFocusRing(t, t.space.s0);
-  const insetFocusRing = buildCardFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const insetFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -2790,16 +2777,6 @@ function buildNeutralCardSkin(t) {
     }
   };
 }
-function buildCardFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/card-row.ts
 function overlayArrowStyle(t) {
@@ -2869,14 +2846,7 @@ function markParts(t, focusRing) {
 
 // src/lib/simian-herdr-ui/skins/neutral-carousel.ts
 function buildNeutralCarouselSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const compactSlideW = t.space.s32 + t.space.s32 + t.space.s32 + t.space.s16;
   const compactSlideH = t.space.s32 + t.space.s32;
   const regularSlideW = t.space.s32 + t.space.s32 + t.space.s32 + t.space.s32 + t.space.s16;
@@ -3706,7 +3676,7 @@ function buildNeutralCheckboxSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-collapsible.ts
 function buildNeutralCollapsibleSkin(t) {
-  const focusRing = buildCollapsibleFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -3885,20 +3855,10 @@ function buildNeutralCollapsibleSkin(t) {
     }
   };
 }
-function buildCollapsibleFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-color-picker.ts
 function buildNeutralColorPickerSkin(t) {
-  const focusRing = buildColorPickerFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.sm });
   return {
     root: {
       base: {
@@ -4101,15 +4061,6 @@ function buildNeutralColorPickerSkin(t) {
         lineHeight: t.lineHeight.tight
       }
     }
-  };
-}
-function buildColorPickerFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.sm
   };
 }
 
@@ -5400,14 +5351,7 @@ function buildNeutralDatePickerSkin(t) {
 var DRAWER_DEFAULT_WIDTH = 320;
 var DRAWER_DEFAULT_HEIGHT = 220;
 function buildNeutralDrawerSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const rightDock = {
     width: DRAWER_DEFAULT_WIDTH,
     height: "full",
@@ -5893,7 +5837,7 @@ function buildNeutralFieldSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-file-input.ts
 function buildNeutralFileInputSkin(t) {
-  const focusRing = buildFileInputFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -6186,25 +6130,10 @@ function buildNeutralFileInputSkin(t) {
     }
   };
 }
-function buildFileInputFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-flow-graph.ts
 function buildNeutralFlowGraphSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
-  };
+  const focusRing = neutralFocusRing(t);
   return {
     root: {
       base: {
@@ -6542,14 +6471,7 @@ var HOVER_CARD_MIN_WIDTH_REGULAR = 280;
 var HOVER_CARD_MAX_WIDTH_COMPACT = 320;
 var HOVER_CARD_MAX_WIDTH_REGULAR = 360;
 function buildNeutralHoverCardSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -6779,7 +6701,7 @@ function buildNeutralHoverCardSkin(t) {
 var HANDLE_SIZE_COMPACT = 10;
 var HANDLE_SIZE_REGULAR = 12;
 function buildNeutralImageCropperSkin(t) {
-  const focusRing = buildCropperFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.none });
   return {
     root: {
       base: {
@@ -6990,15 +6912,6 @@ function buildNeutralImageCropperSkin(t) {
         }
       }
     }
-  };
-}
-function buildCropperFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none
   };
 }
 
@@ -7836,7 +7749,7 @@ function buildNeutralLineChartSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-list-item.ts
 function buildNeutralListItemSkin(t) {
-  const focusRing = buildListItemFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
@@ -8176,16 +8089,6 @@ function buildNeutralListItemSkin(t) {
     }
   };
 }
-function buildListItemFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-listbox.ts
 function buildNeutralListboxSkin(t) {
@@ -8383,7 +8286,7 @@ function buildListboxFocusRing(t) {
 var MENU_MIN_WIDTH_COMPACT = 200;
 var MENU_MIN_WIDTH_REGULAR = 240;
 function buildNeutralMenuSkin(t) {
-  const focusRing = buildMenuFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const interactiveRow = buildMenuRowRule(t, focusRing);
   return {
     root: {
@@ -8538,16 +8441,6 @@ function buildNeutralMenuSkin(t) {
     }
   };
 }
-function buildMenuFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
-}
 function buildMenuRowRule(t, focusRing) {
   return {
     base: {
@@ -8634,7 +8527,7 @@ function buildMenuRowRule(t, focusRing) {
 
 // src/lib/simian-herdr-ui/skins/neutral-menubar.ts
 function buildNeutralMenubarSkin(t) {
-  const focusRing = buildMenubarFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   return {
     root: {
       base: {
@@ -8784,16 +8677,6 @@ function buildNeutralMenubarSkin(t) {
         }
       }
     }
-  };
-}
-function buildMenubarFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
   };
 }
 
@@ -9188,7 +9071,7 @@ function buildNeutralMomentRowsSkin(t) {
 var NAV_VIEWPORT_MIN_WIDTH_COMPACT = 216;
 var NAV_VIEWPORT_MIN_WIDTH_REGULAR = 248;
 function buildNeutralNavigationMenuSkin(t) {
-  const focusRing = buildNavFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const destinationRule = buildDestinationRule(t, focusRing);
   return {
     root: {
@@ -9505,16 +9388,6 @@ function buildNeutralNavigationMenuSkin(t) {
         }
       }
     }
-  };
-}
-function buildNavFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
   };
 }
 function buildDestinationRule(t, focusRing) {
@@ -11279,7 +11152,7 @@ function buildNeutralRadialChartSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-radio.ts
 function buildNeutralRadioSkin(t) {
-  const focusRing = radioFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.none });
   return {
     root: {
       base: {
@@ -11450,15 +11323,6 @@ function buildNeutralRadioSkin(t) {
         }
       }
     }
-  };
-}
-function radioFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none
   };
 }
 
@@ -11683,14 +11547,7 @@ function buildNeutralRatingSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-resizable.ts
 function buildNeutralResizableSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const paneRule = {
     base: {
       minWidth: t.space.s0,
@@ -12144,7 +12001,7 @@ function buildSearchFocusRing(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-segmented-control.ts
 function buildNeutralSegmentedControlSkin(t) {
-  const focusRing = segmentedFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.none });
   return {
     root: {
       base: {
@@ -12291,15 +12148,6 @@ function buildNeutralSegmentedControlSkin(t) {
     }
   };
 }
-function segmentedFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-select.ts
 var SELECT_SURFACE_MIN_WIDTH_COMPACT = 200;
@@ -12307,8 +12155,8 @@ var SELECT_SURFACE_MAX_WIDTH_COMPACT = 280;
 var SELECT_SURFACE_MIN_WIDTH_REGULAR = 220;
 var SELECT_SURFACE_MAX_WIDTH_REGULAR = 320;
 function buildNeutralSelectSkin(t) {
-  const focusRing = buildSelectFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildSelectFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -12631,16 +12479,6 @@ function buildNeutralSelectSkin(t) {
     }
   };
 }
-function buildSelectFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-separator.ts
 function buildNeutralSeparatorSkin(t) {
@@ -12839,13 +12677,7 @@ function buildNeutralSkeletonSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-slider.ts
 function buildNeutralSliderSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.pill
-  };
+  const focusRing = neutralFocusRing(t, { radius: t.radius.pill });
   return {
     root: {
       base: {
@@ -14100,14 +13932,7 @@ function buildTableInsetFocusRing(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-tabs.ts
 function buildNeutralTabsSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -14271,8 +14096,8 @@ function buildNeutralTabsSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-tag.ts
 function buildNeutralTagSkin(t) {
-  const focusRing = buildTagFocusRing(t, t.space.s0);
-  const selectedFocusRing = buildTagFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const selectedFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -14531,20 +14356,10 @@ function buildNeutralTagSkin(t) {
     }
   };
 }
-function buildTagFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-textarea.ts
 function buildNeutralTextareaSkin(t) {
-  const focusRing = standardFocusRing3(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.none });
   return {
     root: {
       base: {
@@ -14732,15 +14547,6 @@ function buildNeutralTextareaSkin(t) {
     }
   };
 }
-function standardFocusRing3(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-tick-strip.ts
 function buildNeutralTickStripSkin(t) {
@@ -14840,7 +14646,7 @@ function buildNeutralTimeInputSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-timeline.ts
 function buildNeutralTimelineSkin(t) {
-  const focusRing = timelineFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const compactTimestampW = t.space.s32 + t.space.s32 + t.space.s16;
   const regularTimestampW = t.space.s32 + t.space.s32 + t.space.s24;
   return {
@@ -15129,29 +14935,12 @@ function buildNeutralTimelineSkin(t) {
     }
   };
 }
-function timelineFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-toast.ts
 var TOAST_MAX_WIDTH_COMPACT = 340;
 var TOAST_MAX_WIDTH_REGULAR = 380;
 function buildNeutralToastSkin(t) {
-  const dismissFocusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.xs
-  };
+  const dismissFocusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.xs });
   return {
     region: {
       base: {
@@ -15401,14 +15190,7 @@ function buildNeutralToastSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-toggle.ts
 function buildNeutralToggleSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.stroke.strong,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   const latchedRootStyle = {
     bg: t.colors.selected,
     textColor: t.colors.foreground,
@@ -16055,14 +15837,7 @@ function buildNeutralToolbarSkin(t) {
 var TOOLTIP_MAX_WIDTH_COMPACT2 = 280;
 var TOOLTIP_MAX_WIDTH_REGULAR2 = 320;
 function buildNeutralTooltipSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -16778,12 +16553,7 @@ function buildNeutralTriggerMenuSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-viewport.ts
 function buildNeutralViewportSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
-  };
+  const focusRing = neutralFocusRing(t);
   return {
     root: {
       base: {
@@ -16914,7 +16684,7 @@ function buildNeutralViewportSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-virtual-list.ts
 function buildNeutralVirtualListSkin(t) {
-  const focusRing = buildVirtualListFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
@@ -17169,16 +16939,6 @@ function buildNeutralVirtualListSkin(t) {
     }
   };
 }
-function buildVirtualListFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral.ts
 var NEUTRAL_SKIN = defineSkin({
@@ -17273,7 +17033,7 @@ var NEUTRAL_SKIN = defineSkin({
   },
   fallback: buildNeutralFallbackSkin
 });
-function standardFocusRing4(t) {
+function standardFocusRing3(t) {
   return {
     frameColor: t.colors.focusRing,
     frameWidth: t.stroke.focusFrame,
@@ -17282,7 +17042,7 @@ function standardFocusRing4(t) {
   };
 }
 function buildNeutralButtonSkin(t) {
-  const focusRing = standardFocusRing4(t);
+  const focusRing = standardFocusRing3(t);
   return {
     root: {
       base: {
@@ -17529,7 +17289,7 @@ function buildNeutralButtonSkin(t) {
   };
 }
 function buildNeutralSwitchSkin(t) {
-  const focusRing = standardFocusRing4(t);
+  const focusRing = standardFocusRing3(t);
   return {
     root: {
       base: {
@@ -17746,7 +17506,7 @@ function buildNeutralSwitchSkin(t) {
   };
 }
 function buildNeutralAccordionSkin(t) {
-  const focusRing = standardFocusRing4(t);
+  const focusRing = standardFocusRing3(t);
   return {
     root: {
       base: {
@@ -17994,7 +17754,7 @@ function buildNeutralAccordionSkin(t) {
   };
 }
 function buildNeutralFallbackSkin(t) {
-  const focusRing = standardFocusRing4(t);
+  const focusRing = standardFocusRing3(t);
   return {
     root: {
       base: {
@@ -24059,7 +23819,7 @@ function invokeHostPaintPath(path, paint) {
   return win.paint_path(path, paint);
 }
 
-// src/lib/simian-herdr-ui/behaviors/chart-geometry.ts
+// src/lib/simian-herdr-ui/behaviors/series-look.ts
 var CHART_SERIES_KEYS = [
   "series1",
   "series2",
@@ -24089,6 +23849,8 @@ function resolveSeriesDashPattern(seriesIndex) {
   const safe = Math.abs(Math.trunc(seriesIndex)) % CHART_SERIES_DASHES.length;
   return CHART_SERIES_DASHES[safe];
 }
+
+// src/lib/simian-herdr-ui/behaviors/value-axis.ts
 function computeNiceLinearDomain(values, options) {
   const finite = values.filter((v) => Number.isFinite(v));
   const includeZero = options?.includeZero ?? true;
@@ -24132,60 +23894,21 @@ function createLinearScale(domainMin, domainMax, rangeStart, rangeEnd) {
   }
   return (value) => rangeStart + (value - domainMin) / span * (rangeEnd - rangeStart);
 }
-function computeSparklineGeometry(values, bounds) {
-  const pad = Math.max(0, bounds.pad ?? 2);
-  const innerW = Math.max(1, bounds.width - pad * 2);
-  const innerH = Math.max(1, bounds.height - pad * 2);
-  const baselineY = pad + innerH;
-  const finite = values.filter((v) => Number.isFinite(v));
-  if (finite.length === 0) {
-    return {
-      points: [],
-      areaPolygon: [],
-      minIndex: -1,
-      maxIndex: -1,
-      minValue: 0,
-      maxValue: 0,
-      lastValue: null,
-      baselineY
-    };
-  }
-  let minValue = finite[0] ?? 0;
-  let maxValue = finite[0] ?? 0;
-  let minIndex = 0;
-  let maxIndex = 0;
-  for (let i = 0; i < finite.length; i += 1) {
-    const v = finite[i] ?? 0;
-    if (v < minValue) {
-      minValue = v;
-      minIndex = i;
-    }
-    if (v > maxValue) {
-      maxValue = v;
-      maxIndex = i;
-    }
-  }
-  const yScale = minValue === maxValue ? () => pad + innerH / 2 : createLinearScale(minValue, maxValue, pad + innerH, pad);
-  const points = [];
-  for (let i = 0; i < finite.length; i += 1) {
-    const x = finite.length === 1 ? pad + innerW / 2 : pad + i / (finite.length - 1) * innerW;
-    const y = yScale(finite[i] ?? 0);
-    points.push([x, y]);
-  }
-  const firstPt = points[0];
-  const lastPt = points[points.length - 1];
-  const areaPolygon = firstPt !== void 0 && lastPt !== void 0 && points.length >= 2 ? [[firstPt[0], baselineY], ...points, [lastPt[0], baselineY]] : [];
-  return {
-    points,
-    areaPolygon,
-    minIndex,
-    maxIndex,
-    minValue,
-    maxValue,
-    lastValue: finite[finite.length - 1] ?? null,
-    baselineY
-  };
+function roundClean(value) {
+  return Math.round(value * 1e6) / 1e6;
 }
+function computeNiceStep(rawStep) {
+  if (!Number.isFinite(rawStep) || rawStep <= 0) return 1;
+  const exponent = Math.floor(Math.log10(rawStep));
+  const power = 10 ** exponent;
+  const fraction = rawStep / power;
+  if (fraction <= 1) return 1 * power;
+  if (fraction <= 2) return 2 * power;
+  if (fraction <= 5) return 5 * power;
+  return 10 * power;
+}
+
+// src/lib/simian-herdr-ui/behaviors/category-geometry.ts
 function hasCartesianData(categories, series) {
   return series.some(
     ({ values }) => categories.some((_category, index) => Number.isFinite(values[index]))
@@ -24410,182 +24133,6 @@ function computeBarChartGeometry(categories, series, plotBox, options) {
   }
   return { domain, ticks, categoryAnchors, bars };
 }
-function computePieChartGeometry(slices, options) {
-  const positive = slices.map((s) => ({
-    ...s,
-    value: Number.isFinite(s.value) && s.value > 0 ? s.value : 0
-  }));
-  const total = positive.reduce((sum, item) => sum + item.value, 0);
-  const outerR = Math.max(1, options.outerRadius);
-  const innerR = Math.max(0, Math.min(outerR - 1, options.innerRadius ?? 0));
-  const nonZeroCount = positive.filter((s) => s.value > 0).length;
-  const padAngle = nonZeroCount > 1 ? Math.max(0, options.padAngleRad ?? 0.02) : 0;
-  const steps = Math.max(8, Math.round(options.stepsPerSlice ?? 24));
-  let cursor = -Math.PI / 2;
-  const built = positive.map((item, idx) => {
-    const fraction = total > 0 ? item.value / total : 0;
-    const sweep = fraction * Math.PI * 2;
-    const startAngleRad = cursor + (sweep > padAngle ? padAngle / 2 : 0);
-    const endAngleRad = cursor + sweep - (sweep > padAngle ? padAngle / 2 : 0);
-    const midAngleRad = cursor + sweep / 2;
-    cursor += sweep;
-    const polygon = item.value > 0 && endAngleRad > startAngleRad ? sampleSectorPolygon(
-      options.cx,
-      options.cy,
-      innerR,
-      outerR,
-      startAngleRad,
-      endAngleRad,
-      steps
-    ) : [];
-    const labelR = innerR > 0 ? (innerR + outerR) / 2 : outerR * 0.68;
-    return {
-      id: item.id,
-      label: item.label,
-      value: item.value,
-      fraction,
-      percent: roundClean(fraction * 100),
-      seriesIndex: idx,
-      colorKey: resolveSeriesColorKey(idx),
-      marker: resolveSeriesMarker(idx),
-      startAngleRad,
-      midAngleRad,
-      endAngleRad,
-      polygon,
-      labelAnchor: {
-        x: options.cx + Math.cos(midAngleRad) * labelR,
-        y: options.cy + Math.sin(midAngleRad) * labelR
-      }
-    };
-  });
-  return { total, slices: built };
-}
-function computeRadialChartGeometry(rings, options) {
-  const startAngle = options.startAngleRad ?? -Math.PI / 2;
-  const fullSweep = options.sweepAngleRad ?? Math.PI * 2;
-  const steps = Math.max(12, Math.round(options.steps ?? 36));
-  const thickness = Math.max(2, options.ringThickness);
-  const gap = Math.max(0, options.ringGap);
-  return rings.map((ring, idx) => {
-    const outerR = Math.max(thickness + 1, options.outerRadius - idx * (thickness + gap));
-    const innerR = Math.max(1, outerR - thickness);
-    const max = ring.max !== void 0 && Number.isFinite(ring.max) && ring.max > 0 ? ring.max : 100;
-    const clampedVal = Math.min(max, Math.max(0, Number.isFinite(ring.value) ? ring.value : 0));
-    const fraction = clampedVal / max;
-    const activeSweep = fullSweep * fraction;
-    const trackPolygon = sampleSectorPolygon(
-      options.cx,
-      options.cy,
-      innerR,
-      outerR,
-      startAngle,
-      startAngle + fullSweep,
-      steps
-    );
-    const fillPolygon = activeSweep > 1e-3 ? sampleSectorPolygon(
-      options.cx,
-      options.cy,
-      innerR,
-      outerR,
-      startAngle,
-      startAngle + activeSweep,
-      Math.max(6, Math.round(steps * Math.max(0.15, fraction)))
-    ) : [];
-    const midR = (innerR + outerR) / 2;
-    return {
-      id: ring.id,
-      label: ring.label,
-      value: clampedVal,
-      max,
-      fraction,
-      percent: roundClean(fraction * 100),
-      seriesIndex: idx,
-      colorKey: resolveSeriesColorKey(idx),
-      marker: resolveSeriesMarker(idx),
-      innerRadius: innerR,
-      outerRadius: outerR,
-      trackPolygon,
-      fillPolygon,
-      labelAnchor: {
-        x: options.cx,
-        y: options.cy - midR
-      }
-    };
-  });
-}
-function computeRadarChartGeometry(axes, series, options) {
-  const axisCount = Math.max(3, axes.length);
-  const levelCount = Math.max(2, Math.round(options.levels ?? 4));
-  const labelOffset = options.labelOffset ?? 16;
-  const radius2 = Math.max(8, options.radius);
-  let observedMax = 0;
-  for (const s of series) {
-    for (const v of s.values) {
-      if (Number.isFinite(v) && v > observedMax) observedMax = v;
-    }
-  }
-  const maxValue = options.maxValue !== void 0 && Number.isFinite(options.maxValue) && options.maxValue > 0 ? options.maxValue : observedMax > 0 ? computeNiceLinearDomain([0, observedMax], {
-    includeZero: true,
-    tickCount: levelCount + 1
-  }).max : 100;
-  const levels = [];
-  const gridRings = [];
-  for (let lvl = 1; lvl <= levelCount; lvl += 1) {
-    const frac = lvl / levelCount;
-    levels.push(roundClean(maxValue * frac));
-    const ringPts = [];
-    for (let a = 0; a < axisCount; a += 1) {
-      const angle = radarAxisAngle(a, axisCount);
-      ringPts.push([
-        options.cx + Math.cos(angle) * radius2 * frac,
-        options.cy + Math.sin(angle) * radius2 * frac
-      ]);
-    }
-    gridRings.push(ringPts);
-  }
-  const spokes = axes.map((label2, index) => {
-    const angle = radarAxisAngle(index, axisCount);
-    return {
-      index,
-      label: label2,
-      x1: options.cx,
-      y1: options.cy,
-      x2: options.cx + Math.cos(angle) * radius2,
-      y2: options.cy + Math.sin(angle) * radius2,
-      labelX: options.cx + Math.cos(angle) * (radius2 + labelOffset),
-      labelY: options.cy + Math.sin(angle) * (radius2 + labelOffset)
-    };
-  });
-  const builtSeries = series.map((s, seriesIndex) => {
-    const polygon = [];
-    const vertices = [];
-    for (let a = 0; a < axes.length; a += 1) {
-      const raw = Math.max(0, Number.isFinite(s.values[a] ?? NaN) ? s.values[a] ?? 0 : 0);
-      const frac = Math.min(1, raw / maxValue);
-      const angle = radarAxisAngle(a, axisCount);
-      const x = options.cx + Math.cos(angle) * radius2 * frac;
-      const y = options.cy + Math.sin(angle) * radius2 * frac;
-      polygon.push([x, y]);
-      vertices.push({
-        axisIndex: a,
-        axisLabel: axes[a] ?? "",
-        value: raw,
-        x,
-        y
-      });
-    }
-    return {
-      id: s.id,
-      label: s.label,
-      seriesIndex,
-      colorKey: resolveSeriesColorKey(seriesIndex),
-      marker: resolveSeriesMarker(seriesIndex),
-      polygon,
-      vertices
-    };
-  });
-  return { maxValue, levels, gridRings, spokes, series: builtSeries };
-}
 function computeBandPositions(count, rangeStart, rangeEnd, paddingRatio = 0.24) {
   const safeCount = Math.max(1, count);
   const total = Math.max(1, rangeEnd - rangeStart);
@@ -24625,40 +24172,6 @@ function buildPointCategoryAnchors(categories, plotBox) {
     label: label2,
     x: plotBox.x + index / (categories.length - 1) * plotBox.width
   }));
-}
-function sampleSectorPolygon(cx, cy, innerRadius, outerRadius, startAngle, endAngle, steps) {
-  const pts = [];
-  for (let i = 0; i <= steps; i += 1) {
-    const angle = startAngle + (endAngle - startAngle) * i / steps;
-    pts.push([cx + Math.cos(angle) * outerRadius, cy + Math.sin(angle) * outerRadius]);
-  }
-  if (innerRadius <= 0) {
-    if (endAngle - startAngle < Math.PI * 2 - 1e-3) {
-      pts.push([cx, cy]);
-    }
-    return pts;
-  }
-  for (let i = steps; i >= 0; i -= 1) {
-    const angle = startAngle + (endAngle - startAngle) * i / steps;
-    pts.push([cx + Math.cos(angle) * innerRadius, cy + Math.sin(angle) * innerRadius]);
-  }
-  return pts;
-}
-function radarAxisAngle(index, count) {
-  return -Math.PI / 2 + index / count * Math.PI * 2;
-}
-function computeNiceStep(rawStep) {
-  if (!Number.isFinite(rawStep) || rawStep <= 0) return 1;
-  const exponent = Math.floor(Math.log10(rawStep));
-  const power = 10 ** exponent;
-  const fraction = rawStep / power;
-  if (fraction <= 1) return 1 * power;
-  if (fraction <= 2) return 2 * power;
-  if (fraction <= 5) return 5 * power;
-  return 10 * power;
-}
-function roundClean(value) {
-  return Math.round(value * 1e6) / 1e6;
 }
 
 // src/lib/simian-herdr-ui/components/chart-parts.ts
@@ -25183,6 +24696,9 @@ function createChartMemo() {
 }
 function formatChartNumber(value) {
   return String(Number.isInteger(value) ? value : Math.round(value * 100) / 100);
+}
+function formatChartValue(value, formatValue2) {
+  return formatValue2 !== void 0 ? formatValue2(value) : formatChartNumber(value);
 }
 function buildSeriesRows(series, readValue, unit, format) {
   return series.map(({ id, label: label2, seriesIndex, colorKey, marker }, index) => {
@@ -53396,6 +52912,207 @@ import { h_flex as h_flex46 } from "gpui-base";
 // src/lib/simian-herdr-ui/components/pie-chart/pie-chart.ts
 import { h_flex as h_flex45, v_flex as v_flex49 } from "gpui-base";
 import { div as div80 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/behaviors/round-geometry.ts
+function computePieChartGeometry(slices, options) {
+  const positive = slices.map((s) => ({
+    ...s,
+    value: Number.isFinite(s.value) && s.value > 0 ? s.value : 0
+  }));
+  const total = positive.reduce((sum, item) => sum + item.value, 0);
+  const outerR = Math.max(1, options.outerRadius);
+  const innerR = Math.max(0, Math.min(outerR - 1, options.innerRadius ?? 0));
+  const nonZeroCount = positive.filter((s) => s.value > 0).length;
+  const padAngle = nonZeroCount > 1 ? Math.max(0, options.padAngleRad ?? 0.02) : 0;
+  const steps = Math.max(8, Math.round(options.stepsPerSlice ?? 24));
+  let cursor = -Math.PI / 2;
+  const built = positive.map((item, idx) => {
+    const fraction = total > 0 ? item.value / total : 0;
+    const sweep = fraction * Math.PI * 2;
+    const startAngleRad = cursor + (sweep > padAngle ? padAngle / 2 : 0);
+    const endAngleRad = cursor + sweep - (sweep > padAngle ? padAngle / 2 : 0);
+    const midAngleRad = cursor + sweep / 2;
+    cursor += sweep;
+    const polygon = item.value > 0 && endAngleRad > startAngleRad ? sampleSectorPolygon(
+      options.cx,
+      options.cy,
+      innerR,
+      outerR,
+      startAngleRad,
+      endAngleRad,
+      steps
+    ) : [];
+    const labelR = innerR > 0 ? (innerR + outerR) / 2 : outerR * 0.68;
+    return {
+      id: item.id,
+      label: item.label,
+      value: item.value,
+      fraction,
+      percent: roundClean(fraction * 100),
+      seriesIndex: idx,
+      colorKey: resolveSeriesColorKey(idx),
+      marker: resolveSeriesMarker(idx),
+      startAngleRad,
+      midAngleRad,
+      endAngleRad,
+      polygon,
+      labelAnchor: {
+        x: options.cx + Math.cos(midAngleRad) * labelR,
+        y: options.cy + Math.sin(midAngleRad) * labelR
+      }
+    };
+  });
+  return { total, slices: built };
+}
+function computeRadialChartGeometry(rings, options) {
+  const startAngle = options.startAngleRad ?? -Math.PI / 2;
+  const fullSweep = options.sweepAngleRad ?? Math.PI * 2;
+  const steps = Math.max(12, Math.round(options.steps ?? 36));
+  const thickness = Math.max(2, options.ringThickness);
+  const gap = Math.max(0, options.ringGap);
+  return rings.map((ring, idx) => {
+    const outerR = Math.max(thickness + 1, options.outerRadius - idx * (thickness + gap));
+    const innerR = Math.max(1, outerR - thickness);
+    const max = ring.max !== void 0 && Number.isFinite(ring.max) && ring.max > 0 ? ring.max : 100;
+    const clampedVal = Math.min(max, Math.max(0, Number.isFinite(ring.value) ? ring.value : 0));
+    const fraction = clampedVal / max;
+    const activeSweep = fullSweep * fraction;
+    const trackPolygon = sampleSectorPolygon(
+      options.cx,
+      options.cy,
+      innerR,
+      outerR,
+      startAngle,
+      startAngle + fullSweep,
+      steps
+    );
+    const fillPolygon = activeSweep > 1e-3 ? sampleSectorPolygon(
+      options.cx,
+      options.cy,
+      innerR,
+      outerR,
+      startAngle,
+      startAngle + activeSweep,
+      Math.max(6, Math.round(steps * Math.max(0.15, fraction)))
+    ) : [];
+    const midR = (innerR + outerR) / 2;
+    return {
+      id: ring.id,
+      label: ring.label,
+      value: clampedVal,
+      max,
+      fraction,
+      percent: roundClean(fraction * 100),
+      seriesIndex: idx,
+      colorKey: resolveSeriesColorKey(idx),
+      marker: resolveSeriesMarker(idx),
+      innerRadius: innerR,
+      outerRadius: outerR,
+      trackPolygon,
+      fillPolygon,
+      labelAnchor: {
+        x: options.cx,
+        y: options.cy - midR
+      }
+    };
+  });
+}
+function computeRadarChartGeometry(axes, series, options) {
+  const axisCount = Math.max(3, axes.length);
+  const levelCount = Math.max(2, Math.round(options.levels ?? 4));
+  const labelOffset = options.labelOffset ?? 16;
+  const radius2 = Math.max(8, options.radius);
+  let observedMax = 0;
+  for (const s of series) {
+    for (const v of s.values) {
+      if (Number.isFinite(v) && v > observedMax) observedMax = v;
+    }
+  }
+  const maxValue = options.maxValue !== void 0 && Number.isFinite(options.maxValue) && options.maxValue > 0 ? options.maxValue : observedMax > 0 ? computeNiceLinearDomain([0, observedMax], {
+    includeZero: true,
+    tickCount: levelCount + 1
+  }).max : 100;
+  const levels = [];
+  const gridRings = [];
+  for (let lvl = 1; lvl <= levelCount; lvl += 1) {
+    const frac = lvl / levelCount;
+    levels.push(roundClean(maxValue * frac));
+    const ringPts = [];
+    for (let a = 0; a < axisCount; a += 1) {
+      const angle = radarAxisAngle(a, axisCount);
+      ringPts.push([
+        options.cx + Math.cos(angle) * radius2 * frac,
+        options.cy + Math.sin(angle) * radius2 * frac
+      ]);
+    }
+    gridRings.push(ringPts);
+  }
+  const spokes = axes.map((label2, index) => {
+    const angle = radarAxisAngle(index, axisCount);
+    return {
+      index,
+      label: label2,
+      x1: options.cx,
+      y1: options.cy,
+      x2: options.cx + Math.cos(angle) * radius2,
+      y2: options.cy + Math.sin(angle) * radius2,
+      labelX: options.cx + Math.cos(angle) * (radius2 + labelOffset),
+      labelY: options.cy + Math.sin(angle) * (radius2 + labelOffset)
+    };
+  });
+  const builtSeries = series.map((s, seriesIndex) => {
+    const polygon = [];
+    const vertices = [];
+    for (let a = 0; a < axes.length; a += 1) {
+      const raw = Math.max(0, Number.isFinite(s.values[a] ?? NaN) ? s.values[a] ?? 0 : 0);
+      const frac = Math.min(1, raw / maxValue);
+      const angle = radarAxisAngle(a, axisCount);
+      const x = options.cx + Math.cos(angle) * radius2 * frac;
+      const y = options.cy + Math.sin(angle) * radius2 * frac;
+      polygon.push([x, y]);
+      vertices.push({
+        axisIndex: a,
+        axisLabel: axes[a] ?? "",
+        value: raw,
+        x,
+        y
+      });
+    }
+    return {
+      id: s.id,
+      label: s.label,
+      seriesIndex,
+      colorKey: resolveSeriesColorKey(seriesIndex),
+      marker: resolveSeriesMarker(seriesIndex),
+      polygon,
+      vertices
+    };
+  });
+  return { maxValue, levels, gridRings, spokes, series: builtSeries };
+}
+function sampleSectorPolygon(cx, cy, innerRadius, outerRadius, startAngle, endAngle, steps) {
+  const pts = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const angle = startAngle + (endAngle - startAngle) * i / steps;
+    pts.push([cx + Math.cos(angle) * outerRadius, cy + Math.sin(angle) * outerRadius]);
+  }
+  if (innerRadius <= 0) {
+    if (endAngle - startAngle < Math.PI * 2 - 1e-3) {
+      pts.push([cx, cy]);
+    }
+    return pts;
+  }
+  for (let i = steps; i >= 0; i -= 1) {
+    const angle = startAngle + (endAngle - startAngle) * i / steps;
+    pts.push([cx + Math.cos(angle) * innerRadius, cy + Math.sin(angle) * innerRadius]);
+  }
+  return pts;
+}
+function radarAxisAngle(index, count) {
+  return -Math.PI / 2 + index / count * Math.PI * 2;
+}
+
+// src/lib/simian-herdr-ui/components/pie-chart/pie-chart.ts
 var DEFAULT_CHART_SIZE = 184;
 var MIN_CHART_SIZE = 112;
 var PLOT_OUTER_PADDING = 8;
@@ -53877,7 +53594,7 @@ function buildActiveSliceTooltipRow(slice, unit, formatValue2) {
   return {
     id: slice.id,
     label: slice.label,
-    value: formatDisplayValue(slice.value, formatValue2),
+    value: formatChartValue(slice.value, formatValue2),
     unit,
     seriesIndex: slice.seriesIndex,
     colorKey: slice.colorKey,
@@ -53888,11 +53605,8 @@ function buildActiveSliceTooltipRow(slice, unit, formatValue2) {
 function buildShareSubtitle(percent, total, unit, formatValue2) {
   return `${formatPercent2(percent)} of ${formatTotalWithUnit(total, unit, formatValue2)}`;
 }
-function formatDisplayValue(value, formatValue2) {
-  return formatValue2 !== void 0 ? formatValue2(value) : formatChartNumber(value);
-}
 function formatTotalWithUnit(value, unit, formatValue2) {
-  const formatted = formatDisplayValue(value, formatValue2);
+  const formatted = formatChartValue(value, formatValue2);
   if (unit === void 0 || unit.length === 0) return formatted;
   return unit === "%" ? `${formatted}%` : `${formatted} ${unit}`;
 }
@@ -56760,7 +56474,7 @@ function buildCenterOverlayNodes(id, rings, activeRing, centerLabel, unit, forma
   let secondaryText;
   if (activeRing !== void 0) {
     primaryText = formatPercent3(activeRing.percent);
-    const valText = formatRingValue(activeRing.value, formatValue2);
+    const valText = formatChartValue(activeRing.value, formatValue2);
     const unitSuffix = unit !== void 0 && unit.length > 0 ? ` ${unit}` : "";
     secondaryText = `${activeRing.label} · ${valText}${unitSuffix}`;
   } else {
@@ -56779,8 +56493,8 @@ function buildLegendNode3(id, rings, activeRingIndex, unit, formatValue2, instan
   const unitSuffix = unit !== void 0 && unit.length > 0 ? ` ${unit}` : "";
   const items = rings.map((ring) => {
     const isActive = activeRingIndex === ring.seriesIndex;
-    const valueText = formatRingValue(ring.value, formatValue2);
-    const maxText = formatRingValue(ring.max, formatValue2);
+    const valueText = formatChartValue(ring.value, formatValue2);
+    const maxText = formatChartValue(ring.max, formatValue2);
     const percentText = formatPercent3(ring.percent);
     const readoutText = `${valueText} / ${maxText}${unitSuffix} (${percentText})`;
     const labelNode = div85().id(`${id}-legend-label-${ring.id}`).flex_1().text_size(tokens.fontSize.xs).line_height(smHeight).font_weight(isActive ? tokens.fontWeight.semibold : tokens.fontWeight.regular).text_color(isActive ? tokens.colors.foreground : tokens.colors.soft).child(ring.label);
@@ -56808,7 +56522,7 @@ function buildLegendNode3(id, rings, activeRingIndex, unit, formatValue2, instan
   });
 }
 function buildTooltipSubtitle(ring, unit, formatValue2) {
-  const maxText = formatRingValue(ring.max, formatValue2);
+  const maxText = formatChartValue(ring.max, formatValue2);
   const unitSuffix = unit !== void 0 && unit.length > 0 ? ` ${unit}` : "";
   return `${formatPercent3(ring.percent)} of ${maxText}${unitSuffix}`;
 }
@@ -56817,7 +56531,7 @@ function buildTooltipRows(ring, unit, formatValue2) {
     {
       id: ring.id,
       label: ring.label,
-      value: formatRingValue(ring.value, formatValue2),
+      value: formatChartValue(ring.value, formatValue2),
       unit,
       seriesIndex: ring.seriesIndex,
       colorKey: ring.colorKey,
@@ -56825,10 +56539,6 @@ function buildTooltipRows(ring, unit, formatValue2) {
       highlighted: true
     }
   ];
-}
-function formatRingValue(value, formatValue2) {
-  if (formatValue2 !== void 0) return formatValue2(value);
-  return formatChartNumber(value);
 }
 function formatPercent3(percent) {
   const rounded = Math.round(percent * 10) / 10;
@@ -59915,6 +59625,64 @@ import { h_flex as h_flex57, v_flex as v_flex65 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/sparkline/sparkline.ts
 import { div as div96 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/behaviors/sparkline-geometry.ts
+function computeSparklineGeometry(values, bounds) {
+  const pad = Math.max(0, bounds.pad ?? 2);
+  const innerW = Math.max(1, bounds.width - pad * 2);
+  const innerH = Math.max(1, bounds.height - pad * 2);
+  const baselineY = pad + innerH;
+  const finite = values.filter((v) => Number.isFinite(v));
+  if (finite.length === 0) {
+    return {
+      points: [],
+      areaPolygon: [],
+      minIndex: -1,
+      maxIndex: -1,
+      minValue: 0,
+      maxValue: 0,
+      lastValue: null,
+      baselineY
+    };
+  }
+  let minValue = finite[0] ?? 0;
+  let maxValue = finite[0] ?? 0;
+  let minIndex = 0;
+  let maxIndex = 0;
+  for (let i = 0; i < finite.length; i += 1) {
+    const v = finite[i] ?? 0;
+    if (v < minValue) {
+      minValue = v;
+      minIndex = i;
+    }
+    if (v > maxValue) {
+      maxValue = v;
+      maxIndex = i;
+    }
+  }
+  const yScale = minValue === maxValue ? () => pad + innerH / 2 : createLinearScale(minValue, maxValue, pad + innerH, pad);
+  const points = [];
+  for (let i = 0; i < finite.length; i += 1) {
+    const x = finite.length === 1 ? pad + innerW / 2 : pad + i / (finite.length - 1) * innerW;
+    const y = yScale(finite[i] ?? 0);
+    points.push([x, y]);
+  }
+  const firstPt = points[0];
+  const lastPt = points[points.length - 1];
+  const areaPolygon = firstPt !== void 0 && lastPt !== void 0 && points.length >= 2 ? [[firstPt[0], baselineY], ...points, [lastPt[0], baselineY]] : [];
+  return {
+    points,
+    areaPolygon,
+    minIndex,
+    maxIndex,
+    minValue,
+    maxValue,
+    lastValue: finite[finite.length - 1] ?? null,
+    baselineY
+  };
+}
+
+// src/lib/simian-herdr-ui/components/sparkline/sparkline.ts
 var SPARKLINE_WIDTH_COMPACT = 104;
 var SPARKLINE_WIDTH_REGULAR = 128;
 var SPARKLINE_HEIGHT_COMPACT = 24;

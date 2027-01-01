@@ -4,7 +4,7 @@
 
 import { h_flex } from 'gpui-base';
 import { resolveRenderEnvironment } from '../../adapter/render-part.ts';
-import type { PieDatumInput } from '../../behaviors/chart-geometry.ts';
+import type { PieDatumInput } from '../../behaviors/round-geometry.ts';
 import type { KitCatalogueEntry } from '../scene-types.ts';
 import { renderPieChart } from './pie-chart.ts';
 

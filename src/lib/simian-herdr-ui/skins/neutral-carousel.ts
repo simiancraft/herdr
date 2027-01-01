@@ -16,18 +16,12 @@ import {
   overlayArrowStyle,
 } from './card-row.ts';
 import type { ComponentSkinParts, SkinFocusRingSpec, SkinGlyphOrientation } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin part table for `carousel`. */
 export function buildNeutralCarouselSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing: SkinFocusRingSpec = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none,
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
 
   const compactSlideW = t.space.s32 + t.space.s32 + t.space.s32 + t.space.s16;
   const compactSlideH = t.space.s32 + t.space.s32;

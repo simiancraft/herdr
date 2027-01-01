@@ -7,7 +7,8 @@
  * frame, a sibling clear button, and an anchored popup surface.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 const SELECT_SURFACE_MIN_WIDTH_COMPACT = 200;
@@ -17,8 +18,8 @@ const SELECT_SURFACE_MAX_WIDTH_REGULAR = 320;
 
 /** Builds the neutral skin part map for `select`. */
 export function buildNeutralSelectSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildSelectFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildSelectFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
 
   return {
     root: {
@@ -340,16 +341,5 @@ export function buildNeutralSelectSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
-}
-
-function buildSelectFocusRing(t: KitTokens, inset: number): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none,
   };
 }

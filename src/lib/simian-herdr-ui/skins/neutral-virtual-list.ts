@@ -7,12 +7,13 @@
  * and a 2px cyan left edge rule on committed selected rows.
  */
 
-import type { ComponentSkinParts, SkinEdgeRules, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts, SkinEdgeRules } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { type KitTokens, READOUT_FONT } from './tokens.ts';
 
 /** Builds the neutral skin part map for `virtual-list`. */
 export function buildNeutralVirtualListSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildVirtualListFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const selectedEdge: SkinEdgeRules = {
     left: { width: t.stroke.strong, color: t.colors.accent },
   };
@@ -266,16 +267,5 @@ export function buildNeutralVirtualListSkin(t: KitTokens): ComponentSkinParts {
         fontFamily: READOUT_FONT,
       },
     },
-  };
-}
-
-function buildVirtualListFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none,
   };
 }
