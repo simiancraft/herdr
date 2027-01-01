@@ -620,7 +620,7 @@ function renderName(
     container: 'row',
     variant,
     notifyOnActivation: true,
-    styleOverride: { width },
+    styleOverride: variant === 'legend' ? { maxWidth: options.width } : { width },
     children,
   });
 }

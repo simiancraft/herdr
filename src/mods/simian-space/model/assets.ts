@@ -76,6 +76,7 @@ export const ICONS = {
   plus: 'mods/simian-space/plus.svg',
   minus: 'mods/simian-space/minus.svg',
   external: 'mods/simian-space/external.svg',
+  exits: 'mods/simian-space/exits.svg',
   replay: 'mods/simian-space/replay.svg',
   live: 'mods/simian-space/live.svg',
   info: 'mods/simian-space/info.svg',

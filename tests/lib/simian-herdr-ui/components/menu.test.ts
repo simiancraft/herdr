@@ -3,6 +3,7 @@ import type {
   MenuItem,
   MenuOptions,
 } from '../../../../src/lib/simian-herdr-ui/components/menu/menu.ts';
+import { textAndSigns } from '../signs.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -238,13 +239,13 @@ describe('components/menu', () => {
       // Checkbox toggles aria-checked and '✓' indicator via Space and click.
       const wrapBefore = findNodeById(view.root(), 'menu-act-checkboxItem-wrap');
       expect(wrapBefore !== null && attrOfNode(wrapBefore, 'aria-checked')).toBe('false');
-      expect(wrapBefore !== null && collectNodeText(wrapBefore).includes('✓')).toBe(false);
+      expect(wrapBefore !== null && textAndSigns(wrapBefore).includes('check')).toBe(false);
 
       view.focus('menu-act-checkboxItem-wrap');
       view.pressKey('Space');
       const wrapAfterOn = findNodeById(view.root(), 'menu-act-checkboxItem-wrap');
       expect(wrapAfterOn !== null && attrOfNode(wrapAfterOn, 'aria-checked')).toBe('true');
-      expect(wrapAfterOn !== null && collectNodeText(wrapAfterOn).includes('✓')).toBe(true);
+      expect(wrapAfterOn !== null && textAndSigns(wrapAfterOn).includes('check')).toBe(true);
       expect(controller.call((api) => api.isChecked('wrap'))).toBe(true);
 
       view.click('menu-act-checkboxItem-wrap');

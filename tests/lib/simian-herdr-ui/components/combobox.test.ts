@@ -5,6 +5,7 @@ import type {
   ComboboxRenderOptions,
 } from '../../../../src/lib/simian-herdr-ui/components/combobox/combobox.ts';
 import type { InspectableNode } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
+import { textAndSigns } from '../signs.ts';
 import {
   inputMock,
   makeFakeContext,
@@ -282,11 +283,13 @@ describe('components/combobox', () => {
       const toggleBtn = requireNode(view.root(), 'cb-clear-toggleButton');
       expect(roleOfNode(toggleBtn)).toBe('button');
       expect(attrOfNode(toggleBtn, 'aria-expanded')).toBe('false');
-      expect(collectNodeText(toggleBtn)).toEqual(['▾']);
+      expect(textAndSigns(toggleBtn)).toEqual(['chevronDown']);
 
       view.click('cb-clear-toggleButton');
       expect(controller.call((api) => api.isOpen())).toBe(true);
-      expect(collectNodeText(requireNode(view.root(), 'cb-clear-toggleButton'))).toEqual(['▴']);
+      expect(textAndSigns(requireNode(view.root(), 'cb-clear-toggleButton'))).toEqual([
+        'chevronUp',
+      ]);
 
       // Committed option carries aria-selected="true" and check mark; unselected active target does not.
       const auroraOpt = requireNode(view.root(), 'cb-clear-option-aurora-hub');

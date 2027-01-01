@@ -205,9 +205,9 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Routed Factory canvas (415 cards, wide 1368px)',
     scene: '415 synthetic board items across 15 lanes + 5 unclassified, Done collapsed, 1368x874',
-    measuredElements: 418,
+    measuredElements: 428,
     ceilingElements: 440,
-    measuredHostCalls: 3497,
+    measuredHostCalls: 3580,
     ceilingHostCalls: 3595,
     virtualViewport: null,
     render: () =>
@@ -234,9 +234,9 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Narrow stacked Factory canvas (415 cards, 674px)',
     scene: '415 synthetic board items stacked on Delivery branch at narrow 674x874 width',
-    measuredElements: 221,
+    measuredElements: 227,
     ceilingElements: 233,
-    measuredHostCalls: 1777,
+    measuredHostCalls: 1828,
     ceilingHostCalls: 1863,
     virtualViewport: null,
     render: () =>

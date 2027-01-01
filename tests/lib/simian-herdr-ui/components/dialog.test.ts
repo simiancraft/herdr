@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { textAndSigns } from '../signs.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -112,7 +113,7 @@ describe('components/dialog', () => {
 
       expect(roleOfNode(closeBtn)).toBe('button');
       expect(attrOfNode(closeBtn, 'aria-label')).toBe('Close dialog');
-      expect(collectNodeText(closeBtn)).toEqual(['×']);
+      expect(textAndSigns(closeBtn)).toEqual(['close']);
       expect(tabStopInfoOf(closeBtn)).toEqual({ tabIndex: 0, tabStop: true });
 
       expect(readLastCallArg(veil, 'bg')).toBe(tokens.colors.veil);

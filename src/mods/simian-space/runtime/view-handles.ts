@@ -187,8 +187,8 @@ function syncLaneScroll(
   const nextFactoryId = activeFactory(snapshot, index, nextCam.factoryId)?.id ?? null;
   if (
     nextCam.tab === 'factories' &&
-    (next.narrowFactoryBranch !== prev.narrowFactoryBranch ||
-      (prevCam.tab === 'factories' && nextFactoryId !== prevFactoryId))
+    prevCam.tab === 'factories' &&
+    nextFactoryId !== prevFactoryId
   ) {
     handles.factory?.scroll_to_item(0);
   }

@@ -15,17 +15,10 @@ const ALLOWED = new Set([
 /** Files that still draw a symbol where an icon belongs. This list only gets shorter. */
 const TO_DO: readonly string[] = [
   'model/factory/activity.ts',
-  'model/format/station.ts',
   'runtime/factory-looks-view.ts',
   'runtime/registered-factory-card.ts',
   'runtime/registration-view.ts',
   'views/agents/parts/roster-controls.ts',
-  'views/atlas/traffic.ts',
-  'views/factory/parts/legend.ts',
-  'views/factory/parts/overview.ts',
-  'views/factory/stations/phase-block.ts',
-  'views/settings/sections/data.ts',
-  'views/settings/sections/guide.ts',
   'views/shell/top-bar.ts',
   'views/universe/dock/shuttle.ts',
 ];

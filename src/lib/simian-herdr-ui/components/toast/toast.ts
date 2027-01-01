@@ -392,7 +392,7 @@ export function renderToast(
         container: 'row',
         children: actionChild !== null ? [actionChild] : [],
       }),
-      renderPart({ ...shared, part: instance.part('dismiss'), container: 'row', children: ['×'] }),
+      renderPart({ ...shared, part: instance.part('dismiss'), container: 'row', sign: 'close' }),
     ],
   });
 

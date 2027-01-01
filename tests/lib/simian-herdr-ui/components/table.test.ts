@@ -14,6 +14,7 @@ import type {
   TableSortState,
 } from '../../../../src/lib/simian-herdr-ui/components/table/table.ts';
 import type { InspectableNode } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
+import { textAndSigns } from '../signs.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -212,8 +213,8 @@ describe('components/table', () => {
 
       const colHdrAsc = requireNode(view.root(), 'tbl-sort-col-helpers');
       expect(attrOfNode(colHdrAsc, 'aria-sort')).toBe('ascending');
-      expect(collectNodeText(requireNode(view.root(), 'tbl-sort-sort-indicator-helpers'))).toEqual([
-        '▴',
+      expect(textAndSigns(requireNode(view.root(), 'tbl-sort-sort-indicator-helpers'))).toEqual([
+        'chevronUp',
       ]);
 
       // Click again -> descending; r-6 remains selected at its new position
@@ -223,8 +224,8 @@ describe('components/table', () => {
       expect(controller.call((api) => api.getSelectedKeys())).toEqual(['r-6']);
       const colHdrDesc = requireNode(view.root(), 'tbl-sort-col-helpers');
       expect(attrOfNode(colHdrDesc, 'aria-sort')).toBe('descending');
-      expect(collectNodeText(requireNode(view.root(), 'tbl-sort-sort-indicator-helpers'))).toEqual([
-        '▾',
+      expect(textAndSigns(requireNode(view.root(), 'tbl-sort-sort-indicator-helpers'))).toEqual([
+        'chevronDown',
       ]);
 
       // Cancelable onSortChange prevents clearing sort

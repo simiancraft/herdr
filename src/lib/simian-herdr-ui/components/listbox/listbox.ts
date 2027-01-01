@@ -451,7 +451,7 @@ export function renderListbox(
       children: [
         paint(instance.part('indicator', slotProps), {
           container: 'row',
-          children: instance.api.isSelected(opt.value) ? ['✓'] : [],
+          sign: instance.api.isSelected(opt.value) ? 'check' : undefined,
         }),
         paint(instance.part('glyph', slotProps), {
           container: 'row',

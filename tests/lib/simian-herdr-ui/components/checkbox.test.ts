@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { CheckedValue } from '../../../../src/lib/simian-herdr-ui/behaviors/toggle.ts';
+import { textAndSigns } from '../signs.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -15,14 +16,9 @@ const { checkPattern } = await import(
 const { resolvePartStyle } = await import('../../../../src/lib/simian-herdr-ui/skins/contract.ts');
 const { NEUTRAL_SKIN } = await import('../../../../src/lib/simian-herdr-ui/skins/neutral.ts');
 const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
-const {
-  attrOfNode,
-  collectNodeText,
-  findNodeById,
-  findNodesBySlot,
-  gpuiRoleOfNode,
-  readLastCallArg,
-} = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
+const { attrOfNode, findNodeById, findNodesBySlot, gpuiRoleOfNode, readLastCallArg } = await import(
+  '../../../../src/lib/simian-herdr-ui/testing/tree.ts'
+);
 
 describe('components/checkbox', () => {
   test('retains a native fade on checkbox-indicator and disables it with reduced motion', () => {
@@ -84,7 +80,7 @@ describe('components/checkbox', () => {
         readLastCallArg(node, 'opacity'),
       ),
     ).toEqual([1]);
-    expect(collectNodeText(bare.root()).join('')).toContain('✓');
+    expect(textAndSigns(bare.root())).toContain('check');
     bare.dispose();
   });
 
@@ -116,7 +112,7 @@ describe('components/checkbox', () => {
           readLastCallArg(node, 'opacity'),
         ),
       ).toEqual([1]);
-      expect(collectNodeText(view.root()).join('')).toContain('✓');
+      expect(textAndSigns(view.root())).toContain('check');
 
       view.focus('cb-cycle');
       view.pressKey('Enter');
@@ -147,10 +143,10 @@ describe('components/checkbox', () => {
     );
     try {
       expect(attrOfNode(mixedClick.root(), 'aria-checked')).toBe('mixed');
-      expect(collectNodeText(mixedClick.root()).join('')).toContain('−');
+      expect(textAndSigns(mixedClick.root())).toContain('minus');
       mixedClick.click('cb-mixed-click');
       expect(attrOfNode(mixedClick.root(), 'aria-checked')).toBe('true');
-      expect(collectNodeText(mixedClick.root()).join('')).toContain('✓');
+      expect(textAndSigns(mixedClick.root())).toContain('check');
     } finally {
       mixedClick.dispose();
     }

@@ -274,16 +274,25 @@ function renderPauseBanner(t: UiTokens, factory: Factory): NativeElement | null 
   return alert(t, {
     tone: 'slate',
     variant: 'card',
-    titleZone: div()
+    titleZone: iconWord({
+      icon: ICONS.idle,
+      word: div()
+        .min_w(SPACE.s0)
+        .whitespace_normal()
+        .text_color(t.paused)
+        .child(formatPauseBanner(factory.pauseReason)),
+      color: t.paused,
+    })
+      .max_w_full()
       .text_size(TEXT_SIZE.bodyLg)
-      .font_semibold()
-      .text_color(t.paused)
-      .child(formatPauseBanner(factory.pauseReason)),
+      .font_semibold(),
     actionZone: div()
+      .max_w_full()
+      .whitespace_normal()
       .text_size(TEXT_SIZE.compact)
       .text_color(t.textMuted)
       .child('Recorded station placements preserved'),
-  });
+  }).flex_wrap();
 }
 
 function renderReadyHeader(
@@ -535,7 +544,11 @@ function unavailableStations(
     expanded,
     tone: 'muted',
     onToggle: (cx) => props.toggleUnavailable?.(factory.id, cx),
-    headerZone: div().text_color(t.textMuted).child(`Unavailable stations (${stations.length})`),
+    headerZone: div()
+      .min_w(SPACE.s0)
+      .whitespace_normal()
+      .text_color(t.textMuted)
+      .child(`Unavailable stations (${stations.length})`),
     contentZone: expanded ? rows : null,
   });
 }

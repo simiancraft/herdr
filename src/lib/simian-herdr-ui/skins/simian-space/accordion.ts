@@ -68,7 +68,6 @@ export function accordion(t: KitTokens): ComponentSkinParts {
         focused: { focusRing: frame(t) },
       },
     },
-    // Text triangles keep open and closed distinct on hosts that flatten path chevrons.
     indicator: {
       base: {
         ...fixed,
@@ -77,10 +76,10 @@ export function accordion(t: KitTokens): ComponentSkinParts {
         textSize: t.fontSize.title,
         alignItems: 'center',
         justifyContent: 'center',
-        glyph: { text: '▸' },
+        glyph: { orientation: 'right' },
       },
       densities: { compact: { width: compact.indicator } },
-      states: { open: { glyph: { text: '▾' }, textColor: c.foreground }, disabled },
+      states: { open: { glyph: { orientation: 'down' }, textColor: c.foreground }, disabled },
     },
     identity: {
       base: { ...fixed, width: t.control.iconMd, justifyContent: 'center', textColor: c.soft },

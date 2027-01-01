@@ -97,13 +97,15 @@ export function renderFactoryOverview(
     const arrow = (dir: number, label: string, index: number) =>
       button(t, {
         id: dir < 0 ? 'band-prev' : 'band-next',
-        label: dir < 0 ? '←' : '→',
+        size: 'icon',
+        icon: dir < 0 ? ICONS.chevronLeft : ICONS.chevronRight,
         tooltip: label,
         disabled: index < 0 || index >= rows.length,
         onClick: (cx) => go(index, cx),
       })
         .w(CONTROL.actionButtonIconH)
-        .h(CONTROL.actionButtonIconH);
+        .h(CONTROL.actionButtonIconH)
+        .accessibility_label(label);
     title
       .child(arrow(-1, 'Previous factory', first - 1))
       .child(text(`${first + 1}–${end} of ${rows.length}`, SIZE.body, t.text))
@@ -132,7 +134,8 @@ export function renderFactoryOverview(
     title
       .child(text('Repositories · 14 days ·', SIZE.body, t.textMuted))
       .child(text("Merged PRs in the factory's color", SIZE.body, t.textMuted))
-      .child(text('■ Closed issues', SIZE.body, CLOSED_ISSUES_BAR_COLOR));
+      .child(div().size(SPACE.s8).flex_none().bg(CLOSED_ISSUES_BAR_COLOR))
+      .child(text('Closed issues', SIZE.body, CLOSED_ISSUES_BAR_COLOR));
   }
   const band = v_flex()
     .id('factory-activity')
@@ -522,9 +525,10 @@ function factoryCard(
     body.child(div().flex_1()).child(
       h_flex()
         .w_full()
+        .items_center()
         .justify_between()
         .child(text('Open factory', SIZE.body, t.cyan))
-        .child(text('→', SIZE.titleSm, t.cyan)),
+        .child(svg(ICONS.chevronRight).size(ICON_SIZE.sm).flex_none().text_color(t.cyan)),
     ),
   );
 }

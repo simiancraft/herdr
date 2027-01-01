@@ -403,12 +403,11 @@ export function renderStepper(
     const sp = slotPropsList[i];
     if (step === undefined || sp === undefined) continue;
 
-    const markText = sp.status === 'complete' ? '✓' : String(i + 1);
     const markEl = renderPart({
       ...shared,
       part: instance.part('mark', sp),
       container: 'row',
-      children: [markText],
+      ...(sp.status === 'complete' ? { sign: 'check' } : { children: [String(i + 1)] }),
     });
     const labelEl = renderPart({
       ...shared,

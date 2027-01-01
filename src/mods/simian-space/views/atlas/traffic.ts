@@ -1,8 +1,10 @@
+import { h_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { PathTrace } from '../../../../lib/simian-herdr-ui/adapter/path-trace.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { recentRoutes } from '../../model/traffic.ts';
+import { dot } from '../../ui/dot.ts';
 import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import type { Mark } from './index.ts';
 import { alpha } from './spiral.ts';
@@ -78,8 +80,8 @@ export function traffic(p: SpatialProps, marks: ReadonlyMap<string, Mark>): Nati
         )
           .tooltip(
             [
-              `${a.site.name} ↔ ${b.site.name} · ${items.length} ${items.length === 1 ? 'message' : 'messages'}`,
-              `${msg.fromLabel} → ${msg.toLabel}`,
+              `${a.site.name} and ${b.site.name} · ${items.length} ${items.length === 1 ? 'message' : 'messages'}`,
+              `${msg.fromLabel} to ${msg.toLabel}`,
               msg.summary,
               msg.body,
             ]
@@ -92,7 +94,9 @@ export function traffic(p: SpatialProps, marks: ReadonlyMap<string, Mark>): Nati
   }
   if (drawn && p.canvasWidth > 490)
     layer.child(
-      div()
+      h_flex()
+        .items_center()
+        .gap(SPACE.s4)
         .absolute()
         .bottom(SPACE.s12)
         .right(SPACE.s12)
@@ -100,7 +104,8 @@ export function traffic(p: SpatialProps, marks: ReadonlyMap<string, Mark>): Nati
         .text_color(p.t.cyan)
         .text_size(TEXT_SIZE.caption)
         .p(SPACE.s6)
-        .child('● Messages · 60 min · thicker = busier'),
+        .child(dot(p.t, { tone: 'cyan' }))
+        .child('Messages · 60 min · thicker = busier'),
     );
   return layer;
 }

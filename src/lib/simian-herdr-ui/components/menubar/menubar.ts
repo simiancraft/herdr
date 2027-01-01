@@ -491,7 +491,7 @@ export function renderMenubar(
             ...shared,
             part: instance.part('indicator', slotProps),
             container: 'row',
-            children: [isOpen ? '▴' : '▾'],
+            glyphOrientation: isOpen ? 'up' : 'down',
           }),
         ],
       }) ?? div().id(triggerDomId);

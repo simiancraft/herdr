@@ -163,7 +163,6 @@ export function buildNeutralNavigationMenuSkin(t: KitTokens): ComponentSkinParts
         textSize: t.fontSize.xs,
         glyph: {
           orientation: 'down',
-          text: '▾',
         },
       },
       densities: {
@@ -180,7 +179,6 @@ export function buildNeutralNavigationMenuSkin(t: KitTokens): ComponentSkinParts
         vertical: {
           glyph: {
             orientation: 'right',
-            text: '▸',
           },
         },
       },
@@ -189,7 +187,6 @@ export function buildNeutralNavigationMenuSkin(t: KitTokens): ComponentSkinParts
           textColor: t.colors.foreground,
           glyph: {
             orientation: 'up',
-            text: '▴',
           },
         },
         disabled: {
@@ -203,7 +200,6 @@ export function buildNeutralNavigationMenuSkin(t: KitTokens): ComponentSkinParts
           style: {
             glyph: {
               orientation: 'down',
-              text: '▾',
             },
           },
         },

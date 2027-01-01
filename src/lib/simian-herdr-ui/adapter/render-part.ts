@@ -42,10 +42,16 @@ import {
 } from '../skins/contract.ts';
 import { NEUTRAL_SKIN } from '../skins/neutral.ts';
 import { type KitTokens, resolveKitTokens } from '../skins/tokens.ts';
-import { applySkinStyle, renderSkinGlyph, renderSkinPendingIndicator } from './apply-skin.ts';
+import {
+  applySkinStyle,
+  renderSkinGlyph,
+  renderSkinPendingIndicator,
+  renderSkinSign,
+} from './apply-skin.ts';
 import { clearClickGesture, onPressClick } from './click-gesture.ts';
 import { formatPartAddress, type KitHost } from './host.ts';
 import { attachPartMeta, isPartMetaTrackingEnabled } from './meta.ts';
+import type { KitSign } from './sign.ts';
 import {
   collectZoneTabStops,
   recordElementEscapeHandler,
@@ -97,6 +103,8 @@ export interface RenderPartOptions {
   readonly notifyOnActivation?: boolean | undefined;
   readonly tooltip?: string | undefined;
   readonly glyphOrientation?: SkinGlyphOrientation | undefined;
+  /** Draws this sign in the part, in the color and size that the skin gives its glyph. */
+  readonly sign?: KitSign | undefined;
   readonly pendingIndicator?: boolean | undefined;
   readonly children?: readonly (NativeElement | string | null | undefined)[] | undefined;
 }
@@ -475,6 +483,7 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
   ) {
     el.child(renderSkinGlyph(resolvedStyle, options.glyphOrientation));
   }
+  if (options.sign !== undefined) el.child(renderSkinSign(resolvedStyle, options.sign));
   if (options.pendingIndicator === true && options.children === undefined) {
     el.child(renderSkinPendingIndicator(resolvedStyle, env.tokens, effectiveReducedMotion));
   }

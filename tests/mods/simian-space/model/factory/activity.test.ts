@@ -143,6 +143,7 @@ test('only open decisions survive the transition from summary to full board', ()
   const human = snapshot.stations.find((s) => s.role === 'decision' && s.cardIds.length);
   if (!human) throw new Error('Missing decision station');
   expect(stationCountLabel(human, snapshot.cards)).toBe('3 cards · 1 open');
+  expect(stationCountLabel(human, snapshot.cards, true)).toBe('1 of 3 open');
 });
 test('distinguish missing statuses and unknown columns in the same tray', () => {
   const note = unmatchedReason([

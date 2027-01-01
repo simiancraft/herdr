@@ -16,6 +16,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import type { KitSign } from '../../adapter/sign.ts';
 import { isHostedEditorFocused, renderHostedInputEditor } from '../../adapter/text-host.ts';
 import {
   clampNumericValue,
@@ -394,13 +395,20 @@ export function renderNumberInput(
   const row = (
     slot: 'field' | 'spinbutton' | 'unit' | 'controls' | 'decrement' | 'increment',
     children: readonly (NativeElement | string | null)[],
-    extra?: { focused?: boolean | undefined; tooltip?: string | undefined },
+    extra?: {
+      focused?: boolean | undefined;
+      tooltip?: string | undefined;
+      sign?: KitSign | undefined;
+    },
   ) => renderPart({ ...shared, part: instance.part(slot), container: 'row', ...extra, children });
 
   const fieldEl = row('field', [
     row('spinbutton', [editorEl], { focused: isSpinFocused, tooltip }),
     row('unit', [s.unit]),
-    row('controls', [row('decrement', ['−']), row('increment', ['+'])]),
+    row('controls', [
+      row('decrement', [], { sign: 'minus' }),
+      row('increment', [], { sign: 'plus' }),
+    ]),
   ]);
   const rootEl = renderPart({
     ...shared,

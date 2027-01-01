@@ -479,8 +479,6 @@ export function renderMenu(
     if (item === null) return null;
     const { slot, props } = item;
     const checked = isItemChecked(s, props.id, props);
-    const mark =
-      props.kind === 'checkbox' && checked ? '✓' : props.kind === 'radio' && checked ? '●' : '';
     const shortcutNode =
       entry.shortcutKeys !== undefined && entry.shortcutKeys.length > 0
         ? renderKeyboardHint(context, {
@@ -504,7 +502,8 @@ export function renderMenu(
           tone: props.tone,
           part: instance.part('indicator', props),
           container: 'row',
-          children: mark.length > 0 ? [mark] : [],
+          children: props.kind === 'radio' && checked ? ['●'] : [],
+          sign: props.kind === 'checkbox' && checked ? 'check' : undefined,
         }),
         renderPart({
           ...shared,

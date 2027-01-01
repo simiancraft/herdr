@@ -385,7 +385,7 @@ export function renderFileInput(
       part: instance.part('remove', props),
       container: 'row',
       tooltip: `Remove ${name}`,
-      children: ['×'],
+      sign: 'close',
     });
     return renderPart({
       ...base,

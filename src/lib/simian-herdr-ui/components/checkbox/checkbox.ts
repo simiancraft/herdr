@@ -211,7 +211,7 @@ export function renderCheckbox(
       ],
     },
     container: 'row',
-    children: [currentChecked === 'indeterminate' ? '−' : '✓'],
+    sign: currentChecked === 'indeterminate' ? 'minus' : 'check',
   });
   const boxEl = renderPart({
     ...shared,

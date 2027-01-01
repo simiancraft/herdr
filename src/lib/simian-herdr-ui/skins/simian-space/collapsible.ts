@@ -55,11 +55,11 @@ export function collapsible(t: KitTokens): ComponentSkinParts {
         alignItems: 'center',
         justifyContent: 'center',
         textColor: c.soft,
-        glyph: { orientation: 'right', text: '▸' },
+        glyph: { orientation: 'right' },
       },
       densities: { compact: { width: compact.indicator, textSize: compact.indicator } },
       states: {
-        open: { glyph: { orientation: 'down', text: '▾' }, textColor: c.foreground },
+        open: { glyph: { orientation: 'down' }, textColor: c.foreground },
         disabled,
       },
     },

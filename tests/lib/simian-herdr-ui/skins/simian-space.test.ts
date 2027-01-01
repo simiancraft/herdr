@@ -63,7 +63,7 @@ for (const density of ['compact', 'regular'] as const) {
     expect(s.edgeRules?.left?.color).toBe(t.colors.accent);
     expect(style({ ...q, states: ['open'] }).edgeRules).toBeUndefined();
     const glyph = (open: boolean) =>
-      style({ ...q, part: 'indicator', states: [open ? 'open' : 'closed'] }).glyph?.text;
-    expect(glyph(true)).not.toBe(glyph(false));
+      style({ ...q, part: 'indicator', states: [open ? 'open' : 'closed'] }).glyph?.orientation;
+    expect([glyph(true), glyph(false)]).toEqual(['down', 'right']);
   });
 }

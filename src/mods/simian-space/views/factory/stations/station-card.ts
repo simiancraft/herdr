@@ -1,4 +1,3 @@
-import { stationCountLabel } from '../../../model/factory/totals.ts';
 /**
  * Station row and compact empty-station strip rendered inside a factory phase block.
  */
@@ -9,9 +8,11 @@ import { div } from 'gpui-kit';
 import { ICONS } from '../../../model/assets.ts';
 import { EMPTY_STRIP_H, STATION_ROW_H } from '../../../model/factory/layout.ts';
 import type { StationViewResult } from '../../../model/factory/station.ts';
+import { stationCountLabel } from '../../../model/factory/totals.ts';
 import type { FamilySummary } from '../../../model/family.ts';
 import { formatCountNoun } from '../../../model/format/grammar.ts';
 import { formatOldestPlacement } from '../../../model/format/station.ts';
+import { hasGlyphRest, hasShortCounts } from '../../../model/geometry.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Factory, SelectionTarget, Station } from '../../../model/types.ts';
 import { badge } from '../../../ui/badge.ts';
@@ -35,6 +36,8 @@ export interface StationRowProps {
   family: FamilySummary | null;
   familyCardIds: ReadonlySet<string> | null;
   nowMs: number;
+  /** Width of the phase box: a narrow one drops words first, then drawings. */
+  boxWidth: number;
   handlers: FactoryViewHandlers;
 }
 
@@ -138,13 +141,14 @@ function renderStationIdentity(
 }
 
 function renderStationMetrics(props: StationRowProps, isUnavailable: boolean): NativeElement {
-  const { t, factory, fIdx, station, view, selectedCardId, familyCardIds, handlers } = props;
+  const { t, factory, fIdx, station, view, selectedCardId, familyCardIds, boxWidth, handlers } =
+    props;
   const cards = view?.cards ?? [];
   const split =
     (station.role === 'decision' || station.role === 'parked') &&
     cards.some((c) => c.trackerState !== 'open');
   const shown = split ? [] : (view?.shown ?? []);
-  const remainder = view?.remainder ?? 0;
+  const remainder = hasGlyphRest(boxWidth) ? (view?.remainder ?? 0) : 0;
   const discrepancies = view?.discrepancies ?? 0;
 
   return h_flex()
@@ -197,7 +201,11 @@ function renderStationMetrics(props: StationRowProps, isUnavailable: boolean): N
                 ? t.text
                 : stationCountColor(t, station),
             )
-            .child(split ? stationCountLabel(station, cards) : String(cards.length)),
+            .child(
+              split
+                ? stationCountLabel(station, cards, hasShortCounts(boxWidth))
+                : String(cards.length),
+            ),
         ),
     );
 }

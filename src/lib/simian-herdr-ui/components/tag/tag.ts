@@ -13,6 +13,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import type { KitSign } from '../../adapter/sign.ts';
 import type { PressActionDetails } from '../../behaviors/press.ts';
 import type { ToggleChangeReason } from '../../behaviors/toggle.ts';
 import {
@@ -231,6 +232,7 @@ export function renderTag(
       variant?: string | undefined;
       focused?: boolean | undefined;
       tooltip?: string | undefined;
+      sign?: KitSign | undefined;
     },
   ) => renderPart({ ...base, part: instance.part(slot), container: 'row', children, ...extra });
 
@@ -238,13 +240,11 @@ export function renderTag(
   const glyphEl = row('glyph', glyph ? [glyph] : []);
   const labelEl = renderPart({ ...base, part: instance.part('label'), children: [s.label] });
   const spinnerEl = renderPart({ ...base, part: instance.part('spinner'), pendingIndicator: true });
-  const removeEl = row(
-    'remove',
-    [iconOrText(options.removeIcon, options.removeText ?? '×', iconSize)],
-    {
-      focused: options.removeFocused,
-    },
-  );
+  const removeMark = iconOrText(options.removeIcon, options.removeText, iconSize);
+  const removeEl = row('remove', removeMark ? [removeMark] : [], {
+    focused: options.removeFocused,
+    sign: removeMark ? undefined : 'close',
+  });
   const interactive = s.selectable || s.hasOnPress;
   const actionEl = interactive
     ? row('action', [glyphEl, labelEl, spinnerEl], {

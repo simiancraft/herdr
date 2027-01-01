@@ -4,8 +4,9 @@
 
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
+import { div, svg } from 'gpui-kit';
 import { kindMark } from '../../../marks/kind-mark.ts';
+import { ICONS } from '../../../model/assets.ts';
 import { FACTORY_KIND_ORDER, ISSUE_KIND_PRESENTATION } from '../../../model/presentation.ts';
 import type { Factory } from '../../../model/types.ts';
 import { separator } from '../../../ui/separator.ts';
@@ -33,7 +34,8 @@ export function renderFactoryLegendBar(t: UiTokens, factory: Factory): NativeEle
           div()
             .text_size(TEXT_SIZE.caption)
             .text_color(factory.blueprintMismatchNote !== null ? t.decision : t.textDim)
-            .truncate()
+            .max_w_full()
+            .whitespace_normal()
             .child(factory.blueprintMismatchNote ?? factory.blueprintVersion),
         ),
     );
@@ -63,7 +65,7 @@ function renderFactoryLegend(t: UiTokens): NativeElement {
       h_flex()
         .items_center()
         .gap(SPACE.s3)
-        .child(div().text_size(TEXT_SIZE.caption).text_color(t.link).child('⑂'))
+        .child(svg(ICONS.branch).size(ICON_SIZE.xs).flex_none().text_color(t.link))
         .child(div().text_size(TEXT_SIZE.caption).text_color(t.textDim).child('parent')),
     )
     .child(renderLegendSwatch(t.cardFlag, 'decision or dead letter'))

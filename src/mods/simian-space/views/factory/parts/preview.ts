@@ -7,7 +7,7 @@ import { ICONS } from '../../../model/assets.ts';
 import { PHASE_HEADER_H, STATION_ROW_H } from '../../../model/factory/layout.ts';
 import { formatPeoplePhase } from '../../../model/format/station.ts';
 import { formatFactoryRefreshAge } from '../../../model/format/time.ts';
-import type { DiagramBox } from '../../../model/geometry.ts';
+import { type DiagramBox, hasShortCounts } from '../../../model/geometry.ts';
 import type { Factory, Phase, Station } from '../../../model/types.ts';
 import { alert } from '../../../ui/alert.ts';
 import { button } from '../../../ui/button.ts';
@@ -113,7 +113,11 @@ export function previewPhase(
             .flex_none()
             .text_color(deciding ? t.decision : people ? t.text : t.link)
             .when(deciding, (el) => el.text_size(TEXT_SIZE.body))
-            .child(people ? formatPeoplePhase(total, deciding ? decisions : 0) : String(total)),
+            .child(
+              people
+                ? formatPeoplePhase(total, deciding ? decisions : 0, hasShortCounts(box.width))
+                : String(total),
+            ),
         ),
     );
   if (collapsed) return panel;

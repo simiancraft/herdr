@@ -67,7 +67,6 @@ type NodeSlotProps = BaseSlotProps & { readonly id: string; readonly disabled?: 
 type ItemSlotProps = NodeSlotProps & { readonly current?: boolean; readonly collapsed?: boolean };
 type DividerSlotProps = BaseSlotProps & { readonly id: string; readonly isLast?: boolean };
 
-const DIVIDER_CHEVRON = '›';
 const ELLIPSIS_GLYPH = '…';
 const NODE_SCHEMA = { id: 'string', disabled: 'boolean' } as const;
 
@@ -200,7 +199,7 @@ export function renderBreadcrumb(
     const dividerEl = renderPart({
       ...shared,
       part: instance.part('divider', { id: entryId, isLast }),
-      children: [DIVIDER_CHEVRON],
+      glyphOrientation: 'right',
     });
     const contentEl = isEllipsis
       ? renderPart({
@@ -272,7 +271,7 @@ function resolveTrail(items: readonly BreadcrumbItem[], maxItems: number | undef
   const tailCount = Math.max(1, Math.min(resolvedItems.length - 2, limit - 2));
   const tailStart = resolvedItems.length - tailCount;
   const collapsedItems = resolvedItems.slice(1, tailStart);
-  const collapsedTooltip = collapsedItems.map((item) => item.label).join(` ${DIVIDER_CHEVRON} `);
+  const collapsedTooltip = collapsedItems.map((item) => item.label).join(' › ');
   const ellipsisId = resolvedItems.some((item) => item.id === 'ellipsis')
     ? 'collapsed-middle'
     : 'ellipsis';

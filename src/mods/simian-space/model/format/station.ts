@@ -118,9 +118,9 @@ export function formatStationMetricCells(
 
 /** Formats a factory pause banner without inventing a reason when none is reported. */
 export function formatPauseBanner(reason: string | null): string {
-  if (reason === null) return '⏸ LINE PAUSED';
+  if (reason === null) return 'LINE PAUSED';
   const trimmed = reason.trim();
-  return trimmed.length > 0 ? `⏸ LINE PAUSED · ${trimmed}` : '⏸ LINE PAUSED';
+  return trimmed.length > 0 ? `LINE PAUSED · ${trimmed}` : 'LINE PAUSED';
 }
 
 /**
@@ -357,7 +357,8 @@ export function formatExitConditionTooltip(condition: string): string {
 }
 
 /** How many cards stand in a phase where people act, with those that wait for a decision first. */
-export function formatPeoplePhase(cards: number, toDecide: number): string {
+export function formatPeoplePhase(cards: number, toDecide: number, short = false): string {
+  if (short) return toDecide === 0 || toDecide === cards ? `${cards}` : `${toDecide} of ${cards}`;
   if (toDecide === 0) return formatCountNoun(cards, 'card', 'cards');
   // The same number twice says nothing new and takes the room of the phase's name.
   return toDecide === cards ? `${cards} to decide` : `${toDecide} of ${cards} to decide`;

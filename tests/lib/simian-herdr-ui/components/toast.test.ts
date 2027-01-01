@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Context } from 'gpui-kit';
+import { textAndSigns } from '../signs.ts';
 import { makeFakeContext, mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -337,7 +338,7 @@ describe('components/toast', () => {
       expect(gpuiRoleOfNode(actionBtn)).toBe('button');
       expect(gpuiRoleOfNode(dismissBtn)).toBe('button');
       expect(attrOfNode(dismissBtn, 'aria-label')).toBe('Dismiss notification');
-      expect(collectNodeText(dismissBtn)).toEqual(['×']);
+      expect(textAndSigns(dismissBtn)).toEqual(['close']);
 
       view.click('toast-interactive-action-btn');
       view.focus('toast-interactive-dismiss');

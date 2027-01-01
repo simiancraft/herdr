@@ -601,7 +601,7 @@ export function renderAutocomplete(
       paint(instance.part('clearButton'), {
         container: 'row',
         notifyOnActivation: true,
-        children: ['×'],
+        sign: 'close',
       }),
     ],
   });

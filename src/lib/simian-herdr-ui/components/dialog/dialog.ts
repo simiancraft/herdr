@@ -17,6 +17,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import type { KitSign } from '../../adapter/sign.ts';
 import {
   collectZoneModalIds,
   collectZoneTabStops,
@@ -329,13 +330,14 @@ export function renderDialog(
     name: 'header' | 'title' | 'description' | 'body' | 'footer' | 'close',
     children: readonly (NativeElement | string | null | undefined)[],
     container?: 'div' | 'row' | 'column',
-    extra?: { notifyOnActivation?: boolean; justifyEnd?: boolean },
+    extra?: { notifyOnActivation?: boolean; justifyEnd?: boolean; sign?: KitSign },
   ) =>
     renderPart({
       ...base,
       part: instance.part(name),
       container,
       notifyOnActivation: extra?.notifyOnActivation,
+      sign: extra?.sign,
       styleOverride: extra?.justifyEnd ? { justifyContent: 'end' } : undefined,
       children,
     });
@@ -360,7 +362,7 @@ export function renderDialog(
     'header',
     [
       emit('title', titleNode !== null ? [titleNode] : []),
-      emit('close', ['×'], 'row', { notifyOnActivation: true }),
+      emit('close', [], 'row', { notifyOnActivation: true, sign: 'close' }),
     ],
     'row',
     { justifyEnd: !s.hasTitle },

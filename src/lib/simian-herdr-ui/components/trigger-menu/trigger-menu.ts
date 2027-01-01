@@ -355,7 +355,7 @@ export function renderTriggerMenu(
               children: triggerGlyph.length > 0 ? [triggerGlyph] : [],
             }),
             emit('triggerLabel', { children: triggerLabel.length > 0 ? [triggerLabel] : [] }),
-            emit('indicator', { container: 'row', children: [visible ? '▴' : '▾'] }),
+            emit('indicator', { container: 'row', glyphOrientation: visible ? 'up' : 'down' }),
           ],
   });
 

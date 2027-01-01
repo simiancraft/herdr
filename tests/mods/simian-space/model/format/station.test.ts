@@ -19,13 +19,13 @@ import {
 
 describe('formatPauseBanner', () => {
   test('returns plain LINE PAUSED with no invented reason when reason is null or blank', () => {
-    expect(formatPauseBanner(null)).toBe('⏸ LINE PAUSED');
-    expect(formatPauseBanner('')).toBe('⏸ LINE PAUSED');
-    expect(formatPauseBanner('   ')).toBe('⏸ LINE PAUSED');
+    expect(formatPauseBanner(null)).toBe('LINE PAUSED');
+    expect(formatPauseBanner('')).toBe('LINE PAUSED');
+    expect(formatPauseBanner('   ')).toBe('LINE PAUSED');
   });
 
   test('appends trimmed reason when supplied', () => {
-    expect(formatPauseBanner('  Deploy freeze  ')).toBe('⏸ LINE PAUSED · Deploy freeze');
+    expect(formatPauseBanner('  Deploy freeze  ')).toBe('LINE PAUSED · Deploy freeze');
   });
 });
 
@@ -367,4 +367,7 @@ test('a phase where people act names its cards, and each number only once', () =
   expect(formatPeoplePhase(7, 0)).toBe('7 cards');
   expect(formatPeoplePhase(5, 5)).toBe('5 to decide');
   expect(formatPeoplePhase(9, 2)).toBe('2 of 9 to decide');
+  expect(formatPeoplePhase(7, 0, true)).toBe('7');
+  expect(formatPeoplePhase(5, 5, true)).toBe('5');
+  expect(formatPeoplePhase(9, 2, true)).toBe('2 of 9');
 });

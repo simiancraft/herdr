@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { textAndSigns } from '../signs.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -71,7 +72,7 @@ describe('components/breadcrumb', () => {
       for (const divider of dividers) {
         expect(roleOfNode(divider)).toBe('presentation');
         expect(attrOfNode(divider, 'aria-hidden')).toBe('true');
-        expect(collectNodeText(divider)).toEqual(['›']);
+        expect(textAndSigns(divider)).toEqual(['chevronRight']);
         expect(readLastCallArg(divider, 'text_color')).toBe(tokens.colors.muted);
         expect(readLastCallArg(divider, 'text_size')).toBe(12);
       }

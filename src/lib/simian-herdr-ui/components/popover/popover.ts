@@ -308,7 +308,7 @@ export function renderPopover(
         styleOverride: !s.hasTitle ? { justifyContent: 'end' } : undefined,
         children: [
           emit('title', { children: titleNode !== null ? [titleNode] : [] }),
-          emit('close', { container: 'row', notifyOnActivation: true, children: ['×'] }),
+          emit('close', { container: 'row', notifyOnActivation: true, sign: 'close' }),
         ],
       }),
       descriptionEl,

@@ -37,6 +37,7 @@ import type { SimianSpaceSnapshot } from '../../../model/types.ts';
 import { alert } from '../../../ui/alert.ts';
 import { button } from '../../../ui/button.ts';
 import { displayTitle } from '../../../ui/display-title.ts';
+import { dot } from '../../../ui/dot.ts';
 import { panel } from '../../../ui/panel.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
 import { separator } from '../../../ui/separator.ts';
@@ -214,11 +215,10 @@ export function renderSettingsDataSection(props: SettingsDataSectionProps): Nati
               .items_start()
               .gap(SPACE.s8)
               .child(
-                div()
-                  .flex_none()
-                  .text_size(TEXT_SIZE.body)
-                  .text_color(row.tone === 'reporting' ? t.cyan : t.textDim)
-                  .child(row.tone === 'reporting' ? '●' : '○'),
+                dot(t, {
+                  tone: row.tone === 'reporting' ? 'cyan' : 'muted',
+                  hollow: row.tone !== 'reporting',
+                }).mt(SPACE.s7),
               )
               .child(
                 div()
