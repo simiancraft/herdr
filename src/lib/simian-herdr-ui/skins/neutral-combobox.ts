@@ -9,6 +9,7 @@
  */
 
 import type { ComponentSkinParts, SkinEdgeRules, SkinFocusRingSpec } from './contract.ts';
+import { neutralOptionRow } from './neutral-option-row.ts';
 import type { KitTokens } from './tokens.ts';
 
 const SURFACE_MIN_WIDTH_COMPACT = 220;
@@ -21,6 +22,8 @@ export function buildNeutralComboboxSkin(t: KitTokens): ComponentSkinParts {
   const selectedEdge: SkinEdgeRules = {
     left: { width: t.stroke.strong, color: t.colors.accent },
   };
+
+  const row = neutralOptionRow(t);
 
   return {
     root: {
@@ -285,24 +288,7 @@ export function buildNeutralComboboxSkin(t: KitTokens): ComponentSkinParts {
         bg: t.colors.transparent,
       },
     },
-    groupLabel: {
-      base: {
-        width: 'full',
-        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.semibold,
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 },
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
-        },
-      },
-    },
+    groupLabel: row.groupLabel,
     option: {
       base: {
         position: 'relative',
@@ -406,76 +392,10 @@ export function buildNeutralComboboxSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-    optionLabel: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.medium,
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold,
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-        },
-      },
-    },
-    optionDescription: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: 'end',
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled,
-        },
-      },
-    },
-    optionMeta: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: 'center',
-        justifyContent: 'end',
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled,
-        },
-      },
-    },
-    empty: {
-      base: {
-        width: 'full',
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        alignItems: 'center',
-        justifyContent: 'center',
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 },
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        },
-      },
-    },
+    optionLabel: row.label,
+    optionDescription: row.description,
+    optionMeta: row.meta,
+    empty: row.empty,
   };
 }
 

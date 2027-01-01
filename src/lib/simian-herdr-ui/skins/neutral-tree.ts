@@ -10,6 +10,7 @@
  */
 
 import type { ComponentSkinParts, SkinEdgeRules, SkinFocusRingSpec } from './contract.ts';
+import { neutralOptionRow } from './neutral-option-row.ts';
 import { type KitTokens, READOUT_FONT } from './tokens.ts';
 
 /** Builds the neutral skin part map for `tree`. */
@@ -18,6 +19,8 @@ export function buildNeutralTreeSkin(t: KitTokens): ComponentSkinParts {
   const selectedEdge: SkinEdgeRules = {
     left: { width: t.stroke.strong, color: t.colors.accent },
   };
+
+  const row = neutralOptionRow(t);
 
   return {
     root: {
@@ -254,37 +257,7 @@ export function buildNeutralTreeSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-    glyph: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        alignItems: 'center',
-        justifyContent: 'center',
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs,
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm,
-        },
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground,
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-        },
-      },
-    },
+    glyph: row.glyph,
     label: {
       base: {
         minWidth: t.space.s0,
@@ -325,27 +298,7 @@ export function buildNeutralTreeSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-    empty: {
-      base: {
-        width: 'full',
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        alignItems: 'center',
-        justifyContent: 'center',
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 },
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        },
-      },
-    },
+    empty: row.empty,
   };
 }
 
