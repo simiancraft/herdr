@@ -77841,7 +77841,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "59b885919e266271" : "source";
+var BUILD_MARK = true ? "abb8217c92c8c280" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -81964,6 +81964,7 @@ function renderCarousel(context, options) {
   const first = Math.max(0, s.index - Math.floor((capacity - 1) / 2));
   const offset = Math.min(first * stride, Math.max(0, trackWidth - viewportWidth));
   const inView2 = (i) => i === s.index || i * stride >= offset && (i + 1) * stride - gap2 <= offset + viewportWidth;
+  const cutByEdge = (i) => (i + 1) * stride - gap2 > offset && i * stride < offset + viewportWidth;
   const available = (i) => inView2(i) && items[i]?.disabled !== true;
   const remembered = items.findIndex((item) => item.id === s.focusedKey);
   const stop = remembered >= 0 && available(remembered) ? remembered : available(s.index) ? s.index : items.findIndex((_, i) => available(i));
@@ -81981,7 +81982,7 @@ function renderCarousel(context, options) {
         role: "presentation",
         attrs: { id: slide.attrs.id, "aria-hidden": "true" },
         focusMode: void 0,
-        hasPress: false,
+        hasPress: slide.hasPress && cutByEdge(i),
         onKeyDown: void 0,
         onFocus: void 0
       },

@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "59b885919e266271" : "source";
+var BUILD_MARK = true ? "abb8217c92c8c280" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -31162,6 +31162,7 @@ function renderCarousel(context, options) {
   const first = Math.max(0, s.index - Math.floor((capacity - 1) / 2));
   const offset = Math.min(first * stride, Math.max(0, trackWidth - viewportWidth));
   const inView = (i) => i === s.index || i * stride >= offset && (i + 1) * stride - gap <= offset + viewportWidth;
+  const cutByEdge = (i) => (i + 1) * stride - gap > offset && i * stride < offset + viewportWidth;
   const available = (i) => inView(i) && items[i]?.disabled !== true;
   const remembered = items.findIndex((item) => item.id === s.focusedKey);
   const stop = remembered >= 0 && available(remembered) ? remembered : available(s.index) ? s.index : items.findIndex((_, i) => available(i));
@@ -31179,7 +31180,7 @@ function renderCarousel(context, options) {
         role: "presentation",
         attrs: { id: slide.attrs.id, "aria-hidden": "true" },
         focusMode: void 0,
-        hasPress: false,
+        hasPress: slide.hasPress && cutByEdge(i),
         onKeyDown: void 0,
         onFocus: void 0
       },

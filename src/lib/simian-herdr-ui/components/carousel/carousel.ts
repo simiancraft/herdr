@@ -385,10 +385,13 @@ export function renderCarousel(
     stride > 0 ? Math.max(1, Math.floor((viewportWidth + gap) / stride)) : items.length;
   const first = Math.max(0, s.index - Math.floor((capacity - 1) / 2));
   const offset = Math.min(first * stride, Math.max(0, trackWidth - viewportWidth));
-  // Register the full collection for arrow navigation, but only expose controls
-  // on fully visible slides. A slide wider than the viewport keeps its own stop.
+  // Register the full collection for arrow navigation, but only give the keyboard
+  // to fully visible slides. A slide wider than the viewport keeps its own stop.
   const inView = (i: number) =>
     i === s.index || (i * stride >= offset && (i + 1) * stride - gap <= offset + viewportWidth);
+  // The pointer reaches what the edge leaves of a slide, and a press brings all of it into view.
+  const cutByEdge = (i: number) =>
+    (i + 1) * stride - gap > offset && i * stride < offset + viewportWidth;
   const available = (i: number) => inView(i) && items[i]?.disabled !== true;
   const remembered = items.findIndex((item) => item.id === s.focusedKey);
   const stop =
@@ -416,7 +419,7 @@ export function renderCarousel(
             role: 'presentation',
             attrs: { id: slide.attrs.id, 'aria-hidden': 'true' },
             focusMode: undefined,
-            hasPress: false,
+            hasPress: slide.hasPress && cutByEdge(i),
             onKeyDown: undefined,
             onFocus: undefined,
           },
