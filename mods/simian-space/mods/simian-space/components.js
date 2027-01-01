@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "e0cebaafbcc4738e" : "source";
+var BUILD_MARK = true ? "b941b1d219a9ec55" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -7002,10 +7002,8 @@ function buildCropperFocusRing(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-input.ts
-function buildNeutralInputSkin(t) {
-  const focusRing = buildInputFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildInputFocusRing(t, t.stroke.strong);
+// src/lib/simian-herdr-ui/skins/neutral-text-field.ts
+function neutralTextField(t, focusRing, invalidFocusRing) {
   return {
     root: {
       base: {
@@ -7105,6 +7103,56 @@ function buildNeutralInputSkin(t) {
         }
       ]
     },
+    editor: {
+      base: {
+        flexGrow: t.space.s1,
+        flexShrink: t.space.s1,
+        minWidth: t.space.s0,
+        alignItems: "center",
+        overflowHidden: true,
+        textColor: t.colors.foreground
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    message: {
+      base: {
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      },
+      tones: {
+        neutral: { textColor: t.colors.muted },
+        accent: { textColor: t.colors.accent },
+        info: { textColor: t.colors.info },
+        success: { textColor: t.colors.success },
+        warning: { textColor: t.colors.warning },
+        danger: { textColor: t.colors.danger }
+      },
+      states: {
+        invalid: {
+          textColor: t.colors.danger
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-input.ts
+function buildNeutralInputSkin(t) {
+  const focusRing = buildInputFocusRing(t, t.space.s0);
+  const invalidFocusRing = buildInputFocusRing(t, t.stroke.strong);
+  const text = neutralTextField(t, focusRing, invalidFocusRing);
+  return {
+    root: text.root,
+    field: text.field,
     leading: {
       base: {
         flexShrink: t.space.s0,
@@ -7121,21 +7169,7 @@ function buildNeutralInputSkin(t) {
         }
       }
     },
-    editor: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        alignItems: "center",
-        overflowHidden: true,
-        textColor: t.colors.foreground
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    editor: text.editor,
     clear: {
       base: {
         position: "relative",
@@ -7194,30 +7228,7 @@ function buildNeutralInputSkin(t) {
         }
       }
     },
-    message: {
-      base: {
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      tones: {
-        neutral: { textColor: t.colors.muted },
-        accent: { textColor: t.colors.accent },
-        info: { textColor: t.colors.info },
-        success: { textColor: t.colors.success },
-        warning: { textColor: t.colors.warning },
-        danger: { textColor: t.colors.danger }
-      },
-      states: {
-        invalid: {
-          textColor: t.colors.danger
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    }
+    message: text.message
   };
 }
 function buildInputFocusRing(t, inset) {
@@ -10172,84 +10183,13 @@ function buildNeutralPanelSkin(t) {
 function buildNeutralPasswordInputSkin(t) {
   const focusRing = buildPasswordFocusRing(t, t.space.s0);
   const insetFocusRing = buildPasswordFocusRing(t, t.stroke.strong);
+  const text = neutralTextField(t, focusRing, insetFocusRing);
   return {
-    root: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        gap: t.space.s4,
-        alignItems: "stretch"
-      },
-      densities: {
-        compact: {
-          gap: t.space.s2
-        },
-        regular: {
-          gap: t.space.s4
-        }
-      }
-    },
+    root: text.root,
     field: {
-      base: {
-        position: "relative",
-        width: "full",
-        minWidth: t.space.s0,
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
-        alignItems: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.none,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.regular,
-        hover: {
-          borderColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4,
-          textSize: t.fontSize.sm,
-          lineHeight: t.lineHeight.sm
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6,
-          textSize: t.fontSize.md,
-          lineHeight: t.lineHeight.body
-        }
-      },
-      tones: {
-        neutral: {},
-        accent: { borderColor: t.colors.accent },
-        info: { borderColor: t.colors.info },
-        success: { borderColor: t.colors.success },
-        warning: { borderColor: t.colors.warning },
-        danger: { borderColor: t.colors.danger }
-      },
+      ...text.field,
       states: {
-        readonly: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          cursor: "default",
-          hover: null
-        },
-        invalid: {
-          borderColor: t.colors.danger,
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.danger }
-          },
-          hover: {
-            borderColor: t.colors.danger
-          }
-        },
+        ...text.field.states,
         active: {
           borderColor: t.colors.warning,
           edgeRules: {
@@ -10258,17 +10198,6 @@ function buildNeutralPasswordInputSkin(t) {
           hover: {
             borderColor: t.colors.warning
           }
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null
         }
       },
       whenStates: [
@@ -10284,12 +10213,7 @@ function buildNeutralPasswordInputSkin(t) {
             }
           }
         },
-        {
-          all: ["invalid", "focused"],
-          style: {
-            focusRing: insetFocusRing
-          }
-        },
+        ...text.field.whenStates,
         {
           all: ["active", "focused"],
           none: ["invalid"],
@@ -10299,21 +10223,7 @@ function buildNeutralPasswordInputSkin(t) {
         }
       ]
     },
-    editor: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        alignItems: "center",
-        overflowHidden: true,
-        textColor: t.colors.foreground
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    editor: text.editor,
     reveal: {
       base: {
         position: "relative",
@@ -10373,30 +10283,7 @@ function buildNeutralPasswordInputSkin(t) {
         }
       }
     },
-    message: {
-      base: {
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      tones: {
-        neutral: { textColor: t.colors.muted },
-        accent: { textColor: t.colors.accent },
-        info: { textColor: t.colors.info },
-        success: { textColor: t.colors.success },
-        warning: { textColor: t.colors.warning },
-        danger: { textColor: t.colors.danger }
-      },
-      states: {
-        invalid: {
-          textColor: t.colors.danger
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    }
+    message: text.message
   };
 }
 function buildPasswordFocusRing(t, inset) {
