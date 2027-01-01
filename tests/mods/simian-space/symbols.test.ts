@@ -16,7 +16,6 @@ const ALLOWED = new Set([
 const TO_DO: readonly string[] = [
   'model/factory/activity.ts',
   'views/agents/parts/roster-controls.ts',
-  'views/shell/top-bar.ts',
 ];
 
 // Arrows, technical signs, shapes, and dingbats; then signs that stand alone or open a text.

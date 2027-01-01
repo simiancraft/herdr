@@ -395,7 +395,7 @@ describe('Top bar behavioral tests', () => {
     expect(scans(drawn(live, 'middle'))).toEqual(['Activity', 'Attention']);
     expect(scans(drawn(live, 'short'))).toEqual([]);
     expect(scans(drawn(live, 'tight'))).toEqual([]);
-    expect(scans(drawn(demo, 'short'))).toEqual(['Activity ›']);
+    expect(scans(drawn(demo, 'short'))).toEqual(['Activity']);
     expect(scans(drawn(demo, 'tight'))).toEqual([]);
 
     const mark = findById(drawn(live, 'short'), 'scan-attention') as RecordedNode;

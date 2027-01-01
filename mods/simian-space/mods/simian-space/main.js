@@ -42083,7 +42083,14 @@ function toggleChip(t, options) {
   const { second } = options;
   if (options.iconOnly === true && icon !== null) {
     pill.accessibility_label([options.label, ...second ? [second.label] : []].join(" · "));
-  } else pill.child(options.label);
+  } else {
+    pill.child(options.label);
+    if (options.trailingIcon !== void 0) {
+      pill.child(
+        svg5(options.trailingIcon).size(sizeSpec.iconSize).flex_none().text_color(textColor)
+      );
+    }
+  }
   if (second !== void 0) {
     pill.child(svg5(second.icon).size(sizeSpec.iconSize).flex_none().text_color(textColor)).child(second.label);
   }
@@ -77473,7 +77480,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "cefbd1c334227ffe" : "source";
+var BUILD_MARK = true ? "bdcf7fa5c45f9e81" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -97463,7 +97470,8 @@ function renderScanCluster(props2, focusedId) {
     visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id).map(
       (s) => toggleChip(t, {
         id: `scan-${s.id}`,
-        label: cycleScans ? `${s.label} ›` : s.label,
+        label: s.label,
+        trailingIcon: cycleScans ? ICONS.chevronRight : void 0,
         active: scan === s.id,
         icon: iconOnly || s.id === "activity" || s.id === "attention" ? SCAN_ICONS[s.id] : null,
         iconOnly,

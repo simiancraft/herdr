@@ -12,6 +12,7 @@ import {
   lastCallArg,
   measureRender,
   type RecordedNode,
+  signsOf,
 } from '../kit-standin.ts';
 
 await installKitStandin();
@@ -128,6 +129,9 @@ describe('ui/toggle primitive', () => {
     expect(lastCallArg(chip({ iconOnly: true, second: undefined }), 'accessibility_label')).toBe(
       '2',
     );
+    const leadsOn = { second: undefined, trailingIcon: 'next.svg' };
+    expect(signsOf(chip(leadsOn))).toBe('[one] [next] 2');
+    expect(signsOf(chip({ ...leadsOn, iconOnly: true }))).toBe('[one]');
     // Without an icon the label is all there is.
     expect(collectText(chip({ iconOnly: true, icon: null }))).toEqual(['2', '1']);
   });

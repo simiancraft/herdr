@@ -125,9 +125,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'System workspace under Context scan (870x535)',
     scene: 'Space 0 planets reporting contextUsed/contextCapacity under Context scan',
-    measuredElements: 243,
+    measuredElements: 244,
     ceilingElements: 249,
-    measuredHostCalls: 1673,
+    measuredHostCalls: 1677,
     ceilingHostCalls: 1730,
     virtualViewport: null,
     render: () =>
