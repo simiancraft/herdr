@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "76fac4496475a82a" : "source";
+var BUILD_MARK = true ? "1b632eff571b03aa" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -19345,100 +19345,13 @@ function recordElementEscapeHandler(element2, ownHandler, children) {
   ELEMENT_ESCAPE_HANDLERS.set(element2, merged);
 }
 function collectZoneTabStops(zone) {
-  const out = [];
-  const seen = /* @__PURE__ */ new Set();
-  const visit = (item) => {
-    if (item === null || item === void 0 || typeof item !== "object") {
-      return;
-    }
-    if (Array.isArray(item)) {
-      for (const entry of item) {
-        visit(entry);
-      }
-      return;
-    }
-    const recorded = ELEMENT_TAB_STOPS.get(item);
-    if (recorded !== void 0) {
-      for (const addr of recorded) {
-        if (!seen.has(addr)) {
-          seen.add(addr);
-          out.push(addr);
-        }
-      }
-      return;
-    }
-    const childNodes = item.childNodes;
-    if (Array.isArray(childNodes)) {
-      for (const child of childNodes) {
-        visit(child);
-      }
-    }
-  };
-  visit(zone);
-  return out;
+  return [...collectRecorded(zone, ELEMENT_TAB_STOPS, false, /* @__PURE__ */ new Set())];
 }
 function collectZoneModalIds(zone) {
-  const out = [];
-  const seen = /* @__PURE__ */ new Set();
-  const visit = (item) => {
-    if (item === null || item === void 0 || typeof item !== "object") {
-      return;
-    }
-    if (Array.isArray(item)) {
-      for (const entry of item) {
-        visit(entry);
-      }
-      return;
-    }
-    const recorded = ELEMENT_MODAL_IDS.get(item);
-    if (recorded !== void 0) {
-      for (const id of recorded) {
-        if (!seen.has(id)) {
-          seen.add(id);
-          out.push(id);
-        }
-      }
-    }
-    const childNodes = item.childNodes;
-    if (Array.isArray(childNodes)) {
-      for (const child of childNodes) {
-        visit(child);
-      }
-    }
-  };
-  visit(zone);
-  return out;
+  return [...collectRecorded(zone, ELEMENT_MODAL_IDS, true, /* @__PURE__ */ new Set())];
 }
 function collectZoneEscapeHandlers(zone) {
-  const out = [];
-  const visit = (item) => {
-    if (item === null || item === void 0 || typeof item !== "object") {
-      return;
-    }
-    if (Array.isArray(item)) {
-      for (const entry of item) {
-        visit(entry);
-      }
-      return;
-    }
-    const recorded = ELEMENT_ESCAPE_HANDLERS.get(item);
-    if (recorded !== void 0) {
-      for (const fn of recorded) {
-        if (!out.includes(fn)) {
-          out.push(fn);
-        }
-      }
-      return;
-    }
-    const childNodes = item.childNodes;
-    if (Array.isArray(childNodes)) {
-      for (const child of childNodes) {
-        visit(child);
-      }
-    }
-  };
-  visit(zone);
-  return out;
+  return [...collectRecorded(zone, ELEMENT_ESCAPE_HANDLERS, false, /* @__PURE__ */ new Set())];
 }
 function createTabOrderCoordinator(deps) {
   const tabStops = [];
@@ -19854,6 +19767,18 @@ function createTabOrderCoordinator(deps) {
       activeFocusAddress = null;
     }
   };
+}
+function collectRecorded(item, recorded, belowRecorded, found) {
+  if (item === null || typeof item !== "object") return found;
+  if (Array.isArray(item)) {
+    for (const entry of item) collectRecorded(entry, recorded, belowRecorded, found);
+    return found;
+  }
+  const own = recorded.get(item);
+  for (const value of own ?? []) found.add(value);
+  if (own !== void 0 && !belowRecorded) return found;
+  const { childNodes } = item;
+  return Array.isArray(childNodes) ? collectRecorded(childNodes, recorded, belowRecorded, found) : found;
 }
 
 // src/lib/simian-herdr-ui/adapter/host.ts
