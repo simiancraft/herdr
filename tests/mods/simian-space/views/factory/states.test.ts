@@ -15,6 +15,7 @@ import type { FactoryLoadState } from '../../../../../src/mods/simian-space/mode
 import { defaultCollapsedPhases } from '../../../../../src/mods/simian-space/model/factory/routes.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type { Factory } from '../../../../../src/mods/simian-space/model/types.ts';
+import { findNodes, hasCall } from '../../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -270,6 +271,11 @@ describe('Registered Factory load states and registration form', () => {
     const refreshBtn = findById(withNotice, 'factory-header-refresh') as RecordedNode;
     expect(refreshBtn).not.toBeNull();
     expect(findById(withNotice, 'factory-header-config')).toBeNull();
+
+    // In a narrow window the words beside the button wrap instead of running out of it.
+    const toolbar = findNodes(withNotice, (node) => node.childNodes.includes(refreshBtn))[0];
+    expect(hasCall(toolbar as RecordedNode, 'max_w_full')).toBe(true);
+    expect(hasCall(toolbar?.childNodes[0] as RecordedNode, 'whitespace_normal')).toBe(true);
     refreshBtn.onClick?.({}, FAKE_CX);
     expect(calls).toEqual(['refresh']);
 

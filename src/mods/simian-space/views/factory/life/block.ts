@@ -40,7 +40,10 @@ export function renderLifeBlock(props: LifeBlockProps): NativeElement {
     .w(scoreWidth)
     .flex_none()
     .child(renderLifeScore(props, scoreWidth - inner));
-  const week = plate().min_w(SPACE.s0).child(renderLifeWeek(props));
+  const weekWidth = beside ? width - scoreWidth - SPACE.s12 : width;
+  const week = plate()
+    .min_w(SPACE.s0)
+    .child(renderLifeWeek(props, weekWidth - inner));
   if (beside) {
     return h_flex()
       .w_full()

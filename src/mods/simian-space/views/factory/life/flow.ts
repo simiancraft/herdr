@@ -4,13 +4,15 @@ import { h_flex, v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import { formatDay } from '../../../../../lib/simian-herdr-ui/behaviors/time-ticks.ts';
 import { renderBarChart } from '../../../../../lib/simian-herdr-ui/components/bar-chart/bar-chart.ts';
-import { renderMeter } from '../../../../../lib/simian-herdr-ui/components/meter/meter.ts';
-import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { renderLifeMeter } from './life-meter.ts';
 import type { LifeBlockProps } from './types.ts';
 
 const BESIDE_W = 560;
 const CHART_H = 130;
 const COHORTS = 6;
+/** What the frame of the bar chart takes of its width: padding and rule on both sides. */
+const CHART_FRAME_W = 2 * (SPACE.s12 + RULE.hairline);
 
 export function renderLifeFlow(props: LifeBlockProps, width: number): NativeElement {
   const { t, flow } = props;
@@ -27,7 +29,7 @@ export function renderLifeFlow(props: LifeBlockProps, width: number): NativeElem
     .child(
       renderBarChart(props.kit, {
         id: 'factory-life-flow',
-        width: half,
+        width: half - CHART_FRAME_W,
         height: CHART_H,
         integer: true,
         showValues: false,
@@ -53,13 +55,12 @@ export function renderLifeFlow(props: LifeBlockProps, width: number): NativeElem
     const done = week.done ?? 0;
     const of = week.of ?? 0;
     merged.child(
-      renderMeter(props.kit, {
+      renderLifeMeter(props.kit, half, {
         id: `factory-life-cohort-${week.startMs}`,
         label: formatDay(week.startMs),
         value: done,
         max: of,
         valueLabel: `${done} of ${of} ${week.ripe ? `(${Math.round((100 * done) / of)}%)` : 'so far'}`,
-        density: 'compact',
       }),
     );
   }

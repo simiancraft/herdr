@@ -367,11 +367,14 @@ function renderHeaderToolbar(
 ): NativeElement {
   const { t, handlers } = props;
   return h_flex()
+    .max_w_full()
     .flex_wrap()
     .items_center()
     .gap(SPACE.s8)
     .child(
       div()
+        .min_w(SPACE.s0)
+        .whitespace_normal()
         .text_size(TEXT_SIZE.compact)
         .text_color(focusStation !== null || activeFocusedPhase !== null ? t.cyanMuted : t.textDim)
         .child(

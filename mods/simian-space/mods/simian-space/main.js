@@ -52331,21 +52331,32 @@ function resolveToneColor(t, tone) {
   return tone !== void 0 ? map[tone] : t.colors.accent;
 }
 
+// src/mods/simian-space/views/factory/life/life-meter.ts
+var BESIDE_W = 300;
+function renderLifeMeter(kit, width, options) {
+  return renderMeter(kit, {
+    ...options,
+    density: "compact",
+    ...width < BESIDE_W ? { variant: "standalone" } : {}
+  });
+}
+
 // src/mods/simian-space/views/factory/life/flow.ts
-var BESIDE_W = 560;
+var BESIDE_W2 = 560;
 var CHART_H = 130;
 var COHORTS = 6;
+var CHART_FRAME_W = 2 * (SPACE.s12 + RULE.hairline);
 function renderLifeFlow(props2, width) {
   const { t, flow } = props2;
   const heading = (text3) => div49().text_size(TEXT_SIZE.caption).text_color(t.textMuted).whitespace_normal().child(text3);
   if (flow === null) return heading("No record yet.");
-  const beside = width >= BESIDE_W;
+  const beside = width >= BESIDE_W2;
   const half = beside ? Math.floor((width - SPACE.s16) / 2) : width;
   const weeks = flow.issues.filter((week) => week.opened !== null);
   const issues = v_flex27().w(half).gap(SPACE.s4).child(heading("Issues by week: opened, then closed")).child(
     renderBarChart(props2.kit, {
       id: "factory-life-flow",
-      width: half,
+      width: half - CHART_FRAME_W,
       height: CHART_H,
       integer: true,
       showValues: false,
@@ -52366,13 +52377,12 @@ function renderLifeFlow(props2, width) {
     const done = week.done ?? 0;
     const of = week.of ?? 0;
     merged.child(
-      renderMeter(props2.kit, {
+      renderLifeMeter(props2.kit, half, {
         id: `factory-life-cohort-${week.startMs}`,
         label: formatDay(week.startMs),
         value: done,
         max: of,
-        valueLabel: `${done} of ${of} ${week.ripe ? `(${Math.round(100 * done / of)}%)` : "so far"}`,
-        density: "compact"
+        valueLabel: `${done} of ${of} ${week.ripe ? `(${Math.round(100 * done / of)}%)` : "so far"}`
       })
     );
   }
@@ -53314,7 +53324,7 @@ var SHIFTS = [
   ["day", "Day"],
   ["evening", "Evening"]
 ];
-function renderLifeWeek(props2) {
+function renderLifeWeek(props2, width) {
   const { t, week } = props2;
   const quiet = (text3) => div52().text_size(TEXT_SIZE.caption).text_color(t.textMuted).whitespace_normal().child(text3);
   const title2 = (text3) => div52().text_size(TEXT_SIZE.lead).text_color(t.text).child(text3);
@@ -53332,7 +53342,7 @@ function renderLifeWeek(props2) {
     ...SHIFTS.map(([shift]) => Math.max(shifts[shift].count, shifts[shift].median ?? 0))
   );
   panel3.child(
-    h_flex35().w_full().justify_between().items_center().child(title2(heading)).child(quiet(`Through ${day}`))
+    h_flex35().w_full().flex_wrap().gap(SPACE.s8).justify_between().items_center().child(title2(heading)).child(quiet(`Through ${day}`))
   ).child(
     renderStat(props2.kit, {
       id: "factory-life-stat",
@@ -53347,14 +53357,13 @@ function renderLifeWeek(props2) {
   for (const [shift, label3] of SHIFTS) {
     const { count, median } = shifts[shift];
     panel3.child(
-      renderMeter(props2.kit, {
+      renderLifeMeter(props2.kit, width, {
         id: `factory-life-shift-${shift}`,
         label: label3,
         value: count,
         max: scale * 1.1,
         valueLabel: String(count),
-        ...median === null ? {} : { reference: { value: median, label: "Usually" } },
-        density: "compact"
+        ...median === null ? {} : { reference: { value: median, label: "Usually" } }
       })
     );
   }
@@ -53373,7 +53382,7 @@ function baseline({ report }, day) {
 }
 
 // src/mods/simian-space/views/factory/life/block.ts
-var BESIDE_W2 = 860;
+var BESIDE_W3 = 860;
 var PAD = SPACE.s12;
 var LIFE_BLOCK_H = 330;
 function renderLifeWaiting(t) {
@@ -53381,12 +53390,13 @@ function renderLifeWaiting(t) {
 }
 function renderLifeBlock(props2) {
   const { t, width } = props2;
-  const beside = width >= BESIDE_W2;
+  const beside = width >= BESIDE_W3;
   const plate = () => v_flex30().p(PAD).border(RULE.hairline).border_color(t.borderStrong).bg(t.panelDenseBg);
   const inner = 2 * PAD + 2 * RULE.hairline;
   const scoreWidth = beside ? Math.floor((width - SPACE.s12) * 2 / 3) : width;
   const score = plate().w(scoreWidth).flex_none().child(renderLifeScore(props2, scoreWidth - inner));
-  const week = plate().min_w(SPACE.s0).child(renderLifeWeek(props2));
+  const weekWidth = beside ? width - scoreWidth - SPACE.s12 : width;
+  const week = plate().min_w(SPACE.s0).child(renderLifeWeek(props2, weekWidth - inner));
   if (beside) {
     return h_flex36().w_full().flex_none().items_stretch().gap(SPACE.s12).child(score).child(week.flex_1());
   }
@@ -54856,8 +54866,8 @@ function renderReadyHeader(props2, factory, fetchedAtMs, focusStation, activeFoc
 }
 function renderHeaderToolbar(props2, focusStation, activeFocusedPhase) {
   const { t, handlers } = props2;
-  return h_flex44().flex_wrap().items_center().gap(SPACE.s8).child(
-    div64().text_size(TEXT_SIZE.compact).text_color(focusStation !== null || activeFocusedPhase !== null ? t.cyanMuted : t.textDim).child(
+  return h_flex44().max_w_full().flex_wrap().items_center().gap(SPACE.s8).child(
+    div64().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.compact).text_color(focusStation !== null || activeFocusedPhase !== null ? t.cyanMuted : t.textDim).child(
       focusStation !== null ? `Exits from ${focusStation.code} · ${focusStation.label}` : activeFocusedPhase !== null ? `Exits from ${activeFocusedPhase.label} phase` : "Selected routes · Inspect a station for all exits"
     )
   ).when(
@@ -74689,7 +74699,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "84258ebdbcc079ec" : "source";
+var BUILD_MARK = true ? "3fcbc19ce4aa0359" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

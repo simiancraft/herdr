@@ -204,7 +204,7 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
     scene: '415 synthetic board items across 15 lanes + 5 unclassified, Done collapsed, 1368x874',
     measuredElements: 419,
     ceilingElements: 440,
-    measuredHostCalls: 3497,
+    measuredHostCalls: 3500,
     ceilingHostCalls: 3595,
     virtualViewport: null,
     render: () =>
@@ -233,7 +233,7 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
     scene: '415 synthetic board items stacked on Delivery branch at narrow 674x874 width',
     measuredElements: 221,
     ceilingElements: 233,
-    measuredHostCalls: 1774,
+    measuredHostCalls: 1777,
     ceilingHostCalls: 1863,
     virtualViewport: null,
     render: () =>

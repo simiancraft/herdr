@@ -3,7 +3,6 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import { formatDay } from '../../../../../lib/simian-herdr-ui/behaviors/time-ticks.ts';
-import { renderMeter } from '../../../../../lib/simian-herdr-ui/components/meter/meter.ts';
 import {
   renderStat,
   type StatComparison,
@@ -11,6 +10,7 @@ import {
 import type { LifeWeek } from '../../../model/factory/life-week.ts';
 import type { Shift } from '../../../model/factory/week.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { renderLifeMeter } from './life-meter.ts';
 import type { LifeBlockProps } from './types.ts';
 import { recordWords } from './words.ts';
 
@@ -21,7 +21,8 @@ const SHIFTS: readonly (readonly [Shift, string])[] = [
   ['evening', 'Evening'],
 ];
 
-export function renderLifeWeek(props: LifeBlockProps): NativeElement {
+/** Renders the week, `width` pixels of content wide. */
+export function renderLifeWeek(props: LifeBlockProps, width: number): NativeElement {
   const { t, week } = props;
   const quiet = (text: string) =>
     div().text_size(TEXT_SIZE.caption).text_color(t.textMuted).whitespace_normal().child(text);
@@ -43,6 +44,8 @@ export function renderLifeWeek(props: LifeBlockProps): NativeElement {
     .child(
       h_flex()
         .w_full()
+        .flex_wrap()
+        .gap(SPACE.s8)
         .justify_between()
         .items_center()
         .child(title(heading))
@@ -64,14 +67,13 @@ export function renderLifeWeek(props: LifeBlockProps): NativeElement {
   for (const [shift, label] of SHIFTS) {
     const { count, median } = shifts[shift];
     panel.child(
-      renderMeter(props.kit, {
+      renderLifeMeter(props.kit, width, {
         id: `factory-life-shift-${shift}`,
         label,
         value: count,
         max: scale * 1.1,
         valueLabel: String(count),
         ...(median === null ? {} : { reference: { value: median, label: 'Usually' } }),
-        density: 'compact',
       }),
     );
   }
