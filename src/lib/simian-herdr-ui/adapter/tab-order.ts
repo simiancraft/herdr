@@ -69,6 +69,12 @@ export interface TabOrderCoordinator {
   readonly handleEscape: () => boolean;
   /** Asks only the part with the keys, and no open dialog or drawer. */
   readonly handlePartEscape: () => boolean;
+  /**
+   * Forgets a part that had the keys when a finished drawing no longer showed it, and says how the
+   * keys had come to it. Herdr gives them to nobody then. Null when they may be elsewhere: a drawing
+   * was cut since the part surely had them, that is too long ago, or the part had lost them before.
+   */
+  readonly dropGoneFocus: () => 'press' | 'keyboard' | null;
   readonly requestFocusSync: () => void;
   /** A pressed part has the focus, and no drawing has tied it to its handle yet. */
   readonly isFocusSyncPending: () => boolean;
@@ -107,6 +113,12 @@ interface ActiveEscapeLayer {
   readonly nestedIds: readonly string[];
   readonly onEscape: () => boolean;
 }
+
+/**
+ * Once a part has lost the keys, nothing tells whether nobody has them or something else. So it
+ * counts only this long after the last moment when it surely had them.
+ */
+const GONE_KEYS_MS = 300;
 
 const EMPTY_ADDRESSES: readonly string[] = [];
 const EMPTY_ESCAPE_HANDLERS: readonly (() => boolean)[] = [];
@@ -239,11 +251,32 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
   let shownAddress: string | null = null;
   /** The part that still needs the keys: it has not got them yet, or was not tied when it did. */
   let owedAddress: string | null = null;
+  /** The part that had the keys when a drawing began; kept while the drawings do not show it. */
+  let heldAddress: string | null = null;
+  /** When the part surely had the keys last; long ago once a drawing was cut since. */
+  let sureAtMs = Number.NEGATIVE_INFINITY;
+  /** The drawing before a press or a request gave the part its keys. */
+  let givenAfter: Drawing | null = null;
+  /** The drawing that began while the part had the keys. Nothing takes them while it runs. */
+  let sureDrawing: Drawing | null = null;
+
+  const noteGiven = (): void => {
+    sureAtMs = Date.now();
+    givenAfter = drawing;
+  };
 
   const settleDrawing = (): void => {
     if (drawing?.isFinished !== true) return;
+    if (drawing === sureDrawing) sureAtMs = drawing.finishedAtMs ?? sureAtMs;
     drawing = null;
     [tiedAddresses, drawnAddresses] = [drawnAddresses, tiedAddresses];
+    // A text field has no focus handle here; the first drawing with its editor ties it.
+    const isTiedField =
+      owedAddress !== null &&
+      !pendingFocusSync &&
+      deps.hasNativeEditor(owedAddress) &&
+      tabStopIndices.has(owedAddress);
+    if (isTiedField) owedAddress = null;
     if (shownAddress === null) return;
     if (shownAddress === owedAddress) owedAddress = null;
     const isPressed = shownAddress === pressedAddress && shownAddress === activeFocusAddress;
@@ -259,9 +292,28 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     const next = deps.currentDrawing();
     if (next === null || next === drawing) return;
     settleDrawing();
+    if (drawing !== null && drawing !== givenAfter) sureAtMs = Number.NEGATIVE_INFINITY;
     drawing = next;
     drawnAddresses.clear();
     shownAddress = null;
+  };
+
+  const noteHeldKeys = (): void => {
+    const address = activeFocusAddress;
+    // After a cut drawing the sync may have focused a part that is gone, so the handle proves nothing.
+    const isSure =
+      address !== null &&
+      deps.getFocusHandle(address)?.is_focused() === true &&
+      (tiedAddresses.has(address) || sureAtMs !== Number.NEGATIVE_INFINITY);
+    const hasKeys = isSure || (address !== null && address === owedAddress);
+    if (isSure) {
+      sureAtMs = Date.now();
+      sureDrawing = drawing;
+    }
+    // A part that was drawn and has lost the keys since lost them to something else.
+    if (hasKeys || (address !== null && tabStopIndices.has(address))) {
+      heldAddress = hasKeys ? address : null;
+    }
   };
 
   const resolveActiveFocusAddress = (): string | null => {
@@ -325,6 +377,7 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
   // moves in consumePendingFocusSync, after the drawing.
   const requestFocus = (nextAddress: string): void => {
     settleDrawing();
+    noteGiven();
     if (activeFocusAddress !== null && activeFocusAddress !== nextAddress) {
       pendingBlurAddress = activeFocusAddress;
     }
@@ -398,6 +451,7 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
 
   const focusPart = (partAddress: string, cx?: Context | AsyncContext): void => {
     settleDrawing();
+    noteGiven();
     pressedAddress = null;
     if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
       deps.blurNativeEditors(activeFocusAddress);
@@ -456,6 +510,7 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     hasFocusedPart: () => resolveActiveFocusAddress() !== null,
     beginTabOrderPass: () => {
       noteDrawing();
+      noteHeldKeys();
       passCount += 1;
       tabStops.length = 0;
       tabStopIndices.clear();
@@ -477,6 +532,8 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
       tabStops.push(stop);
     },
     unregisterTabStops: (addresses: readonly string[]) => {
+      // They were built, and then nobody put them into the drawing.
+      for (const address of addresses) drawnAddresses.delete(address);
       if (addresses.length === 0 || tabStops.length === 0) {
         return;
       }
@@ -603,7 +660,20 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
       return handlePartEscape();
     },
     handlePartEscape,
+    dropGoneFocus: () => {
+      settleDrawing();
+      const address = activeFocusAddress;
+      if (address === null || address !== heldAddress || drawing !== null) return null;
+      if (Date.now() - sureAtMs > GONE_KEYS_MS) return null;
+      if (tabStopIndices.has(address) || tiedAddresses.has(address)) return null;
+      const by = address === pressedAddress ? 'press' : 'keyboard';
+      clearFocus();
+      pendingFocusSync = false;
+      heldAddress = null;
+      return by;
+    },
     requestFocusSync: () => {
+      settleDrawing();
       pendingFocusSync = true;
     },
     isFocusSyncPending: () => {

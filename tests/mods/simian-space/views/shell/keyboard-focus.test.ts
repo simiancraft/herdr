@@ -11,7 +11,7 @@
  *   text field keeps its keys; refresh removing focused agent reconciles without transferring activation.
  */
 
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import { buildFocusPath } from '../../../../../src/mods/simian-space/model/focus/path.ts';
 import { shellModePresentation } from '../../../../../src/mods/simian-space/model/mode.ts';
@@ -564,6 +564,104 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       expect(focusMock.activeHandle).not.toBe(root);
       press('4');
       expect(findById(view.render(), 'agents-list')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('the page keeps its keys after a press on a button of Components that goes away with it', async () => {
+    herdrMock.props = () => ({ demo: true, overlay: 'ov-components', tab: 'components' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const pages = focusMock.activeHandle;
+      const shown = await drawnComponents(view);
+      findById(shown, 'components-examples-button')?.onClick?.({ click_count: 1 }, cx);
+      expect(focusMock.activeHandle).not.toBe(pages);
+      expect(findById(view.render(), 'components-examples-button')).toBeNull();
+      await drawnComponents(view);
+      expect(focusMock.activeHandle).toBe(pages);
+      view.render().onKeyDown?.({ key: '4', keystroke: '4', modifiers: {} }, cx);
+      expect(findById(view.render(), 'agents-list')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test.each([
+    ['Enter, two seconds after Tab', 'enter', 2000, 0],
+    ['Space, two seconds after Tab', 'space', 2000, 0],
+    ['a mouse button held for two seconds', 'mouse', 2000, 0],
+    ['a click with its drawing 400 ms later', 'mouse', 0, 400],
+    ['Enter with its drawing 400 ms later', 'enter', 2000, 400],
+  ])('the page gets the keys of such a button after %s', async (_name, by, waitMs, drawMs) => {
+    herdrMock.props = () => ({ demo: true, overlay: 'ov-components', tab: 'components' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    let nowMs = 1_000_000;
+    const pass = (ms: number) => {
+      nowMs += ms;
+      setSystemTime(nowMs);
+    };
+    pass(0);
+    try {
+      const pages = focusMock.activeHandle;
+      const button = () => findById(view.render(), 'components-examples-button');
+      await drawnComponents(view);
+      if (by === 'mouse') {
+        button()?.mouseDown.get('left')?.({ button: 'left', click_count: 1, modifiers: {} }, cx);
+        pass(waitMs);
+        button()?.onClick?.({ click_count: 1 }, cx);
+      } else {
+        const hasKeys = () =>
+          button()?.calls.some(
+            ({ method, args }) => method === 'track_focus' && args[0] === focusMock.activeHandle,
+          );
+        for (let i = 0; i < 60 && !hasKeys(); i += 1)
+          view.render().onActions.get('simian-space:focus-next')?.({}, cx);
+        expect(hasKeys()).toBe(true);
+        pass(waitMs);
+        const focused = button();
+        focused?.onKeyDown?.({ key: by, keystroke: by, modifiers: {} }, cx);
+        focused?.onKeyUp?.({ key: by, keystroke: by, modifiers: {} }, cx);
+      }
+      pass(drawMs);
+      expect(button()).toBeNull();
+      await drawnComponents(view);
+      expect(focusMock.activeHandle).toBe(pages);
+    } finally {
+      setSystemTime();
+      view.close(cx);
+    }
+  });
+
+  test('the page also gets the keys of such a button when the look after the press came too early', async () => {
+    herdrMock.props = () => ({ demo: true, overlay: 'ov-components', tab: 'components' });
+    const ticks: ((tick: unknown) => void)[] = [];
+    const cx = {
+      ...makeFakeContext(),
+      timer: {
+        every: (_ms: number, tick: (tickCx: unknown) => void) => {
+          ticks.push(tick);
+          return { cancel: () => {} };
+        },
+        after: () => ({ cancel: () => {} }),
+      },
+    };
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const pages = focusMock.activeHandle;
+      const shown = await drawnComponents(view);
+      // This press is never looked at again.
+      const deaf = { ...cx, spawn: () => ({ cancel: () => {} }) };
+      findById(shown, 'components-examples-button')?.onClick?.({ click_count: 1 }, deaf);
+      expect(findById(view.render(), 'components-examples-button')).toBeNull();
+      expect(focusMock.activeHandle).not.toBe(pages);
+      for (const tick of ticks) tick(cx);
+      expect(focusMock.activeHandle).toBe(pages);
     } finally {
       view.close(cx);
     }

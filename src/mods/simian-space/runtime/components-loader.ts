@@ -24,7 +24,7 @@ const DRAWN_CHECK_MS = 8;
 const DRAWN_CHECKS = 30;
 
 export class ComponentsLoader {
-  private readonly host: KitHost = createKitHost();
+  private readonly host: KitHost;
   private readonly tokens = simianSpaceTokens();
   private screen: ComponentsScreen | null = null;
   private problem: ComponentsProblem | null = null;
@@ -41,6 +41,7 @@ export class ComponentsLoader {
 
   constructor(needs: ComponentsNeeds, read: () => Promise<ComponentsFile>) {
     this.needs = needs;
+    this.host = createKitHost(needs.drawing, needs.onKeysGone);
     this.read = read;
   }
 
@@ -123,8 +124,8 @@ export class ComponentsLoader {
   ): NativeElement {
     if (this.screen !== null) return this.screen.renderCanvas(reducedMotion, canvasWidth, scroll);
     this.drawn = true;
-    if (this.problem === null) return renderComponentsWaiting();
     this.host.beginTabOrderPass();
+    if (this.problem === null) return renderComponentsWaiting();
     return renderComponentsProblem(
       this.renderContext(reducedMotion, canvasWidth),
       this.problem,

@@ -122,7 +122,12 @@ export default class SimianSpace extends View {
   private readonly meter = new DrawingMeter();
   private readonly cutRender = new CutRender(() => this.meter.noteCut());
   private readonly components = new ComponentsLoader(
-    { worlds: this.worlds, meter: this.meter, drawing: currentDrawing },
+    {
+      worlds: this.worlds,
+      meter: this.meter,
+      drawing: currentDrawing,
+      onKeysGone: (by) => this.focus.recoverKeys(by),
+    },
     // Stays an import of its own file, `components.js`; see `scripts/build.ts`.
     () => import('./components.ts'),
   );

@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, setSystemTime, test } from 'bun:test';
 import type { RecordedNode } from '../../../mods/simian-space/kit-standin.ts';
 import { cutShort } from '../cut-short.ts';
 import { makeFakeContext, mountKit, setupKitTestEnv } from '../standin.ts';
@@ -24,8 +24,13 @@ const PRESS = {
 };
 
 /** As Herdr does it: one handle has the keys, and a frame takes them from a handle nothing ties. */
-function stage() {
-  const host = createKitHost();
+function stage(takesGoneKeys = false) {
+  const gone: string[] = [];
+  const takeKeys = (by: string) => {
+    gone.push(by);
+    page.focus();
+  };
+  const host = createKitHost(undefined, takesGoneKeys ? takeKeys : undefined);
   const cutRender = new CutRender();
   let holder: object | null = null;
   let sleepers: (() => void)[] = [];
@@ -64,6 +69,8 @@ function stage() {
     host,
     cx,
     page,
+    /** How the keys had come to each part that was gone. */
+    gone,
     press: (address: string) => {
       host.focusPressedPart(address, cx as never);
       host.scheduleFocusSync(cx as never);
@@ -248,8 +255,8 @@ test('a pressed part that is gone at the next drawing is no longer waited for', 
 });
 
 /** A popup that stands open with the keys in it, opened by a press on its trigger. */
-async function openPopup() {
-  const at = stage();
+async function openPopup(takesGoneKeys = false) {
+  const at = stage(takesGoneKeys);
   at.draw(['menu:trigger']);
   at.press('menu:trigger');
   const isOpen = () => at.host.registerModalLayer({ id: 'menu', addresses: ['menu:item'] });
@@ -432,4 +439,272 @@ test('a press into a text field settles the part pressed before it', async () =>
   at.draw(['rows:plot'], field);
   for (let i = 0; i < 3; i += 1) await at.look();
   expect(given).toBe(0);
+});
+
+// A button that goes away with its own press would take the keys along, and no key would reach anyone.
+test('the page gets the keys of a part that its press took away', async () => {
+  const first = stage(true);
+  first.draw(['rows:more', 'rows:plot']);
+  first.press('rows:more');
+  first.draw(['rows:plot']);
+  expect(first.keys()).toBe('nobody');
+  await first.look();
+  expect(first.keys()).toBe('page');
+  expect(first.host.focusedPartAddress()).toBeNull();
+});
+
+test('the page gets them also when a frame of Herdr took them before the drawing without the part', async () => {
+  const at = stage(true);
+  at.draw(['rows:more', 'rows:plot']);
+  at.press('rows:more');
+  at.paint([]);
+  expect(at.keys()).toBe('nobody');
+  at.draw(['rows:plot']);
+  await at.look();
+  expect(at.keys()).toBe('page');
+  expect(at.gone).toEqual(['press']);
+});
+
+test('the page hears that the keys had come to the part by the keyboard', async () => {
+  const at = stage(true);
+  at.draw(['rows:more', 'rows:plot']);
+  at.host.focusBoundary('first', at.cx as never);
+  at.draw(['rows:more', 'rows:plot']);
+  at.host.focusPart('rows:more', at.cx as never);
+  at.host.scheduleFocusSync(at.cx as never);
+  at.draw(['rows:plot']);
+  await at.look();
+  expect(at.gone).toEqual(['keyboard']);
+});
+
+test('the page takes no keys that went elsewhere before the part was gone, or after it', async () => {
+  const before = stage(true);
+  before.draw(['rows:more']);
+  before.press('rows:more');
+  before.draw(['rows:more']);
+  before.page.focus();
+  for (let i = 0; i < 3; i += 1) {
+    before.draw([]);
+    await before.look();
+  }
+
+  const after = stage(true);
+  after.draw(['rows:more', 'rows:plot']);
+  after.press('rows:more');
+  after.draw(['rows:plot']);
+  after.press('rows:plot');
+  after.draw(['rows:plot']);
+  for (let i = 0; i < 3; i += 1) await after.look();
+  expect(after.host.focusedPartAddress()).toBe('rows:plot');
+  expect([...before.gone, ...after.gone]).toEqual([]);
+});
+
+// Nothing tells whether nobody has the keys or something else, so the page takes them only at once.
+test.each([1, 3, 5])('the page takes no keys after %i cut drawings', async (cuts) => {
+  for (const isTied of [false, true]) {
+    const at = stage(true);
+    const elsewhere = at.cx.focus_handle();
+    at.draw(['rows:more', 'rows:plot']);
+    at.press('rows:more');
+    if (isTied) at.draw(['rows:more', 'rows:plot']);
+    at.paint([at.host.getFocusHandle('rows:more')]);
+    for (let i = 0; i < cuts; i += 1) {
+      at.cut(['rows:plot']);
+      await at.look();
+      at.host.returnGoneKeys();
+    }
+    elsewhere.focus();
+    at.paint([elsewhere]);
+    for (let i = 0; i < 3; i += 1) {
+      at.draw(['rows:plot']);
+      await at.look();
+      at.host.returnGoneKeys();
+    }
+    expect([isTied, at.gone]).toEqual([isTied, []]);
+
+    // The next press counts anew.
+    at.press('rows:plot');
+    at.draw([]);
+    at.host.returnGoneKeys();
+    expect([isTied, at.gone]).toEqual([isTied, ['press']]);
+  }
+});
+
+test('a drawing that was cut before the press does not count', () => {
+  const at = stage(true);
+  at.draw(['rows:more']);
+  at.cut(['rows:more']);
+  at.press('rows:more');
+  at.draw([]);
+  at.host.returnGoneKeys();
+  expect(at.gone).toEqual(['press']);
+});
+
+test.each([
+  [300, ['press']],
+  [301, []],
+])(
+  'the page takes the keys for 300 ms after the press when it lost sight of them: %i ms',
+  (ms, gone) => {
+    const at = stage(true);
+    setSystemTime(1_000_000);
+    try {
+      at.draw(['rows:more']);
+      at.press('rows:more');
+      at.paint([]);
+      setSystemTime(1_000_000 + ms);
+      at.draw([]);
+      at.host.returnGoneKeys();
+      expect(at.gone).toEqual(gone);
+    } finally {
+      setSystemTime();
+    }
+  },
+);
+
+test.each([
+  [300, ['press'], ['keyboard']],
+  [301, [], []],
+])(
+  'a part that has the keys when the drawing without it begins counts until %i ms after it',
+  (ms, pressed, tabbed) => {
+    let nowMs = 1_000_000;
+    const pass = (by: number) => {
+      nowMs += by;
+      setSystemTime(nowMs);
+    };
+    pass(0);
+    try {
+      for (const [isPressed, gone] of [
+        [true, pressed],
+        [false, tabbed],
+      ] as const) {
+        const at = stage(true);
+        at.draw(['rows:more']);
+        if (isPressed) at.press('rows:more');
+        else at.host.focusBoundary('first', at.cx as never);
+        at.draw(['rows:more']);
+        pass(60_000);
+        // A slow machine, and one more drawing before anything looks.
+        at.draw([], () => pass(400));
+        at.draw([]);
+        pass(ms);
+        at.host.returnGoneKeys();
+        expect(at.gone).toEqual(gone);
+      }
+    } finally {
+      setSystemTime();
+    }
+  },
+);
+
+test('a cut drawing does not count against a part that kept the keys through it', () => {
+  const at = stage(true);
+  at.draw(['rows:more']);
+  at.press('rows:more');
+  at.draw(['rows:more']);
+  at.cut([]);
+  expect(at.keys()).toBe('part');
+  at.draw([]);
+  at.host.returnGoneKeys();
+  expect(at.gone).toEqual(['press']);
+});
+
+test('a text field waits for its keys until it has them in a drawing, and no longer', () => {
+  const at = stage(true);
+  let got = 0;
+  const register = () =>
+    at.host.registerTabStop({ address: 'search', isTextEditor: true, onFocus: () => (got += 1) });
+  /** A new part makes the host look at who has the keys. */
+  const lookAnew = (address: string) => {
+    at.host.ensureFocusHandle(address, at.cx as never);
+    at.host.consumePendingFocusSync(at.cx as never);
+  };
+  const passKeys = () => at.host.passKeys({ address: 'search', isTextField: true }, at.cx as never);
+  at.host.ensureInputState('search', {});
+
+  at.draw([], register);
+  passKeys();
+  at.draw([], register);
+  lookAnew('rows:1');
+  expect(got).toBe(1);
+  at.draw([]);
+  at.host.returnGoneKeys();
+  expect(at.gone).toEqual([]);
+
+  // No drawing has shown this one since.
+  at.draw([], register);
+  passKeys();
+  at.draw([]);
+  lookAnew('rows:2');
+  at.draw([], register);
+  lookAnew('rows:3');
+  expect(got).toBe(3);
+
+  // This one is asked for while the drawing runs, and gets its keys after it.
+  at.draw([], () => {
+    register();
+    at.host.requestFocus('search');
+  });
+  at.host.consumePendingFocusSync(at.cx as never);
+  expect(got).toBe(4);
+});
+
+test('the page gets the keys also when the press had passed them to a text field that is gone', () => {
+  const at = stage(true);
+  at.host.ensureInputState('search', {});
+  at.host.passKeys({ address: 'search', isTextField: true }, at.cx as never);
+  at.draw([]);
+  at.host.returnGoneKeys();
+  expect(at.gone).toEqual(['keyboard']);
+});
+
+test('a part that is still drawn keeps its keys, also in a popup', async () => {
+  const { at, both, isOpen } = await openPopup(true);
+  for (let frame = 0; frame < 3; frame += 1) {
+    at.draw(both, isOpen);
+    at.host.returnGoneKeys();
+    await at.look();
+  }
+  expect(at.host.focusedPartAddress()).toBe('menu:item');
+  expect(at.keys()).toBe('part');
+  expect(at.gone).toEqual([]);
+});
+
+test('no press in the catalogue leaves the keys with a part that it took away', () => {
+  const seen = new Set<string>();
+  const faults: string[] = [];
+  for (const entry of KIT_CATALOGUE) {
+    for (const scene of entry.scenes) {
+      const first = mountKit((ctx) => scene.render(ctx));
+      const ids = findAllNodes(first.root()).flatMap((node) =>
+        node.idName !== null && clickOf(node) ? [node.idName] : [],
+      );
+      first.dispose();
+      for (const id of new Set(ids)) {
+        let returned = 0;
+        const host = createKitHost(undefined, () => {
+          returned += 1;
+        });
+        const view = mountKit((ctx) => scene.render(ctx), { host });
+        const node = findNodeById(view.root(), id);
+        pressOf(node)?.(PRESS, makeFakeContext());
+        clickOf(node)?.(PRESS, makeFakeContext());
+        view.rerender();
+        const address = host.focusedPartAddress();
+        const isGone = address !== null && !host.activeTabStopAddresses().includes(address);
+        host.returnGoneKeys();
+        if (isGone && findNodeById(view.root(), id) === null) {
+          seen.add(entry.id);
+          if (returned !== 1 || host.focusedPartAddress() !== null) faults.push(id);
+        } else if (returned > 0 && findNodeById(view.root(), id) !== null)
+          faults.push(`${id} stays`);
+        view.dispose();
+        host.dispose();
+      }
+    }
+  }
+  expect(faults).toEqual([]);
+  for (const id of ['dialog', 'file-input', 'toast', 'token-input'])
+    expect([...seen]).toContain(id);
 });

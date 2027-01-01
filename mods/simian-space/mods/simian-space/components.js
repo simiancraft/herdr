@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "c2c90a0f40184e76" : "source";
+var BUILD_MARK = true ? "ef93f09c31bf1fc6" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -17274,6 +17274,7 @@ function currentDrawing() {
 }
 
 // src/lib/simian-herdr-ui/adapter/tab-order.ts
+var GONE_KEYS_MS = 300;
 var EMPTY_ADDRESSES = [];
 var EMPTY_ESCAPE_HANDLERS = [];
 var ELEMENT_TAB_STOPS = /* @__PURE__ */ new WeakMap();
@@ -17356,10 +17357,21 @@ function createTabOrderCoordinator(deps) {
   let drawnAddresses = /* @__PURE__ */ new Set();
   let shownAddress = null;
   let owedAddress = null;
+  let heldAddress = null;
+  let sureAtMs = Number.NEGATIVE_INFINITY;
+  let givenAfter = null;
+  let sureDrawing = null;
+  const noteGiven = () => {
+    sureAtMs = Date.now();
+    givenAfter = drawing;
+  };
   const settleDrawing = () => {
     if (drawing?.isFinished !== true) return;
+    if (drawing === sureDrawing) sureAtMs = drawing.finishedAtMs ?? sureAtMs;
     drawing = null;
     [tiedAddresses, drawnAddresses] = [drawnAddresses, tiedAddresses];
+    const isTiedField = owedAddress !== null && !pendingFocusSync && deps.hasNativeEditor(owedAddress) && tabStopIndices.has(owedAddress);
+    if (isTiedField) owedAddress = null;
     if (shownAddress === null) return;
     if (shownAddress === owedAddress) owedAddress = null;
     const isPressed = shownAddress === pressedAddress && shownAddress === activeFocusAddress;
@@ -17373,9 +17385,22 @@ function createTabOrderCoordinator(deps) {
     const next = deps.currentDrawing();
     if (next === null || next === drawing) return;
     settleDrawing();
+    if (drawing !== null && drawing !== givenAfter) sureAtMs = Number.NEGATIVE_INFINITY;
     drawing = next;
     drawnAddresses.clear();
     shownAddress = null;
+  };
+  const noteHeldKeys = () => {
+    const address = activeFocusAddress;
+    const isSure = address !== null && deps.getFocusHandle(address)?.is_focused() === true && (tiedAddresses.has(address) || sureAtMs !== Number.NEGATIVE_INFINITY);
+    const hasKeys = isSure || address !== null && address === owedAddress;
+    if (isSure) {
+      sureAtMs = Date.now();
+      sureDrawing = drawing;
+    }
+    if (hasKeys || address !== null && tabStopIndices.has(address)) {
+      heldAddress = hasKeys ? address : null;
+    }
   };
   const resolveActiveFocusAddress = () => {
     settleDrawing();
@@ -17428,6 +17453,7 @@ function createTabOrderCoordinator(deps) {
   };
   const requestFocus = (nextAddress) => {
     settleDrawing();
+    noteGiven();
     if (activeFocusAddress !== null && activeFocusAddress !== nextAddress) {
       pendingBlurAddress = activeFocusAddress;
     }
@@ -17493,6 +17519,7 @@ function createTabOrderCoordinator(deps) {
   };
   const focusPart = (partAddress, cx) => {
     settleDrawing();
+    noteGiven();
     pressedAddress = null;
     if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
       deps.blurNativeEditors(activeFocusAddress);
@@ -17549,6 +17576,7 @@ function createTabOrderCoordinator(deps) {
     hasFocusedPart: () => resolveActiveFocusAddress() !== null,
     beginTabOrderPass: () => {
       noteDrawing();
+      noteHeldKeys();
       passCount += 1;
       tabStops.length = 0;
       tabStopIndices.clear();
@@ -17570,6 +17598,7 @@ function createTabOrderCoordinator(deps) {
       tabStops.push(stop);
     },
     unregisterTabStops: (addresses) => {
+      for (const address of addresses) drawnAddresses.delete(address);
       if (addresses.length === 0 || tabStops.length === 0) {
         return;
       }
@@ -17688,7 +17717,20 @@ function createTabOrderCoordinator(deps) {
       return handlePartEscape();
     },
     handlePartEscape,
+    dropGoneFocus: () => {
+      settleDrawing();
+      const address = activeFocusAddress;
+      if (address === null || address !== heldAddress || drawing !== null) return null;
+      if (Date.now() - sureAtMs > GONE_KEYS_MS) return null;
+      if (tabStopIndices.has(address) || tiedAddresses.has(address)) return null;
+      const by = address === pressedAddress ? "press" : "keyboard";
+      clearFocus();
+      pendingFocusSync = false;
+      heldAddress = null;
+      return by;
+    },
     requestFocusSync: () => {
+      settleDrawing();
       pendingFocusSync = true;
     },
     isFocusSyncPending: () => {
@@ -17831,7 +17873,7 @@ var FOCUS_SYNC_MAX_WAITS = 12;
 function formatPartAddress(instanceId, slot, key) {
   return key.length > 0 ? `${instanceId}:${slot}:${key}` : `${instanceId}:${slot}`;
 }
-function createKitHost(drawing = currentDrawing) {
+function createKitHost(drawing = currentDrawing, onKeysGone) {
   const instances = /* @__PURE__ */ new Map();
   const focusHandles = /* @__PURE__ */ new Map();
   const inputStates = /* @__PURE__ */ new Map();
@@ -17863,6 +17905,11 @@ function createKitHost(drawing = currentDrawing) {
       textareaStates.get(partAddress)?.blur();
     }
   });
+  const returnGoneKeys = () => {
+    if (onKeysGone === void 0) return;
+    const by = tabOrder.dropGoneFocus();
+    if (by !== null) onKeysGone(by);
+  };
   const scheduleFocusSync = (cx) => {
     if (typeof cx.spawn !== "function") {
       return;
@@ -17883,6 +17930,7 @@ function createKitHost(drawing = currentDrawing) {
         tasks.delete(task);
         return;
       }
+      returnGoneKeys();
       if (tabOrder.consumePendingFocusSync(asyncCx)) {
         const trackedPass = tabOrder.renderPassCount() + 1;
         asyncCx.notify();
@@ -17991,6 +18039,7 @@ function createKitHost(drawing = currentDrawing) {
     settleFocusSync: tabOrder.settleFocusSync,
     consumePendingFocusSync: tabOrder.consumePendingFocusSync,
     scheduleFocusSync,
+    returnGoneKeys,
     focusBoundary: tabOrder.focusBoundary,
     moveFocus: tabOrder.moveFocus,
     recordInteraction: (target, source) => {
@@ -77764,7 +77813,7 @@ var ComponentsController = class {
   scrollFollowUpTask = null;
   entries;
   constructor(needs) {
-    this.host = createKitHost(needs?.drawing);
+    this.host = createKitHost(needs?.drawing, needs?.onKeysGone);
     this.entries = needs ? withSpaceCatalogue(KIT_CATALOGUE, needs.worlds, needs.meter) : KIT_CATALOGUE;
   }
   init() {
@@ -77798,6 +77847,7 @@ var ComponentsController = class {
     });
   }
   syncScroll(cx) {
+    if (cx !== void 0) this.host.returnGoneKeys();
     return this.scrollTracker.syncScroll(this.visitScroll ?? this.scrollHandle, cx);
   }
   handleScrollActivity(cx) {

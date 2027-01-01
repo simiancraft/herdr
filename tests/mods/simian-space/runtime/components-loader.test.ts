@@ -36,6 +36,7 @@ const NEEDS = {
   worlds: { lookup: () => ({ path: undefined }) },
   meter: { isFpsHudEnabled: () => false, setFpsHudEnabled: () => {} },
   drawing: () => null,
+  onKeysGone: () => {},
 };
 
 /** A loader whose `components.js` is answered by hand, and a count of how often it is asked for. */
@@ -43,6 +44,7 @@ function setUp() {
   const answers: { give: (file: ComponentsFile) => void; fail: (error: Error) => void }[] = [];
   const thrown: unknown[] = [];
   let notified = 0;
+  let keysGone = 0;
   const cx = {
     ...makeFakeContext(),
     notify: () => {
@@ -54,7 +56,7 @@ function setUp() {
     },
   };
   const loader = new ComponentsLoader(
-    NEEDS,
+    { ...NEEDS, onKeysGone: () => (keysGone += 1) },
     () =>
       new Promise((give, fail) => {
         answers.push({ give, fail });
@@ -65,7 +67,17 @@ function setUp() {
   const says = () => collectText(draw()).join(' ');
   const asked = (times: number) => until(() => answers.length === times, `asked ${times} times`);
   open.push(loader);
-  return { loader, draw, says, asked, answers, thrown, cx, notifications: () => notified };
+  return {
+    loader,
+    draw,
+    says,
+    asked,
+    answers,
+    thrown,
+    cx,
+    notifications: () => notified,
+    keysGone: () => keysGone,
+  };
 }
 
 const open: { close(): void }[] = [];
@@ -131,7 +143,7 @@ describe('the file of the Components screen', () => {
   });
 
   test('missing: says so, hands the cause on, and Retry asks again', async () => {
-    const { loader, draw, says, asked, answers, thrown, cx } = setUp();
+    const { loader, draw, says, asked, answers, thrown, cx, keysGone } = setUp();
     const cause = new Error('cannot resolve module `./components.js`');
     loader.enter();
     await asked(1);
@@ -147,9 +159,12 @@ describe('the file of the Components screen', () => {
     expect(loader.focusBoundary('first', cx as never)).toBe(true);
     expect(loader.hasFocus()).toBe(true);
 
-    clickNode(draw(), 'components-retry');
+    clickNode(draw(), 'components-retry', cx);
     expect(findById(draw(), 'components-waiting')).not.toBeNull();
     await asked(3);
+    // The press took Retry away, so the page gets its keys.
+    expect(keysGone()).toBe(1);
+    expect(loader.hasFocus()).toBe(false);
     answers[2]?.give(file);
     await until(() => findById(draw(), 'components-screen-root') !== null, 'drawn');
   });
