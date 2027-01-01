@@ -25,6 +25,8 @@ import { traffic } from './traffic.ts';
 
 /** A sun can be pressed this far around, in pixels from side to side. */
 const SUN_AREA = 32;
+/** Names keep this much from the left and right edges of the map. */
+const NAME_EDGE = 8;
 
 export interface Mark extends Point {
   tooltip?: string;
@@ -314,7 +316,7 @@ export class AtlasView {
       )
         continue;
       const w = Math.min(
-        p.canvasWidth - 8,
+        p.canvasWidth - 2 * NAME_EDGE,
         machine
           ? MACHINE_NAME_W
           : Math.min(210, Math.max(64, site.name.length * 8 + (urgent || failed ? 36 : 18))),
@@ -332,7 +334,7 @@ export class AtlasView {
         const offset = gap + (slot < 4 ? 0 : Math.floor((slot - 2) / 2) * (h + 4));
         const top = side ? y - h / 2 : slot % 2 === 0 ? y + offset : y - offset - h;
         if (top < 4 || top + h > p.canvasHeight - 4) continue;
-        const center = Math.min(p.canvasWidth - 4 - w / 2, Math.max(w / 2 + 4, cx));
+        const center = Math.min(p.canvasWidth - NAME_EDGE - w / 2, Math.max(w / 2 + NAME_EDGE, cx));
         for (const r of occupied) {
           if (
             top < r.y + r.h + 2 &&

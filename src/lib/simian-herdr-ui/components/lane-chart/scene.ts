@@ -157,6 +157,21 @@ export const LANE_CHART_CATALOGUE_ENTRY: KitCatalogueEntry = {
           lanes: LANES.map((lane) => ({ ...lane, ...laneZones(ctx, lane) })),
         }),
     },
+    {
+      id: 'lane-chart-head-above',
+      title: 'Names over the tracks',
+      description:
+        'In the same narrow width each name and its tail stand on a line over a track as wide as the chart.',
+      render: (ctx) =>
+        renderLaneChart(ctx, {
+          id: 'scene-lane-chart-head-above',
+          axis: NIGHT,
+          width: NARROW_WIDTH,
+          headHeight: 24,
+          laneHeight: 72,
+          lanes: LANES.map((lane) => ({ ...lane, ...laneZones(ctx, lane) })),
+        }),
+    },
   ],
 };
 

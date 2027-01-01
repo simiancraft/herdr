@@ -260,15 +260,15 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Activity wide (1100px, 45 agents, 14 days)',
-    '99810296db742261e07b5f23acecc32f93e00d58c3578bf6c806ef85f4c17a56',
+    '0e7080255c510e4864ddb9f0e35e7619c93d57f57f9cc04959ee9843273bdaf9',
   ],
   [
     'Activity with every lane open (1100px, 45 agents, 14 days)',
-    '6098886721cffa9fda09d8ccdcc73b33129adcd1ad9a776ca0de34d107fba48f',
+    'fb976d6f0928aa9bbaaef0451edba487eee78fb2c2fedebee73befb7e589a576',
   ],
   [
     'Activity compact (380px, 45 agents, 14 days)',
-    '69c6813977a1e6dba1bf0c8ca94acb90fc1ccf52a64aab2afe726621515fa1c7',
+    '5b8730ed4eb4874fe00343288bd97f9b37306f793c61ae84226e1f5b720d245a',
   ],
 ]);
 

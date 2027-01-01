@@ -32,6 +32,7 @@ const HEADER_ROOMS: readonly (readonly [HeaderRoom, number])[] = [
 interface CanvasBudget {
   narrowWindow: boolean;
   headerRoom: HeaderRoom;
+  windowWidth: number;
   railWidth: number;
   inspectorWidth: number;
   canvasWidth: number;
@@ -53,7 +54,15 @@ export function computeCanvasBudget(
   const inspectorWidth = inspectorOpen && !narrowWindow ? panelInspectorWidth : 0;
   const canvasWidth = Math.max(CANVAS_MIN_W, viewportWidth - railWidth - inspectorWidth);
   const canvasHeight = Math.max(240, viewportHeight - TOP_BAR_H - BOTTOM_BAR_H);
-  return { narrowWindow, headerRoom, railWidth, inspectorWidth, canvasWidth, canvasHeight };
+  return {
+    windowWidth: viewportWidth,
+    narrowWindow,
+    headerRoom,
+    railWidth,
+    inspectorWidth,
+    canvasWidth,
+    canvasHeight,
+  };
 }
 
 interface WorkspaceZones {

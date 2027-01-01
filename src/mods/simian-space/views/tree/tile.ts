@@ -28,8 +28,21 @@ import type { AgentStatus } from '../../model/types.ts';
 import { button } from '../../ui/button.ts';
 import { iconWord } from '../../ui/icon-word.ts';
 import { segmentedProgress } from '../../ui/progress.ts';
-import { HEADING_FONT, RULE, SPACE, TEXT_SIZE, toneColor } from '../../ui/tokens.ts';
+import {
+  HEADING_FONT,
+  MOON_LINE_W,
+  RULE,
+  SPACE,
+  TEXT_SIZE,
+  textWidth,
+  toneColor,
+} from '../../ui/tokens.ts';
 import type { Branch } from './branches.ts';
+
+/** Width of a planet card kept for its disk, before the zoom. */
+const DISK_W = 68;
+/** Width of the place for the view button on a small card. */
+const VIEW_SLOT_W = 24;
 
 export function title(node: Branch): string {
   if (node.kind === 'machine') return node.value.displayName;
@@ -143,7 +156,7 @@ export function tile(
 function viewSlot(p: SpatialProps, node: Branch, actions: Actions) {
   const labeled = p.camera.zoom >= 1;
   const vertical = labeled && node.kind === 'system';
-  const width = vertical ? 32 : labeled ? 46 : 24;
+  const width = vertical ? 32 : labeled ? 46 : VIEW_SLOT_W;
   const height = vertical ? 30 : 24;
   if (!actions.hovered) return div().w(width).h(height).flex_none();
   const view = button(p.t, {
@@ -278,7 +291,9 @@ function parentCard(
     )
     .child(text);
   const sideView = folded && compact;
-  if (!(machine || sideView)) header.child(viewSlot(p, node, actions));
+  // On a small card the words take the place of the button until the card is pointed at.
+  if (!(machine || sideView || (compact && !actions.hovered)))
+    header.child(viewSlot(p, node, actions));
   stack.child(header);
   if (folded) stack.child(preview(p, node, z, sideView ? 24 : 0));
   label.child(stack);
@@ -431,7 +446,7 @@ function planet(
     .pr(SPACE.s4)
     .child(
       h_flex()
-        .w(68 * z)
+        .w(DISK_W * z)
         .flex_none()
         .items_center()
         .justify_center()
@@ -443,6 +458,17 @@ function planet(
     .justify_center()
     .py(SPACE.s6 * z);
   const line = Math.max(10, 14 * z);
+  // What the disk, the moons, and under the pointer the button leave. Where a state does not fit
+  // whole, its sign stands alone, and the tooltip has the word.
+  const isViewBeside = z < 0.8 && actions.hovered;
+  const wordsW =
+    (node.w - DISK_W) * z -
+    SPACE.s4 -
+    (isViewBeside ? VIEW_SLOT_W : 0) -
+    (helpers.length ? MOON_LINE_W : 0);
+  const stateSize = Math.max(TEXT_SIZE.tiny, TEXT_SIZE.body * z);
+  const isStateWhole =
+    textWidth(`${state} ${elapsed}`, stateSize) + iconAt(stateSize) + SPACE.s3 <= wordsW;
   const header = h_flex()
     .gap(SPACE.s2)
     .w_full()
@@ -496,7 +522,8 @@ function planet(
       .child(
         iconWord({
           icon: status.icon,
-          word: state,
+          word: isStateWhole ? state : '',
+          ...(isStateWhole ? {} : { spoken: state }),
           color: lastKnown ? t.textMuted : toneColor(t, status.tone),
           size: iconAt(TEXT_SIZE.body * z),
           gap: SPACE.s3,
@@ -561,7 +588,7 @@ function planet(
     }
   }
   content.child(info);
-  if (z < 0.8) content.child(viewSlot(p, node, actions));
+  if (isViewBeside) content.child(viewSlot(p, node, actions));
   if (helpers.length) {
     content.child(
       moonLine(

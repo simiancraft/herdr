@@ -91,7 +91,13 @@ interface LaneChartOptions extends PrimitiveBaseOptions {
   readonly headWidth?: number | undefined;
   /** Width of the tail beside the track; 0 puts the tail under the head. */
   readonly tailWidth?: number | undefined;
+  /** The whole lane, with a head over the track. */
   readonly laneHeight?: number | undefined;
+  /**
+   * Above 0, the head is a line of this height over the track, with the tail at its end, and
+   * the track is as wide as the chart; `headWidth` and `tailWidth` then count for nothing.
+   */
+  readonly headHeight?: number | undefined;
   /** Ids of lanes and moments to bring out; everything else fades. Null brings out nothing. */
   readonly highlighted?: ReadonlySet<string> | null | undefined;
   /**
@@ -135,7 +141,7 @@ export interface LaneChartLegendOptions {
 /** What a lane's track is drawn from, besides the lane. */
 export type LaneTrackOptions = Pick<
   MountedOptions,
-  'id' | 'axis' | 'width' | 'headWidth' | 'tailWidth' | 'laneHeight' | 'highlighted'
+  'id' | 'axis' | 'width' | 'headWidth' | 'tailWidth' | 'laneHeight' | 'headHeight' | 'highlighted'
 >;
 
 type MountedOptions = LaneChartOptions & { readonly id: string };
@@ -159,6 +165,9 @@ interface LaneChartSize {
   readonly trackWidth: number;
   readonly tailWidth: number;
   readonly laneHeight: number;
+  /** 0 where the head stands beside the track. */
+  readonly headHeight: number;
+  readonly trackHeight: number;
 }
 
 interface LaneChartStoreState {
@@ -226,6 +235,7 @@ const laneChartPrimitive = definePrimitive({
     headWidth: 'number',
     tailWidth: 'number',
     laneHeight: 'number',
+    headHeight: 'number',
     highlighted: 'value',
     pictures: 'value',
     formatReading: 'callback',
@@ -273,10 +283,12 @@ const laneChartPrimitive = definePrimitive({
       return true;
     };
     const readingUnder = (track: LaneTrack, x: number, y: number): LaneReading | null => {
-      const { headWidth, trackWidth } = laneChartSize(context.options());
+      const { headWidth, headHeight, trackWidth } = laneChartSize(context.options());
       const trackX = x - headWidth;
-      if (trackX < 0 || trackX >= trackWidth) return null;
-      return readLaneAt(track, { x: trackX, row: y < MARK_ROW_BOTTOM ? 'moments' : 'stretches' });
+      const trackY = y - headHeight;
+      if (trackX < 0 || trackX >= trackWidth || trackY < 0) return null;
+      const row = trackY < MARK_ROW_BOTTOM ? 'moments' : 'stretches';
+      return readLaneAt(track, { x: trackX, row });
     };
     // The time stays: Up and Down read the next lane at the same moment.
     const moveLane = (laneId: string, delta: 1 | -1): void => {
@@ -428,7 +440,7 @@ export function mountLaneChart(
     size: laneChartSize(options),
   };
   return {
-    axisHeight: AXIS_HEIGHT,
+    axisHeight: mounted.size.headHeight + AXIS_HEIGHT,
     laneHeight: mounted.size.laneHeight,
     axis: (zones = {}) => renderAxisRow(mounted, zones),
     lane: (lane, zones) => renderLaneRow(mounted, lane, zones),
@@ -528,15 +540,18 @@ function renderAxisRow(chart: MountedChart, zones: LaneChartZones): NativeElemen
     });
     return left === null ? label.right(tokens.space.s0) : label.left(left).w(TICK_LABEL_WIDTH);
   });
+  const isHeadAbove = size.headHeight > 0;
   return renderChartPart(chart, instance.part('axis'), {
-    container: 'row',
-    style: { width: options.width, height: AXIS_HEIGHT },
+    container: isHeadAbove ? 'column' : 'row',
+    style: { width: options.width, height: size.headHeight + AXIS_HEIGHT },
     children: [
       renderChartPart(chart, instance.part('axisHead'), {
-        style: { width: size.headWidth, height: AXIS_HEIGHT },
+        style: isHeadAbove
+          ? { width: options.width, height: size.headHeight }
+          : { width: size.headWidth, height: AXIS_HEIGHT },
         children: [zones.headZone],
       }),
-      div().relative().flex_none().w(size.trackWidth).h_full().children(labels),
+      div().relative().flex_none().w(size.trackWidth).h(AXIS_HEIGHT).children(labels),
       zones.tailZone,
     ],
   });
@@ -549,7 +564,7 @@ function renderLaneRow(
 ): NativeElement {
   const { instance, options, size, tokens } = chart;
   const { id } = lane;
-  const height = size.laneHeight;
+  const { laneHeight, headHeight, trackHeight: height } = size;
   const { drawing, parts, make } = trackPicture(lane, options, size, tokens);
   const cursor = shownCursor(chart, id);
   const reading = cursor === null ? null : readLaneAt(drawing.track, cursor);
@@ -569,22 +584,48 @@ function renderLaneRow(
       reading === null ? null : renderCursorBox(chart, id, reading),
     ],
   });
+  const isHeadAbove = headHeight > 0;
   return renderChartPart(
     chart,
     instance.part('lane', { id, lane, track: drawing.track, readout }),
     {
-      container: 'row',
-      style: { width: options.width, height },
+      container: isHeadAbove ? 'column' : 'row',
+      style: { width: options.width, height: laneHeight },
       children: [
-        renderChartPart(chart, instance.part('head', { id }), {
-          style: { width: size.headWidth, height },
-          children: [zones.headZone, tail === null ? zones.tailZone : null],
-        }),
+        isHeadAbove
+          ? renderHeadLine(chart, id, zones)
+          : renderChartPart(chart, instance.part('head', { id }), {
+              style: { width: size.headWidth, height },
+              children: [zones.headZone, tail === null ? zones.tailZone : null],
+            }),
         track,
         tail,
         reading === null || readout === null ? null : renderReadout(chart, id, reading, readout),
       ],
     },
+  );
+}
+
+/** The head takes what the tail leaves of the line. */
+function renderHeadLine(
+  chart: MountedChart,
+  id: string,
+  { headZone, tailZone }: LaneChartZones,
+): NativeElement {
+  const { headHeight } = chart.size;
+  const line = div().flex().flex_none().w_full().h(headHeight);
+  line.child(
+    renderChartPart(chart, chart.instance.part('head', { id }), {
+      style: { flexGrow: 1, flexShrink: 1, height: headHeight },
+      children: [headZone],
+    }),
+  );
+  if (tailZone === null || tailZone === undefined) return line;
+  return line.child(
+    renderChartPart(chart, chart.instance.part('tail', { id }), {
+      style: { height: headHeight },
+      children: [tailZone],
+    }),
   );
 }
 
@@ -599,7 +640,7 @@ function shownCursor({ instance, context }: MountedChart, laneId: string): LaneC
 function trackPicture(
   { id, stretches, moments }: LaneChartLane,
   options: LaneTrackOptions,
-  { trackWidth: width, laneHeight: height }: LaneChartSize,
+  { trackWidth: width, trackHeight: height }: LaneChartSize,
   tokens: KitTokens,
 ): TrackPicture {
   const { axis } = options;
@@ -627,7 +668,7 @@ function trackPicture(
 }
 
 function renderCursorBox(chart: MountedChart, id: string, reading: LaneReading): NativeElement {
-  const { trackWidth, laneHeight } = chart.size;
+  const { trackWidth, trackHeight } = chart.size;
   const { x } = reading.cursor;
   const from = reading.kind === 'moments' ? x - MARK_BOX / 2 : x;
   const to =
@@ -638,7 +679,7 @@ function renderCursorBox(chart: MountedChart, id: string, reading: LaneReading):
   const width = Math.max(MIN_CURSOR_WIDTH, Math.round(Math.min(trackWidth, to) - left));
   return renderChartPart(chart, chart.instance.part('cursor', { id }), {
     container: 'div',
-    style: { width, height: laneHeight },
+    style: { width, height: trackHeight },
   }).left(left);
 }
 
@@ -661,15 +702,23 @@ function renderReadout(
 }
 
 function laneChartSize(
-  options: Pick<LaneChartOptions, 'width' | 'headWidth' | 'tailWidth' | 'laneHeight'>,
+  options: Pick<
+    LaneChartOptions,
+    'width' | 'headWidth' | 'tailWidth' | 'laneHeight' | 'headHeight'
+  >,
 ): LaneChartSize {
-  const headWidth = Math.max(0, Math.floor(options.headWidth ?? DEFAULT_HEAD_WIDTH));
-  const tailWidth = Math.max(0, Math.floor(options.tailWidth ?? DEFAULT_TAIL_WIDTH));
+  const headHeight = Math.max(0, Math.floor(options.headHeight ?? 0));
+  const beside = (width: number) => (headHeight > 0 ? 0 : Math.max(0, Math.floor(width)));
+  const headWidth = beside(options.headWidth ?? DEFAULT_HEAD_WIDTH);
+  const tailWidth = beside(options.tailWidth ?? DEFAULT_TAIL_WIDTH);
+  const laneHeight = options.laneHeight ?? DEFAULT_LANE_HEIGHT;
   return {
     headWidth,
     tailWidth,
     trackWidth: Math.max(MIN_TRACK_WIDTH, Math.floor(options.width) - headWidth - tailWidth),
-    laneHeight: options.laneHeight ?? DEFAULT_LANE_HEIGHT,
+    laneHeight,
+    headHeight,
+    trackHeight: laneHeight - headHeight,
   };
 }
 

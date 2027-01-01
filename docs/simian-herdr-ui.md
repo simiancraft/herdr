@@ -112,7 +112,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 
 <!-- Generated from src/lib/simian-herdr-ui/catalogue.ts by scripts/kit-docs.ts. Do not edit by hand. -->
 
-**86 components** across **4 groups** (**270 scenes**), rendered live in Simian Space's **Components** tab.
+**86 components** across **4 groups** (**271 scenes**), rendered live in Simian Space's **Components** tab.
 
 ### Basics (37)
 
@@ -208,7 +208,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 | [Flow Graph](../src/lib/simian-herdr-ui/components/flow-graph/) | `root`, `toolbar`, `statusBanner`, `stage`, `empty`, `node`, `port` | 3 | Directed node-and-port workflow graph with single-pass cubic vector edges, typed port wiring with validation feedback, keyboard node nudging, and viewport pan/zoom controls. |
 | [Galactic Backdrop](../src/lib/simian-herdr-ui/components/galactic-backdrop/) | `root`, `stage`, `outgoing`, `layer`, `shootingStars`, `veil`, `hud` | 3 | Procedural SVG skies with staggered fog-to-star transitions, independent star glints, and palette-matched shooting stars. |
 | [Image Cropper](../src/lib/simian-herdr-ui/components/image-cropper/) | `root`, `toolbar`, `workspace`, `stage`, `cropFrame`, `resizeHandle`, `previewPane`, `previewViewport`, `readout`, `hostNote`, `footer` | 3 | Frame part of an image and preview the intended crop before accepting. |
-| [Lane Chart](../src/lib/simian-herdr-ui/components/lane-chart/) | `root`, `axis`, `axisHead`, `tick`, `lane`, `head`, `track`, `tail`, `cursor`, `readout`, `legend`, `legendItem` | 2 | One stretch of time shared by many lanes: each lane has a head, stretches in five tones, moments that merge into counted marks, and a tail, read by pointer or arrow keys. |
+| [Lane Chart](../src/lib/simian-herdr-ui/components/lane-chart/) | `root`, `axis`, `axisHead`, `tick`, `lane`, `head`, `track`, `tail`, `cursor`, `readout`, `legend`, `legendItem` | 3 | One stretch of time shared by many lanes: each lane has a head, stretches in five tones, moments that merge into counted marks, and a tail, read by pointer or arrow keys. |
 | [Line Chart](../src/lib/simian-herdr-ui/components/line-chart/) | `root`, `plotFrame`, `legend`, `legendItem`, `tooltipSlot`, `empty` | 3 | Multi-series cartesian line chart rendered in a single GPUI vector surface with monochrome-safe dash patterns and markers, unbridged null gaps, and shared datum tooltip inspection. |
 | [Moment Rows](../src/lib/simian-herdr-ui/components/moment-rows/) | `root`, `plot`, `rowLabel`, `count`, `guide` | 2 | Mark what happened when, in a few named rows under a chart with the same axis. |
 | [Pie Chart](../src/lib/simian-herdr-ui/components/pie-chart/) | `root`, `plotFrame`, `legend`, `legendItem`, `tooltipSlot`, `empty` | 3 | Part-to-whole donut and solid pie chart rendered in a single GPUI vector surface with centered donut totals, slice marker glyphs, clickable percentage legend rows, and shared tooltip inspection. |

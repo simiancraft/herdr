@@ -4,7 +4,7 @@ import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture
 import { orderedMoons } from '../model/body/moon-rings.ts';
 import { STATUS_PRESENTATION } from '../model/presentation.ts';
 import type { Body } from '../model/types.ts';
-import { RULE, toneColor, type UiTokens } from '../ui/tokens.ts';
+import { MOON_LINE_W, RULE, toneColor, type UiTokens } from '../ui/tokens.ts';
 
 export function moonLine(
   t: UiTokens,
@@ -19,7 +19,7 @@ export function moonLine(
 ) {
   const slots = Math.max(1, Math.floor(height / 24));
   const count = moons.length > slots ? slots - 1 : moons.length;
-  const line = v_flex().w(26).flex_none().items_center();
+  const line = v_flex().w(MOON_LINE_W).flex_none().items_center();
   for (const moon of orderedMoons(moons).slice(0, count)) {
     const id = zone === 'tree' ? `tree-moon-${moon.id}` : `${zone}-moon-link-${moon.id}`;
     const status = STATUS_PRESENTATION[moon.status];

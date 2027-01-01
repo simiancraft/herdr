@@ -517,6 +517,37 @@ describe('Tree canvas', () => {
     expect(small.y + forest.height * small.zoom).toBeLessThanOrEqual(488 - 44);
   });
 
+  test('a page narrower than the tree opens on whole columns, with the chosen one among them', () => {
+    const tree = new Branches();
+    tree.reveal(architect, index);
+    for (const width of [280, 308, 340]) {
+      const forest = tree.layout(index, width);
+      for (const node of pathFor(forest, architect, index)) {
+        const { x, zoom } = frameFor(forest, node, width, 800);
+        expect(x + node.x * zoom).toBeGreaterThanOrEqual(0);
+        expect(x + (node.x + node.w) * zoom).toBeLessThanOrEqual(width);
+        for (const other of pathFor(forest, architect, index)) {
+          const left = x + other.x * zoom;
+          expect(left >= 0 || left + other.w * zoom <= 0).toBe(true);
+        }
+      }
+    }
+  });
+
+  test('a small card has the whole word for a state, or its sign and the word in the tooltip', () => {
+    const { props, draw } = harness();
+    props.camera.autoFraming = false;
+    props.camera.zoom = 0.48;
+    const view = draw();
+    const reviewer = findById(view, 'tree-body-planet-review');
+    const parent = findById(view, 'tree-body-planet-arch');
+    if (!(reviewer && parent)) throw new Error('missing cards');
+    expect(signsOf(reviewer)).toContain('[finished] Finished');
+    expect(collectText(parent)).not.toContain('Working');
+    expect(signsOf(parent)).toContain('[working]');
+    expect(parent.tooltipText).toContain('Working');
+  });
+
   test('the first view includes waiting roots on separate branches', () => {
     const { props, draw, drawn } = harness();
     const peer = snapshot.bodies.find((b) => b.role === 'planet' && b.systemId !== 'sys-nav');

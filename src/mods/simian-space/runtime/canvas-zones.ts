@@ -173,6 +173,7 @@ export function buildShellProps(
     narrowWindow: frame.budget.narrowWindow,
     headerRoom: frame.budget.headerRoom,
     compactMap: frame.budget.railWidth === MAP_RAIL_W,
+    windowWidth: frame.budget.windowWidth,
     inspectorOpen,
     replayEventId: frame.nav.replayEventId,
     reducedMotion: frame.nav.reducedMotion,

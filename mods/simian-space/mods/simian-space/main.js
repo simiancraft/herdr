@@ -7000,6 +7000,7 @@ function repositoryText(tile2, nowMs) {
     atLeast: atLeast && count > 0,
     headline: noneKnown ? "None known" : String(count),
     noun: noneKnown ? "" : nouns[count === 1 ? 0 : 1] ?? "",
+    ...merged && !noneKnown ? { shortNoun: count === 1 ? "PR" : "PRs" } : {},
     detail: details.slice(0, 2).join(" · ") || "All factories read",
     tooltip: `Show the ${things} (${covers}). ${readWords}${unreadWords}`
   };
@@ -8344,12 +8345,12 @@ function appendFooterStops(stops, input) {
       ]
     });
   }
-  const footerEvents = recentEventsAsc(index.eventsDesc, 6);
-  if (footerEvents.length > 0) {
+  const events = input.footerEvents ?? recentEventsAsc(index.eventsDesc, 6);
+  if (events.length > 0) {
     stops.push({
       id: "shell:footer-events",
       orientation: "horizontal",
-      members: footerEvents.map((ev) => {
+      members: events.map((ev) => {
         const title2 = formatEventTitle(ev);
         return {
           id: `tl-pip-${ev.id}`,
@@ -34466,6 +34467,7 @@ var laneChartPrimitive = definePrimitive({
     headWidth: "number",
     tailWidth: "number",
     laneHeight: "number",
+    headHeight: "number",
     highlighted: "value",
     pictures: "value",
     formatReading: "callback",
@@ -34507,10 +34509,12 @@ var laneChartPrimitive = definePrimitive({
       return true;
     };
     const readingUnder = (track, x, y) => {
-      const { headWidth, trackWidth } = laneChartSize(context.options());
+      const { headWidth, headHeight, trackWidth } = laneChartSize(context.options());
       const trackX = x - headWidth;
-      if (trackX < 0 || trackX >= trackWidth) return null;
-      return readLaneAt(track, { x: trackX, row: y < MARK_ROW_BOTTOM ? "moments" : "stretches" });
+      const trackY = y - headHeight;
+      if (trackX < 0 || trackX >= trackWidth || trackY < 0) return null;
+      const row = trackY < MARK_ROW_BOTTOM ? "moments" : "stretches";
+      return readLaneAt(track, { x: trackX, row });
     };
     const moveLane = (laneId, delta) => {
       const { laneIds, onLaneFocus } = context.options();
@@ -34648,7 +34652,7 @@ function mountLaneChart(context, options) {
     size: laneChartSize(options)
   };
   return {
-    axisHeight: AXIS_HEIGHT,
+    axisHeight: mounted.size.headHeight + AXIS_HEIGHT,
     laneHeight: mounted.size.laneHeight,
     axis: (zones = {}) => renderAxisRow(mounted, zones),
     lane: (lane, zones) => renderLaneRow(mounted, lane, zones),
@@ -34703,15 +34707,16 @@ function renderAxisRow(chart3, zones) {
     });
     return left === null ? label3.right(tokens4.space.s0) : label3.left(left).w(TICK_LABEL_WIDTH);
   });
+  const isHeadAbove = size2.headHeight > 0;
   return renderChartPart(chart3, instance.part("axis"), {
-    container: "row",
-    style: { width: options.width, height: AXIS_HEIGHT },
+    container: isHeadAbove ? "column" : "row",
+    style: { width: options.width, height: size2.headHeight + AXIS_HEIGHT },
     children: [
       renderChartPart(chart3, instance.part("axisHead"), {
-        style: { width: size2.headWidth, height: AXIS_HEIGHT },
+        style: isHeadAbove ? { width: options.width, height: size2.headHeight } : { width: size2.headWidth, height: AXIS_HEIGHT },
         children: [zones.headZone]
       }),
-      div6().relative().flex_none().w(size2.trackWidth).h_full().children(labels2),
+      div6().relative().flex_none().w(size2.trackWidth).h(AXIS_HEIGHT).children(labels2),
       zones.tailZone
     ]
   });
@@ -34719,7 +34724,7 @@ function renderAxisRow(chart3, zones) {
 function renderLaneRow(chart3, lane, zones) {
   const { instance, options, size: size2, tokens: tokens4 } = chart3;
   const { id } = lane;
-  const height = size2.laneHeight;
+  const { laneHeight, headHeight, trackHeight: height } = size2;
   const { drawing, parts, make } = trackPicture(lane, options, size2, tokens4);
   const cursor = shownCursor(chart3, id);
   const reading = cursor === null ? null : readLaneAt(drawing.track, cursor);
@@ -34736,14 +34741,15 @@ function renderLaneRow(chart3, lane, zones) {
       reading === null ? null : renderCursorBox(chart3, id, reading)
     ]
   });
+  const isHeadAbove = headHeight > 0;
   return renderChartPart(
     chart3,
     instance.part("lane", { id, lane, track: drawing.track, readout: readout2 }),
     {
-      container: "row",
-      style: { width: options.width, height },
+      container: isHeadAbove ? "column" : "row",
+      style: { width: options.width, height: laneHeight },
       children: [
-        renderChartPart(chart3, instance.part("head", { id }), {
+        isHeadAbove ? renderHeadLine(chart3, id, zones) : renderChartPart(chart3, instance.part("head", { id }), {
           style: { width: size2.headWidth, height },
           children: [zones.headZone, tail === null ? zones.tailZone : null]
         }),
@@ -34754,6 +34760,23 @@ function renderLaneRow(chart3, lane, zones) {
     }
   );
 }
+function renderHeadLine(chart3, id, { headZone, tailZone }) {
+  const { headHeight } = chart3.size;
+  const line = div6().flex().flex_none().w_full().h(headHeight);
+  line.child(
+    renderChartPart(chart3, chart3.instance.part("head", { id }), {
+      style: { flexGrow: 1, flexShrink: 1, height: headHeight },
+      children: [headZone]
+    })
+  );
+  if (tailZone === null || tailZone === void 0) return line;
+  return line.child(
+    renderChartPart(chart3, chart3.instance.part("tail", { id }), {
+      style: { height: headHeight },
+      children: [tailZone]
+    })
+  );
+}
 function shownCursor({ instance, context }, laneId) {
   const { readingLane, cursor, isKeyReading } = instance.getState();
   if (readingLane !== laneId) return null;
@@ -34761,7 +34784,7 @@ function shownCursor({ instance, context }, laneId) {
   const address = formatPartAddress(instance.id, "lane", laneId);
   return isKeyReading && host?.isPartFocused(address) === false ? null : cursor;
 }
-function trackPicture({ id, stretches, moments }, options, { trackWidth: width, laneHeight: height }, tokens4) {
+function trackPicture({ id, stretches, moments }, options, { trackWidth: width, trackHeight: height }, tokens4) {
   const { axis } = options;
   const highlighted = options.highlighted ?? null;
   const wholeLane = highlighted?.has(id) === true;
@@ -34785,7 +34808,7 @@ function trackPicture({ id, stretches, moments }, options, { trackWidth: width, 
   };
 }
 function renderCursorBox(chart3, id, reading) {
-  const { trackWidth, laneHeight } = chart3.size;
+  const { trackWidth, trackHeight } = chart3.size;
   const { x } = reading.cursor;
   const from = reading.kind === "moments" ? x - MARK_BOX / 2 : x;
   const to = reading.kind === "moments" ? x + MARK_BOX / 2 : laneX(reading.stretch.toMs, chart3.options.axis, trackWidth);
@@ -34793,7 +34816,7 @@ function renderCursorBox(chart3, id, reading) {
   const width = Math.max(MIN_CURSOR_WIDTH, Math.round(Math.min(trackWidth, to) - left));
   return renderChartPart(chart3, chart3.instance.part("cursor", { id }), {
     container: "div",
-    style: { width, height: laneHeight }
+    style: { width, height: trackHeight }
   }).left(left);
 }
 function renderReadout(chart3, id, reading, text3) {
@@ -34806,13 +34829,18 @@ function renderReadout(chart3, id, reading, text3) {
   return x < options.width / 2 ? readout2.left(x) : readout2.right(options.width - x);
 }
 function laneChartSize(options) {
-  const headWidth = Math.max(0, Math.floor(options.headWidth ?? DEFAULT_HEAD_WIDTH));
-  const tailWidth = Math.max(0, Math.floor(options.tailWidth ?? DEFAULT_TAIL_WIDTH));
+  const headHeight = Math.max(0, Math.floor(options.headHeight ?? 0));
+  const beside = (width) => headHeight > 0 ? 0 : Math.max(0, Math.floor(width));
+  const headWidth = beside(options.headWidth ?? DEFAULT_HEAD_WIDTH);
+  const tailWidth = beside(options.tailWidth ?? DEFAULT_TAIL_WIDTH);
+  const laneHeight = options.laneHeight ?? DEFAULT_LANE_HEIGHT;
   return {
     headWidth,
     tailWidth,
     trackWidth: Math.max(MIN_TRACK_WIDTH, Math.floor(options.width) - headWidth - tailWidth),
-    laneHeight: options.laneHeight ?? DEFAULT_LANE_HEIGHT
+    laneHeight,
+    headHeight,
+    trackHeight: laneHeight - headHeight
   };
 }
 function pressOf(laneId, reading) {
@@ -35263,6 +35291,7 @@ var TEXT_SIZE = {
 function textWidth(text3, size2) {
   return Math.ceil(text3.length * size2 * 0.57);
 }
+var MOON_LINE_W = 26;
 var SPACE = {
   s0: 0,
   s1: 1,
@@ -35628,9 +35657,9 @@ function pageRows(input) {
 function pageRowHeight(row, m, axisH) {
   switch (row.kind) {
     case "since":
-      return m.isSinceStacked ? 96 : 64;
+      return m.sinceHeight;
     case "notice":
-      return m.isSinceStacked ? 64 : 44;
+      return m.isSinceStacked ? 78 : 44;
     case "tiles": {
       const lines = 4 / m.tileColumns;
       return lines * m.tileHeight + (lines - 1) * m.tileGap + SPACE.s14;
@@ -45076,6 +45105,7 @@ function resolveGlyphSize(t, size2, density) {
 // src/mods/simian-space/views/events/activity/layout.ts
 import { h_flex as h_flex19, v_flex as v_flex17 } from "gpui-base";
 import { div as div31 } from "gpui-kit";
+var TILE_PAD_X = SPACE.s10;
 function activityPageLayout(options) {
   const { scroll, rowZones, onScrollActivity } = options;
   return v_flex17().id("activity-page").w_full().flex_1().min_h(SPACE.s0).child(scrollArea2({ id: "activity-scroll", handle: scroll, fill: true, itemZones: rowZones })).on_scroll_wheel((_event, cx) => onScrollActivity(cx)).on_window_mouse_move((event, cx) => {
@@ -45092,7 +45122,7 @@ function activityRowLayout(t, options) {
 }
 function sinceLayout(zones) {
   const { t, isStacked, titleZone, textZone, rangeZone } = zones;
-  const words = v_flex17().min_w(SPACE.s0).gap(SPACE.s2).child(titleZone.font_family(HEADING_FONT).text_size(TEXT_SIZE.title).text_color(t.text)).child(textZone.text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate());
+  const words = v_flex17().min_w(SPACE.s0).gap(SPACE.s2).child(titleZone.font_family(HEADING_FONT).text_size(TEXT_SIZE.title).text_color(t.text)).child(textZone.text_size(TEXT_SIZE.body).text_color(t.textMuted).whitespace_normal());
   if (isStacked) {
     return v_flex17().size_full().justify_center().gap(SPACE.s6).child(words).child(rangeZone);
   }
@@ -45101,7 +45131,9 @@ function sinceLayout(zones) {
 function tileLayout(zones) {
   const { t, width, height, ruleColor } = zones;
   return v_flex17().w(width).h(height).overflow_hidden().child(div31().w_full().h(RULE.strong).flex_none().bg(ruleColor)).child(
-    v_flex17().w_full().flex_1().justify_center().gap(SPACE.s3).px(SPACE.s12).child(zones.captionZone.text_size(TEXT_SIZE.compact).text_color(t.textMuted)).child(zones.valueZone).child(zones.detailZone.w_full().text_size(TEXT_SIZE.compact).text_color(t.text).truncate()).child(
+    v_flex17().w_full().flex_1().justify_center().gap(SPACE.s3).px(TILE_PAD_X).child(zones.captionZone.text_size(TEXT_SIZE.compact).text_color(t.textMuted)).child(zones.valueZone).child(
+      zones.detailZone.w_full().text_size(TEXT_SIZE.compact).text_color(t.text).whitespace_normal()
+    ).child(
       zones.periodZone.w_full().text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate()
     )
   );
@@ -45127,24 +45159,29 @@ function entryLayout(zones) {
 }
 
 // src/mods/simian-space/views/events/activity/metrics.ts
-var TAIL_BESIDE_MIN_W = 700;
+var HEAD_BESIDE_MIN_W = 700;
 var TILES_IN_A_ROW_MIN_W = 860;
 var WIDE_HEAD_MIN_W = 900;
-var NARROW_HEAD_W = 144;
-var NARROW_TRACK_MIN_W = 202;
+var HEAD_LINE_H = 22;
+var TRACK_H = 48;
 var SHORT_BUTTON_MAX_W = 480;
 var SINCE_ON_ONE_LINE_MIN_W = 560;
+var TILE_ONE_LINE_MIN_W = 276;
 var LEGEND_COLUMN_W = 136;
 var LEGEND_ITEM_H = 20;
 var LEGEND_PAD_W = 2 * SPACE.s8 + SPACE.s4;
 function activityMetrics(canvasWidth, legendItems) {
-  const isWide = canvasWidth >= TAIL_BESIDE_MIN_W;
+  const isWide = canvasWidth >= HEAD_BESIDE_MIN_W;
   const padX = isWide ? SPACE.s24 : SPACE.s8;
   const contentWidth = Math.max(0, Math.floor(canvasWidth) - 2 * padX);
-  const panelPadX = isWide ? SPACE.s12 : SPACE.s6;
+  const panelPadX = SPACE.s12;
   const chartWidth = contentWidth - 2 * panelPadX;
   const tileColumns = canvasWidth >= TILES_IN_A_ROW_MIN_W ? 4 : 2;
   const tileGap = isWide ? SPACE.s12 : SPACE.s8;
+  const tileWidth = Math.floor((contentWidth - (tileColumns - 1) * tileGap) / tileColumns);
+  const tileDetailLines = tileWidth < TILE_ONE_LINE_MIN_W ? 2 : 1;
+  const headHeight = isWide ? 0 : HEAD_LINE_H;
+  const isSinceStacked = canvasWidth < SINCE_ON_ONE_LINE_MIN_W;
   const legendColumns = Math.max(1, Math.floor((chartWidth - LEGEND_PAD_W) / LEGEND_COLUMN_W));
   const legendRows2 = Math.ceil(legendItems / legendColumns);
   return {
@@ -45152,23 +45189,23 @@ function activityMetrics(canvasWidth, legendItems) {
     contentWidth,
     panelPadX,
     chartWidth,
-    headWidth: canvasWidth >= WIDE_HEAD_MIN_W ? 208 : isWide ? 172 : narrowHeadWidth(chartWidth),
+    headWidth: canvasWidth >= WIDE_HEAD_MIN_W ? 208 : isWide ? 172 : 0,
     tailWidth: isWide ? 148 : 0,
-    laneHeight: 48,
+    headHeight,
+    laneHeight: headHeight + TRACK_H,
     planetSize: isWide ? SPACE.s28 : SPACE.s18,
     tileColumns,
     tileGap,
-    tileWidth: Math.floor((contentWidth - (tileColumns - 1) * tileGap) / tileColumns),
-    tileHeight: 106,
-    isSinceStacked: canvasWidth < SINCE_ON_ONE_LINE_MIN_W,
+    tileWidth,
+    tileHeight: tileDetailLines === 2 ? 118 : 106,
+    tileDetailLines,
+    isSinceStacked,
+    sinceHeight: isSinceStacked ? 114 : 64,
     areButtonsShort: canvasWidth < SHORT_BUTTON_MAX_W,
     legendColumnWidth: Math.floor((chartWidth - LEGEND_PAD_W) / legendColumns),
     legendHeight: legendRows2 * LEGEND_ITEM_H,
     timeWidth: isWide ? 60 : 44
   };
-}
-function narrowHeadWidth(chartWidth) {
-  return Math.max(0, Math.min(NARROW_HEAD_W, chartWidth - NARROW_TRACK_MIN_W));
 }
 
 // src/mods/simian-space/views/events/activity/parts/entry-row.ts
@@ -45515,11 +45552,11 @@ function renderLaneHead(props2) {
 }
 function renderLaneTail(t, text3, options) {
   const { isAlert, isBeside } = options;
-  const value = div35().text_color(isAlert ? t.attentionBeacon : t.text).truncate();
+  const value = div35().text_color(isAlert ? t.attentionBeacon : t.text);
   if (!isBeside) {
-    return value.w_full().text_size(TEXT_SIZE.caption).child(text3.short ?? `${text3.value} · ${text3.detail}`);
+    return value.whitespace_nowrap().text_size(TEXT_SIZE.caption).child(text3.short ?? `${text3.value} · ${text3.detail}`);
   }
-  return v_flex19().w_full().min_w(SPACE.s0).pl(SPACE.s12).child(value.text_size(TEXT_SIZE.bodyLg).font_semibold().child(text3.value)).child(div35().text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child(text3.detail));
+  return v_flex19().w_full().min_w(SPACE.s0).pl(SPACE.s12).child(value.truncate().text_size(TEXT_SIZE.bodyLg).font_semibold().child(text3.value)).child(div35().text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child(text3.detail));
 }
 function laneSubtitle(lane, body) {
   if ("factoryId" in lane) return null;
@@ -45539,7 +45576,7 @@ var TILE_ICONS = {
 function renderActivityTile(props2) {
   const { kit, text: text3, width, height, stills } = props2;
   const make = () => tileContent(props2);
-  const parts = [kit.tokens, width, height, ...Object.values(text3)];
+  const parts = [kit.tokens, width, height, props2.detailLines, ...Object.values(text3)];
   const content = stills?.draw(text3.kind, parts, make) ?? make();
   const number = `${text3.atLeast ? "at least " : ""}${text3.headline} ${text3.noun}`.trim();
   return renderButton(kit, {
@@ -45551,26 +45588,31 @@ function renderActivityTile(props2) {
     onPress: props2.onPress
   }).w(width).h(height).p(SPACE.s0).overflow_hidden();
 }
-function tileContent({ t, kit, text: text3, width, height }) {
+function tileContent(props2) {
+  const { t, kit, text: text3, width, height, detailLines } = props2;
   const color2 = tileColor(text3, kit);
+  const perLine = charsPerLine(width - 2 * TILE_PAD_X, TEXT_SIZE.compact);
   return tileLayout({
     t,
     width,
     height,
     ruleColor: color2,
     captionZone: h_flex22().items_center().gap(SPACE.s6).child(svg15(TILE_ICONS[text3.kind]).size(ICON_SIZE.xs).flex_none().text_color(color2)).child(text3.title),
-    valueZone: tileValue(t, text3),
-    detailZone: div36().child(text3.detail),
+    valueZone: tileValue(t, text3, width - 2 * TILE_PAD_X),
+    detailZone: div36().child(cutToLines(text3.detail, perLine, detailLines)),
     periodZone: div36().child(text3.period)
   });
 }
-function tileValue(t, text3) {
+function tileValue(t, text3, width) {
+  const fullUnit = text3.atLeast ? `at least ${text3.noun}` : text3.noun;
+  const isWhole3 = textWidth(fullUnit, TEXT_SIZE.compact) + textWidth(text3.headline, TEXT_SIZE.displayLg) + 2 * SPACE.s5 <= width;
+  const noun = isWhole3 ? text3.noun : text3.shortNoun ?? text3.noun;
   const hasNumber = text3.noun.length > 0;
   const small = (words, color2) => div36().flex_none().text_size(TEXT_SIZE.compact).text_color(color2).child(words);
   return h_flex22().items_end().gap(SPACE.s5).text_color(t.text).children([
     ...text3.atLeast ? [small("at least", t.textMuted)] : [],
     div36().font_family(HEADING_FONT).font_semibold().text_size(hasNumber ? TEXT_SIZE.displayLg : TEXT_SIZE.titleSm).child(text3.headline),
-    ...hasNumber ? [small(text3.noun, t.textMuted)] : []
+    ...hasNumber ? [small(noun, t.textMuted)] : []
   ]);
 }
 function tileColor(text3, kit) {
@@ -45697,7 +45739,8 @@ function chartSize(m) {
     width: m.chartWidth,
     headWidth: m.headWidth,
     tailWidth: m.tailWidth,
-    laneHeight: m.laneHeight
+    laneHeight: m.laneHeight,
+    headHeight: m.headHeight
   };
 }
 function mountChart({ kit, state, scroll, nowMs, actions: actions2, pictures }, content, m) {
@@ -45892,6 +45935,7 @@ function renderTiles(d) {
         text: text3,
         width: m.tileWidth,
         height: m.tileHeight,
+        detailLines: m.tileDetailLines,
         stills,
         selected: state.evidence?.kind === text3.kind,
         onPress: () => press(text3.kind)
@@ -49513,12 +49557,12 @@ function chooseReadingRows(count, capacity, keep2) {
   return ranks;
 }
 function besideCandidates(request, area) {
-  const { id, endX, endY, nameWidth: nameWidth2, valueWidth: valueWidth2, markRoom: markRoom2 } = request;
+  const { id, endX, endY, nameWidth: nameWidth3, valueWidth: valueWidth2, markRoom: markRoom2 } = request;
   if (request.clipped) return [];
-  const right = endX + markRoom2 + nameWidth2 + valueWidth2;
+  const right = endX + markRoom2 + nameWidth3 + valueWidth2;
   if (area.overflow === "column" && right > area.right) return [];
   const candidates = [];
-  const width = nameWidth2 + valueWidth2;
+  const width = nameWidth3 + valueWidth2;
   const after = endX + markRoom2;
   const fits = (side, left, centre) => {
     const half = area.rowHeight / 2;
@@ -49531,8 +49575,8 @@ function besideCandidates(request, area) {
   fits("after", after, endY);
   if (area.overflow === "inside" && valueWidth2 > 0 && after + valueWidth2 <= area.right) {
     const nameRight = endX - markRoom2;
-    const left = nameRight - nameWidth2;
-    const lineTop = request.topBetween(left, nameRight - nameWidth2 * NEAR_MARK_SHARE);
+    const left = nameRight - nameWidth3;
+    const lineTop = request.topBetween(left, nameRight - nameWidth3 * NEAR_MARK_SHARE);
     if (left >= 0 && lineTop >= endY + area.rowHeight / 2) {
       candidates.push({
         id,
@@ -56936,7 +56980,7 @@ import { h_flex as h_flex55, v_flex as v_flex46 } from "gpui-base";
 function moonLine(t, parent, moons, height, zone, selected, picture, choose, zoom) {
   const slots = Math.max(1, Math.floor(height / 24));
   const count = moons.length > slots ? slots - 1 : moons.length;
-  const line = v_flex46().w(26).flex_none().items_center();
+  const line = v_flex46().w(MOON_LINE_W).flex_none().items_center();
   for (const moon of orderedMoons(moons).slice(0, count)) {
     const id = zone === "tree" ? `tree-moon-${moon.id}` : `${zone}-moon-link-${moon.id}`;
     const status = STATUS_PRESENTATION[moon.status];
@@ -60281,7 +60325,15 @@ function computeCanvasBudget(viewportWidth, viewportHeight, inspectorOpen, panel
   const inspectorWidth = inspectorOpen && !narrowWindow ? panelInspectorWidth : 0;
   const canvasWidth = Math.max(CANVAS_MIN_W, viewportWidth - railWidth - inspectorWidth);
   const canvasHeight = Math.max(240, viewportHeight - TOP_BAR_H - BOTTOM_BAR_H);
-  return { narrowWindow, headerRoom, railWidth, inspectorWidth, canvasWidth, canvasHeight };
+  return {
+    windowWidth: viewportWidth,
+    narrowWindow,
+    headerRoom,
+    railWidth,
+    inspectorWidth,
+    canvasWidth,
+    canvasHeight
+  };
 }
 function workspaceLayout(zones) {
   const { t, narrowWindow, inspectorWidth, inspectorZone } = zones;
@@ -77073,6 +77125,7 @@ function buildShellProps(frame3, options) {
     narrowWindow: frame3.budget.narrowWindow,
     headerRoom: frame3.budget.headerRoom,
     compactMap: frame3.budget.railWidth === MAP_RAIL_W,
+    windowWidth: frame3.budget.windowWidth,
     inspectorOpen,
     replayEventId: frame3.nav.replayEventId,
     reducedMotion: frame3.nav.reducedMotion,
@@ -77596,7 +77649,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "59d2a2cf2815f960" : "source";
+var BUILD_MARK = true ? "409dd3f76d780012" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -78968,6 +79021,7 @@ function traffic(p, marks) {
 
 // src/mods/simian-space/views/atlas/index.ts
 var SUN_AREA = 32;
+var NAME_EDGE = 8;
 var AtlasView = class {
   hints = /* @__PURE__ */ new Map();
   lastCamera = "";
@@ -79195,7 +79249,7 @@ var AtlasView = class {
       if (!(urgent || selected || failed || mark.endpoint) && site.target.kind === "body" && radius2 < 5 && candidates.length > 40)
         continue;
       const w = Math.min(
-        p.canvasWidth - 8,
+        p.canvasWidth - 2 * NAME_EDGE,
         machine ? MACHINE_NAME_W : Math.min(210, Math.max(64, site.name.length * 8 + (urgent || failed ? 36 : 18)))
       );
       const h = machine ? 43 : 22;
@@ -79209,7 +79263,7 @@ var AtlasView = class {
         const offset = gap2 + (slot < 4 ? 0 : Math.floor((slot - 2) / 2) * (h + 4));
         const top = side ? y - h / 2 : slot % 2 === 0 ? y + offset : y - offset - h;
         if (top < 4 || top + h > p.canvasHeight - 4) continue;
-        const center2 = Math.min(p.canvasWidth - 4 - w / 2, Math.max(w / 2 + 4, cx));
+        const center2 = Math.min(p.canvasWidth - NAME_EDGE - w / 2, Math.max(w / 2 + NAME_EDGE, cx));
         for (const r of occupied) {
           if (top < r.y + r.h + 2 && top + h > r.y - 2 && Math.abs(r.x - center2) < (w + r.w) / 2 + 3)
             continue slots;
@@ -79736,6 +79790,7 @@ function renderCrumbItem(t, item, index) {
 
 // src/mods/simian-space/views/tree/branches.ts
 var TREE_MIN_ZOOM = 0.48;
+var EDGE2 = 4;
 var Branches = class {
   style;
   cache = null;
@@ -79833,21 +79888,37 @@ function pathFor(forest, target, index) {
 }
 function frameFor(forest, node, width, height) {
   const fit = Math.min(1, width / forest.expandedWidth, height / forest.height);
-  const zoom = fit >= 0.65 ? fit : Math.max(TREE_MIN_ZOOM, Math.min(1, width / forest.expandedWidth));
+  const zoom = fit >= 0.65 ? fit : Math.max(TREE_MIN_ZOOM, Math.min(1, (width - 2 * EDGE2) / forest.expandedWidth));
   const center2 = (room, extent, focus2) => {
     const spare = room - extent * zoom;
     return spare >= 0 ? spare / 2 : Math.max(spare, Math.min(0, room / 2 - focus2 * zoom));
   };
+  const x = center2(width, forest.expandedWidth, node.x + node.w / 2);
   return {
-    x: center2(width, forest.expandedWidth, node.x + node.w / 2),
+    x: forest.polar ? x : wholeColumn(forest, node, x, zoom),
     y: center2(height, forest.height, node.y),
     zoom
   };
+}
+function wholeColumn(forest, node, x, zoom) {
+  const columns = forest.roots.flatMap((root) => [
+    root,
+    ...root.children.flatMap((system) => [system, ...system.children])
+  ]);
+  const isCut = columns.some((item) => x + item.x * zoom < 0 && x + (item.x + item.w) * zoom > 0);
+  if (!isCut) return x;
+  const first = Math.min(
+    node.x,
+    ...columns.filter((item) => x + item.x * zoom >= 0).map((item) => item.x)
+  );
+  return EDGE2 - first * zoom;
 }
 
 // src/mods/simian-space/views/tree/tile.ts
 import { h_flex as h_flex102, v_flex as v_flex94 } from "gpui-base";
 import { div as div150, image as image17, svg as svg37 } from "gpui-kit";
+var DISK_W = 68;
+var VIEW_SLOT_W = 24;
 function title(node) {
   if (node.kind === "machine") return node.value.displayName;
   if (node.kind === "system") return node.value.name;
@@ -79902,7 +79973,7 @@ function tile(p, node, selected, actions2) {
 function viewSlot(p, node, actions2) {
   const labeled = p.camera.zoom >= 1;
   const vertical = labeled && node.kind === "system";
-  const width = vertical ? 32 : labeled ? 46 : 24;
+  const width = vertical ? 32 : labeled ? 46 : VIEW_SLOT_W;
   const height = vertical ? 30 : 24;
   if (!actions2.hovered) return div150().w(width).h(height).flex_none();
   const view = button2(p.t, {
@@ -79984,7 +80055,8 @@ function parentCard(root, p, node, z, name, actions2) {
     div150().w(size2).flex_none().flex().items_center().justify_center().child(image17(source).size(folded ? Math.min(size2, (compact ? 21 : 30) * z) : size2))
   ).child(text3);
   const sideView = folded && compact;
-  if (!(machine || sideView)) header.child(viewSlot(p, node, actions2));
+  if (!(machine || sideView || compact && !actions2.hovered))
+    header.child(viewSlot(p, node, actions2));
   stack.child(header);
   if (folded) stack.child(preview(p, node, z, sideView ? 24 : 0));
   label3.child(stack);
@@ -80079,10 +80151,14 @@ function planet(root, p, node, z, name, actions2) {
   const diameter = Math.round(52 * z * Math.min(1, modelScale(parent)));
   const disk = p.planet(parent, diameter, helpers);
   const content = h_flex102().size_full().items_center().pr(SPACE.s4).child(
-    h_flex102().w(68 * z).flex_none().items_center().justify_center().child(disk)
+    h_flex102().w(DISK_W * z).flex_none().items_center().justify_center().child(disk)
   );
   const info = v_flex94().min_w(SPACE.s0).flex_1().justify_center().py(SPACE.s6 * z);
   const line = Math.max(10, 14 * z);
+  const isViewBeside = z < 0.8 && actions2.hovered;
+  const wordsW = (node.w - DISK_W) * z - SPACE.s4 - (isViewBeside ? VIEW_SLOT_W : 0) - (helpers.length ? MOON_LINE_W : 0);
+  const stateSize = Math.max(TEXT_SIZE.tiny, TEXT_SIZE.body * z);
+  const isStateWhole = textWidth(`${state} ${elapsed}`, stateSize) + iconAt(stateSize) + SPACE.s3 <= wordsW;
   const header = h_flex102().gap(SPACE.s2).w_full().items_center().child(
     div150().flex_1().min_w(SPACE.s0).truncate().text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.bodyLg * z)).line_height(`${line}px`).child(
       iconWord({
@@ -80116,7 +80192,8 @@ function planet(root, p, node, z, name, actions2) {
     h_flex102().w_full().items_center().justify_between().text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.body * z)).line_height(`${line}px`).child(
       iconWord({
         icon: status.icon,
-        word: state,
+        word: isStateWhole ? state : "",
+        ...isStateWhole ? {} : { spoken: state },
         color: lastKnown ? t.textMuted : toneColor(t, status.tone),
         size: iconAt(TEXT_SIZE.body * z),
         gap: SPACE.s3
@@ -80169,7 +80246,7 @@ function planet(root, p, node, z, name, actions2) {
     }
   }
   content.child(info);
-  if (z < 0.8) content.child(viewSlot(p, node, actions2));
+  if (isViewBeside) content.child(viewSlot(p, node, actions2));
   if (helpers.length) {
     content.child(
       moonLine(
@@ -80352,7 +80429,8 @@ function jumps(canvas, p, forest) {
 }
 function frame2(p, forest, node, cx) {
   const room = p.canvasWidth - (p.overlayWidth ?? 0);
-  const reserve = p.camera.fitInset ?? 0;
+  const inset = p.camera.fitInset ?? 0;
+  const reserve = room - inset < forest.expandedWidth * TREE_MIN_ZOOM ? 0 : inset;
   const { x, y, zoom } = frameFor(forest, node, Math.max(1, room - reserve), p.canvasHeight);
   p.camera.set(x, y, zoom, p.reducedMotion ? void 0 : cx);
 }
@@ -80484,7 +80562,7 @@ function spatialStage(p, controls, mode, change, scene, layout) {
     return scene.relative().overflow_hidden();
   const room = p.canvasWidth - (p.overlayWidth ?? 0);
   const tiny = mode === "tree" && room < 340;
-  const toolbar2 = h_flex104().w_full().flex_none().items_center().gap(tiny ? 1 : SPACE.s3).px(tiny ? 1 : SPACE.s6).h(40).bg(t.scrimSoft);
+  const toolbar2 = h_flex104().w_full().flex_none().items_center().gap(tiny ? 1 : SPACE.s3).px(SPACE.s6).h(40).bg(t.scrimSoft);
   if (mode !== "tree")
     for (const k of ["atlas", "cards"])
       toolbar2.child(
@@ -82556,6 +82634,56 @@ function enterKeyboardState(rawState, defaultTab, path, nonEmptyStops) {
   return { state: rawState, effect: { kind: "none" } };
 }
 
+// src/mods/simian-space/views/shell/footer-events.ts
+var FOOTER = {
+  padX: SPACE.s14,
+  gap: SPACE.s12,
+  badgeGap: SPACE.s8,
+  eventGap: SPACE.s6,
+  controlGap: SPACE.s6,
+  motionWidth: 64,
+  clockPadLeft: SPACE.s4
+};
+var NAME_MAX_W = 140;
+var NAME_MIN_W = 56;
+var LIMIT = 6;
+var SIGN_W = 2 * SPACE.s8 + ICON_SIZE.xs + SPACE.s6 + 2 * RULE.hairline;
+function footerEvents(input) {
+  const { eventsDesc } = input.index;
+  const room = (input.windowWidth ?? Number.POSITIVE_INFINITY) - controlsWidth(input);
+  let used = 0;
+  let count = 0;
+  for (const event of eventsDesc.slice(0, LIMIT)) {
+    used += SIGN_W + nameWidth2(event) + (count > 0 ? FOOTER.eventGap : 0);
+    if (used > room) break;
+    count += 1;
+  }
+  const nameRoom = Math.floor(Math.min(NAME_MAX_W, room - SIGN_W));
+  return {
+    events: recentEventsAsc(eventsDesc, Math.max(1, count)),
+    nameMaxWidth: count > 0 ? NAME_MAX_W : nameRoom >= NAME_MIN_W ? nameRoom : 0
+  };
+}
+function footerBadgeLabel(input) {
+  const { index, replayEventId, modePresentation } = input;
+  if (replayEventId === null) return modePresentation.modeBadgeLabel;
+  const atMs = index.eventById.get(replayEventId)?.atMs ?? null;
+  return atMs === null ? "INSPECTING EVENT" : `INSPECTING EVENT · ${formatClock(atMs)}`;
+}
+function controlsWidth(input) {
+  const wayBack2 = input.replayEventId === null ? 0 : FOOTER.badgeGap + iconWordWidth(input.modePresentation.returnFromEventLabel);
+  const clock2 = FOOTER.clockPadLeft + textWidth(formatClock(0), TEXT_SIZE.compact);
+  const controls = FOOTER.motionWidth + clock2 + CONTROL.iconButtonSize + 2 * FOOTER.controlGap;
+  const margins = 2 * (FOOTER.padX + FOOTER.gap);
+  return margins + iconWordWidth(footerBadgeLabel(input)) + wayBack2 + controls;
+}
+function iconWordWidth(word) {
+  return 2 * (SPACE.s8 + RULE.hairline) + ICON_SIZE.sm + SPACE.s5 + textWidth(word, TEXT_SIZE.compact);
+}
+function nameWidth2(event) {
+  return Math.min(NAME_MAX_W, textWidth(formatEventTitle(event), TEXT_SIZE.compact));
+}
+
 // src/mods/simian-space/runtime/key-bindings.ts
 var BOUND_KEY = "simianSpaceKeysBound";
 function bindKeysOnce(engine, bindings, cx) {
@@ -82732,6 +82860,12 @@ var FocusController = class {
       replayEventId: nav.replayEventId,
       actionNotice: this.deps.getActionNotice(),
       modePresentation,
+      footerEvents: footerEvents({
+        index,
+        replayEventId: nav.replayEventId,
+        modePresentation,
+        windowWidth: budget.windowWidth
+      }).events,
       railWidth: budget.railWidth,
       compactMap: budget.railWidth === MAP_RAIL_W,
       canvasWidth: budget.canvasWidth,
@@ -93028,7 +93162,7 @@ import { appHome as appHome9, checking as checking22, readTextFile as readTextFi
 import { join as join7 } from "path";
 var ROOT = "data/simian-space/skies";
 var LOOKS_ROOT = "data/simian-space/looks";
-var LIMIT = 16;
+var LIMIT2 = 16;
 var OWNED = /^sky-\d+-[0-9a-f]{1,8}-[0-9a-f]{1,8}\.svg$/;
 var PlaceSkyStore = class {
   files = /* @__PURE__ */ new Set();
@@ -93128,7 +93262,7 @@ var PlaceSkyStore = class {
     this.files.delete(name);
     this.files.add(name);
     for (const file2 of this.files) {
-      if (this.files.size <= LIMIT) break;
+      if (this.files.size <= LIMIT2) break;
       if (!current()) return null;
       await unlink4(join7(dir, file2));
       this.files.delete(file2);
@@ -96646,9 +96780,6 @@ function dot(t, options) {
 }
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
-var MOTION_TOGGLE_W = 64;
-var EVENT_PIP_MAX_W = 140;
-var FOOTER_EVENT_LIMIT = 6;
 function renderActionNoticeBar(t, message, onDismiss, focused = false) {
   return alert2(t, {
     id: "action-notice-bar",
@@ -96667,22 +96798,20 @@ function renderActionNoticeBar(t, message, onDismiss, focused = false) {
   });
 }
 function renderBottomBar(props2) {
-  const { t, index, replayEventId } = props2;
+  const { t, replayEventId } = props2;
   const focusedId = props2.focusedMemberId ?? null;
-  const replayEvent = replayEventId !== null ? index.eventById.get(replayEventId) ?? null : null;
   const isInspectingEvent = replayEventId !== null;
-  return h_flex108().w_full().h(BOTTOM_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId)).child(renderTimelineStrip(props2, focusedId)).child(renderFooterControls(props2, focusedId));
+  return h_flex108().w_full().h(BOTTOM_BAR_H).flex_none().px(FOOTER.padX).gap(FOOTER.gap).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(renderObservationBadge(props2, isInspectingEvent, focusedId)).child(renderTimelineStrip(props2, focusedId)).child(renderFooterControls(props2, focusedId));
 }
-function renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId) {
+function renderObservationBadge(props2, isInspectingEvent, focusedId) {
   const { t, modePresentation, handlers } = props2;
-  const badgeLabel = isInspectingEvent ? replayEvent !== null && replayEvent.atMs !== null ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}` : "INSPECTING EVENT" : modePresentation.modeBadgeLabel;
-  return h_flex108().items_center().gap(SPACE.s8).flex_none().child(
+  return h_flex108().items_center().gap(FOOTER.badgeGap).flex_none().child(
     badge2(t, {
       tone: isInspectingEvent ? "indigo" : "success",
       variant: isInspectingEvent ? "solid" : "subtle",
       size: "bar",
       icon: isInspectingEvent ? ICONS.replay : ICONS.live,
-      label: badgeLabel
+      label: footerBadgeLabel(props2)
     })
   ).when(
     isInspectingEvent,
@@ -96703,10 +96832,10 @@ function renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedI
   );
 }
 function renderTimelineStrip(props2, focusedId) {
-  const { t, index, modePresentation } = props2;
-  const footerEvents = recentEventsAsc(index.eventsDesc, FOOTER_EVENT_LIMIT);
-  return h_flex108().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s6).overflow_hidden().children(
-    footerEvents.length > 0 ? footerEvents.map((ev) => renderTimelinePip(props2, ev, focusedId)) : [
+  const { t, modePresentation } = props2;
+  const { events, nameMaxWidth } = footerEvents(props2);
+  return h_flex108().flex_1().min_w(SPACE.s0).items_center().gap(FOOTER.eventGap).overflow_hidden().children(
+    events.length > 0 ? events.map((ev) => renderTimelinePip(props2, ev, nameMaxWidth, focusedId)) : [
       emptyState2(t, {
         variant: "inline",
         tone: "dim",
@@ -96716,7 +96845,7 @@ function renderTimelineStrip(props2, focusedId) {
     ]
   );
 }
-function renderTimelinePip(props2, ev, focusedId) {
+function renderTimelinePip(props2, ev, nameMaxWidth, focusedId) {
   const { t, index, replayEventId, modePresentation, handlers } = props2;
   const selected = replayEventId === ev.id;
   const eventTitle = formatEventTitle(ev);
@@ -96733,7 +96862,7 @@ function renderTimelinePip(props2, ev, focusedId) {
     focused: focusedId === id,
     tooltip: ev.atMs !== null ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}` : `${modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
     leadingZone: icon === null ? dot(t, { tone: "muted", hollow: true }) : svg39(icon).size(ICON_SIZE.xs).flex_none().text_color(toneColor(t, ink)).accessibility_label(label3),
-    trailingZone: div163().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle),
+    ...nameMaxWidth > 0 ? { trailingZone: div163().max_w(nameMaxWidth).truncate().child(eventTitle) } : {},
     onClick: (cx) => handlers.onSelectReplayEvent(ev.id, cx)
   });
 }
@@ -96750,20 +96879,20 @@ function renderFooterControls(props2, focusedId) {
     focusedId === ABOUT_TRIGGER_ID,
     "button"
   );
-  return h_flex108().items_center().gap(SPACE.s6).flex_none().child(
+  return h_flex108().items_center().gap(FOOTER.controlGap).flex_none().child(
     toggleChip(t, {
       id: "toggle-reduced-motion",
       label: reducedMotion ? "Static" : "Motion",
       active: reducedMotion,
       size: "sm-plain",
       tone: "cyan-dim",
-      width: MOTION_TOGGLE_W,
+      width: FOOTER.motionWidth,
       focused: focusedId === "toggle-reduced-motion",
       tooltip: "Toggle static alternative to motion (M)",
       onClick: (cx) => handlers.onToggleReducedMotion(cx)
     })
   ).child(
-    div163().pl(SPACE.s4).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
+    div163().pl(FOOTER.clockPadLeft).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
   ).child(aboutBtn);
 }
 

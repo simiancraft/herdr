@@ -250,6 +250,7 @@ function chartSize(m: ActivityMetrics): ChartFrame['size'] {
     headWidth: m.headWidth,
     tailWidth: m.tailWidth,
     laneHeight: m.laneHeight,
+    headHeight: m.headHeight,
   };
 }
 
@@ -471,6 +472,7 @@ function renderTiles(d: Drawing): NativeElement {
         text,
         width: m.tileWidth,
         height: m.tileHeight,
+        detailLines: m.tileDetailLines,
         stills,
         selected: state.evidence?.kind === text.kind,
         onPress: () => press(text.kind),

@@ -15,7 +15,7 @@ export interface LaneHeadProps {
   readonly body: Body | null;
   readonly worlds: WorldPictures | undefined;
   readonly planetSize: number;
-  /** False where the tail stands under the name. */
+  /** False where name and tail share one line over the track. */
   readonly hasSubtitle: boolean;
 }
 
@@ -63,19 +63,17 @@ export function renderLaneHead(props: LaneHeadProps): NativeElement {
     );
 }
 
-/** What a lane comes to: a value and one detail; on one line where it stands under the name. */
+/** What a lane comes to: a value and one detail; on one line where the name stands beside it. */
 export function renderLaneTail(
   t: UiTokens,
   text: ActivityTailText,
   options: { readonly isAlert: boolean; readonly isBeside: boolean },
 ): NativeElement {
   const { isAlert, isBeside } = options;
-  const value = div()
-    .text_color(isAlert ? t.attentionBeacon : t.text)
-    .truncate();
+  const value = div().text_color(isAlert ? t.attentionBeacon : t.text);
   if (!isBeside) {
     return value
-      .w_full()
+      .whitespace_nowrap()
       .text_size(TEXT_SIZE.caption)
       .child(text.short ?? `${text.value} · ${text.detail}`);
   }
@@ -83,7 +81,7 @@ export function renderLaneTail(
     .w_full()
     .min_w(SPACE.s0)
     .pl(SPACE.s12)
-    .child(value.text_size(TEXT_SIZE.bodyLg).font_semibold().child(text.value))
+    .child(value.truncate().text_size(TEXT_SIZE.bodyLg).font_semibold().child(text.value))
     .child(div().text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child(text.detail));
 }
 

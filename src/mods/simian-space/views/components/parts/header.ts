@@ -58,6 +58,8 @@ export function renderComponentsHeader(props: ComponentsHeaderProps): NativeElem
         .child(displayTitle('Simian Herdr UI', 16, t.colors.foreground))
         .child(
           div()
+            .min_w(t.space.s0)
+            .whitespace_normal()
             .text_size(t.fontSize.sm)
             .text_color(t.colors.soft)
             .child(

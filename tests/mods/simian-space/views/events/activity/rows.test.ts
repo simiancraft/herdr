@@ -141,10 +141,11 @@ describe('views/events/activity/rows: the page', () => {
   });
 
   test('tiles in two lines take two heights', () => {
-    const wide = pageRowHeight({ kind: 'tiles' }, activityMetrics(1100, 10), 20);
-    const narrow = pageRowHeight({ kind: 'tiles' }, activityMetrics(700, 10), 20);
-    expect(narrow - wide).toBe(
-      activityMetrics(700, 10).tileHeight + activityMetrics(700, 10).tileGap,
+    const between = (m: ReturnType<typeof activityMetrics>) =>
+      pageRowHeight({ kind: 'tiles' }, m, 20) - m.tileHeight;
+    const narrow = activityMetrics(700, 10);
+    expect(between(narrow) - between(activityMetrics(1100, 10))).toBe(
+      narrow.tileHeight + narrow.tileGap,
     );
   });
 });
