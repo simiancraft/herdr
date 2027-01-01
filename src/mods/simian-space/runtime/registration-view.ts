@@ -1,5 +1,5 @@
-import { h_flex, type InputState, v_flex } from 'gpui-base';
-import { type Context, div, image, type NativeElement } from 'gpui-kit';
+import { type InputState, v_flex } from 'gpui-base';
+import { type Context, div, type NativeElement } from 'gpui-kit';
 import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { renderAlertDialog } from '../../../lib/simian-herdr-ui/components/alert-dialog/alert-dialog.ts';
 import { renderCard } from '../../../lib/simian-herdr-ui/components/card/card.ts';
@@ -9,21 +9,18 @@ import { SIMIAN_SPACE_SKIN } from '../../../lib/simian-herdr-ui/skins/simian-spa
 import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { ART } from '../model/assets.ts';
 import { parseBoardUrl, parseRepositoryAddress } from '../model/board-url.ts';
-import { formatAgeAgo } from '../model/format/time.ts';
 import type { SimianSpaceSnapshot } from '../model/types.ts';
-import { alert } from '../ui/alert.ts';
 import { button } from '../ui/button.ts';
 import { card as surface } from '../ui/card.ts';
 import { textInput } from '../ui/input.ts';
 import { scrollArea } from '../ui/scroll-area.ts';
-import { RULE, SPACE, type UiTokens } from '../ui/tokens.ts';
+import { SPACE, type UiTokens } from '../ui/tokens.ts';
 import { collectSpaceFolders } from './board-setup/find-checkout.ts';
 import { renderRepositoryCard } from './board-setup/repository-card.ts';
-import {
-  type FactoryLooksRegistrationAdapter,
-  renderSettingsPictureThumb,
-} from './factory-looks-view.ts';
+import { factoryCardRows } from './factory-cards.ts';
+import type { FactoryLooksRegistrationAdapter } from './factory-looks-view.ts';
 import type { FactorySettings } from './factory-settings.ts';
+import { renderRegisteredFactoryCard } from './registered-factory-card.ts';
 import { registrationParts } from './registration-parts.ts';
 import { loaderHost } from './snapshot-store.ts';
 
@@ -40,7 +37,7 @@ export function renderRegistration(
   scroll?: import('gpui-base').ScrollHandle | null,
   looks?: FactoryLooksRegistrationAdapter,
 ) {
-  const { label, row, panel, action } = registrationParts(t, state.busy);
+  const { label, row, panel, action, notice } = registrationParts(t, state.busy);
   if (add || snapshot.mode !== 'demo') {
     const failed = state.registerState === 'failed' && !state.busy;
     if (failed)
@@ -110,15 +107,7 @@ export function renderRegistration(
         action('undo', 'Undo removal', (cx) => state.save({ kind: 'restore', ...undo }, cx)),
       );
     top.child(controls);
-    if (state.discoveryWarning)
-      top.child(
-        alert(t, {
-          id: 'registration-incomplete',
-          variant: 'strip',
-          tone: 'slate',
-          titleZone: label(state.discoveryWarning).flex_1().min_w(SPACE.s0),
-        }),
-      );
+    if (state.discoveryWarning) top.child(notice('incomplete', 'slate', state.discoveryWarning));
     if (state.message) top.child(label(state.message));
     const spaceFolders = collectSpaceFolders(snapshot, state.machine);
     if (state.register) {
@@ -159,20 +148,9 @@ export function renderRegistration(
         .child(form);
     }
     const provisioning = state.provisioning;
-    if (provisioning?.lastWarning) {
-      top.child(
-        alert(t, {
-          id: 'registration-provision-warning',
-          variant: 'strip',
-          tone: 'amber',
-          titleZone: label(
-            `${provisioning.lastWarning.sentence} ${provisioning.lastWarning.nextStep}`,
-          )
-            .flex_1()
-            .min_w(SPACE.s0),
-        }),
-      );
-    }
+    const warning = provisioning?.lastWarning;
+    if (warning)
+      top.child(notice('provision-warning', 'amber', `${warning.sentence} ${warning.nextStep}`));
     if (state.found.length) {
       const selected = state.found.filter((b) => b.checked);
       const picks = panel().child(label('Found boards', true));
@@ -299,111 +277,20 @@ export function renderRegistration(
       items.push(repoPanel);
     }
     const known = new Map(snapshot.factories.map((f) => [f.id, f]));
-    const columns = width >= 2 * 360 + 3 * SPACE.s12 ? 2 : 1;
-    let group = h_flex();
-    for (const [index, entry] of entries.entries()) {
-      if (index % columns === 0) {
-        group = h_flex().w_full().flex_none().items_start().gap(SPACE.s12);
-        items.push(group);
-      }
-
-      const { id, name, paused, machine } = entry;
-      const f = known.get(id);
-      const card = surface(t, {
-        id: `registration-board-${id}`,
-        surface: 'dense',
-        padding: 'md',
-        gap: 'sm',
-        minWidth: SPACE.s0,
-      }).flex_1();
-      const title = h_flex().w_full().items_center().gap(SPACE.s8);
-      const look = looks?.lookFor(id);
-      const path = look?.picture.kind === 'file' ? look.picture.path : skies?.get(id);
-      title.child(
-        looks
-          ? renderSettingsPictureThumb(t, path)
-          : (path ? image(path) : div().bg(t.cardBg)).w(88).h(52).flex_none(),
-      );
-      const cached = state.lastRead.get(id);
-      const time = f?.refreshedAtMs || cached?.time;
-      const age = time ? formatAgeAgo(time, now) : null;
-      const status = paused
-        ? 'Paused'
-        : f?.staleError
-          ? 'Could not read'
-          : age
-            ? `Read ${age}`
-            : 'Not read';
-      const rawName = label(name, true);
-      const nameNode = looks ? looks.styleName(rawName, id) : rawName;
-      title.child(
-        v_flex()
-          .min_w(SPACE.s0)
-          .flex_1()
-          .items_start()
-          .gap(SPACE.s4)
-          .child(nameNode)
-          .child(label(`${choices.get(machine) ?? machine} · ${status}`)),
-      );
-      card.child(title.tooltip(entry.url));
-      looks?.decorateCard(t, card, id);
-      const repos = (f?.summary ?? cached?.counts)?.repositories;
-      if (repos?.length) card.child(label(repos.join(' · ')));
-      const open = state.menu === id;
-      const tools = row()
-        .child(action(`check-${id}`, 'Check now', (cx) => state.check(entry, cx), !!paused))
-        .child(div().flex_1())
-        .child(
-          action(`more-${id}`, open ? 'Close ▴' : 'More ▾', (cx) => {
-            state.menu = open ? null : id;
-            cx.notify();
-          }),
-        );
-      card.child(tools);
-      if (open) {
-        const menu = v_flex()
-          .id(`registration-menu-${id}`)
-          .role('menu')
-          .w_full()
-          .gap(SPACE.s4)
-          .bg(t.panelDenseBg);
-        const command = (key: string, text: string, run: (cx: Context) => void) =>
-          button(t, {
-            id: `registration-${key}-${id}`,
-            label: text,
-            tone: key === 'remove' ? 'danger' : 'quiet',
-            align: 'start',
-            disabled: state.busy,
-            onClick: (cx) => {
-              state.menu = null;
-              run(cx);
-            },
-          })
-            .w_full()
-            .role('menu_item');
-        menu
-          .child(
-            command('pause', paused ? 'Resume' : 'Pause', (cx) =>
-              state.save({ kind: 'pause', id, paused: !paused }, cx),
-            ),
-          )
-          .child(command('rename', 'Rename', (cx) => state.edit(entry, cx)));
-        if (looks) menu.child(command('looks', 'Looks', (cx) => looks.toggleEditor(id, cx)));
-        if (machine !== state.machine)
-          menu.child(
-            command('move', `Use ${choices.get(state.machine) ?? 'chosen machine'}`, (cx) =>
-              state.save({ kind: 'machine', machine: state.machine, id }, cx),
-            ),
-          );
-        menu.child(command('remove', 'Remove', (cx) => state.save({ kind: 'remove', id }, cx)));
-        card.child(menu);
-      }
-      const editor = looks?.renderEditor(t, id, width);
-      if (editor) card.child(editor);
-      group.child(card);
-    }
-    if (entries.length % columns)
-      group.child(div().flex_1().p(SPACE.s12).border(RULE.hairline).border_color(t.transparent));
+    const cards = entries.map((entry) =>
+      renderRegisteredFactoryCard({
+        t,
+        state,
+        entry,
+        factory: known.get(entry.id),
+        machineNames: choices,
+        sky: skies?.get(entry.id),
+        now,
+        width,
+        looks,
+      }),
+    );
+    items.push(...factoryCardRows(t, cards, width));
   }
   return scrollArea({
     handle: scroll,

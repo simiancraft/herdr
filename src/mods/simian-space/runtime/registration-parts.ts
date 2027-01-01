@@ -1,9 +1,10 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { type Context, div } from 'gpui-kit';
+import { alert } from '../ui/alert.ts';
 import { button } from '../ui/button.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../ui/tokens.ts';
 
-/** The text, rows, panels, and buttons the registration screen is made of; no button works while `busy`. */
+/** The text, rows, panels, buttons, and notices the registration screen is made of; no button works while `busy`. */
 export function registrationParts(t: UiTokens, busy: boolean) {
   const label = (s: string, strong = false) =>
     div()
@@ -31,5 +32,12 @@ export function registrationParts(t: UiTokens, busy: boolean) {
       disabled: disabled || busy,
       onClick,
     });
-  return { label, row, panel, action };
+  const notice = (id: string, tone: 'slate' | 'amber', text: string) =>
+    alert(t, {
+      id: `registration-${id}`,
+      variant: 'strip',
+      tone,
+      titleZone: label(text).flex_1().min_w(SPACE.s0),
+    });
+  return { label, row, panel, action, notice };
 }

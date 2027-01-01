@@ -15,7 +15,6 @@ import {
   type RepositoryEntry,
 } from '../../model/provisioning.ts';
 import type { SimianSpaceSnapshot } from '../../model/types.ts';
-import { alert } from '../../ui/alert.ts';
 import { card as surface } from '../../ui/card.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import type { FactorySettings } from '../factory-settings.ts';
@@ -195,14 +194,13 @@ function appendStop(
   { t, state, entry }: RepositoryCard,
   { kind, sentence, nextStep, command }: ProvisionStopNotice,
 ): void {
-  const { label, action } = registrationParts(t, state.busy);
+  const { action, notice } = registrationParts(t, state.busy);
   card.child(
-    alert(t, {
-      id: `registration-repo-stop-${entry.id}`,
-      variant: 'strip',
-      tone: kind === 'unlinked-warning' ? 'amber' : 'slate',
-      titleZone: label(`${sentence} ${nextStep}`).flex_1().min_w(SPACE.s0),
-    }),
+    notice(
+      `repo-stop-${entry.id}`,
+      kind === 'unlinked-warning' ? 'amber' : 'slate',
+      `${sentence} ${nextStep}`,
+    ),
   );
   if (!command) return;
   const prov = state.provisioning;
