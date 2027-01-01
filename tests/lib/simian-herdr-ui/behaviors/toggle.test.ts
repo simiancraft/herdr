@@ -8,8 +8,8 @@ import {
   type ToggleBehaviorOptions,
   type ToggleStateSlice,
 } from '../../../../src/lib/simian-herdr-ui/behaviors/toggle.ts';
-import type { KitKeyEvent } from '../../../../src/lib/simian-herdr-ui/define-primitive.ts';
 import { createStore } from '../../../../src/lib/simian-herdr-ui/store.ts';
+import { fakeKey } from '../fake-key.ts';
 
 function makeToggleHarness<C extends CheckedValue>(initialOpts: ToggleBehaviorOptions<C>) {
   let opts = initialOpts;
@@ -26,20 +26,6 @@ function makeToggleHarness<C extends CheckedValue>(initialOpts: ToggleBehaviorOp
       opts = next;
       store.set(syncToggleState<C>(next));
     },
-  };
-}
-
-function fakeKey(key: string): KitKeyEvent {
-  let stopped = false;
-  return {
-    key,
-    keystroke: key.toLowerCase(),
-    isHeld: false,
-    modifiers: { shift: false, control: false, alt: false, platform: false },
-    stopPropagation: () => {
-      stopped = true;
-    },
-    isPropagationStopped: () => stopped,
   };
 }
 

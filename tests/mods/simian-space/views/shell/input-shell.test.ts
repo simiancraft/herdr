@@ -23,6 +23,7 @@ import type {
   Factory,
   SimianSpaceSnapshot,
 } from '../../../../../src/mods/simian-space/model/types.ts';
+import { findNodes } from '../../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -191,15 +192,6 @@ function makeBoardPayload(title = 'Live Board') {
       },
     },
   });
-}
-
-function findNodes(root: RecordedNode, pred: (n: RecordedNode) => boolean): RecordedNode[] {
-  const out: RecordedNode[] = [];
-  if (pred(root)) out.push(root);
-  for (const child of root.childNodes) {
-    out.push(...findNodes(child, pred));
-  }
-  return out;
 }
 
 describe('Input and shell behavioral tests', () => {

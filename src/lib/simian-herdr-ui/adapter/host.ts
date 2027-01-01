@@ -46,6 +46,13 @@ interface KitTextareaStateInit {
   readonly rows?: number | undefined;
 }
 
+/** The part that gets the keys from a press on another one. */
+export interface KeysTarget {
+  readonly address: string;
+  /** A text field takes the keys with its native editor, any other part with its focus handle. */
+  readonly isTextField: boolean;
+}
+
 const FOCUS_SYNC_SLEEP_MS = 8;
 const FOCUS_SYNC_MAX_WAITS = 12;
 
@@ -71,6 +78,8 @@ export interface KitHost {
   readonly focusPart: (partAddress: string, cx?: Context | AsyncContext) => void;
   /** For a press, which calls the part's `onFocus` itself. */
   readonly focusPressedPart: (partAddress: string, cx: Context) => void;
+  /** For a press on a part that is gone after it: the target gets the keys, at once and only once. */
+  readonly passKeys: (target: KeysTarget, cx: Context) => void;
   /** For renders; the focus moves after the drawing. */
   readonly requestFocus: (partAddress: string) => void;
   readonly focusEditorPart: (partAddress: string) => void;
@@ -262,6 +271,14 @@ export function createKitHost(drawing: () => Drawing | null = currentDrawing): K
     },
     focusPart: tabOrder.focusPart,
     focusPressedPart: tabOrder.focusPressedPart,
+    passKeys: (target: KeysTarget, cx: Context): void => {
+      if (!target.isTextField) {
+        tabOrder.focusPressedPart(target.address, cx);
+        return;
+      }
+      tabOrder.requestFocus(target.address);
+      tabOrder.consumePendingFocusSync(cx);
+    },
     requestFocus: tabOrder.requestFocus,
     focusEditorPart: tabOrder.focusEditorPart,
     blurPart: tabOrder.blurPart,

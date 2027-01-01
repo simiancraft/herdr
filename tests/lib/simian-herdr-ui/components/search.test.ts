@@ -119,9 +119,14 @@ describe('components/search', () => {
       expect(findNodeById(view.root(), 'lane-search-clear')).toBeNull();
       expect(findNodesBySlot(view.root(), 'keyboard-hint-keycap').length).toBe(2);
 
-      // Re-type and activate clear button via keyboard Space.
-      view.focus('lane-search-input');
-      view.pressKey('z');
+      // The field has the keys now: type on in it, and clear it with Space.
+      const field = view.host.getInputState('lane-search:input') as unknown as ReturnType<
+        typeof makeFakeInputState
+      >;
+      expect(field.focusCalls).toBe(1);
+      field.replace('z');
+      field.emit('change');
+      view.rerender();
       expect(findNodeById(view.root(), 'lane-search-clear')).not.toBeNull();
       view.focus('lane-search-clear');
       view.pressKey('Space');

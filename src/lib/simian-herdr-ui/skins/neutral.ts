@@ -13,7 +13,6 @@ import {
 } from './contract.ts';
 import { buildNeutralAlertSkin } from './neutral-alert.ts';
 import { buildNeutralAlertDialogSkin } from './neutral-alert-dialog.ts';
-import { buildNeutralAreaChartSkin } from './neutral-area-chart.ts';
 import { buildNeutralAutocompleteSkin } from './neutral-autocomplete.ts';
 import { buildNeutralAvatarSkin } from './neutral-avatar.ts';
 import { buildNeutralBadgeSkin } from './neutral-badge.ts';
@@ -177,7 +176,7 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     'image-cropper': buildNeutralImageCropperSkin,
     'lane-chart': buildNeutralLaneChartSkin,
     'line-chart': buildNeutralSeriesChartSkin,
-    'area-chart': buildNeutralAreaChartSkin,
+    'area-chart': buildNeutralSeriesChartSkin,
     'bar-chart': buildNeutralSeriesChartSkin,
     'pie-chart': buildNeutralPieChartSkin,
     'radar-chart': buildNeutralSeriesChartSkin,

@@ -9745,6 +9745,14 @@ function createKitHost(drawing = currentDrawing) {
     },
     focusPart: tabOrder.focusPart,
     focusPressedPart: tabOrder.focusPressedPart,
+    passKeys: (target, cx) => {
+      if (!target.isTextField) {
+        tabOrder.focusPressedPart(target.address, cx);
+        return;
+      }
+      tabOrder.requestFocus(target.address);
+      tabOrder.consumePendingFocusSync(cx);
+    },
     requestFocus: tabOrder.requestFocus,
     focusEditorPart: tabOrder.focusEditorPart,
     blurPart: tabOrder.blurPart,
@@ -11224,10 +11232,10 @@ function alertDialog(t) {
   });
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-area-chart.ts
+// src/lib/simian-herdr-ui/skins/neutral-series-chart.ts
 var EMPTY_MIN_HEIGHT_COMPACT = 112;
 var EMPTY_MIN_HEIGHT_REGULAR = 152;
-function buildNeutralAreaChartSkin(t) {
+function buildNeutralSeriesChartSkin(t) {
   return {
     root: {
       base: {
@@ -11294,6 +11302,23 @@ function buildNeutralAreaChartSkin(t) {
         }
       }
     },
+    legendItem: {
+      base: {
+        gap: t.space.s4,
+        alignItems: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: {
+        compact: {
+          gap: t.space.s3
+        },
+        regular: {
+          gap: t.space.s4
+        }
+      }
+    },
     tooltipSlot: {
       base: {
         width: "full",
@@ -11341,7 +11366,7 @@ function buildNeutralAreaChartSkin(t) {
 // src/lib/simian-herdr-ui/skins/simian-space/area-chart.ts
 function areaChart(t) {
   const { square, plate, label: label3, caption } = surfacePaint(t);
-  return paintParts(buildNeutralAreaChartSkin(t), {
+  return paintParts(buildNeutralSeriesChartSkin(t), {
     root: { ...plate, bg: t.colors.glass },
     plotFrame: { ...square, bg: t.colors.veil },
     tooltipSlot: label3,
@@ -11817,137 +11842,6 @@ function badge(t) {
           ...pending(t).base.pendingIndicator,
           size: t.control.iconXs,
           color: c.soft
-        }
-      }
-    }
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-series-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT2 = 112;
-var EMPTY_MIN_HEIGHT_REGULAR2 = 152;
-function buildNeutralSeriesChartSkin(t) {
-  return {
-    root: {
-      base: {
-        padding: t.space.s12,
-        gap: t.space.s8,
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm
-      },
-      densities: {
-        compact: {
-          padding: t.space.s8,
-          gap: t.space.s6
-        },
-        regular: {
-          padding: t.space.s12,
-          gap: t.space.s8
-        }
-      }
-    },
-    plotFrame: {
-      base: {
-        position: "relative",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        overflowHidden: true,
-        cursor: "pointer",
-        hover: {
-          borderColor: t.colors.edge
-        }
-      },
-      states: {
-        active: {
-          borderColor: t.colors.edge
-        },
-        focused: {
-          focusRing: {
-            frameColor: t.colors.focusRing,
-            frameWidth: t.stroke.focusFrame,
-            separatorColor: t.colors.focusSeparator,
-            separatorWidth: t.stroke.focusSeparator
-          }
-        }
-      }
-    },
-    legend: {
-      base: {
-        width: "full",
-        gap: t.space.s10,
-        alignItems: "center",
-        padding: { y: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          gap: t.space.s8,
-          padding: { y: t.space.s1 }
-        },
-        regular: {
-          gap: t.space.s10,
-          padding: { y: t.space.s2 }
-        }
-      }
-    },
-    legendItem: {
-      base: {
-        gap: t.space.s4,
-        alignItems: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          gap: t.space.s3
-        },
-        regular: {
-          gap: t.space.s4
-        }
-      }
-    },
-    tooltipSlot: {
-      base: {
-        width: "full",
-        padding: { top: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          padding: { top: t.space.s1 }
-        },
-        regular: {
-          padding: { top: t.space.s2 }
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR2,
-        padding: t.space.s16,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT2,
-          padding: t.space.s10
-        },
-        regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR2,
-          padding: t.space.s16
         }
       }
     }
@@ -17539,8 +17433,8 @@ function panel(t) {
 }
 
 // src/lib/simian-herdr-ui/skins/neutral-pie-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT3 = 112;
-var EMPTY_MIN_HEIGHT_REGULAR3 = 152;
+var EMPTY_MIN_HEIGHT_COMPACT2 = 112;
+var EMPTY_MIN_HEIGHT_REGULAR2 = 152;
 var LEGEND_MIN_WIDTH_COMPACT = 168;
 var LEGEND_MIN_WIDTH_REGULAR = 200;
 function buildNeutralPieChartSkin(t) {
@@ -17667,7 +17561,7 @@ function buildNeutralPieChartSkin(t) {
     empty: {
       base: {
         width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
+        minHeight: EMPTY_MIN_HEIGHT_REGULAR2,
         padding: t.space.s16,
         alignItems: "center",
         justifyContent: "center",
@@ -17682,11 +17576,11 @@ function buildNeutralPieChartSkin(t) {
       },
       densities: {
         compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT3,
+          minHeight: EMPTY_MIN_HEIGHT_COMPACT2,
           padding: t.space.s10
         },
         regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
+          minHeight: EMPTY_MIN_HEIGHT_REGULAR2,
           padding: t.space.s16
         }
       }
@@ -18174,8 +18068,8 @@ function radarChart(t) {
 }
 
 // src/lib/simian-herdr-ui/skins/neutral-radial-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT4 = 112;
-var EMPTY_MIN_HEIGHT_REGULAR4 = 152;
+var EMPTY_MIN_HEIGHT_COMPACT3 = 112;
+var EMPTY_MIN_HEIGHT_REGULAR3 = 152;
 var LEGEND_MIN_WIDTH_COMPACT2 = 156;
 var LEGEND_MIN_WIDTH_REGULAR2 = 180;
 function buildNeutralRadialChartSkin(t) {
@@ -18300,7 +18194,7 @@ function buildNeutralRadialChartSkin(t) {
     empty: {
       base: {
         width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR4,
+        minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
         padding: t.space.s16,
         alignItems: "center",
         justifyContent: "center",
@@ -18315,11 +18209,11 @@ function buildNeutralRadialChartSkin(t) {
       },
       densities: {
         compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT4,
+          minHeight: EMPTY_MIN_HEIGHT_COMPACT3,
           padding: t.space.s10
         },
         regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR4,
+          minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
           padding: t.space.s16
         }
       }
@@ -30263,7 +30157,7 @@ var NEUTRAL_SKIN = defineSkin({
     "image-cropper": buildNeutralImageCropperSkin,
     "lane-chart": buildNeutralLaneChartSkin,
     "line-chart": buildNeutralSeriesChartSkin,
-    "area-chart": buildNeutralAreaChartSkin,
+    "area-chart": buildNeutralSeriesChartSkin,
     "bar-chart": buildNeutralSeriesChartSkin,
     "pie-chart": buildNeutralPieChartSkin,
     "radar-chart": buildNeutralSeriesChartSkin,
@@ -31970,6 +31864,12 @@ function releaseHeldKeyboardActivation(key, partAddress) {
   }
   scheduleClickGuardCleanup(partAddress);
 }
+function isHeldFromAnotherPart(key) {
+  const now = Date.now();
+  if (activeHeldKey !== key || !isWithinRepeatGap(now)) return false;
+  lastHeldKeyDownMs = now;
+  return true;
+}
 function resolveRenderEnvironment(ctx) {
   return {
     tokens: ctx?.tokens ?? resolveKitTokens(),
@@ -32029,7 +31929,10 @@ function renderPart(options) {
       if (env.host !== void 0) {
         env.host.registerTabStop({
           address: partAddress,
-          onFocus: part2.onFocus !== void 0 ? () => part2.onFocus?.() : void 0,
+          onFocus: () => {
+            HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
+            part2.onFocus?.();
+          },
           onBlur: () => {
             HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
             scheduleClickGuardCleanup(partAddress);
@@ -32092,7 +31995,8 @@ function renderPart(options) {
       partAddress,
       env.host,
       options.notifyOnActivation,
-      options.windowDrag
+      options.windowDrag,
+      options.passKeysTo
     );
   }
   if ((options.glyphOrientation !== void 0 || resolvedStyle.glyph?.text !== void 0) && options.children === void 0) {
@@ -32163,7 +32067,7 @@ function armKeyboardActivationGuard(partAddress, keyEv) {
   }
   const now = Date.now();
   const samePartHeld = HELD_KEYBOARD_ACTIVATIONS.get(partAddress) === canonical;
-  const crossFocusHeld = activeHeldKey === canonical && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
+  const crossFocusHeld = activeHeldKey === canonical && isWithinRepeatGap(now);
   const alreadyHeld = keyEv.is_held === true || samePartHeld || crossFocusHeld;
   HELD_KEYBOARD_ACTIVATIONS.set(partAddress, canonical);
   activeHeldKey = canonical;
@@ -32173,6 +32077,9 @@ function armKeyboardActivationGuard(partAddress, keyEv) {
     nextKeyboardActivationSeq += 1;
   }
   return alreadyHeld;
+}
+function isWithinRepeatGap(now) {
+  return now >= lastHeldKeyDownMs && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
 }
 function consumeSuppressedKeyboardClick(partAddress) {
   HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
@@ -32327,11 +32234,12 @@ function deriveSkinStates(part2, stateRecord, isFocused, extraStates) {
   }
   return states ?? EMPTY_SKIN_STATES;
 }
-function wirePartEvents(el, instance, part2, partAddress, host, notifyOnActivation = false, windowDrag = false) {
+function wirePartEvents(el, instance, part2, partAddress, host, notifyOnActivation = false, windowDrag = false, passKeysTo) {
   const stateRecord = part2.state;
   const isNativeDisabled = stateRecord.disabled === true && part2.attrs["aria-disabled"] !== "true";
   const canTakeKeyboard = !isNativeDisabled && (part2.focusMode === "tab-stop" || part2.focusMode === "roving" || part2.focusMode === "native");
   const canKeyboardActivate = part2.hasPress && canTakeKeyboard;
+  const isTextField = host?.getInputState(partAddress) !== void 0;
   const needsKeyHandler = part2.onKeyDown !== void 0 || canKeyboardActivate;
   if (part2.hasPress) {
     const ptrDownFn = part2.onPointerDown;
@@ -32342,7 +32250,8 @@ function wirePartEvents(el, instance, part2, partAddress, host, notifyOnActivati
       (clickEv, cx) => {
         if (part2.focusMode !== void 0) {
           markHostFocusActivity(host);
-          host?.focusPressedPart(partAddress, cx);
+          if (passKeysTo === void 0) host?.focusPressedPart(partAddress, cx);
+          else host?.passKeys(passKeysTo, cx);
           part2.onFocus?.();
         }
         host?.recordInteraction(partAddress, "pointer");
@@ -32383,6 +32292,12 @@ function wirePartEvents(el, instance, part2, partAddress, host, notifyOnActivati
           cx.stop_propagation();
           return;
         }
+      } else if (isTextField) {
+        const key = canonicalKeyboardActivationKey(keyEv);
+        if (key !== null && isHeldFromAnotherPart(key)) {
+          cx.stop_propagation();
+          return;
+        }
       }
       const kitEv = toKitKeyEvent(keyEv, cx);
       const revBefore = instance.store.version();
@@ -32394,7 +32309,8 @@ function wirePartEvents(el, instance, part2, partAddress, host, notifyOnActivati
         cx.stop_propagation();
         if (keyEv.is_held !== true) {
           markHostFocusActivity(host);
-          host?.focusPart(partAddress, cx);
+          if (passKeysTo === void 0) host?.focusPart(partAddress, cx);
+          else host?.passKeys(passKeysTo, cx);
           host?.recordInteraction(partAddress, "keyboard");
           activated = true;
           part2.press({
@@ -32410,6 +32326,7 @@ function wirePartEvents(el, instance, part2, partAddress, host, notifyOnActivati
       if (nextFocusedKey !== null && nextFocusedKey !== prevFocusedKey) {
         const movedAddress = formatPartAddress(part2.instanceId, part2.slot, nextFocusedKey);
         const ownParts = [prevFocusedPart, partAddress, movedAddress];
+        HELD_KEYBOARD_ACTIVATIONS.delete(movedAddress);
         markHostFocusActivity(host);
         if (ownParts.includes(host?.focusedPartAddress())) host?.focusPart(movedAddress, cx);
         host?.recordInteraction(movedAddress, "keyboard");
@@ -32423,7 +32340,7 @@ function wirePartEvents(el, instance, part2, partAddress, host, notifyOnActivati
       );
     });
   }
-  if (part2.onKeyUp !== void 0 || canKeyboardActivate) {
+  if (part2.onKeyUp !== void 0 || canKeyboardActivate || isTextField) {
     const keyUpFn = part2.onKeyUp;
     el.on_key_up((keyEv, cx) => {
       releaseHeldKeyboardActivation(keyEv.key, partAddress);
@@ -44433,6 +44350,7 @@ function renderButton(context, options) {
   const rootEl = renderPart({
     ...shared2,
     part: instance.part("root"),
+    passKeysTo: options.passKeysTo,
     container: "row",
     focused: options.focused,
     tooltip: options.tooltip,
@@ -61138,6 +61056,7 @@ function ensureWiredState(state, host, address, options) {
     cx.notify();
   });
   state.on("submit", (ev, cx) => {
+    if (isHeldFromAnotherPart("enter")) return;
     const sel = state.selected_range();
     binding.onSelectionChange?.([sel.start, sel.end]);
     host?.recordInteraction(address, "keyboard");
@@ -61651,7 +61570,13 @@ function renderInput(context, opts) {
         focused: isFocused,
         children: [surface2]
       }),
-      renderPart({ ...shared2, part: instance.part("clear"), container: "row", sign: "close" }),
+      renderPart({
+        ...shared2,
+        part: instance.part("clear"),
+        container: "row",
+        sign: "close",
+        passKeysTo: { address: addr, isTextField: true }
+      }),
       renderPart({
         ...shared2,
         part: instance.part("trailing"),
@@ -70858,6 +70783,39 @@ def collect_descendants(root_pid):
                 visited.append(ch)
     return visited
 
+def find_open_rollouts(pid):
+    """The Codex records that this process or one below it has open."""
+    pids = collect_descendants(pid)
+    found = set()
+    if HAS_PROC:
+        for p in pids:
+            fd_dir = os.path.join(PROC_ROOT, str(p), "fd")
+            try:
+                names = os.listdir(fd_dir)
+            except Exception:
+                continue
+            for n in names:
+                try:
+                    target = os.readlink(os.path.join(fd_dir, n))
+                except Exception:
+                    continue
+                if target.endswith(" (deleted)"):
+                    continue
+                if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
+                    found.add(os.path.realpath(target))
+    elif IS_DARWIN:
+        try:
+            csv = ",".join(str(p) for p in pids)
+            out = subprocess.check_output(["lsof", "-Fn", "-p", csv], stderr=subprocess.DEVNULL, text=True)
+            for ln in out.splitlines():
+                if ln.startswith("n"):
+                    target = ln[1:]
+                    if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
+                        found.add(os.path.realpath(target))
+        except Exception:
+            pass
+    return found
+
 def extract_opening_hc_talks(text):
     if not isinstance(text, str) or "<hc" not in text:
         return []
@@ -70996,35 +70954,7 @@ def is_own_codex_meta(first_obj):
     return isinstance(src, str) and bool(src.strip()) and payload.get("parent_thread_id") is None
 
 def find_codex_own_record(pid):
-    pids = collect_descendants(pid)
-    found = set()
-    if HAS_PROC:
-        for p in pids:
-            fd_dir = os.path.join(PROC_ROOT, str(p), "fd")
-            try:
-                names = os.listdir(fd_dir)
-            except Exception:
-                continue
-            for n in names:
-                try:
-                    target = os.readlink(os.path.join(fd_dir, n))
-                except Exception:
-                    continue
-                if target.endswith(" (deleted)"):
-                    continue
-                if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
-                    found.add(os.path.realpath(target))
-    elif IS_DARWIN:
-        try:
-            csv = ",".join(str(p) for p in pids)
-            out = subprocess.check_output(["lsof", "-Fn", "-p", csv], stderr=subprocess.DEVNULL, text=True)
-            for ln in out.splitlines():
-                if ln.startswith("n"):
-                    target = ln[1:]
-                    if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
-                        found.add(os.path.realpath(target))
-        except Exception:
-            pass
+    found = find_open_rollouts(pid)
     if not found:
         return None
     own_paths = []
@@ -72158,35 +72088,7 @@ def is_own_codex_rollout(path):
         return False
 
 def find_codex_records(pid):
-    pids = collect_descendants(pid)
-    found = set()
-    if HAS_PROC:
-        for p in pids:
-            fd_dir = os.path.join(PROC_ROOT, str(p), "fd")
-            try:
-                names = os.listdir(fd_dir)
-            except Exception:
-                continue
-            for n in names:
-                try:
-                    target = os.readlink(os.path.join(fd_dir, n))
-                except Exception:
-                    continue
-                if target.endswith(" (deleted)"):
-                    continue
-                if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
-                    found.add(os.path.realpath(target))
-    elif IS_DARWIN:
-        try:
-            csv = ",".join(str(p) for p in pids)
-            out = subprocess.check_output(["lsof", "-Fn", "-p", csv], stderr=subprocess.DEVNULL, text=True)
-            for ln in out.splitlines():
-                if ln.startswith("n"):
-                    target = ln[1:]
-                    if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
-                        found.add(os.path.realpath(target))
-        except Exception:
-            pass
+    found = find_open_rollouts(pid)
     if not found:
         return None
     own_paths = []
@@ -77445,7 +77347,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "9a4b1afb80766930" : "source";
+var BUILD_MARK = true ? "eca35408848478a5" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -85877,7 +85779,10 @@ function validateBoardPage(payload, target, machine) {
 }
 
 // src/mods/simian-space/io/board-setup/dry-run.ts
-import { checking as checking12, exec as exec5 } from "herdr";
+import { checking as checking12, exec as exec6 } from "herdr";
+
+// src/mods/simian-space/io/board-setup/board-script.ts
+import { exec as exec5 } from "herdr";
 
 // src/mods/simian-space/io/board-setup/run-skill-script.ts
 var CLEAN_BUN_SH = 'PATH="$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; export PATH; unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_COMMON_DIR; command -v bun >/dev/null 2>&1 || { echo "command not found: bun" >&2; exit 127; }; exec bun "$@"';
@@ -85885,9 +85790,50 @@ function runBun(bunArgs, options, run2) {
   return run2("sh", ["-c", CLEAN_BUN_SH, "bun", ...bunArgs], options);
 }
 
+// src/mods/simian-space/io/board-setup/board-script.ts
+async function runBoardScript(params, flags) {
+  const scriptPath = `${params.skillDir.replace(/\/+$/, "")}/board.ts`;
+  try {
+    const res = await runBun(
+      ["run", scriptPath, ...flags],
+      {
+        cwd: params.folder,
+        on: params.machine,
+        timeout: PROVISION_BOARD_TIMEOUT_MS
+      },
+      params.run ?? exec5
+    );
+    if (res.code !== 0) {
+      const stopKind = classifyProvisionFailure({
+        stderr: res.stderr,
+        stdout: res.stdout,
+        errorMessage: "",
+        timedOut: false,
+        hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
+      });
+      return { ok: false, stopKind, detail: extractFailureDetail(res.stderr, res.stdout) };
+    }
+    const parsed = parseBoardScriptOutput(res.stdout, params.repository);
+    if (!parsed.ok) {
+      return { ok: false, stopKind: "skill-format-mismatch", detail: parsed.reason };
+    }
+    return { ok: true, output: parsed.data };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    const stopKind = classifyProvisionFailure({
+      stderr: "",
+      stdout: "",
+      errorMessage: msg,
+      timedOut: false,
+      hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
+    });
+    return { ok: false, stopKind, detail: msg };
+  }
+}
+
 // src/mods/simian-space/io/board-setup/dry-run.ts
 async function runBoardDryRun(params) {
-  const run2 = params.run ?? exec5;
+  const run2 = params.run ?? exec6;
   if (checking12()) {
     return { ok: false, stopKind: "unknown", detail: "Unavailable during check mode." };
   }
@@ -85904,48 +85850,14 @@ async function runBoardDryRun(params) {
       stopKind: params.hasConfigOnDefaultBranch ? "checkout-behind" : "no-config"
     };
   }
-  const scriptPath = `${params.skillDir.replace(/\/+$/, "")}/board.ts`;
-  try {
-    const res = await runBun(
-      ["run", scriptPath, "--dry-run"],
-      {
-        cwd: params.folder,
-        on: params.machine,
-        timeout: PROVISION_BOARD_TIMEOUT_MS
-      },
-      run2
-    );
-    if (res.code !== 0) {
-      const stopKind = classifyProvisionFailure({
-        stderr: res.stderr,
-        stdout: res.stdout,
-        errorMessage: "",
-        timedOut: false,
-        hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
-      });
-      return { ok: false, stopKind, detail: extractFailureDetail(res.stderr, res.stdout) };
-    }
-    const parsed = parseBoardScriptOutput(res.stdout, params.repository);
-    if (!parsed.ok) {
-      return { ok: false, stopKind: "skill-format-mismatch", detail: parsed.reason };
-    }
-    if (!(parsed.data.exists || parsed.data.canWriteProject)) {
-      return { ok: false, stopKind: "missing-scope" };
-    }
-    return { ok: true, dryRun: parsed.data };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    const stopKind = classifyProvisionFailure({
-      stderr: "",
-      stdout: "",
-      errorMessage: msg,
-      timedOut: false,
-      hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
-    });
-    return { ok: false, stopKind, detail: msg };
+  const script = await runBoardScript(params, ["--dry-run"]);
+  if (!script.ok) return script;
+  if (!(script.output.exists || script.output.canWriteProject)) {
+    return { ok: false, stopKind: "missing-scope" };
   }
+  return { ok: true, dryRun: script.output };
 }
-async function checkoutHasConfigFile(folder, machine, run2 = exec5) {
+async function checkoutHasConfigFile(folder, machine, run2 = exec6) {
   if (checking12()) return "missing";
   try {
     const res = await run2(
@@ -85980,7 +85892,7 @@ async function checkoutHasConfigFile(folder, machine, run2 = exec5) {
 }
 
 // src/mods/simian-space/io/board-setup/find-skill.ts
-import { checking as checking13, exec as exec6 } from "herdr";
+import { checking as checking13, exec as exec7 } from "herdr";
 var STANDARD_SKILL_RELATIVE_PATHS = [
   ".claude/skills/burn-down-github-issues",
   ".agents/skills/burn-down-github-issues",
@@ -85992,7 +85904,7 @@ var LOCAL_SKILL_SUFFIXES = [
   "simiancraft-skills/skills/burn-down-github-issues"
 ];
 var SKILL_ANCESTOR_LEVELS = 3;
-async function findSkillDir(machine, rememberedPath, run2 = exec6, options) {
+async function findSkillDir(machine, rememberedPath, run2 = exec7, options) {
   if (checking13()) return { path: null, choices: [], machineUnavailable: false, noUnixShell: false };
   const probeAllScript = [
     'for d in "$@"; do',
@@ -86108,7 +86020,7 @@ async function findSkillDir(machine, rememberedPath, run2 = exec6, options) {
     };
   }
 }
-async function verifySkillDirPath(folder, machine, run2 = exec6) {
+async function verifySkillDirPath(folder, machine, run2 = exec7) {
   const clean = folder.trim().replace(/\/+$/, "") || folder.trim();
   if (!clean) {
     return { ok: false, stopKind: "invalid-remote-path", detail: "Enter a skill folder path." };
@@ -86214,10 +86126,10 @@ async function addBoard(params) {
 }
 
 // src/mods/simian-space/io/board-setup/read-board.ts
-import { checking as checking15, exec as exec7 } from "herdr";
+import { checking as checking15, exec as exec8 } from "herdr";
 var BOARD_READ_TIMEOUT_MS = 2e4;
 var BOARD_SEARCH_MAX_PAGES = 20;
-async function readBoard(boardUrl, machine, current2, run2 = exec7) {
+async function readBoard(boardUrl, machine, current2, run2 = exec8) {
   if (checking15()) throw new Error("Unavailable during check mode.");
   const target = parseBoardUrl(boardUrl);
   if (!target) throw new Error("Invalid board address.");
@@ -86275,7 +86187,7 @@ async function readBoard(boardUrl, machine, current2, run2 = exec7) {
     linkedRepositories: linked2
   };
 }
-async function findOwnerBoardsByTitle(owner, title2, machine, current2, run2 = exec7) {
+async function findOwnerBoardsByTitle(owner, title2, machine, current2, run2 = exec8) {
   if (checking15()) throw new Error("Unavailable during check mode.");
   const wanted = title2.trim();
   const ownerLower = owner.trim().toLowerCase();
@@ -86402,49 +86314,12 @@ async function checkForCreatedBoard(params) {
 }
 
 // src/mods/simian-space/io/board-setup/create-board.ts
-import { checking as checking16, exec as exec8 } from "herdr";
+import { checking as checking16 } from "herdr";
 async function runBoardCreate(params) {
-  const run2 = params.run ?? exec8;
   if (checking16()) {
     return { ok: false, stopKind: "unknown", detail: "Unavailable during check mode." };
   }
-  const scriptPath = `${params.skillDir.replace(/\/+$/, "")}/board.ts`;
-  try {
-    const res = await runBun(
-      ["run", scriptPath],
-      {
-        cwd: params.folder,
-        on: params.machine,
-        timeout: PROVISION_BOARD_TIMEOUT_MS
-      },
-      run2
-    );
-    if (res.code !== 0) {
-      const stopKind = classifyProvisionFailure({
-        stderr: res.stderr,
-        stdout: res.stdout,
-        errorMessage: "",
-        timedOut: false,
-        hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
-      });
-      return { ok: false, stopKind, detail: extractFailureDetail(res.stderr, res.stdout) };
-    }
-    const parsed = parseBoardScriptOutput(res.stdout, params.repository);
-    if (!parsed.ok) {
-      return { ok: false, stopKind: "skill-format-mismatch", detail: parsed.reason };
-    }
-    return { ok: true, output: parsed.data };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    const stopKind = classifyProvisionFailure({
-      stderr: "",
-      stdout: "",
-      errorMessage: msg,
-      timedOut: false,
-      hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
-    });
-    return { ok: false, stopKind, detail: msg };
-  }
+  return await runBoardScript(params, []);
 }
 
 // src/mods/simian-space/runtime/board-setup/create-board.ts

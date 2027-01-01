@@ -47,7 +47,7 @@ import {
   renderSkinSign,
 } from './apply-skin.ts';
 import { clearClickGesture, onPressClick } from './click-gesture.ts';
-import { formatPartAddress, type KitHost } from './host.ts';
+import { formatPartAddress, type KeysTarget, type KitHost } from './host.ts';
 import { toKitKeyEvent, toKitModifiers } from './key-event.ts';
 import { attachPartMeta, isPartMetaTrackingEnabled } from './meta.ts';
 import type { KitSign } from './sign.ts';
@@ -91,6 +91,11 @@ export interface RenderPartOptions {
   readonly focused?: boolean | undefined;
   /** Draws no focus mark although the part has the focus, as after a press with the pointer. */
   readonly quietFocus?: boolean | undefined;
+  /**
+   * The part that gets the keys from a press on this one. Name it where the press takes this part
+   * away, as with the button that clears a text field; the keys would reach nobody otherwise.
+   */
+  readonly passKeysTo?: KeysTarget | undefined;
   readonly extraStates?: readonly SkinStateKey[] | undefined;
   readonly styleOverride?: SkinPartStyle | undefined;
   /**
@@ -260,6 +265,17 @@ export function releaseHeldKeyboardActivation(key?: string, partAddress?: string
 }
 
 /**
+ * True for a repeat of a key that was pressed on another part, which has since passed the keys on.
+ * Herdr does not mark repeats; they come close together until the release.
+ */
+export function isHeldFromAnotherPart(key: CanonicalActivationKey): boolean {
+  const now = Date.now();
+  if (activeHeldKey !== key || !isWithinRepeatGap(now)) return false;
+  lastHeldKeyDownMs = now;
+  return true;
+}
+
+/**
  * Resolves `KitTokens` and `KitSkin` from an optional `KitRenderContext`.
  */
 export function resolveRenderEnvironment(ctx?: KitRenderContext): {
@@ -396,7 +412,11 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
       if (env.host !== undefined) {
         env.host.registerTabStop({
           address: partAddress,
-          onFocus: part.onFocus !== undefined ? () => part.onFocus?.() : undefined,
+          onFocus: () => {
+            // A part that went away with its press heard no release; it starts anew when it is back.
+            HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
+            part.onFocus?.();
+          },
           onBlur: () => {
             HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
             scheduleClickGuardCleanup(partAddress);
@@ -473,6 +493,7 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
       env.host,
       options.notifyOnActivation,
       options.windowDrag,
+      options.passKeysTo,
     );
   }
 
@@ -556,8 +577,7 @@ function armKeyboardActivationGuard(partAddress: string, keyEv: KeyEvent): boole
   }
   const now = Date.now();
   const samePartHeld = HELD_KEYBOARD_ACTIVATIONS.get(partAddress) === canonical;
-  const crossFocusHeld =
-    activeHeldKey === canonical && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
+  const crossFocusHeld = activeHeldKey === canonical && isWithinRepeatGap(now);
   const alreadyHeld = keyEv.is_held === true || samePartHeld || crossFocusHeld;
   HELD_KEYBOARD_ACTIVATIONS.set(partAddress, canonical);
   activeHeldKey = canonical;
@@ -567,6 +587,11 @@ function armKeyboardActivationGuard(partAddress: string, keyEv: KeyEvent): boole
     nextKeyboardActivationSeq += 1;
   }
   return alreadyHeld;
+}
+
+/** A clock that was set back says nothing about a hold. */
+function isWithinRepeatGap(now: number): boolean {
+  return now >= lastHeldKeyDownMs && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
 }
 
 /**
@@ -773,6 +798,7 @@ function wirePartEvents(
   host: KitHost | undefined,
   notifyOnActivation = false,
   windowDrag: boolean | 'over-presses' = false,
+  passKeysTo?: KeysTarget,
 ): void {
   const stateRecord = part.state as Readonly<Record<string, unknown>>;
   const isNativeDisabled = stateRecord.disabled === true && part.attrs['aria-disabled'] !== 'true';
@@ -780,6 +806,7 @@ function wirePartEvents(
     !isNativeDisabled &&
     (part.focusMode === 'tab-stop' || part.focusMode === 'roving' || part.focusMode === 'native');
   const canKeyboardActivate = part.hasPress && canTakeKeyboard;
+  const isTextField = host?.getInputState(partAddress) !== undefined;
   const needsKeyHandler = part.onKeyDown !== undefined || canKeyboardActivate;
 
   if (part.hasPress) {
@@ -791,7 +818,9 @@ function wirePartEvents(
       (clickEv: ClickEvent, cx: Context) => {
         if (part.focusMode !== undefined) {
           markHostFocusActivity(host);
-          host?.focusPressedPart(partAddress, cx);
+          // Before the press: a text field that gets the keys takes over the text of the last drawing.
+          if (passKeysTo === undefined) host?.focusPressedPart(partAddress, cx);
+          else host?.passKeys(passKeysTo, cx);
           part.onFocus?.();
         }
         host?.recordInteraction(partAddress, 'pointer');
@@ -839,6 +868,12 @@ function wirePartEvents(
           cx.stop_propagation();
           return;
         }
+      } else if (isTextField) {
+        const key = canonicalKeyboardActivationKey(keyEv);
+        if (key !== null && isHeldFromAnotherPart(key)) {
+          cx.stop_propagation();
+          return;
+        }
       }
 
       const kitEv = toKitKeyEvent(keyEv, cx);
@@ -857,7 +892,8 @@ function wirePartEvents(
         cx.stop_propagation();
         if (keyEv.is_held !== true) {
           markHostFocusActivity(host);
-          host?.focusPart(partAddress, cx);
+          if (passKeysTo === undefined) host?.focusPart(partAddress, cx);
+          else host?.passKeys(passKeysTo, cx);
           host?.recordInteraction(partAddress, 'keyboard');
           activated = true;
           part.press({
@@ -874,6 +910,7 @@ function wirePartEvents(
       if (nextFocusedKey !== null && nextFocusedKey !== prevFocusedKey) {
         const movedAddress = formatPartAddress(part.instanceId, part.slot, nextFocusedKey);
         const ownParts = [prevFocusedPart, partAddress, movedAddress];
+        HELD_KEYBOARD_ACTIVATIONS.delete(movedAddress);
         markHostFocusActivity(host);
         // A choice that closed its list has already given the focus back to the trigger.
         if (ownParts.includes(host?.focusedPartAddress())) host?.focusPart(movedAddress, cx);
@@ -890,7 +927,7 @@ function wirePartEvents(
     });
   }
 
-  if (part.onKeyUp !== undefined || canKeyboardActivate) {
+  if (part.onKeyUp !== undefined || canKeyboardActivate || isTextField) {
     const keyUpFn = part.onKeyUp;
     el.on_key_up((keyEv: KeyEvent, cx: Context) => {
       releaseHeldKeyboardActivation(keyEv.key, partAddress);

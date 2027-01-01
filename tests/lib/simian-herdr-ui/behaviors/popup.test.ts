@@ -8,8 +8,8 @@ import {
   type PopupStateSlice,
   syncPopupState,
 } from '../../../../src/lib/simian-herdr-ui/behaviors/popup.ts';
-import type { KitKeyEvent } from '../../../../src/lib/simian-herdr-ui/define-primitive.ts';
 import { createStore } from '../../../../src/lib/simian-herdr-ui/store.ts';
+import { fakeKey } from '../fake-key.ts';
 
 function makePopupHarness(initialOpts: PopupBehaviorOptions, config?: PopupBehaviorConfig) {
   let opts = initialOpts;
@@ -29,20 +29,6 @@ function makePopupHarness(initialOpts: PopupBehaviorOptions, config?: PopupBehav
       opts = next;
       store.set(syncPopupState(next));
     },
-  };
-}
-
-function fakeKey(key: string): KitKeyEvent {
-  let stopped = false;
-  return {
-    key,
-    keystroke: key.toLowerCase(),
-    isHeld: false,
-    modifiers: { shift: false, control: false, alt: false, platform: false },
-    stopPropagation: () => {
-      stopped = true;
-    },
-    isPropagationStopped: () => stopped,
   };
 }
 

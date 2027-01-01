@@ -32,107 +32,16 @@ import type {
   Station,
   System,
 } from '../../../../../src/mods/simian-space/model/types.ts';
+import { makeBody as makeAnyBody, makeCard, makeStation } from '../select/fixtures.ts';
 
+/** An agent in the system Alpha on the laptop. */
 function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>): Body {
-  return {
+  return makeAnyBody({
     machineId: 'mach-1',
-    machineName: 'laptop',
-    placedMachineId: overrides.machineId ?? 'mach-1',
     systemId: 'sys-1',
-    systemName: 'Alpha',
-    ownSpaceName: null,
-    paneId: 'p1',
-    role: 'planet',
-    parentId: null,
-    rootPlanetId: overrides.parentId ?? overrides.id,
-    label: overrides.id,
-    labelKind: 'name',
-    title: null,
-    software: 'runner',
-    modelName: null,
-    modelSource: null,
-    modelSizeLabel: null,
-    sizeBand: 'unknown',
-    account: null,
-    accountInferred: false,
-    status: 'working',
-    sinceMs: 1_000,
-    sinceSource: 'agent',
-    pinned: false,
-    focused: false,
-    unreadCompletion: false,
-    currentTask: null,
-    lastAction: null,
-    lastActionAtMs: null,
-    blockedKind: null,
-    blockedRequest: null,
-    intensity: null,
-    contextUsed: null,
-    contextCapacity: null,
     cwd: '/work/alpha',
-    branch: 'main',
-    workstationId: null,
-    cardKey: null,
-    cardNumber: null,
-    cardTitle: null,
-    factoryId: null,
-    moonIds: [],
-    processes: [],
-    history: [],
     ...overrides,
-  };
-}
-
-function makeCard(overrides: Partial<Card> & Pick<Card, 'id' | 'title'>): Card {
-  return {
-    itemType: overrides.number !== undefined && overrides.number !== null ? 'issue' : 'draft',
-    repository: null,
-    number: null,
-    kind: 'feature',
-    kindSource: 'label',
-    stationId: null,
-    trackerState: 'open',
-    discrepancy: null,
-    flag: null,
-    isParent: false,
-    parentRepository: null,
-    parentNumber: null,
-    childKeys: [],
-    childrenReported: null,
-    blockedByKeys: [],
-    blockedByTotal: null,
-    waitReason: null,
-    placedAtMs: 2_000,
-    seatLabel: null,
-    bodyId: null,
-    worktreePath: null,
-    prNumber: null,
-    prUrl: null,
-    url: null,
-    latestEvidence: null,
-    ...overrides,
-  };
-}
-
-function makeStation(
-  overrides: Partial<Station> & Pick<Station, 'id' | 'code' | 'label'>,
-): Station {
-  return {
-    phaseId: 'phase-work',
-    column: 'delivery',
-    presence: 'board-and-blueprint',
-    role: 'work',
-    cardIds: [],
-    oldestPlacedAtMs: null,
-    exits: [],
-    metrics: {
-      arrivals: null,
-      departures: null,
-      retries: null,
-      waitingShare: null,
-    },
-    ...overrides,
-  };
+  });
 }
 
 function makeFixture(): { snapshot: SimianSpaceSnapshot; index: SnapshotIndex } {

@@ -41,14 +41,13 @@ import type {
   Factory,
   LiveInput,
   Machine,
-  RawSpace,
-  RawTerminal,
   SimianSpaceSnapshot,
   Station,
   System,
   TimelineEvent,
   WorkstationItem,
 } from '../../../../../src/mods/simian-space/model/types.ts';
+import { repoCrew } from '../../invented-crew.ts';
 import {
   collectText,
   findById,
@@ -171,38 +170,7 @@ const NOOP_FACTORY_HANDLERS = {
   onRefreshBoard: () => {},
 };
 
-function makeSpace(overrides: Partial<RawSpace> & { id: string; name: string }): RawSpace {
-  return {
-    named: true,
-    folder: '/work/repo',
-    machine: null,
-    branch: 'main',
-    active: false,
-    ...overrides,
-  };
-}
-
-function makeTerminal(overrides: Partial<RawTerminal> & { address: string }): RawTerminal {
-  return {
-    state: 'live',
-    name: null,
-    template: null,
-    title: null,
-    parent: null,
-    cwd: '/work/repo',
-    foregroundCwd: null,
-    status: 'working',
-    app: 'claude',
-    statusMessage: null,
-    blockedKind: null,
-    statusMs: NOW - 10_000,
-    programName: 'claude',
-    spaceLabel: null,
-    argv: [],
-    foregroundArgv: [],
-    ...overrides,
-  };
-}
+const { makeSpace, makeTerminal } = repoCrew;
 
 function makeCard(overrides: Partial<Card> & { id: string; title: string }): Card {
   return {

@@ -33,7 +33,11 @@ import { SPACE } from '../../ui/tokens.ts';
 import { componentsScreenLayout } from './layout.ts';
 import { renderComponentsEntryCard } from './parts/entry-card.ts';
 import { renderComponentsHeader } from './parts/header.ts';
-import { renderComponentsPagination, renderComponentsToolbar } from './parts/navigation.ts';
+import {
+  COMPONENTS_SEARCH_FIELD,
+  renderComponentsPagination,
+  renderComponentsToolbar,
+} from './parts/navigation.ts';
 
 export interface ComponentsTabProps {
   readonly canvasWidth?: number | undefined;
@@ -373,6 +377,7 @@ function renderNoMatchesState(params: {
         size: 'sm',
         variant: 'outline',
         onPress: onClear,
+        passKeysTo: COMPONENTS_SEARCH_FIELD,
       }),
     );
   if (otherKindsMatchCount > 0) {
@@ -383,6 +388,7 @@ function renderNoMatchesState(params: {
         size: 'sm',
         variant: 'solid',
         onPress: onShowAllKinds,
+        passKeysTo: COMPONENTS_SEARCH_FIELD,
       }),
     );
   }

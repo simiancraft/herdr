@@ -248,7 +248,10 @@ export function renderSearch(
           children: count === undefined ? [] : [count === 1 ? '1 match' : `${count} matches`],
         }),
         row(instance.part('spinner'), { pendingIndicator: true }),
-        row(instance.part('clear'), { sign: 'close' }),
+        row(instance.part('clear'), {
+          sign: 'close',
+          passKeysTo: { address: inputAddr, isTextField: true },
+        }),
         row(shortcutPart, { children: hint }),
       ],
     }) ?? div().id(options.id)

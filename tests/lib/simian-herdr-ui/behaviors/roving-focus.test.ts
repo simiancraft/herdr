@@ -4,29 +4,13 @@ import {
   resolveRovingStopKey,
   stepRovingIndex,
 } from '../../../../src/lib/simian-herdr-ui/behaviors/roving-focus.ts';
-import type {
-  BaseSlotProps,
-  KitKeyEvent,
-} from '../../../../src/lib/simian-herdr-ui/define-primitive.ts';
+import type { BaseSlotProps } from '../../../../src/lib/simian-herdr-ui/define-primitive.ts';
 import { createStore } from '../../../../src/lib/simian-herdr-ui/store.ts';
+import { fakeKey } from '../fake-key.ts';
 
 interface SampleItemProps extends BaseSlotProps {
   readonly disabled?: boolean | undefined;
   readonly selected?: boolean | undefined;
-}
-
-function fakeKey(key: string): KitKeyEvent {
-  let stopped = false;
-  return {
-    key,
-    keystroke: key.toLowerCase(),
-    isHeld: false,
-    modifiers: { shift: false, control: false, alt: false, platform: false },
-    stopPropagation: () => {
-      stopped = true;
-    },
-    isPropagationStopped: () => stopped,
-  };
 }
 
 describe('behaviors/roving-focus', () => {

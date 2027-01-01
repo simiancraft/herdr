@@ -1,8 +1,8 @@
 /**
  * What `line-chart` and `area-chart` share besides the frame in
  * `chart-parts.ts`: both stand their values at points over a row of
- * categories. This is the plot box, the lines behind the values, and the axis
- * labels and vertex markers over them.
+ * categories. This is the plot box, how its categories are read, the lines
+ * behind the values, and the axis labels and vertex markers over them.
  */
 
 import type { NativeElement } from 'gpui-kit';
@@ -13,16 +13,20 @@ import type {
   CartesianDatumVertex,
 } from '../behaviors/category-geometry.ts';
 import type { ChartPlotBox } from '../behaviors/value-axis.ts';
+import type { KitKeyEvent, KitPointerEvent } from '../primitive-types.ts';
 import type { KitTokens } from '../skins/tokens.ts';
 import {
+  type ChartDatumMoves,
   type ChartNumberFormat,
   type ChartSeriesIdentity,
   chartGuides,
   chartPlotBox,
+  handleChartDatumKey,
   pickSpread,
   renderLabelsBelow,
   renderSideLabels,
   renderVertexMarker,
+  SIDEWAYS_STEPS,
 } from './chart-parts.ts';
 
 export interface PointChartGeometry {
@@ -49,6 +53,51 @@ const Y_LABEL_WIDTH = 38;
 const X_LABEL_WIDTH = 56;
 const MAX_X_LABELS = 7;
 const FULL_MARKER_CATEGORY_LIMIT = 16;
+
+/** The moves that a plot asks of its chart. */
+export interface PointChartReader {
+  readonly stepActiveCategory: ChartDatumMoves['step'];
+  readonly selectFirstCategory: ChartDatumMoves['first'];
+  readonly selectLastCategory: ChartDatumMoves['last'];
+  readonly clearActiveCategory: ChartDatumMoves['clear'];
+  readonly selectCategoryFromPointer: (
+    localX: number,
+    reason: 'pointer-move' | 'pointer-press',
+  ) => boolean;
+}
+
+/** Reads a category with the keys, and the one nearest to the pointer. */
+export const POINT_CHART_PLOT_EVENTS = {
+  keyDown: (
+    event: KitKeyEvent,
+    {
+      state,
+      api,
+    }: {
+      readonly state: { readonly hasData: boolean; readonly activeCategoryIndex: number | null };
+      readonly api: PointChartReader;
+    },
+  ): void => {
+    if (!state.hasData) return;
+    handleChartDatumKey(event, state.activeCategoryIndex !== null, SIDEWAYS_STEPS, {
+      step: api.stepActiveCategory,
+      first: api.selectFirstCategory,
+      last: api.selectLastCategory,
+      clear: api.clearActiveCategory,
+    });
+  },
+  pointerMove: (event: KitPointerEvent, { api }: { readonly api: PointChartReader }): void => {
+    if (event.localX !== undefined) {
+      api.selectCategoryFromPointer(event.localX, 'pointer-move');
+    }
+  },
+  pointerDown: (event: KitPointerEvent, { api }: { readonly api: PointChartReader }): void => {
+    if (event.localX !== undefined) {
+      event.stopPropagation();
+      api.selectCategoryFromPointer(event.localX, 'pointer-press');
+    }
+  },
+} as const;
 
 export function pointChartPlotBox(width: number, height: number): ChartPlotBox {
   return chartPlotBox(width, height, PLOT_MARGINS);

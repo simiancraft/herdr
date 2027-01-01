@@ -527,6 +527,8 @@ export function renderTokenInput(
     ...shared,
     part: instance.part('clear'),
     container: 'row',
+    passKeysTo: { address: editorAddr, isTextField: true },
+    notifyOnActivation: true,
     children: [clearLabel ?? 'Clear'],
   });
 

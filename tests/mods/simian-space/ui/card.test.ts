@@ -2,13 +2,13 @@ import { describe, expect, test } from 'bun:test';
 import { clickById, hasCall } from '../../../drawn-tree.ts';
 import {
   collectText,
-  createNode,
   findById,
   importMod,
   installKitStandin,
   lastCallArg,
   type RecordedNode,
 } from '../kit-standin.ts';
+import { makeButton, makeZone } from './zone-content.ts';
 
 await installKitStandin();
 
@@ -16,37 +16,6 @@ const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>
 const { card } = await importMod<{
   card: (t: Record<string, string>, options: Record<string, unknown>) => RecordedNode;
 }>('ui/card.ts');
-
-function makeZone(id: string, label: string): RecordedNode {
-  const node = createNode('div');
-  (node as unknown as { id: (v: string) => { child: (c: string) => unknown } }).id(id).child(label);
-  return node;
-}
-
-function makeButton(
-  id: string,
-  label: string,
-  onClick: (cx: { stop_propagation: () => void }) => void,
-  stopProp = true,
-): RecordedNode {
-  const node = createNode('div');
-  (
-    node as unknown as {
-      id: (v: string) => {
-        on_click: (fn: (_e: unknown, cx: { stop_propagation: () => void }) => void) => {
-          child: (c: string) => unknown;
-        };
-      };
-    }
-  )
-    .id(id)
-    .on_click((_e, cx) => {
-      if (stopProp) cx.stop_propagation();
-      onClick(cx);
-    })
-    .child(label);
-  return node;
-}
 
 describe('card primitive', () => {
   test('resolves every surface background token', () => {

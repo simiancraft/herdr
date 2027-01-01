@@ -21,8 +21,6 @@ import {
   recentEventsAsc,
 } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type {
-  LiveInput,
-  RawAgent,
   RawMachine,
   RawPane,
   RawSpace,
@@ -32,24 +30,7 @@ import type {
 import { plainCrew } from '../../invented-crew.ts';
 
 const NOW = 1_760_000_000_000;
-const { makeSpace, makeTerminal } = plainCrew;
-
-function makeAgent(overrides: Partial<RawAgent> & { address: string }): RawAgent {
-  return {
-    pane: null,
-    space: null,
-    tab: null,
-    status: 'working',
-    sinceMs: null,
-    app: null,
-    programName: null,
-    title: null,
-    paneName: null,
-    pinned: false,
-    focused: false,
-    ...overrides,
-  };
-}
+const { makeAgent, makeInput, makeSpace, makeTerminal } = plainCrew;
 
 function makePane(overrides: Partial<RawPane> & { pane: string; tab: string }): RawPane {
   return {
@@ -59,17 +40,6 @@ function makePane(overrides: Partial<RawPane> & { pane: string; tab: string }): 
     cwd: null,
     branch: null,
     focused: false,
-    ...overrides,
-  };
-}
-
-function makeInput(overrides: Partial<LiveInput> = {}): LiveInput {
-  return {
-    machines: [],
-    spaces: [],
-    agents: [],
-    panes: [],
-    terminals: [],
     ...overrides,
   };
 }

@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "9a4b1afb80766930" : "source";
+var BUILD_MARK = true ? "eca35408848478a5" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -808,488 +808,6 @@ function buildNeutralAlertDialogSkin(t) {
           frameMs: t.motion.spinnerFrameMs,
           staticMark: "…",
           color: t.colors.accentForeground
-        }
-      }
-    }
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/tokens.ts
-import { window as herdrWindow, theme } from "herdr";
-var platform = typeof herdrWindow === "function" ? herdrWindow()?.platform : void 0;
-var mono = platform === "windows" ? "Consolas" : platform === "macos" ? "Menlo" : "Ubuntu Sans Mono";
-var typography = { readout: mono, heading: mono };
-var READOUT_FONT = typography.readout;
-var HEADING_FONT = typography.heading;
-var KIT_FONT_SIZE = {
-  nano: 9,
-  xs: 11,
-  sm: 12,
-  md: 13,
-  title: 14,
-  lg: 15,
-  xl: 17,
-  xxl: 20,
-  subject: 22
-};
-var KIT_FONT_WEIGHT = {
-  regular: 400,
-  medium: 500,
-  semibold: 600,
-  bold: 700
-};
-var KIT_LINE_HEIGHT = {
-  tight: 14,
-  sm: 16,
-  md: 18,
-  body: 19,
-  title: 20,
-  lg: 22,
-  heading: 24,
-  xl: 26,
-  subject: 28
-};
-var KIT_SPACE = {
-  s0: 0,
-  s1: 1,
-  s2: 2,
-  s3: 3,
-  s4: 4,
-  s5: 5,
-  s6: 6,
-  s8: 8,
-  s10: 10,
-  s12: 12,
-  s14: 14,
-  s16: 16,
-  s20: 20,
-  s24: 24,
-  s32: 32
-};
-var KIT_RADIUS = {
-  none: 0,
-  xs: 2,
-  sm: 4,
-  md: 6,
-  lg: 8,
-  xl: 12,
-  pill: 999
-};
-var KIT_STROKE = {
-  none: 0,
-  hairline: 1,
-  medium: 1.5,
-  strong: 2,
-  focusFrame: 2,
-  focusSeparator: 1
-};
-var KIT_CONTROL = {
-  xsH: 22,
-  smH: 26,
-  mdH: 30,
-  lgH: 36,
-  iconXs: 12,
-  iconSm: 14,
-  iconMd: 16,
-  iconLg: 18,
-  switchTrackW: 36,
-  switchTrackH: 20,
-  switchThumbSize: 14,
-  switchThumbOffsetOff: 2,
-  switchThumbOffsetOn: 18,
-  progressH: 6,
-  sliderTrackH: 4,
-  sliderThumbSize: 14,
-  notchSm: 4,
-  notchMd: 6,
-  notchLg: 10
-};
-var KIT_OPACITY = {
-  transparent: 0,
-  subtle: 0.16,
-  glow: 0.28,
-  disabled: 0.45,
-  muted: 0.68,
-  hover: 0.9,
-  full: 1
-};
-var KIT_MOTION = {
-  instantMs: 0,
-  tintMs: 90,
-  fastMs: 120,
-  disclosureMs: 140,
-  normalMs: 180,
-  layerMs: 180,
-  skyMs: 240,
-  slowMs: 280,
-  cycleMs: 900,
-  pulsePeriodMs: 1200,
-  spinnerFrameMs: 90,
-  springResponseMs: 180,
-  springCriticallyDamped: 1
-};
-var KIT_DENSITY = {
-  compact: {
-    hitH: 28,
-    rowH: 32,
-    discSize: 20,
-    glyph: 14,
-    indicator: 12,
-    insetX: 8,
-    rowInsetX: 10,
-    panelPadBottom: 8,
-    switchTrackW: 28,
-    switchTrackH: 14,
-    switchThumb: 10,
-    switchThumbOffsetOff: 2,
-    switchThumbOffsetOn: 16
-  },
-  regular: {
-    hitH: 32,
-    rowH: 40,
-    discSize: 24,
-    glyph: 16,
-    indicator: 14,
-    insetX: 12,
-    rowInsetX: 12,
-    panelPadBottom: 12,
-    switchTrackW: 32,
-    switchTrackH: 16,
-    switchThumb: 12,
-    switchThumbOffsetOff: 2,
-    switchThumbOffsetOn: 18
-  }
-};
-var HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-var SHORT_HEX_PATTERN = /^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/;
-var cachedSignature = "";
-var cachedResolved = null;
-function resolveKitTokens(explicitTheme) {
-  const source = explicitTheme ?? readHostTheme();
-  const signature = buildThemeSignature(source);
-  if (explicitTheme === void 0 && cachedResolved !== null && signature === cachedSignature) {
-    return cachedResolved;
-  }
-  const canvas = normalizeHex(source.canvas ?? source.background, "#0c1017");
-  const appearance = isLightHex(canvas) ? "light" : "dark";
-  const isLight = appearance === "light";
-  const surface = normalizeHex(source.surface, isLight ? "#f4f6f8" : "#131924");
-  const raised = normalizeHex(source.raised, isLight ? "#e9edf2" : "#1b2433");
-  const popover2 = normalizeHex(source.popover, isLight ? "#ffffff" : "#18202e");
-  const hover = normalizeHex(source.hover, isLight ? "#e2e8f0" : "#232f42");
-  const selected = normalizeHex(source.selected, isLight ? "#dbeafe" : "#1e3352");
-  const selection = normalizeHex(source.selection, isLight ? "#bfdbfe88" : "#38bdf844");
-  const border = normalizeHex(source.border, isLight ? "#cbd5e1" : "#2e3c52");
-  const input = normalizeHex(source.input, isLight ? "#94a3b8" : "#3f526e");
-  const foreground = normalizeHex(source.foreground, isLight ? "#0f172a" : "#e6edf5");
-  const muted = normalizeHex(source.muted, isLight ? "#475569" : "#9fb0c4");
-  const dim = normalizeHex(source.dim, isLight ? "#64748b" : "#708299");
-  const accent = normalizeHex(source.accent, isLight ? "#0284c7" : "#38bdf8");
-  const accentForeground = normalizeHex(source.accent_foreground, isLight ? "#ffffff" : "#07131f");
-  const solid = normalizeHex(source.solid, isLight ? "#0f172a" : "#e6edf5");
-  const solidForeground = normalizeHex(source.solid_foreground, isLight ? "#f8fafc" : "#0c1017");
-  const info = normalizeHex(source.ansi4, isLight ? "#2563eb" : "#60a5fa");
-  const success = normalizeHex(source.done ?? source.ansi2, isLight ? "#15803d" : "#4ade80");
-  const warning = normalizeHex(source.working ?? source.ansi3, isLight ? "#b45309" : "#fbbf24");
-  const danger = normalizeHex(source.blocked ?? source.ansi1, isLight ? "#b91c1c" : "#f87171");
-  const subtleAlpha = isLight ? "1f" : "29";
-  const glowAlpha = isLight ? "33" : "47";
-  const unknown = normalizeHex(source.unknown, isLight ? "#64748b" : "#b4bac9");
-  const veil = applyAlphaHex(canvas, "80");
-  const glass = applyAlphaHex(surface, "bf");
-  const plate = applyAlphaHex(surface, "eb");
-  const rule = applyAlphaHex(border, isLight ? "55" : "38");
-  const colors = {
-    canvas,
-    veil,
-    glass,
-    plate,
-    well: canvas,
-    surface,
-    raised,
-    popover: popover2,
-    hover,
-    press: selected,
-    selected,
-    selectedHover: hover,
-    selection,
-    rule,
-    edge: input,
-    border,
-    borderStrong: input,
-    input,
-    foreground,
-    soft: muted,
-    muted,
-    dim,
-    disabled: dim,
-    unknown,
-    accent,
-    accentForeground,
-    accentSubtle: applyAlphaHex(accent, subtleAlpha),
-    accentGlow: applyAlphaHex(accent, glowAlpha),
-    solid,
-    solidForeground,
-    focusRing: isLight ? "#0f172a" : "#fff7d8",
-    focusSeparator: canvas,
-    info,
-    infoSubtle: applyAlphaHex(info, subtleAlpha),
-    success,
-    successSubtle: applyAlphaHex(success, subtleAlpha),
-    warning,
-    warningSubtle: applyAlphaHex(warning, subtleAlpha),
-    danger,
-    dangerSubtle: applyAlphaHex(danger, subtleAlpha),
-    series1: info,
-    series2: success,
-    series3: warning,
-    series4: normalizeHex(source.ansi5, isLight ? "#7c3aed" : "#c084fc"),
-    series5: normalizeHex(source.ansi6, isLight ? "#0e7490" : "#22d3ee"),
-    series6: danger,
-    transparent: "#00000000"
-  };
-  const resolved = {
-    appearance,
-    colors,
-    fontSize: KIT_FONT_SIZE,
-    fontWeight: KIT_FONT_WEIGHT,
-    lineHeight: KIT_LINE_HEIGHT,
-    space: KIT_SPACE,
-    radius: KIT_RADIUS,
-    stroke: KIT_STROKE,
-    control: KIT_CONTROL,
-    density: KIT_DENSITY,
-    opacity: KIT_OPACITY,
-    motion: KIT_MOTION
-  };
-  if (explicitTheme === void 0) {
-    cachedSignature = signature;
-    cachedResolved = resolved;
-  }
-  return resolved;
-}
-var AUDIT_CACHE = /* @__PURE__ */ new WeakMap();
-function auditKitTokens(tokens) {
-  const cached = AUDIT_CACHE.get(tokens);
-  if (cached !== void 0) {
-    return cached;
-  }
-  const entries = Object.entries(tokens.colors);
-  const invalidKeys = [];
-  for (const [key, value] of entries) {
-    if (typeof value !== "string" || !HEX_COLOR_PATTERN.test(value)) {
-      invalidKeys.push(key);
-    }
-  }
-  const result = {
-    ok: invalidKeys.length === 0,
-    colorCount: entries.length,
-    invalidKeys
-  };
-  AUDIT_CACHE.set(tokens, result);
-  return result;
-}
-function simianSpaceTokens() {
-  const t = resolveKitTokens({
-    canvas: "#050D19",
-    surface: "#0A1626",
-    raised: "#172B3E",
-    popover: "#0A1626",
-    hover: "#203B50",
-    selected: "#12495C",
-    border: "#C3E4F0",
-    input: "#7995A8",
-    foreground: "#F4F0E6",
-    muted: "#9BABB9",
-    dim: "#9BABB9",
-    accent: "#66E1F2",
-    accent_foreground: "#050D19",
-    ansi4: "#9CCBFF",
-    done: "#85DCB0",
-    working: "#FFD07A",
-    blocked: "#FF908F"
-  });
-  const c = t.colors;
-  return {
-    ...t,
-    colors: {
-      ...c,
-      canvas: c.glass,
-      surface: c.plate,
-      border: c.rule,
-      press: "#10283A",
-      selectedHover: "#18596A",
-      soft: "#BCCBD5",
-      disabled: "#84929F",
-      series1: c.accent,
-      series2: "#D6ACFF",
-      series3: "#FFC786",
-      series4: "#98DCBA"
-    }
-  };
-}
-function readHostTheme() {
-  try {
-    const raw = theme();
-    if (typeof raw === "object" && raw !== null) {
-      return raw;
-    }
-  } catch {
-  }
-  return {};
-}
-function buildThemeSignature(source) {
-  return [
-    source.canvas ?? "",
-    source.background ?? "",
-    source.surface ?? "",
-    source.foreground ?? "",
-    source.accent ?? "",
-    source.solid ?? "",
-    source.border ?? "",
-    source.ansi1 ?? "",
-    source.ansi2 ?? "",
-    source.ansi3 ?? "",
-    source.ansi4 ?? ""
-  ].join("|");
-}
-function normalizeHex(candidate, fallback) {
-  if (typeof candidate !== "string") return fallback;
-  const trimmed = candidate.trim();
-  if (HEX_COLOR_PATTERN.test(trimmed)) {
-    return trimmed;
-  }
-  const shortMatch = SHORT_HEX_PATTERN.exec(trimmed);
-  if (shortMatch !== null) {
-    const r = shortMatch[1] ?? "0";
-    const g = shortMatch[2] ?? "0";
-    const b = shortMatch[3] ?? "0";
-    return `#${r}${r}${g}${g}${b}${b}`;
-  }
-  return fallback;
-}
-function applyAlphaHex(color2, alphaHex) {
-  const base = color2.length >= 7 ? color2.slice(0, 7) : color2;
-  return `${base}${alphaHex}`;
-}
-function isLightHex(hex) {
-  const clean = hex.slice(1, 7);
-  const r = Number.parseInt(clean.slice(0, 2), 16);
-  const g = Number.parseInt(clean.slice(2, 4), 16);
-  const b = Number.parseInt(clean.slice(4, 6), 16);
-  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return false;
-  const luminance2 = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance2 > 0.55;
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-area-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT = 112;
-var EMPTY_MIN_HEIGHT_REGULAR = 152;
-function buildNeutralAreaChartSkin(t) {
-  return {
-    root: {
-      base: {
-        padding: t.space.s12,
-        gap: t.space.s8,
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm
-      },
-      densities: {
-        compact: {
-          padding: t.space.s8,
-          gap: t.space.s6
-        },
-        regular: {
-          padding: t.space.s12,
-          gap: t.space.s8
-        }
-      }
-    },
-    plotFrame: {
-      base: {
-        position: "relative",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        overflowHidden: true,
-        cursor: "pointer",
-        hover: {
-          borderColor: t.colors.edge
-        }
-      },
-      states: {
-        active: {
-          borderColor: t.colors.edge
-        },
-        focused: {
-          focusRing: {
-            frameColor: t.colors.focusRing,
-            frameWidth: t.stroke.focusFrame,
-            separatorColor: t.colors.focusSeparator,
-            separatorWidth: t.stroke.focusSeparator
-          }
-        }
-      }
-    },
-    legend: {
-      base: {
-        width: "full",
-        gap: t.space.s10,
-        alignItems: "center",
-        padding: { y: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          gap: t.space.s8,
-          padding: { y: t.space.s1 }
-        },
-        regular: {
-          gap: t.space.s10,
-          padding: { y: t.space.s2 }
-        }
-      }
-    },
-    tooltipSlot: {
-      base: {
-        width: "full",
-        padding: { top: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          padding: { top: t.space.s1 }
-        },
-        regular: {
-          padding: { top: t.space.s2 }
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR,
-        padding: t.space.s16,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT,
-          padding: t.space.s10
-        },
-        regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR,
-          padding: t.space.s16
         }
       }
     }
@@ -2134,6 +1652,374 @@ function buildNeutralBreadcrumbSkin(t) {
       }
     }
   };
+}
+
+// src/lib/simian-herdr-ui/skins/tokens.ts
+import { window as herdrWindow, theme } from "herdr";
+var platform = typeof herdrWindow === "function" ? herdrWindow()?.platform : void 0;
+var mono = platform === "windows" ? "Consolas" : platform === "macos" ? "Menlo" : "Ubuntu Sans Mono";
+var typography = { readout: mono, heading: mono };
+var READOUT_FONT = typography.readout;
+var HEADING_FONT = typography.heading;
+var KIT_FONT_SIZE = {
+  nano: 9,
+  xs: 11,
+  sm: 12,
+  md: 13,
+  title: 14,
+  lg: 15,
+  xl: 17,
+  xxl: 20,
+  subject: 22
+};
+var KIT_FONT_WEIGHT = {
+  regular: 400,
+  medium: 500,
+  semibold: 600,
+  bold: 700
+};
+var KIT_LINE_HEIGHT = {
+  tight: 14,
+  sm: 16,
+  md: 18,
+  body: 19,
+  title: 20,
+  lg: 22,
+  heading: 24,
+  xl: 26,
+  subject: 28
+};
+var KIT_SPACE = {
+  s0: 0,
+  s1: 1,
+  s2: 2,
+  s3: 3,
+  s4: 4,
+  s5: 5,
+  s6: 6,
+  s8: 8,
+  s10: 10,
+  s12: 12,
+  s14: 14,
+  s16: 16,
+  s20: 20,
+  s24: 24,
+  s32: 32
+};
+var KIT_RADIUS = {
+  none: 0,
+  xs: 2,
+  sm: 4,
+  md: 6,
+  lg: 8,
+  xl: 12,
+  pill: 999
+};
+var KIT_STROKE = {
+  none: 0,
+  hairline: 1,
+  medium: 1.5,
+  strong: 2,
+  focusFrame: 2,
+  focusSeparator: 1
+};
+var KIT_CONTROL = {
+  xsH: 22,
+  smH: 26,
+  mdH: 30,
+  lgH: 36,
+  iconXs: 12,
+  iconSm: 14,
+  iconMd: 16,
+  iconLg: 18,
+  switchTrackW: 36,
+  switchTrackH: 20,
+  switchThumbSize: 14,
+  switchThumbOffsetOff: 2,
+  switchThumbOffsetOn: 18,
+  progressH: 6,
+  sliderTrackH: 4,
+  sliderThumbSize: 14,
+  notchSm: 4,
+  notchMd: 6,
+  notchLg: 10
+};
+var KIT_OPACITY = {
+  transparent: 0,
+  subtle: 0.16,
+  glow: 0.28,
+  disabled: 0.45,
+  muted: 0.68,
+  hover: 0.9,
+  full: 1
+};
+var KIT_MOTION = {
+  instantMs: 0,
+  tintMs: 90,
+  fastMs: 120,
+  disclosureMs: 140,
+  normalMs: 180,
+  layerMs: 180,
+  skyMs: 240,
+  slowMs: 280,
+  cycleMs: 900,
+  pulsePeriodMs: 1200,
+  spinnerFrameMs: 90,
+  springResponseMs: 180,
+  springCriticallyDamped: 1
+};
+var KIT_DENSITY = {
+  compact: {
+    hitH: 28,
+    rowH: 32,
+    discSize: 20,
+    glyph: 14,
+    indicator: 12,
+    insetX: 8,
+    rowInsetX: 10,
+    panelPadBottom: 8,
+    switchTrackW: 28,
+    switchTrackH: 14,
+    switchThumb: 10,
+    switchThumbOffsetOff: 2,
+    switchThumbOffsetOn: 16
+  },
+  regular: {
+    hitH: 32,
+    rowH: 40,
+    discSize: 24,
+    glyph: 16,
+    indicator: 14,
+    insetX: 12,
+    rowInsetX: 12,
+    panelPadBottom: 12,
+    switchTrackW: 32,
+    switchTrackH: 16,
+    switchThumb: 12,
+    switchThumbOffsetOff: 2,
+    switchThumbOffsetOn: 18
+  }
+};
+var HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+var SHORT_HEX_PATTERN = /^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/;
+var cachedSignature = "";
+var cachedResolved = null;
+function resolveKitTokens(explicitTheme) {
+  const source = explicitTheme ?? readHostTheme();
+  const signature = buildThemeSignature(source);
+  if (explicitTheme === void 0 && cachedResolved !== null && signature === cachedSignature) {
+    return cachedResolved;
+  }
+  const canvas = normalizeHex(source.canvas ?? source.background, "#0c1017");
+  const appearance = isLightHex(canvas) ? "light" : "dark";
+  const isLight = appearance === "light";
+  const surface = normalizeHex(source.surface, isLight ? "#f4f6f8" : "#131924");
+  const raised = normalizeHex(source.raised, isLight ? "#e9edf2" : "#1b2433");
+  const popover2 = normalizeHex(source.popover, isLight ? "#ffffff" : "#18202e");
+  const hover = normalizeHex(source.hover, isLight ? "#e2e8f0" : "#232f42");
+  const selected = normalizeHex(source.selected, isLight ? "#dbeafe" : "#1e3352");
+  const selection = normalizeHex(source.selection, isLight ? "#bfdbfe88" : "#38bdf844");
+  const border = normalizeHex(source.border, isLight ? "#cbd5e1" : "#2e3c52");
+  const input = normalizeHex(source.input, isLight ? "#94a3b8" : "#3f526e");
+  const foreground = normalizeHex(source.foreground, isLight ? "#0f172a" : "#e6edf5");
+  const muted = normalizeHex(source.muted, isLight ? "#475569" : "#9fb0c4");
+  const dim = normalizeHex(source.dim, isLight ? "#64748b" : "#708299");
+  const accent = normalizeHex(source.accent, isLight ? "#0284c7" : "#38bdf8");
+  const accentForeground = normalizeHex(source.accent_foreground, isLight ? "#ffffff" : "#07131f");
+  const solid = normalizeHex(source.solid, isLight ? "#0f172a" : "#e6edf5");
+  const solidForeground = normalizeHex(source.solid_foreground, isLight ? "#f8fafc" : "#0c1017");
+  const info = normalizeHex(source.ansi4, isLight ? "#2563eb" : "#60a5fa");
+  const success = normalizeHex(source.done ?? source.ansi2, isLight ? "#15803d" : "#4ade80");
+  const warning = normalizeHex(source.working ?? source.ansi3, isLight ? "#b45309" : "#fbbf24");
+  const danger = normalizeHex(source.blocked ?? source.ansi1, isLight ? "#b91c1c" : "#f87171");
+  const subtleAlpha = isLight ? "1f" : "29";
+  const glowAlpha = isLight ? "33" : "47";
+  const unknown = normalizeHex(source.unknown, isLight ? "#64748b" : "#b4bac9");
+  const veil = applyAlphaHex(canvas, "80");
+  const glass = applyAlphaHex(surface, "bf");
+  const plate = applyAlphaHex(surface, "eb");
+  const rule = applyAlphaHex(border, isLight ? "55" : "38");
+  const colors = {
+    canvas,
+    veil,
+    glass,
+    plate,
+    well: canvas,
+    surface,
+    raised,
+    popover: popover2,
+    hover,
+    press: selected,
+    selected,
+    selectedHover: hover,
+    selection,
+    rule,
+    edge: input,
+    border,
+    borderStrong: input,
+    input,
+    foreground,
+    soft: muted,
+    muted,
+    dim,
+    disabled: dim,
+    unknown,
+    accent,
+    accentForeground,
+    accentSubtle: applyAlphaHex(accent, subtleAlpha),
+    accentGlow: applyAlphaHex(accent, glowAlpha),
+    solid,
+    solidForeground,
+    focusRing: isLight ? "#0f172a" : "#fff7d8",
+    focusSeparator: canvas,
+    info,
+    infoSubtle: applyAlphaHex(info, subtleAlpha),
+    success,
+    successSubtle: applyAlphaHex(success, subtleAlpha),
+    warning,
+    warningSubtle: applyAlphaHex(warning, subtleAlpha),
+    danger,
+    dangerSubtle: applyAlphaHex(danger, subtleAlpha),
+    series1: info,
+    series2: success,
+    series3: warning,
+    series4: normalizeHex(source.ansi5, isLight ? "#7c3aed" : "#c084fc"),
+    series5: normalizeHex(source.ansi6, isLight ? "#0e7490" : "#22d3ee"),
+    series6: danger,
+    transparent: "#00000000"
+  };
+  const resolved = {
+    appearance,
+    colors,
+    fontSize: KIT_FONT_SIZE,
+    fontWeight: KIT_FONT_WEIGHT,
+    lineHeight: KIT_LINE_HEIGHT,
+    space: KIT_SPACE,
+    radius: KIT_RADIUS,
+    stroke: KIT_STROKE,
+    control: KIT_CONTROL,
+    density: KIT_DENSITY,
+    opacity: KIT_OPACITY,
+    motion: KIT_MOTION
+  };
+  if (explicitTheme === void 0) {
+    cachedSignature = signature;
+    cachedResolved = resolved;
+  }
+  return resolved;
+}
+var AUDIT_CACHE = /* @__PURE__ */ new WeakMap();
+function auditKitTokens(tokens) {
+  const cached = AUDIT_CACHE.get(tokens);
+  if (cached !== void 0) {
+    return cached;
+  }
+  const entries = Object.entries(tokens.colors);
+  const invalidKeys = [];
+  for (const [key, value] of entries) {
+    if (typeof value !== "string" || !HEX_COLOR_PATTERN.test(value)) {
+      invalidKeys.push(key);
+    }
+  }
+  const result = {
+    ok: invalidKeys.length === 0,
+    colorCount: entries.length,
+    invalidKeys
+  };
+  AUDIT_CACHE.set(tokens, result);
+  return result;
+}
+function simianSpaceTokens() {
+  const t = resolveKitTokens({
+    canvas: "#050D19",
+    surface: "#0A1626",
+    raised: "#172B3E",
+    popover: "#0A1626",
+    hover: "#203B50",
+    selected: "#12495C",
+    border: "#C3E4F0",
+    input: "#7995A8",
+    foreground: "#F4F0E6",
+    muted: "#9BABB9",
+    dim: "#9BABB9",
+    accent: "#66E1F2",
+    accent_foreground: "#050D19",
+    ansi4: "#9CCBFF",
+    done: "#85DCB0",
+    working: "#FFD07A",
+    blocked: "#FF908F"
+  });
+  const c = t.colors;
+  return {
+    ...t,
+    colors: {
+      ...c,
+      canvas: c.glass,
+      surface: c.plate,
+      border: c.rule,
+      press: "#10283A",
+      selectedHover: "#18596A",
+      soft: "#BCCBD5",
+      disabled: "#84929F",
+      series1: c.accent,
+      series2: "#D6ACFF",
+      series3: "#FFC786",
+      series4: "#98DCBA"
+    }
+  };
+}
+function readHostTheme() {
+  try {
+    const raw = theme();
+    if (typeof raw === "object" && raw !== null) {
+      return raw;
+    }
+  } catch {
+  }
+  return {};
+}
+function buildThemeSignature(source) {
+  return [
+    source.canvas ?? "",
+    source.background ?? "",
+    source.surface ?? "",
+    source.foreground ?? "",
+    source.accent ?? "",
+    source.solid ?? "",
+    source.border ?? "",
+    source.ansi1 ?? "",
+    source.ansi2 ?? "",
+    source.ansi3 ?? "",
+    source.ansi4 ?? ""
+  ].join("|");
+}
+function normalizeHex(candidate, fallback) {
+  if (typeof candidate !== "string") return fallback;
+  const trimmed = candidate.trim();
+  if (HEX_COLOR_PATTERN.test(trimmed)) {
+    return trimmed;
+  }
+  const shortMatch = SHORT_HEX_PATTERN.exec(trimmed);
+  if (shortMatch !== null) {
+    const r = shortMatch[1] ?? "0";
+    const g = shortMatch[2] ?? "0";
+    const b = shortMatch[3] ?? "0";
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return fallback;
+}
+function applyAlphaHex(color2, alphaHex) {
+  const base = color2.length >= 7 ? color2.slice(0, 7) : color2;
+  return `${base}${alphaHex}`;
+}
+function isLightHex(hex) {
+  const clean = hex.slice(1, 7);
+  const r = Number.parseInt(clean.slice(0, 2), 16);
+  const g = Number.parseInt(clean.slice(2, 4), 16);
+  const b = Number.parseInt(clean.slice(4, 6), 16);
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return false;
+  const luminance2 = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance2 > 0.55;
 }
 
 // src/lib/simian-herdr-ui/skins/neutral-calendar.ts
@@ -9867,8 +9753,8 @@ function buildNeutralPasswordInputSkin(t) {
 }
 
 // src/lib/simian-herdr-ui/skins/neutral-pie-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT2 = 112;
-var EMPTY_MIN_HEIGHT_REGULAR2 = 152;
+var EMPTY_MIN_HEIGHT_COMPACT = 112;
+var EMPTY_MIN_HEIGHT_REGULAR = 152;
 var LEGEND_MIN_WIDTH_COMPACT = 168;
 var LEGEND_MIN_WIDTH_REGULAR = 200;
 function buildNeutralPieChartSkin(t) {
@@ -9995,7 +9881,7 @@ function buildNeutralPieChartSkin(t) {
     empty: {
       base: {
         width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR2,
+        minHeight: EMPTY_MIN_HEIGHT_REGULAR,
         padding: t.space.s16,
         alignItems: "center",
         justifyContent: "center",
@@ -10010,11 +9896,11 @@ function buildNeutralPieChartSkin(t) {
       },
       densities: {
         compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT2,
+          minHeight: EMPTY_MIN_HEIGHT_COMPACT,
           padding: t.space.s10
         },
         regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR2,
+          minHeight: EMPTY_MIN_HEIGHT_REGULAR,
           padding: t.space.s16
         }
       }
@@ -10521,8 +10407,8 @@ function buildNeutralProgressSkin(t) {
 }
 
 // src/lib/simian-herdr-ui/skins/neutral-radial-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT3 = 112;
-var EMPTY_MIN_HEIGHT_REGULAR3 = 152;
+var EMPTY_MIN_HEIGHT_COMPACT2 = 112;
+var EMPTY_MIN_HEIGHT_REGULAR2 = 152;
 var LEGEND_MIN_WIDTH_COMPACT2 = 156;
 var LEGEND_MIN_WIDTH_REGULAR2 = 180;
 function buildNeutralRadialChartSkin(t) {
@@ -10647,7 +10533,7 @@ function buildNeutralRadialChartSkin(t) {
     empty: {
       base: {
         width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
+        minHeight: EMPTY_MIN_HEIGHT_REGULAR2,
         padding: t.space.s16,
         alignItems: "center",
         justifyContent: "center",
@@ -10662,11 +10548,11 @@ function buildNeutralRadialChartSkin(t) {
       },
       densities: {
         compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT3,
+          minHeight: EMPTY_MIN_HEIGHT_COMPACT2,
           padding: t.space.s10
         },
         regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
+          minHeight: EMPTY_MIN_HEIGHT_REGULAR2,
           padding: t.space.s16
         }
       }
@@ -12066,8 +11952,8 @@ function buildNeutralSeparatorSkin(t) {
 }
 
 // src/lib/simian-herdr-ui/skins/neutral-series-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT4 = 112;
-var EMPTY_MIN_HEIGHT_REGULAR4 = 152;
+var EMPTY_MIN_HEIGHT_COMPACT3 = 112;
+var EMPTY_MIN_HEIGHT_REGULAR3 = 152;
 function buildNeutralSeriesChartSkin(t) {
   return {
     root: {
@@ -12169,7 +12055,7 @@ function buildNeutralSeriesChartSkin(t) {
     empty: {
       base: {
         width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR4,
+        minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
         padding: t.space.s16,
         alignItems: "center",
         justifyContent: "center",
@@ -12184,11 +12070,11 @@ function buildNeutralSeriesChartSkin(t) {
       },
       densities: {
         compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT4,
+          minHeight: EMPTY_MIN_HEIGHT_COMPACT3,
           padding: t.space.s10
         },
         regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR4,
+          minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
           padding: t.space.s16
         }
       }
@@ -16652,7 +16538,7 @@ var NEUTRAL_SKIN = defineSkin({
     "image-cropper": buildNeutralImageCropperSkin,
     "lane-chart": buildNeutralLaneChartSkin,
     "line-chart": buildNeutralSeriesChartSkin,
-    "area-chart": buildNeutralAreaChartSkin,
+    "area-chart": buildNeutralSeriesChartSkin,
     "bar-chart": buildNeutralSeriesChartSkin,
     "pie-chart": buildNeutralPieChartSkin,
     "radar-chart": buildNeutralSeriesChartSkin,
@@ -19039,6 +18925,14 @@ function createKitHost(drawing = currentDrawing) {
     },
     focusPart: tabOrder.focusPart,
     focusPressedPart: tabOrder.focusPressedPart,
+    passKeys: (target, cx) => {
+      if (!target.isTextField) {
+        tabOrder.focusPressedPart(target.address, cx);
+        return;
+      }
+      tabOrder.requestFocus(target.address);
+      tabOrder.consumePendingFocusSync(cx);
+    },
     requestFocus: tabOrder.requestFocus,
     focusEditorPart: tabOrder.focusEditorPart,
     blurPart: tabOrder.blurPart,
@@ -19344,6 +19238,12 @@ function releaseHeldKeyboardActivation(key, partAddress) {
   }
   scheduleClickGuardCleanup(partAddress);
 }
+function isHeldFromAnotherPart(key) {
+  const now = Date.now();
+  if (activeHeldKey !== key || !isWithinRepeatGap(now)) return false;
+  lastHeldKeyDownMs = now;
+  return true;
+}
 function resolveRenderEnvironment(ctx) {
   return {
     tokens: ctx?.tokens ?? resolveKitTokens(),
@@ -19403,7 +19303,10 @@ function renderPart(options) {
       if (env.host !== void 0) {
         env.host.registerTabStop({
           address: partAddress,
-          onFocus: part.onFocus !== void 0 ? () => part.onFocus?.() : void 0,
+          onFocus: () => {
+            HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
+            part.onFocus?.();
+          },
           onBlur: () => {
             HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
             scheduleClickGuardCleanup(partAddress);
@@ -19466,7 +19369,8 @@ function renderPart(options) {
       partAddress,
       env.host,
       options.notifyOnActivation,
-      options.windowDrag
+      options.windowDrag,
+      options.passKeysTo
     );
   }
   if ((options.glyphOrientation !== void 0 || resolvedStyle.glyph?.text !== void 0) && options.children === void 0) {
@@ -19537,7 +19441,7 @@ function armKeyboardActivationGuard(partAddress, keyEv) {
   }
   const now = Date.now();
   const samePartHeld = HELD_KEYBOARD_ACTIVATIONS.get(partAddress) === canonical;
-  const crossFocusHeld = activeHeldKey === canonical && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
+  const crossFocusHeld = activeHeldKey === canonical && isWithinRepeatGap(now);
   const alreadyHeld = keyEv.is_held === true || samePartHeld || crossFocusHeld;
   HELD_KEYBOARD_ACTIVATIONS.set(partAddress, canonical);
   activeHeldKey = canonical;
@@ -19547,6 +19451,9 @@ function armKeyboardActivationGuard(partAddress, keyEv) {
     nextKeyboardActivationSeq += 1;
   }
   return alreadyHeld;
+}
+function isWithinRepeatGap(now) {
+  return now >= lastHeldKeyDownMs && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
 }
 function consumeSuppressedKeyboardClick(partAddress) {
   HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
@@ -19701,11 +19608,12 @@ function deriveSkinStates(part, stateRecord, isFocused, extraStates) {
   }
   return states ?? EMPTY_SKIN_STATES;
 }
-function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivation = false, windowDrag = false) {
+function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivation = false, windowDrag = false, passKeysTo) {
   const stateRecord = part.state;
   const isNativeDisabled = stateRecord.disabled === true && part.attrs["aria-disabled"] !== "true";
   const canTakeKeyboard = !isNativeDisabled && (part.focusMode === "tab-stop" || part.focusMode === "roving" || part.focusMode === "native");
   const canKeyboardActivate = part.hasPress && canTakeKeyboard;
+  const isTextField = host?.getInputState(partAddress) !== void 0;
   const needsKeyHandler = part.onKeyDown !== void 0 || canKeyboardActivate;
   if (part.hasPress) {
     const ptrDownFn = part.onPointerDown;
@@ -19716,7 +19624,8 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       (clickEv, cx) => {
         if (part.focusMode !== void 0) {
           markHostFocusActivity(host);
-          host?.focusPressedPart(partAddress, cx);
+          if (passKeysTo === void 0) host?.focusPressedPart(partAddress, cx);
+          else host?.passKeys(passKeysTo, cx);
           part.onFocus?.();
         }
         host?.recordInteraction(partAddress, "pointer");
@@ -19757,6 +19666,12 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
           cx.stop_propagation();
           return;
         }
+      } else if (isTextField) {
+        const key = canonicalKeyboardActivationKey(keyEv);
+        if (key !== null && isHeldFromAnotherPart(key)) {
+          cx.stop_propagation();
+          return;
+        }
       }
       const kitEv = toKitKeyEvent(keyEv, cx);
       const revBefore = instance.store.version();
@@ -19768,7 +19683,8 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
         cx.stop_propagation();
         if (keyEv.is_held !== true) {
           markHostFocusActivity(host);
-          host?.focusPart(partAddress, cx);
+          if (passKeysTo === void 0) host?.focusPart(partAddress, cx);
+          else host?.passKeys(passKeysTo, cx);
           host?.recordInteraction(partAddress, "keyboard");
           activated = true;
           part.press({
@@ -19784,6 +19700,7 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       if (nextFocusedKey !== null && nextFocusedKey !== prevFocusedKey) {
         const movedAddress = formatPartAddress(part.instanceId, part.slot, nextFocusedKey);
         const ownParts = [prevFocusedPart, partAddress, movedAddress];
+        HELD_KEYBOARD_ACTIVATIONS.delete(movedAddress);
         markHostFocusActivity(host);
         if (ownParts.includes(host?.focusedPartAddress())) host?.focusPart(movedAddress, cx);
         host?.recordInteraction(movedAddress, "keyboard");
@@ -19797,7 +19714,7 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       );
     });
   }
-  if (part.onKeyUp !== void 0 || canKeyboardActivate) {
+  if (part.onKeyUp !== void 0 || canKeyboardActivate || isTextField) {
     const keyUpFn = part.onKeyUp;
     el.on_key_up((keyEv, cx) => {
       releaseHeldKeyboardActivation(keyEv.key, partAddress);
@@ -21875,6 +21792,7 @@ function renderButton(context, options) {
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
+    passKeysTo: options.passKeysTo,
     container: "row",
     focused: options.focused,
     tooltip: options.tooltip,
@@ -24854,6 +24772,31 @@ var Y_LABEL_WIDTH = 38;
 var X_LABEL_WIDTH = 56;
 var MAX_X_LABELS = 7;
 var FULL_MARKER_CATEGORY_LIMIT = 16;
+var POINT_CHART_PLOT_EVENTS = {
+  keyDown: (event, {
+    state,
+    api
+  }) => {
+    if (!state.hasData) return;
+    handleChartDatumKey(event, state.activeCategoryIndex !== null, SIDEWAYS_STEPS, {
+      step: api.stepActiveCategory,
+      first: api.selectFirstCategory,
+      last: api.selectLastCategory,
+      clear: api.clearActiveCategory
+    });
+  },
+  pointerMove: (event, { api }) => {
+    if (event.localX !== void 0) {
+      api.selectCategoryFromPointer(event.localX, "pointer-move");
+    }
+  },
+  pointerDown: (event, { api }) => {
+    if (event.localX !== void 0) {
+      event.stopPropagation();
+      api.selectCategoryFromPointer(event.localX, "pointer-press");
+    }
+  }
+};
 function pointChartPlotBox(width, height) {
   return chartPlotBox(width, height, PLOT_MARGINS);
 }
@@ -25035,28 +24978,7 @@ var areaChartPrimitive = definePrimitive({
         "data-category-count": String(s.categoryCount),
         ...s.activeCategoryIndex !== null ? { "data-active-category": String(s.activeCategoryIndex) } : {}
       }),
-      on: {
-        keyDown: (event, { state, api }) => {
-          if (!state.hasData) return;
-          handleChartDatumKey(event, state.activeCategoryIndex !== null, SIDEWAYS_STEPS, {
-            step: api.stepActiveCategory,
-            first: api.selectFirstCategory,
-            last: api.selectLastCategory,
-            clear: api.clearActiveCategory
-          });
-        },
-        pointerMove: (event, { api }) => {
-          if (event.localX !== void 0) {
-            api.selectCategoryFromPointer(event.localX, "pointer-move");
-          }
-        },
-        pointerDown: (event, { api }) => {
-          if (event.localX !== void 0) {
-            event.stopPropagation();
-            api.selectCategoryFromPointer(event.localX, "pointer-press");
-          }
-        }
-      }
+      on: POINT_CHART_PLOT_EVENTS
     }),
     legend: slot(CHART_LEGEND_SLOT),
     tooltipSlot: slot(
@@ -25714,6 +25636,7 @@ function ensureWiredState(state, host, address, options) {
     cx.notify();
   });
   state.on("submit", (ev, cx) => {
+    if (isHeldFromAnotherPart("enter")) return;
     const sel = state.selected_range();
     binding.onSelectionChange?.([sel.start, sel.end]);
     host?.recordInteraction(address, "keyboard");
@@ -26552,6 +26475,7 @@ function renderAutocomplete(context, opts) {
       }),
       paint(instance.part("clearButton"), {
         container: "row",
+        passKeysTo: { address: editorAddr, isTextField: true },
         notifyOnActivation: true,
         sign: "close"
       })
@@ -32135,7 +32059,13 @@ function renderInput(context, opts) {
         focused: isFocused,
         children: [surface]
       }),
-      renderPart({ ...shared, part: instance.part("clear"), container: "row", sign: "close" }),
+      renderPart({
+        ...shared,
+        part: instance.part("clear"),
+        container: "row",
+        sign: "close",
+        passKeysTo: { address: addr, isTextField: true }
+      }),
       renderPart({
         ...shared,
         part: instance.part("trailing"),
@@ -33866,6 +33796,7 @@ function renderCombobox(context, options) {
       }),
       paint(instance.part("clearButton"), {
         container: "row",
+        passKeysTo: { address: editorAddr, isTextField: true },
         notifyOnActivation: true,
         sign: "close"
       }),
@@ -34789,6 +34720,7 @@ function renderCommand(context, options) {
       }),
       paint(instance.part("clearButton"), {
         container: "row",
+        passKeysTo: { address: inputAddr, isTextField: true },
         notifyOnActivation: true,
         sign: "close"
       })
@@ -35582,6 +35514,7 @@ var dateInputPrimitive = definePrimitive({
       attrs: () => ({ "aria-label": "Clear date" }),
       press: ({ api }, event) => {
         api.clear({ reason: "clear-press", source: event?.source ?? "pointer" });
+        api.roving.handleItemFocus("year");
       }
     }),
     status: slot({
@@ -35642,6 +35575,11 @@ function renderDateInput(context, options) {
       ...shared,
       part: instance.part("clear"),
       container: "row",
+      passKeysTo: {
+        address: formatPartAddress(instance.id, "segment", "year"),
+        isTextField: false
+      },
+      notifyOnActivation: true,
       ...clearLabel === void 0 ? { sign: "close" } : { children: [clearLabel] }
     })
   );
@@ -46793,28 +46731,7 @@ var lineChartPrimitive = definePrimitive({
         "data-category-count": String(s.categoryCount),
         ...s.activeCategoryIndex !== null ? { "data-active-category": String(s.activeCategoryIndex) } : {}
       }),
-      on: {
-        keyDown: (event, { state, api }) => {
-          if (!state.hasData) return;
-          handleChartDatumKey(event, state.activeCategoryIndex !== null, SIDEWAYS_STEPS, {
-            step: api.stepActiveCategory,
-            first: api.selectFirstCategory,
-            last: api.selectLastCategory,
-            clear: api.clearActiveCategory
-          });
-        },
-        pointerMove: (event, { api }) => {
-          if (event.localX !== void 0) {
-            api.selectCategoryFromPointer(event.localX, "pointer-move");
-          }
-        },
-        pointerDown: (event, { api }) => {
-          if (event.localX !== void 0) {
-            event.stopPropagation();
-            api.selectCategoryFromPointer(event.localX, "pointer-press");
-          }
-        }
-      }
+      on: POINT_CHART_PLOT_EVENTS
     }),
     legend: slot(CHART_LEGEND_SLOT),
     legendItem: slot(CHART_LEGEND_ITEM_SLOT),
@@ -58307,7 +58224,10 @@ function renderSearch(context, options) {
         children: count === void 0 ? [] : [count === 1 ? "1 match" : `${count} matches`]
       }),
       row3(instance.part("spinner"), { pendingIndicator: true }),
-      row3(instance.part("clear"), { sign: "close" }),
+      row3(instance.part("clear"), {
+        sign: "close",
+        passKeysTo: { address: inputAddr, isTextField: true }
+      }),
       row3(shortcutPart, { children: hint })
     ]
   }) ?? div94().id(options.id);
@@ -65409,6 +65329,8 @@ function renderTokenInput(context, options) {
     ...shared,
     part: instance.part("clear"),
     container: "row",
+    passKeysTo: { address: editorAddr, isTextField: true },
+    notifyOnActivation: true,
     children: [clearLabel ?? "Clear"]
   });
   const fieldEl = renderPart({
@@ -74718,7 +74640,7 @@ function alertDialog(t) {
 // src/lib/simian-herdr-ui/skins/simian-space/area-chart.ts
 function areaChart(t) {
   const { square, plate, label: label2, caption } = surfacePaint(t);
-  return paintParts(buildNeutralAreaChartSkin(t), {
+  return paintParts(buildNeutralSeriesChartSkin(t), {
     root: { ...plate, bg: t.colors.glass },
     plotFrame: { ...square, bg: t.colors.veil },
     tooltipSlot: label2,
@@ -78427,6 +78349,11 @@ function renderComponentsHeader(props) {
 // src/mods/simian-space/views/components/parts/navigation.ts
 import { h_flex as h_flex77, v_flex as v_flex89 } from "gpui-base";
 import { div as div127 } from "gpui-kit";
+var SEARCH_ID = "components-search";
+var COMPONENTS_SEARCH_FIELD = {
+  address: formatPartAddress(SEARCH_ID, "input", ""),
+  isTextField: true
+};
 function renderComponentsToolbar(props) {
   const { ctx, tokens: t, entries, activeCategory, activeDensity, isFiltering } = props;
   const catalogueIndex = props.catalogueIndex ?? getCatalogueIndex(entries);
@@ -78491,7 +78418,7 @@ function renderComponentsToolbar(props) {
   const searchWrap = (stacked ? v_flex89() : h_flex77().items_center()).id("components-search-wrap").gap(t.space.s8).w_full().child(
     div127().flex_1().min_w(t.space.s0).when(stacked, (el) => el.w_full().flex_none()).child(
       renderSearch(ctx, {
-        id: "components-search",
+        id: SEARCH_ID,
         ariaLabel: "Find a component",
         placeholder: "Find a component",
         clearLabel: "Clear component filter",
@@ -78523,6 +78450,7 @@ function renderComponentsToolbar(props) {
         label: "All components",
         size: "sm",
         variant: "outline",
+        passKeysTo: COMPONENTS_SEARCH_FIELD,
         onPress: () => {
           props.onQueryChange?.("");
           props.onSelectCategory?.("all");
@@ -78778,7 +78706,8 @@ function renderNoMatchesState(params) {
       label: "Clear",
       size: "sm",
       variant: "outline",
-      onPress: onClear
+      onPress: onClear,
+      passKeysTo: COMPONENTS_SEARCH_FIELD
     })
   );
   if (otherKindsMatchCount > 0) {
@@ -78788,7 +78717,8 @@ function renderNoMatchesState(params) {
         label: `Show all kinds (${otherKindsMatchCount})`,
         size: "sm",
         variant: "solid",
-        onPress: onShowAllKinds
+        onPress: onShowAllKinds,
+        passKeysTo: COMPONENTS_SEARCH_FIELD
       })
     );
   }

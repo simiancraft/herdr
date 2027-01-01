@@ -600,6 +600,7 @@ export function renderAutocomplete(
       }),
       paint(instance.part('clearButton'), {
         container: 'row',
+        passKeysTo: { address: editorAddr, isTextField: true },
         notifyOnActivation: true,
         sign: 'close',
       }),

@@ -88,35 +88,7 @@ def is_own_codex_meta(first_obj):
     return isinstance(src, str) and bool(src.strip()) and payload.get("parent_thread_id") is None
 
 def find_codex_own_record(pid):
-    pids = collect_descendants(pid)
-    found = set()
-    if HAS_PROC:
-        for p in pids:
-            fd_dir = os.path.join(PROC_ROOT, str(p), "fd")
-            try:
-                names = os.listdir(fd_dir)
-            except Exception:
-                continue
-            for n in names:
-                try:
-                    target = os.readlink(os.path.join(fd_dir, n))
-                except Exception:
-                    continue
-                if target.endswith(" (deleted)"):
-                    continue
-                if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
-                    found.add(os.path.realpath(target))
-    elif IS_DARWIN:
-        try:
-            csv = ",".join(str(p) for p in pids)
-            out = subprocess.check_output(["lsof", "-Fn", "-p", csv], stderr=subprocess.DEVNULL, text=True)
-            for ln in out.splitlines():
-                if ln.startswith("n"):
-                    target = ln[1:]
-                    if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
-                        found.add(os.path.realpath(target))
-        except Exception:
-            pass
+    found = find_open_rollouts(pid)
     if not found:
         return None
     own_paths = []

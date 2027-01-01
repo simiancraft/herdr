@@ -12,10 +12,11 @@ import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select
 import type {
   AgentStatus,
   LiveInput,
-  RawSpace,
   RawTerminal,
   SimianSpaceSnapshot,
 } from '../../../../../src/mods/simian-space/model/types.ts';
+import { findNodes } from '../../../../drawn-tree.ts';
+import { repoCrew } from '../../invented-crew.ts';
 import {
   collectText,
   findById,
@@ -31,18 +32,6 @@ import { planetStage } from './planet/stage.ts';
 /** A filled disc with this icon and nothing else. */
 function isDisc(icon: string): (node: RecordedNode) => boolean {
   return (node) => signsOf(node) === `[${icon}]` && lastCallArg(node, 'bg') !== undefined;
-}
-
-function findNodes(
-  node: RecordedNode,
-  pred: (n: RecordedNode) => boolean,
-  out: RecordedNode[] = [],
-): RecordedNode[] {
-  if (pred(node)) out.push(node);
-  for (const child of node.childNodes) {
-    findNodes(child, pred, out);
-  }
-  return out;
 }
 
 await installKitStandin();
@@ -76,38 +65,7 @@ const NOOP_HANDLERS = {
   onToggleExpandedList: () => {},
 };
 
-function makeSpace(overrides: Partial<RawSpace> & { id: string; name: string }): RawSpace {
-  return {
-    named: true,
-    folder: '/work/repo',
-    machine: null,
-    branch: 'main',
-    active: false,
-    ...overrides,
-  };
-}
-
-function makeTerminal(overrides: Partial<RawTerminal> & { address: string }): RawTerminal {
-  return {
-    state: 'live',
-    name: null,
-    template: null,
-    title: null,
-    parent: null,
-    cwd: '/work/repo',
-    foregroundCwd: null,
-    status: 'working',
-    app: 'claude',
-    statusMessage: null,
-    blockedKind: null,
-    statusMs: NOW - 10_000,
-    programName: 'claude',
-    spaceLabel: null,
-    argv: [],
-    foregroundArgv: [],
-    ...overrides,
-  };
-}
+const { makeSpace, makeTerminal } = repoCrew;
 
 function makeUniverseProps(
   snapshot: SimianSpaceSnapshot,

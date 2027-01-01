@@ -345,6 +345,7 @@ describe('views/components screen', () => {
         collectText(findById(picked, 'components-jump-input') as RecordedNode).join(' '),
       ).toContain('Switch');
       clickNode(picked, 'components-all');
+      expect(host.focusedPartAddress()).toBe('components-search:input');
       expect(browser.api.getState().selectedId).toBeNull();
       expect(browser.api.getState().category).toBe('all');
     } finally {
@@ -663,8 +664,20 @@ describe('views/components search filter', () => {
         'All kinds (1)',
       );
 
+      // "Clear" goes away with its press, so the field gets the keys and one can type on.
+      const callsBefore = searchState?.focusCalls ?? 0;
+      clickNode(tree, 'components-search-empty-clear');
+      tree = render();
+      expect(findById(tree, 'components-search-empty-clear')).toBeNull();
+      expect(searchState?.focusCalls).toBe(callsBefore + 1);
+      expect(searchState?.value()).toBe('');
+      searchState?.set_value('flow graph');
+      searchState?.emit('change', {}, cx);
+      tree = render();
+
       // Clicking "Show all kinds (1)" reveals Flow Graph in picker and entry list.
       clickNode(tree, 'components-search-show-all');
+      expect(host.focusedPartAddress()).toBe('components-search:input');
       tree = render();
       expect(findById(tree, 'components-entry-flow-graph')).not.toBeNull();
       clickNode(tree, 'components-jump-toggleButton');

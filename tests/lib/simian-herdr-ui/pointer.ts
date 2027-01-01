@@ -1,6 +1,10 @@
 import type { MountedTreeDriver } from '../../../src/lib/simian-herdr-ui/testing/tree.ts';
 import type { RecordedNode } from '../../mods/simian-space/kit-standin.ts';
-import { makeFakeContext } from './standin.ts';
+import { makeFakeContext, setupKitTestEnv } from './standin.ts';
+
+await setupKitTestEnv();
+
+const { requireNode } = await import('../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 type Lookup = (view: MountedTreeDriver, id: string) => RecordedNode;
 
@@ -12,6 +16,11 @@ export interface PartPointer {
 }
 
 const NO_MODIFIERS = { shift: false, control: false, alt: false, platform: false };
+
+/** The part with this id, as the stand-in host has recorded it; an error says which one is missing. */
+export function need(view: MountedTreeDriver, id: string): RecordedNode {
+  return requireNode(view.root(), id) as RecordedNode;
+}
 
 /** Presses the left button on one part of a mounted view and lets it go there. */
 export function pressPart(

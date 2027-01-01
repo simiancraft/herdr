@@ -7,6 +7,7 @@
  */
 
 import { div, type NativeElement, svg } from 'gpui-kit';
+import type { KeysTarget } from '../../adapter/host.ts';
 import {
   type KitRenderContext,
   mountPrimitive,
@@ -92,6 +93,8 @@ export interface ButtonRenderOptions {
   readonly leadingZone?: NativeElement | null | undefined;
   readonly trailingZone?: NativeElement | null | undefined;
   readonly onPress?: ((details: PressActionDetails) => unknown) | undefined;
+  /** The part that gets the keys from a press, for a button that its own press takes away. */
+  readonly passKeysTo?: KeysTarget | undefined;
   readonly controller?: ButtonController | undefined;
   readonly instance?: ButtonPrimitiveInstance | undefined;
 }
@@ -301,6 +304,7 @@ export function renderButton(
   const rootEl = renderPart({
     ...shared,
     part: instance.part('root'),
+    passKeysTo: options.passKeysTo,
     container: 'row',
     focused: options.focused,
     tooltip: options.tooltip,

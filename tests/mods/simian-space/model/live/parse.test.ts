@@ -5,43 +5,11 @@ import {
   parseRawTerminal,
 } from '../../../../../src/mods/simian-space/model/live/parse.ts';
 import { buildLiveSnapshot } from '../../../../../src/mods/simian-space/model/live/snapshot.ts';
-import type {
-  LiveInput,
-  RawAgent,
-  RawTerminal,
-} from '../../../../../src/mods/simian-space/model/types.ts';
+import type { RawTerminal } from '../../../../../src/mods/simian-space/model/types.ts';
 import { plainCrew } from '../../invented-crew.ts';
 
 const NOW = 1_760_000_000_000;
-const { makeSpace, makeTerminal } = plainCrew;
-
-function makeAgent(overrides: Partial<RawAgent> & { address: string }): RawAgent {
-  return {
-    pane: null,
-    space: null,
-    tab: null,
-    status: 'working',
-    sinceMs: null,
-    app: null,
-    programName: null,
-    title: null,
-    paneName: null,
-    pinned: false,
-    focused: false,
-    ...overrides,
-  };
-}
-
-function makeInput(overrides: Partial<LiveInput> = {}): LiveInput {
-  return {
-    machines: [],
-    spaces: [],
-    agents: [],
-    panes: [],
-    terminals: [],
-    ...overrides,
-  };
-}
+const { makeAgent, makeInput, makeSpace, makeTerminal } = plainCrew;
 
 describe('live record parsers and terminal pre-check', () => {
   test('parseRawTerminal reads report.msg, report.kind, report.app, labels, parent, status_ms, foreground.cwd, and separate foreground.argv', () => {

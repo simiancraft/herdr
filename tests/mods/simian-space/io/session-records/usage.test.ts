@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { FactoryLoaderHost } from '../../../../../src/mods/simian-space/io/async-host.ts';
 import {
   AGENT_USAGE_CONFIG_REL_PATH,
   AGENT_USAGE_CONFIG_VERSION,
@@ -53,8 +52,9 @@ import {
 } from '../../../../../src/mods/simian-space/model/history/types.ts';
 import { buildLiveSnapshot } from '../../../../../src/mods/simian-space/model/live/snapshot.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
-import type { LiveInput, RawTerminal } from '../../../../../src/mods/simian-space/model/types.ts';
+import type { LiveInput } from '../../../../../src/mods/simian-space/model/types.ts';
 import { collectText, importMod, installKitStandin, type RecordedNode } from '../../kit-standin.ts';
+import { makeImmediateHost, makeTerminal, writeProcStat } from './synthetic-agent.ts';
 
 await installKitStandin();
 
@@ -81,74 +81,6 @@ function makeTempDir(prefix: string): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
-
-/** Writes a synthetic `/proc/<pid>/stat` line with `comm`, `ppid`, and field-22 `starttime`. */
-function writeProcStat(
-  procRoot: string,
-  pid: number,
-  options: { comm?: string; ppid?: number; startTicks: string },
-): void {
-  const pidDir = join(procRoot, String(pid));
-  mkdirSync(join(pidDir, 'fd'), { recursive: true });
-  const comm = options.comm ?? 'agent (worker)';
-  const ppid = options.ppid ?? 1;
-  // Fields after `(comm) `: index 0=state, 1=ppid, 2..18=zeros, 19=starttime (field 22 in proc(5)).
-  const afterComm = [
-    'S',
-    String(ppid),
-    ...Array.from({ length: 17 }, () => '0'),
-    options.startTicks,
-    '0',
-    '0',
-  ];
-  writeFileSync(join(pidDir, 'stat'), `${pid} (${comm}) ${afterComm.join(' ')}\n`, 'utf8');
-}
-
-function makeTerminal(overrides: Partial<RawTerminal> & { address: string }): RawTerminal {
-  return {
-    state: 'live',
-    name: 'Synthetic Agent',
-    template: null,
-    title: 'Synthetic task',
-    parent: null,
-    cwd: '/work/synthetic',
-    foregroundCwd: '/work/synthetic',
-    status: 'working',
-    app: 'claude-code',
-    statusMessage: 'Running checks',
-    blockedKind: null,
-    statusMs: 1_798_700_000_000,
-    programName: 'claude',
-    spaceLabel: 'sp-1',
-    argv: ['claude'],
-    foregroundArgv: ['claude'],
-    ...overrides,
-  };
-}
-
-function makeImmediateHost(onNotify: () => void): {
-  host: FactoryLoaderHost;
-  flush: () => Promise<void>;
-} {
-  const pending: Promise<void>[] = [];
-  const host: FactoryLoaderHost = {
-    spawn: (run) => {
-      const p = run(host);
-      pending.push(p);
-      return { cancel: () => {} };
-    },
-    notify: onNotify,
-  };
-  return {
-    host,
-    flush: async () => {
-      while (pending.length > 0) {
-        const batch = pending.splice(0, pending.length);
-        await Promise.all(batch);
-      }
-    },
-  };
 }
 
 describe('io/session-records/usage-script and usage-parse sh filter and record isolation', () => {
