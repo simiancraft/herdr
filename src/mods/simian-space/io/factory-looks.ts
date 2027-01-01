@@ -1,6 +1,6 @@
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr exposes the bare module.
 import { exists, mkdir, readdir, readFile, unlink, writeFile } from 'fs/promises';
-import { appHome, checking, pickFiles, readTextFile, writeTextFile } from 'herdr';
+import { appHome, checking, pickFiles } from 'herdr';
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr exposes the bare module.
 import { join } from 'path';
 import {
@@ -20,6 +20,7 @@ import {
   inspectFactoryPictureBytes,
 } from '../model/factory/picture-header.ts';
 import { setAside } from './set-aside.ts';
+import { readWholeFile, writeWholeFile } from './whole-file.ts';
 
 const LOOKS_FILE = 'data/simian-space/looks.json';
 const UNREADABLE_LOOKS_FILE = 'data/simian-space/looks.unreadable.json';
@@ -32,11 +33,11 @@ export type PickPictureResult =
 /** Reads `data/simian-space/looks.json`, setting aside a damaged copy once if unreadable. */
 export async function loadFactoryLooks(): Promise<FactoryLooksDoc> {
   const path = join(appHome(), LOOKS_FILE);
-  const raw = await readTextFile(path);
+  const raw = await readWholeFile(path);
   if (raw === null) return EMPTY_FACTORY_LOOKS;
   if (!looksReadable(raw)) {
     if (!checking()) {
-      await setAside(join(appHome(), UNREADABLE_LOOKS_FILE), raw, readTextFile, writeTextFile);
+      await setAside(join(appHome(), UNREADABLE_LOOKS_FILE), raw, readWholeFile, writeWholeFile);
     }
     return EMPTY_FACTORY_LOOKS;
   }
@@ -58,15 +59,15 @@ export async function updateFactoryLooks(
   const path = join(home, LOOKS_FILE);
   await mkdir(dir, { recursive: true });
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const raw = await readTextFile(path);
+    const raw = await readWholeFile(path);
     let base = EMPTY_FACTORY_LOOKS;
     if (raw !== null) {
       if (!looksReadable(raw)) {
         const preserved = await setAside(
           join(home, UNREADABLE_LOOKS_FILE),
           raw,
-          readTextFile,
-          writeTextFile,
+          readWholeFile,
+          writeWholeFile,
         );
         if (!preserved) {
           return transform(EMPTY_FACTORY_LOOKS);
@@ -79,10 +80,10 @@ export async function updateFactoryLooks(
     const serialized = serializeFactoryLooks(next);
     if (raw === serialized) return next;
     try {
-      await writeTextFile(path, serialized, raw);
+      await writeWholeFile(path, serialized, raw);
       return next;
     } catch (error) {
-      if (attempt === 2 || (await readTextFile(path)) === raw) {
+      if (attempt === 2 || (await readWholeFile(path)) === raw) {
         throw error;
       }
     }

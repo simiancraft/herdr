@@ -1,6 +1,6 @@
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr exposes the bare module.
 import { mkdir, readdir, unlink } from 'fs/promises';
-import { appHome, checking, readTextFile, writeTextFile } from 'herdr';
+import { appHome, checking } from 'herdr';
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr exposes the bare module.
 import { join } from 'path';
 import {
@@ -12,6 +12,7 @@ import {
   makePlaceGas,
   type PlaceSkyRecipe,
 } from '../../../lib/simian-herdr-ui/components/galactic-backdrop/skies.ts';
+import { readWholeFile, writeWholeFile } from './whole-file.ts';
 
 const ROOT = 'data/simian-space/skies';
 const LOOKS_ROOT = 'data/simian-space/looks';
@@ -44,16 +45,16 @@ export class PlaceSkyStore {
     await mkdir(dir, { recursive: true });
     const file = join(dir, `slots-${mode}.json`);
     for (let attempt = 0; attempt < 2 && current(); attempt++) {
-      const raw = await readTextFile(file);
+      const raw = await readWholeFile(file);
       if (!current()) return null;
       const choices = readSlots(raw);
       const recipe = placeRecipe(place, choices);
       const updated = JSON.stringify(Object.fromEntries(choices));
       if (raw !== updated) {
         try {
-          await writeTextFile(file, updated, raw);
+          await writeWholeFile(file, updated, raw);
         } catch (error) {
-          if (attempt > 0 || !current() || (await readTextFile(file)) === raw) throw error;
+          if (attempt > 0 || !current() || (await readWholeFile(file)) === raw) throw error;
           continue;
         }
       }
@@ -70,12 +71,12 @@ export class PlaceSkyStore {
     if (!current()) return null;
     const name = `sky-slot-${normalized}.svg`;
     const path = join(dir, name);
-    const prior = await readTextFile(path);
+    const prior = await readWholeFile(path);
     if (!current()) return null;
     if (!(prior?.startsWith('<svg ') && prior.endsWith('</svg>'))) {
       const svg = makePlaceGas(factorySkySlotRecipe(normalized));
       if (!current()) return null;
-      await writeTextFile(path, svg, prior);
+      await writeWholeFile(path, svg, prior);
     }
     const relPath = `${LOOKS_ROOT}/${name}`;
     this.palettes.set(relPath, normalized % 4);
@@ -90,13 +91,13 @@ export class PlaceSkyStore {
     if (!current()) return null;
     const name = `sky-preview-bright-${normalized}.svg`;
     const path = join(dir, name);
-    const prior = await readTextFile(path);
+    const prior = await readWholeFile(path);
     if (!current()) return null;
     if (!(prior?.startsWith('<svg ') && prior.endsWith('</svg>'))) {
       const recipe = factorySkySlotRecipe(normalized);
       const svg = makeFactoryPreviewSvg(makePlaceGas(recipe));
       if (!current()) return null;
-      await writeTextFile(path, svg, prior);
+      await writeWholeFile(path, svg, prior);
     }
     const relPath = `${LOOKS_ROOT}/${name}`;
     this.palettes.set(relPath, normalized % 4);
@@ -115,13 +116,13 @@ export class PlaceSkyStore {
     }
     if (!current()) return null;
     const path = join(dir, name);
-    const prior = await readTextFile(path);
+    const prior = await readWholeFile(path);
     if (!current()) return null;
     if (!(prior?.startsWith('<svg ') && prior.endsWith('</svg>'))) {
       const svg = makePlaceGas(recipe);
       if (!current()) return null;
       // Herdr atomically replaces the expected version using its own temporary file.
-      await writeTextFile(path, svg, prior);
+      await writeWholeFile(path, svg, prior);
     }
     this.files.delete(name);
     this.files.add(name);

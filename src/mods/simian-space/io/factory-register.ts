@@ -1,4 +1,4 @@
-import { checking, readTextFile, writeTextFile } from 'herdr';
+import { checking } from 'herdr';
 import { parseBoardUrl } from '../model/board-url.ts';
 import { isRecord } from '../model/guards.ts';
 import { utf8ByteLength } from '../model/utf8-length.ts';
@@ -11,6 +11,7 @@ import {
   resolveDataFile,
   saveCachedFactory,
 } from './cache.ts';
+import { readWholeFile, writeWholeFile } from './whole-file.ts';
 
 export interface Registration extends BoardConfig {
   readonly id: string;
@@ -87,11 +88,13 @@ export function changeRegister(
 export async function readRegister(deps?: CacheDeps): Promise<Register> {
   const empty = { entries: [], revision: null };
   if ((deps?.checking ?? checking)()) return empty;
-  const read = deps?.readTextFile ?? readTextFile;
   const path = resolveDataFile(file, deps);
-  const revision = await read(path);
+  const revision = await readWholeFile(path, deps?.readTextFile);
   if (revision !== null) return { entries: validate(JSON.parse(revision)), revision };
-  const original = await read(resolveDataFile('board-config.json', deps));
+  const original = await readWholeFile(
+    resolveDataFile('board-config.json', deps),
+    deps?.readTextFile,
+  );
   if (original === null) return empty;
   const config = parseBoardConfig(JSON.parse(original));
   const target = config && parseBoardUrl(config.url);
@@ -117,7 +120,7 @@ export async function readRegister(deps?: CacheDeps): Promise<Register> {
   try {
     return await persist([entry], null, deps);
   } catch (error) {
-    const newer = await read(path);
+    const newer = await readWholeFile(path, deps?.readTextFile);
     if (newer === null) throw error;
     return { entries: validate(JSON.parse(newer)), revision: newer };
   }
@@ -133,7 +136,7 @@ async function persist(
   if (utf8ByteLength(revision) > (deps?.maxBytes ?? MAX_CACHE_BYTES))
     throw new Error('Factory register exceeds the local file limit.');
   if ((deps?.checking ?? checking)()) throw new Error('Cannot edit factories during checks.');
-  await (deps?.writeTextFile ?? writeTextFile)(resolveDataFile(file, deps), revision, expected);
+  await writeWholeFile(resolveDataFile(file, deps), revision, expected, deps?.writeTextFile);
   return { entries: normalized, revision };
 }
 

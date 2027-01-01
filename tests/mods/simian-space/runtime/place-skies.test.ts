@@ -124,9 +124,9 @@ test('disk cache publishes complete files atomically, reuses hits, and retains s
     herdrMock.readTextFile = async (path) => (existsSync(path) ? readFileSync(path, 'utf8') : null);
     let writes = 0;
     herdrMock.writeTextFile = (path, text, expected) => {
-      expect(expected).toBeNull();
+      expect(expected).toBe(text === '' ? null : '');
       writeFileSync(path, text);
-      writes++;
+      if (text !== '') writes++;
       return Promise.resolve(null);
     };
     const store = new PlaceSkyStore();

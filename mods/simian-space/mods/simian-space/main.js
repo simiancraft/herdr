@@ -40424,7 +40424,7 @@ function worldKey(identity2, share) {
 
 // src/mods/simian-space/io/backgrounds.ts
 import { mkdir as mkdir3 } from "fs/promises";
-import { appHome as appHome5, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
+import { appHome as appHome5 } from "herdr";
 import { join as join4 } from "path";
 
 // src/mods/simian-space/model/backgrounds.ts
@@ -40481,19 +40481,19 @@ async function syncBackgrounds(change) {
   const writing = Object.keys(change).length > 0;
   if (writing) await mkdir3(dir, { recursive: true });
   for (let attempt = 0; ; attempt++) {
-    const raw = await readTextFile5(file2);
+    const raw = await readWholeFile(file2);
     const prefs = { ...readBackgrounds(raw), ...change };
     if (!writing) return prefs;
     if (raw !== null && !backgroundsReadable(raw)) {
       const asidePath = join4(dir, "backgrounds.unreadable.json");
-      const kept2 = await setAside(asidePath, raw, readTextFile5, writeTextFile3);
+      const kept2 = await setAside(asidePath, raw, readWholeFile, writeWholeFile);
       if (!kept2) throw new Error("Cannot keep a copy of the damaged backgrounds file.");
     }
     try {
-      await writeTextFile3(file2, JSON.stringify(prefs), raw);
+      await writeWholeFile(file2, JSON.stringify(prefs), raw);
       return prefs;
     } catch (error) {
-      if (attempt >= 1 || await readTextFile5(file2) === raw) throw error;
+      if (attempt >= 1 || await readWholeFile(file2) === raw) throw error;
     }
   }
 }
@@ -69771,10 +69771,10 @@ function isPresentNode(node) {
 }
 
 // src/mods/simian-space/io/repository-register.ts
-import { checking as checking7, readTextFile as readTextFile7, writeTextFile as writeTextFile5 } from "herdr";
+import { checking as checking7, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
 
 // src/mods/simian-space/io/cache.ts
-import { appHome as appHome6, checking as checking6, readTextFile as readTextFile6, writeTextFile as writeTextFile4 } from "herdr";
+import { appHome as appHome6, checking as checking6 } from "herdr";
 var DATA_SUBDIR = "data/simian-space";
 var FACTORY_CACHE_FILE = "factory-cache.json";
 var BOARD_CONFIG_VERSION = 1;
@@ -70135,10 +70135,9 @@ function cacheName(deps) {
   return `factory-cache-${id}.json`;
 }
 async function readJsonFile(path, deps) {
-  const read = deps?.readTextFile ?? readTextFile6;
   let text3;
   try {
-    text3 = await read(path);
+    text3 = await readWholeFile(path, deps?.readTextFile);
   } catch {
     return null;
   }
@@ -70158,18 +70157,16 @@ async function writeCompactJsonFile(path, payload, deps) {
   if (bytes > maxBytes) {
     return { saved: false, reason: "too-large", bytes, maxBytes };
   }
-  const read = deps?.readTextFile ?? readTextFile6;
-  const write2 = deps?.writeTextFile ?? writeTextFile4;
   let expected = null;
   let priorUnreadable = false;
   try {
-    expected = await read(path);
+    expected = await readWholeFile(path, deps?.readTextFile);
   } catch {
     priorUnreadable = true;
     expected = null;
   }
   try {
-    await write2(path, serialized, expected);
+    await writeWholeFile(path, serialized, expected, deps?.writeTextFile);
     return { saved: true, bytes };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -70190,7 +70187,7 @@ function getSkillDirForMachine(register, machine) {
 async function readRepositoryRegister(deps) {
   const empty = { skillDirs: [], entries: [], revision: null };
   if ((deps?.checking ?? checking7)()) return empty;
-  const read = deps?.readTextFile ?? readTextFile7;
+  const read = deps?.readTextFile ?? readTextFile5;
   const revision = await read(resolveDataFile(FILE, deps));
   if (revision === null) return empty;
   const parsed = validateRegister(JSON.parse(revision));
@@ -70315,7 +70312,7 @@ async function persistRegister(skillDirs, entries, expected, deps) {
     throw new Error("Repository register exceeds the local file limit.");
   }
   if ((deps?.checking ?? checking7)()) throw new Error("Cannot edit repositories during checks.");
-  await (deps?.writeTextFile ?? writeTextFile5)(resolveDataFile(FILE, deps), revision, expected);
+  await (deps?.writeTextFile ?? writeTextFile3)(resolveDataFile(FILE, deps), revision, expected);
   return { ...normalized, revision };
 }
 function requireEntryIndex(entries, id) {
@@ -78029,7 +78026,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "d1b675136c945f4c" : "source";
+var BUILD_MARK = true ? "265f35f7cab66c63" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -84898,7 +84895,7 @@ function agentsKey(agents3) {
 
 // src/mods/simian-space/io/factory-looks.ts
 import { exists, mkdir as mkdir4, readdir as readdir3, readFile, unlink as unlink3, writeFile as writeFile2 } from "fs/promises";
-import { appHome as appHome7, checking as checking8, pickFiles, readTextFile as readTextFile8, writeTextFile as writeTextFile6 } from "herdr";
+import { appHome as appHome7, checking as checking8, pickFiles } from "herdr";
 import { join as join5 } from "path";
 
 // src/mods/simian-space/model/utf8-decode.ts
@@ -85209,11 +85206,11 @@ var LOOKS_FILE = "data/simian-space/looks.json";
 var UNREADABLE_LOOKS_FILE = "data/simian-space/looks.unreadable.json";
 async function loadFactoryLooks() {
   const path = join5(appHome7(), LOOKS_FILE);
-  const raw = await readTextFile8(path);
+  const raw = await readWholeFile(path);
   if (raw === null) return EMPTY_FACTORY_LOOKS;
   if (!looksReadable(raw)) {
     if (!checking8()) {
-      await setAside(join5(appHome7(), UNREADABLE_LOOKS_FILE), raw, readTextFile8, writeTextFile6);
+      await setAside(join5(appHome7(), UNREADABLE_LOOKS_FILE), raw, readWholeFile, writeWholeFile);
     }
     return EMPTY_FACTORY_LOOKS;
   }
@@ -85228,15 +85225,15 @@ async function updateFactoryLooks(transform) {
   const path = join5(home, LOOKS_FILE);
   await mkdir4(dir, { recursive: true });
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const raw = await readTextFile8(path);
+    const raw = await readWholeFile(path);
     let base = EMPTY_FACTORY_LOOKS;
     if (raw !== null) {
       if (!looksReadable(raw)) {
         const preserved = await setAside(
           join5(home, UNREADABLE_LOOKS_FILE),
           raw,
-          readTextFile8,
-          writeTextFile6
+          readWholeFile,
+          writeWholeFile
         );
         if (!preserved) {
           return transform(EMPTY_FACTORY_LOOKS);
@@ -85249,10 +85246,10 @@ async function updateFactoryLooks(transform) {
     const serialized = serializeFactoryLooks(next);
     if (raw === serialized) return next;
     try {
-      await writeTextFile6(path, serialized, raw);
+      await writeWholeFile(path, serialized, raw);
       return next;
     } catch (error) {
-      if (attempt === 2 || await readTextFile8(path) === raw) {
+      if (attempt === 2 || await readWholeFile(path) === raw) {
         throw error;
       }
     }
@@ -85863,7 +85860,7 @@ function collectLinkedRepositories(rawRepos, target) {
 }
 
 // src/mods/simian-space/io/factory-register.ts
-import { checking as checking10, readTextFile as readTextFile9, writeTextFile as writeTextFile7 } from "herdr";
+import { checking as checking10 } from "herdr";
 var file = "factories.json";
 function preferredReader(entries) {
   const counts = /* @__PURE__ */ new Map();
@@ -85911,11 +85908,13 @@ function changeRegister(prior, change, deps) {
 async function readRegister(deps) {
   const empty = { entries: [], revision: null };
   if ((deps?.checking ?? checking10)()) return empty;
-  const read = deps?.readTextFile ?? readTextFile9;
   const path = resolveDataFile(file, deps);
-  const revision = await read(path);
+  const revision = await readWholeFile(path, deps?.readTextFile);
   if (revision !== null) return { entries: validate(JSON.parse(revision)), revision };
-  const original = await read(resolveDataFile("board-config.json", deps));
+  const original = await readWholeFile(
+    resolveDataFile("board-config.json", deps),
+    deps?.readTextFile
+  );
   if (original === null) return empty;
   const config = parseBoardConfig(JSON.parse(original));
   const target = config && parseBoardUrl(config.url);
@@ -85937,7 +85936,7 @@ async function readRegister(deps) {
   try {
     return await persist([entry], null, deps);
   } catch (error) {
-    const newer = await read(path);
+    const newer = await readWholeFile(path, deps?.readTextFile);
     if (newer === null) throw error;
     return { entries: validate(JSON.parse(newer)), revision: newer };
   }
@@ -85948,7 +85947,7 @@ async function persist(entries, expected, deps) {
   if (utf8ByteLength(revision) > (deps?.maxBytes ?? MAX_CACHE_BYTES))
     throw new Error("Factory register exceeds the local file limit.");
   if ((deps?.checking ?? checking10)()) throw new Error("Cannot edit factories during checks.");
-  await (deps?.writeTextFile ?? writeTextFile7)(resolveDataFile(file, deps), revision, expected);
+  await writeWholeFile(resolveDataFile(file, deps), revision, expected, deps?.writeTextFile);
   return { entries: normalized, revision };
 }
 function validate(raw) {
@@ -88881,7 +88880,7 @@ var IssueReader = class {
 
 // src/mods/simian-space/io/last-visit.ts
 import { mkdir as mkdir5 } from "fs/promises";
-import { checking as checking19, readTextFile as readTextFile10, writeTextFile as writeTextFile8 } from "herdr";
+import { checking as checking19 } from "herdr";
 import { join as join6 } from "path";
 
 // src/mods/simian-space/model/activity/last-visit.ts
@@ -88925,33 +88924,42 @@ var VISIT_FILE = "last-visit.json";
 var UNREADABLE_VISIT_FILE = "last-visit.unreadable.json";
 var MAX_CAS_ATTEMPTS2 = 3;
 async function loadVisit(deps) {
-  const read = deps?.readTextFile ?? readTextFile10;
   try {
-    return parseVisitText(await read(join6(resolveHistoryDir(deps), VISIT_FILE)));
+    return parseVisitText(
+      await readWholeFile(join6(resolveHistoryDir(deps), VISIT_FILE), deps?.readTextFile)
+    );
   } catch {
     return null;
   }
 }
 async function saveVisit(record, deps) {
   if ((deps?.checking ?? checking19)()) return false;
-  const read = deps?.readTextFile ?? readTextFile10;
-  const write2 = deps?.writeTextFile ?? writeTextFile8;
   const dir = resolveHistoryDir(deps);
   const path = join6(dir, VISIT_FILE);
   try {
     await (deps?.mkdir ?? mkdir5)(dir, { recursive: true });
     for (let attempt = 1; attempt <= MAX_CAS_ATTEMPTS2; attempt += 1) {
-      const raw = await read(path);
+      const raw = await readWholeFile(path, deps?.readTextFile);
       const stored = parseVisitText(raw);
       if (raw !== null && stored === null) {
-        const kept2 = await setAside(join6(dir, UNREADABLE_VISIT_FILE), raw, read, write2);
+        const kept2 = await setAside(
+          join6(dir, UNREADABLE_VISIT_FILE),
+          raw,
+          (file2) => readWholeFile(file2, deps?.readTextFile),
+          (file2, content, prior) => writeWholeFile(file2, content, prior, deps?.writeTextFile)
+        );
         if (!kept2) return false;
       }
       try {
-        await write2(path, serializeVisit(joinVisits(record, stored) ?? record), raw);
+        await writeWholeFile(
+          path,
+          serializeVisit(joinVisits(record, stored) ?? record),
+          raw,
+          deps?.writeTextFile
+        );
         return true;
       } catch {
-        if (await read(path) === raw) return false;
+        if (await readWholeFile(path, deps?.readTextFile) === raw) return false;
       }
     }
   } catch {
@@ -89024,7 +89032,7 @@ var LastVisit = class {
 
 // src/mods/simian-space/io/factory-records.ts
 import { mkdir as mkdir6 } from "fs/promises";
-import { appHome as appHome8, checking as checking20, exec as exec11, readTextFile as readTextFile11, writeTextFile as writeTextFile9 } from "herdr";
+import { appHome as appHome8, checking as checking20, exec as exec11 } from "herdr";
 
 // src/mods/simian-space/model/factory/record-file.ts
 var RECORD_FILE_VERSION = 1;
@@ -89417,10 +89425,9 @@ function createRecordIo(deps = {}) {
   };
 }
 async function loadRecordFile(factoryId, deps = {}) {
-  const read = deps.readTextFile ?? readTextFile11;
   let text3;
   try {
-    text3 = await read(recordPath(factoryId, deps));
+    text3 = await readWholeFile(recordPath(factoryId, deps), deps.readTextFile);
   } catch {
     return { kind: "unreadable", text: null, preserved: false };
   }
@@ -89432,8 +89439,8 @@ async function loadRecordFile(factoryId, deps = {}) {
   const preserved = await setAside(
     `${recordsDir(deps)}/${checkedId(factoryId)}.unreadable.json`,
     text3,
-    read,
-    deps.writeTextFile ?? writeTextFile9
+    (file2) => readWholeFile(file2, deps.readTextFile),
+    (file2, content, prior) => writeWholeFile(file2, content, prior, deps.writeTextFile)
   );
   return { kind: "unreadable", text: text3, preserved };
 }
@@ -89443,16 +89450,14 @@ async function saveRecordFile(record, expected, deps = {}) {
   const bytes = utf8ByteLength(text3);
   if (bytes > (deps.maxBytes ?? MAX_CACHE_BYTES)) return { saved: false, reason: "too-large" };
   const path = recordPath(record.factoryId, deps);
-  const write2 = deps.writeTextFile ?? writeTextFile9;
-  const read = deps.readTextFile ?? readTextFile11;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      await write2(path, text3, expected);
+      await writeWholeFile(path, text3, expected, deps.writeTextFile);
       return { saved: true, text: text3, bytes };
     } catch {
       let found;
       try {
-        found = await read(path);
+        found = await readWholeFile(path, deps.readTextFile);
       } catch {
         return { saved: false, reason: "write-failed" };
       }
@@ -93519,7 +93524,7 @@ function hash(text3, initial = 2166136261) {
 
 // src/mods/simian-space/io/place-skies.ts
 import { mkdir as mkdir7, readdir as readdir4, unlink as unlink4 } from "fs/promises";
-import { appHome as appHome9, checking as checking22, readTextFile as readTextFile12, writeTextFile as writeTextFile10 } from "herdr";
+import { appHome as appHome9, checking as checking22 } from "herdr";
 import { join as join7 } from "path";
 var ROOT = "data/simian-space/skies";
 var LOOKS_ROOT = "data/simian-space/looks";
@@ -93545,16 +93550,16 @@ var PlaceSkyStore = class {
     await mkdir7(dir, { recursive: true });
     const file2 = join7(dir, `slots-${mode}.json`);
     for (let attempt = 0; attempt < 2 && current(); attempt++) {
-      const raw = await readTextFile12(file2);
+      const raw = await readWholeFile(file2);
       if (!current()) return null;
       const choices2 = readSlots(raw);
       const recipe = placeRecipe(place3, choices2);
       const updated = JSON.stringify(Object.fromEntries(choices2));
       if (raw !== updated) {
         try {
-          await writeTextFile10(file2, updated, raw);
+          await writeWholeFile(file2, updated, raw);
         } catch (error) {
-          if (attempt > 0 || !current() || await readTextFile12(file2) === raw) throw error;
+          if (attempt > 0 || !current() || await readWholeFile(file2) === raw) throw error;
           continue;
         }
       }
@@ -93570,12 +93575,12 @@ var PlaceSkyStore = class {
     if (!current()) return null;
     const name = `sky-slot-${normalized}.svg`;
     const path = join7(dir, name);
-    const prior = await readTextFile12(path);
+    const prior = await readWholeFile(path);
     if (!current()) return null;
     if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
       const svg45 = makePlaceGas(factorySkySlotRecipe(normalized));
       if (!current()) return null;
-      await writeTextFile10(path, svg45, prior);
+      await writeWholeFile(path, svg45, prior);
     }
     const relPath = `${LOOKS_ROOT}/${name}`;
     this.palettes.set(relPath, normalized % 4);
@@ -93589,13 +93594,13 @@ var PlaceSkyStore = class {
     if (!current()) return null;
     const name = `sky-preview-bright-${normalized}.svg`;
     const path = join7(dir, name);
-    const prior = await readTextFile12(path);
+    const prior = await readWholeFile(path);
     if (!current()) return null;
     if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
       const recipe = factorySkySlotRecipe(normalized);
       const svg45 = makeFactoryPreviewSvg(makePlaceGas(recipe));
       if (!current()) return null;
-      await writeTextFile10(path, svg45, prior);
+      await writeWholeFile(path, svg45, prior);
     }
     const relPath = `${LOOKS_ROOT}/${name}`;
     this.palettes.set(relPath, normalized % 4);
@@ -93613,12 +93618,12 @@ var PlaceSkyStore = class {
     }
     if (!current()) return null;
     const path = join7(dir, name);
-    const prior = await readTextFile12(path);
+    const prior = await readWholeFile(path);
     if (!current()) return null;
     if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
       const svg45 = makePlaceGas(recipe);
       if (!current()) return null;
-      await writeTextFile10(path, svg45, prior);
+      await writeWholeFile(path, svg45, prior);
     }
     this.files.delete(name);
     this.files.add(name);

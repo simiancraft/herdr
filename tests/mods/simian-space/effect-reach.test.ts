@@ -94,7 +94,8 @@ test('the brighter strips of the factories stay as far inside', async () => {
   herdrMock.checking = () => false;
   herdrMock.readTextFile = () => Promise.resolve(null);
   herdrMock.writeTextFile = (_path: string, text: string) => {
-    written.push(text);
+    // A new file begins empty; only the full text is a picture.
+    if (text !== '') written.push(text);
     return Promise.resolve(null);
   };
   try {

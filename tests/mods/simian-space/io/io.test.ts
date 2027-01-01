@@ -138,7 +138,7 @@ function makeMemoryCache(
       if (current !== expected) {
         return Promise.reject(new Error(`Optimistic write conflict on ${path}`));
       }
-      writes.push({ path, text, expected });
+      if (text !== '') writes.push({ path, text, expected });
       files.set(path, text);
       return Promise.resolve(null);
     },
@@ -880,7 +880,7 @@ describe('cache', () => {
     await saveCachedFactory(entry, deps);
     expect(writes).toHaveLength(1);
     expect(writes[0]?.path).toBe(FACTORY_CACHE_PATH);
-    expect(writes[0]?.expected).toBeNull();
+    expect(writes[0]?.expected).toBe('');
 
     expect(await loadCachedFactory(boardUrl, 'desk', deps)).toEqual(entry);
     // Trims surrounding whitespace on machine name when matching cache
@@ -2233,6 +2233,16 @@ describe('local factory register', () => {
       await expect(readRegister(deps)).rejects.toThrow();
       expect(writes).toHaveLength(0);
     }
+  });
+  test('an empty file reads as none and can be filled', async () => {
+    const { deps, files } = makeMemoryCache({
+      [`${TEST_HOME}/data/simian-space/factories.json`]: '',
+    });
+    const initial = await readRegister(deps);
+    expect(initial).toEqual({ entries: [], revision: null });
+    const saved = await changeRegister(initial, { kind: 'add', name: 'Aurora Loom', config }, deps);
+    expect(files.get(`${TEST_HOME}/data/simian-space/factories.json`)).toBe(saved.revision ?? '');
+    expect(saved.entries).toHaveLength(1);
   });
 });
 

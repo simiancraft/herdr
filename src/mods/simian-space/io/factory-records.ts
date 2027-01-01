@@ -6,7 +6,7 @@
 
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr exposes the bare module.
 import { mkdir } from 'fs/promises';
-import { appHome, checking, exec, readTextFile, writeTextFile } from 'herdr';
+import { appHome, checking, exec } from 'herdr';
 import {
   isNewerRecordFile,
   parseStoredRecord,
@@ -23,6 +23,7 @@ import { utf8ByteLength } from '../model/utf8-length.ts';
 import { MAX_CACHE_BYTES } from './cache.ts';
 import type { ExecFn } from './github.ts';
 import { setAside } from './set-aside.ts';
+import { readWholeFile, writeWholeFile } from './whole-file.ts';
 
 /**
  * A record file as found: absent, readable, written by a later version (left alone), or
@@ -88,10 +89,9 @@ export async function loadRecordFile(
   factoryId: string,
   deps: RecordIoDeps = {},
 ): Promise<LoadedRecordFile> {
-  const read = deps.readTextFile ?? readTextFile;
   let text: string | null;
   try {
-    text = await read(recordPath(factoryId, deps));
+    text = await readWholeFile(recordPath(factoryId, deps), deps.readTextFile);
   } catch {
     return { kind: 'unreadable', text: null, preserved: false };
   }
@@ -103,8 +103,8 @@ export async function loadRecordFile(
   const preserved = await setAside(
     `${recordsDir(deps)}/${checkedId(factoryId)}.unreadable.json`,
     text,
-    read,
-    deps.writeTextFile ?? writeTextFile,
+    (file) => readWholeFile(file, deps.readTextFile),
+    (file, content, prior) => writeWholeFile(file, content, prior, deps.writeTextFile),
   );
   return { kind: 'unreadable', text, preserved };
 }
@@ -123,16 +123,14 @@ export async function saveRecordFile(
   const bytes = utf8ByteLength(text);
   if (bytes > (deps.maxBytes ?? MAX_CACHE_BYTES)) return { saved: false, reason: 'too-large' };
   const path = recordPath(record.factoryId, deps);
-  const write = deps.writeTextFile ?? writeTextFile;
-  const read = deps.readTextFile ?? readTextFile;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      await write(path, text, expected);
+      await writeWholeFile(path, text, expected, deps.writeTextFile);
       return { saved: true, text, bytes };
     } catch {
       let found: string | null;
       try {
-        found = await read(path);
+        found = await readWholeFile(path, deps.readTextFile);
       } catch {
         return { saved: false, reason: 'write-failed' };
       }
