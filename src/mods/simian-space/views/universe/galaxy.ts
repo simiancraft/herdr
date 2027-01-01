@@ -1,11 +1,13 @@
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { ICONS } from '../../model/assets.ts';
 import { formatMachineSummary } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { displayTitle } from '../../ui/display-title.ts';
 import { emptyState } from '../../ui/empty.ts';
-import { SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
+import { iconWord } from '../../ui/icon-word.ts';
+import { ICON_SIZE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { universeScene } from './layout.ts';
 import { renderMachineCard } from './parts/machine-card.ts';
 import { renderRemoteHelpersCard, renderSystemSummaryCard } from './parts/system-card.ts';
@@ -55,15 +57,23 @@ function buildUniverseScene(
   return universeScene(t, {
     titleZone:
       title === null
-        ? displayTitle('UNIVERSE', 15, t.text)
-        : div()
+        ? iconWord({
+            icon: ICONS.universe,
+            word: displayTitle('UNIVERSE', 15, t.text),
+            color: t.text,
+            size: ICON_SIZE.xl,
+            gap: SPACE.s8,
+          })
+        : iconWord({
+            icon: ICONS.machine,
+            word: title,
+            color: t.text,
+            size: ICON_SIZE.xl,
+            gap: SPACE.s8,
+          })
             .flex_1()
-            .min_w(SPACE.s0)
             .font_family(HEADING_FONT)
-            .text_size(TEXT_SIZE.displaySm)
-            .text_color(t.text)
-            .truncate()
-            .child(title),
+            .text_size(TEXT_SIZE.displaySm),
     detailZone: div()
       .font_family(HEADING_FONT)
       .text_size(TEXT_SIZE.lead)

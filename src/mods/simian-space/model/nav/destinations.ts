@@ -55,7 +55,7 @@ export const NAV_DESTINATIONS: readonly NavDestinationSpec[] = [
     id: 'events',
     label: 'Events',
     title: 'EVENTS',
-    icon: ICONS.replay,
+    icon: ICONS.events,
     summary: 'Latest reported agent states',
   },
   {

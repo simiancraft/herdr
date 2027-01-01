@@ -168,16 +168,14 @@ function renderMetricReadout(t: UiTokens, options: LabelValueOptions): NativeEle
     .child(div().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(options.label));
 
   const secondary = options.secondary ?? null;
-  if (secondary !== null) {
-    return v_flex()
-      .when(Boolean(options.id), (el) => el.id(options.id ?? ''))
-      .when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? ''))
-      .gap(SPACE.s1)
-      .child(row)
-      .child(div().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(secondary));
-  }
-
-  return row
-    .when(Boolean(options.id), (el) => el.id(options.id ?? ''))
-    .when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? ''));
+  const readout =
+    secondary === null
+      ? row
+      : v_flex()
+          .gap(SPACE.s1)
+          .child(row)
+          .child(div().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(secondary));
+  if (options.id) readout.id(options.id);
+  if (options.tooltip) readout.tooltip(options.tooltip);
+  return readout;
 }
