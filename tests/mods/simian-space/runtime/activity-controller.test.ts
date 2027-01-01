@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import type { AsyncContext, Context, NativeElement } from 'gpui-kit';
 import { buildActivity } from '../../../../src/mods/simian-space/model/activity/build.ts';
+import { type NestedViewClass, nestedView } from '../../../nested-view.ts';
 import { importMod, installKitStandin, makeFakeContext, scrollMock } from '../kit-standin.ts';
 import { crowdInput } from '../model/activity/crowd.ts';
 import { HOUR, localMs } from '../model/activity/fixtures.ts';
@@ -66,9 +67,9 @@ function harness() {
       };
       return handle;
     },
-    new: (kept: new () => { render: () => NativeElement }) => {
+    new: (kept: NestedViewClass<NativeElement>, props: unknown) => {
       views += 1;
-      new kept().render();
+      nestedView(kept, props).render();
       return { release: () => true };
     },
   };

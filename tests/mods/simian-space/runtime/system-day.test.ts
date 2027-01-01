@@ -7,6 +7,7 @@ import type {
   AgentTrail,
   AgentTrailState,
 } from '../../../../src/mods/simian-space/model/session/trail.ts';
+import { type NestedViewClass, nestedView } from '../../../nested-view.ts';
 import {
   collectText,
   findById,
@@ -370,9 +371,9 @@ describe('runtime/system-day', () => {
         if (target === undefined) whole += 1;
         else redrawn.push(target);
       },
-      new(ViewClass: new () => { render(): unknown }) {
+      new(ViewClass: NestedViewClass, props: unknown) {
         made += 1;
-        const entity = { render: () => new ViewClass().render(), release: () => true };
+        const entity = { render: () => nestedView(ViewClass, props).render(), release: () => true };
         live.push(entity);
         return entity;
       },
@@ -442,7 +443,7 @@ describe('runtime/system-day', () => {
       ...makeFakeContext(),
       ...context([]),
       // As in the host: what a view makes is released with it.
-      new(ViewClass: new () => { render(): unknown }) {
+      new(ViewClass: NestedViewClass, props: unknown) {
         let released = false;
         const cx = {
           ...makeFakeContext(),
@@ -454,7 +455,7 @@ describe('runtime/system-day', () => {
             release: () => true,
           }),
         } as unknown as Context;
-        views.push({ render: () => new ViewClass().render(), cx });
+        views.push({ render: () => nestedView(ViewClass, props).render(), cx });
         return { release: () => (released = true) };
       },
     } as unknown as Context;
@@ -497,8 +498,8 @@ describe('runtime/system-day', () => {
     let made: { render(): unknown } | null = null;
     const owner = {
       ...context([]),
-      new(ViewClass: new () => { render(): unknown }) {
-        made = new ViewClass();
+      new(ViewClass: NestedViewClass, props: unknown) {
+        made = nestedView(ViewClass, props);
         return { release: () => true };
       },
     } as unknown as Context;

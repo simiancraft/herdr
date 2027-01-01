@@ -12,6 +12,7 @@ import type {
 } from '../../../../src/lib/simian-herdr-ui/components/lane-chart/lane-chart.ts';
 import type { MountedTreeDriver } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
 import type { RecordedNode } from '../../../mods/simian-space/kit-standin.ts';
+import { type NestedViewClass, nestedView } from '../../../nested-view.ts';
 import { makeFakeContext, mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -406,8 +407,8 @@ describe('components/lane-chart', () => {
     const made: string[] = [];
     const cx = {
       ...makeFakeContext(),
-      new: (view: new () => { render: () => unknown }) => {
-        new view().render();
+      new: (view: NestedViewClass, props: unknown) => {
+        nestedView(view, props).render();
         made.push('view');
         return { idName: 'kept', calls: [], childNodes: [], textNodes: [], release: () => {} };
       },

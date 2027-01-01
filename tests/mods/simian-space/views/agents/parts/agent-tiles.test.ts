@@ -9,6 +9,7 @@ import {
 } from '../../../../../../src/mods/simian-space/model/flow/summary.ts';
 import { indexSnapshot } from '../../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type { Body } from '../../../../../../src/mods/simian-space/model/types.ts';
+import { type NestedViewClass, nestedView } from '../../../../../nested-view.ts';
 import {
   collectText,
   findById,
@@ -274,9 +275,9 @@ for (const [name, change, patch] of [
     const parts = new StillParts();
     let views = 0;
     const cx = {
-      new(ViewClass: new () => { render(): RecordedNode }) {
+      new(ViewClass: NestedViewClass<RecordedNode>, given: unknown) {
         views += 1;
-        return Object.assign(new ViewClass().render(), { release: () => true });
+        return Object.assign(nestedView(ViewClass, given).render(), { release: () => true });
       },
     };
     const others = [agent('busiest', { rates: busy }), agent('other')];

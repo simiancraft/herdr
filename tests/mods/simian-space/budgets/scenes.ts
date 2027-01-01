@@ -1,4 +1,5 @@
 import { AgentRosterView } from '../../../../src/mods/simian-space/views/agents/roster-view.ts';
+import { type NestedViewClass, nestedView } from '../../../nested-view.ts';
 /**
  * Canonical definitions of all render-budget scenes, shared between the per-domain
  * budget ledger tests and the golden tree-hash suite (`goldens.test.ts`) so both
@@ -620,8 +621,8 @@ function agentsScene(layout: AgentRosterView['layout'], canvasWidth: number) {
 const ACTIVITY_NOW_MS = Date.parse('2026-06-16T19:00:00Z');
 const viewContext = {
   ...makeFakeContext(),
-  new: (view: new () => { render: () => unknown }) => {
-    new view().render();
+  new: (view: NestedViewClass, props: unknown) => {
+    nestedView(view, props).render();
     return Object.assign(createNode('kept_view'), { release: () => true });
   },
 } as unknown as Context;

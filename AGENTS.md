@@ -17,12 +17,12 @@ version; they are the reference, not this file. Never edit them, and never edit 
 ships in place.
 
 Nothing that runs in a render or for a picture may hold itself: no local function that calls itself
-(declare it at the top level), no two that call each other, and no object whose own function
-names it. The same holds for records: where a parent holds its children, a child keeps only the key
-of its parent. Herdr's script engine frees such a thing only in a clean-up that stops everything, and
-one in the middle of a render can pass Herdr's limit of 50 ms; the view then shows an error instead.
-Herdr's own `PathBuilder` is such a thing: draw every path with `PathTrace`
-(`src/lib/simian-herdr-ui/adapter/path-trace.ts`), which lets go of it.
+(declare it at the top level), no class inside a function, no two functions that call each other,
+and no object whose own function names it. The same holds for records: where a parent holds its
+children, a child keeps only the key of its parent. Herdr's script engine frees such a thing only in
+a clean-up that stops everything, and one in the middle of a render can pass Herdr's limit of 50 ms;
+the view then shows an error instead. Herdr's own `PathBuilder` is such a thing: draw every path with
+`PathTrace` (`src/lib/simian-herdr-ui/adapter/path-trace.ts`), which lets go of it.
 A render makes no part of the library anew either (`create` leaves the same kind of work behind): a
 screen with a host makes it once, through `host.use`, and keeps it.
 

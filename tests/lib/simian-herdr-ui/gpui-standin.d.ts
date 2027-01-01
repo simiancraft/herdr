@@ -99,6 +99,7 @@ declare module 'gpui-kit' {
   }
 
   export abstract class View {
+    init?(props: unknown): void;
     abstract render(cx: Context): NativeElement;
   }
 

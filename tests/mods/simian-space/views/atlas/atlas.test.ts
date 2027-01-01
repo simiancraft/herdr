@@ -14,6 +14,7 @@ import {
   homeOf,
   keyFor,
 } from '../../../../../src/mods/simian-space/views/atlas/positions.ts';
+import { type NestedViewClass, nestedView } from '../../../../nested-view.ts';
 import {
   collectText,
   collectTooltips,
@@ -78,9 +79,9 @@ describe('Universe atlas', () => {
     let made = 0;
     let released = 0;
     const cx = {
-      new(ViewClass: new () => { render(): unknown }) {
+      new(ViewClass: NestedViewClass, props: unknown) {
         made++;
-        new ViewClass().render();
+        nestedView(ViewClass, props).render();
         return {
           release() {
             released++;

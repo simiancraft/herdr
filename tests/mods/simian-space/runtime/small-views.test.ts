@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cutShort } from '../../../lib/simian-herdr-ui/cut-short.ts';
+import { type NestedViewClass, nestedView } from '../../../nested-view.ts';
 import { importMod, installKitStandin, resetHerdrMock } from '../kit-standin.ts';
 
 type Draw = () => unknown;
@@ -85,8 +86,8 @@ describe('a small view whose render the host cut short', () => {
       const views: { entity: object; render: () => unknown }[] = [];
       const asked: unknown[] = [];
       const cx = {
-        new(ViewClass: new () => { render(): unknown }) {
-          const view = new ViewClass();
+        new(ViewClass: NestedViewClass, props: unknown) {
+          const view = nestedView(ViewClass, props);
           const entity = { release: () => true };
           views.push({ entity, render: () => view.render() });
           return entity;
@@ -127,4 +128,30 @@ describe('a small view whose render the host cut short', () => {
       expect(asked).toHaveLength(1);
     });
   }
+});
+
+test('small views share one class, and each draws its own part', () => {
+  const classes = new Set<unknown>();
+  const views: { render(): unknown }[] = [];
+  const cx = {
+    new(ViewClass: NestedViewClass, props: unknown) {
+      classes.add(ViewClass);
+      views.push(nestedView(ViewClass, props));
+      return { release: () => true };
+    },
+    notify: () => undefined,
+  };
+  const names = Object.entries(owners).map(([name, own]) => {
+    const owner = own(() => name);
+    for (let n = 0; n < 3; n += 1) {
+      owner.frame();
+      owner.watch(cx);
+    }
+    return name;
+  });
+  expect(views).toHaveLength(names.length);
+  // A class made at run time holds itself, so each one more would wait for the engine's clean-up.
+  expect(classes.size).toBe(1);
+  for (const [n, name] of names.entries())
+    if (name !== 'a galaxy on the map') expect(views[n]?.render()).toBe(name);
 });
