@@ -17,7 +17,7 @@ import { alert } from '../ui/alert.ts';
 import { button } from '../ui/button.ts';
 import { separator } from '../ui/separator.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../ui/tokens.ts';
-import { factoryCard, factoryCardColumns, factoryCardRows } from './factory-cards.ts';
+import { factoryCardColumns, factoryCardFrame, factoryCardRows } from './factory-cards.ts';
 import type { FactoryLooksController } from './factory-looks.ts';
 
 export interface FactoryLooksRegistrationAdapter {
@@ -127,7 +127,7 @@ export function createFactoryLooksRegistrationAdapter(options: {
           div().text_size(nameSize).text_color(t.text).truncate().child(factory.name),
           id,
         );
-        const card = factoryCard(t, id, {
+        const card = factoryCardFrame(t, id, {
           picture: thumb,
           name: nameNode,
           line: div()

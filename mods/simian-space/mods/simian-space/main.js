@@ -67344,7 +67344,7 @@ function hexToSlotKey(hex) {
 // src/mods/simian-space/runtime/factory-cards.ts
 import { h_flex as h_flex97, v_flex as v_flex85 } from "gpui-base";
 import { div as div136 } from "gpui-kit";
-function factoryCard2(t, id, head) {
+function factoryCardFrame(t, id, head) {
   const text3 = v_flex85().min_w(SPACE.s0).flex_1().items_start().gap(SPACE.s4);
   const row = h_flex97().w_full().items_center().gap(SPACE.s8).child(head.picture).child(text3.child(head.name).child(head.line));
   return card2(t, {
@@ -67441,7 +67441,7 @@ function createFactoryLooksRegistrationAdapter(options) {
           div137().text_size(nameSize).text_color(t.text).truncate().child(factory.name),
           id
         );
-        const card3 = factoryCard2(t, id, {
+        const card3 = factoryCardFrame(t, id, {
           picture: thumb,
           name: nameNode,
           line: div137().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(`${factory.repository} · ${status}`)
@@ -70179,7 +70179,7 @@ function registrationParts(t, busy) {
   const action = (id, title2, onClick, disabled = false, icon) => button2(t, {
     icon,
     variant: "compact",
-    id: `registration-${id}`,
+    id,
     label: title2,
     size: "md",
     tone: "default",
@@ -70187,7 +70187,7 @@ function registrationParts(t, busy) {
     onClick
   });
   const notice = (id, tone, text3) => alert2(t, {
-    id: `registration-${id}`,
+    id,
     variant: "strip",
     tone,
     titleZone: label3(text3).flex_1().min_w(SPACE.s0)
@@ -70219,7 +70219,7 @@ function renderRepositoryCard(params) {
   if (entry.machine !== null && stop?.kind !== "no-unix-shell")
     appendPathFields(card3, params, stop);
   if (stop) appendStop(card3, params, stop);
-  return card3.child(renderPresses(params, stop));
+  return card3.child(renderActions2(params, stop));
 }
 function statusOf({ state, entry, now }) {
   const prov = state.provisioning;
@@ -70264,12 +70264,12 @@ function appendFoundFolders(card3, { t, state, entry }) {
   };
   const { checkoutChoicesByRepo, skillChoicesByRepo } = state.provisioning;
   append(
-    "checkout",
+    "registration-checkout",
     (checkoutChoicesByRepo.get(entry.id) ?? []).map(({ folder }) => folder),
     (folder, cx) => state.chooseRepositoryFolder(entry.id, folder, cx)
   );
   append(
-    "skill-choice",
+    "registration-skill-choice",
     skillChoicesByRepo.get(entry.id) ?? [],
     (folder, cx) => state.chooseSkillFolder(entry.id, entry.machine, folder, cx)
   );
@@ -70282,10 +70282,12 @@ function appendPathFields(card3, params, stop) {
     card3.child(
       renderPathField(params, {
         kind: "checkout",
+        inputId: "registration-remote-checkout",
+        actionId: "registration-save-remote-checkout",
         name: "Checkout",
         example: entry.repository.split("/")[1] ?? "repo",
         value: prov.checkoutDraftByRepo.get(entry.id) ?? entry.folder ?? "",
-        press: "Use folder",
+        actionLabel: "Use folder",
         save: (cx) => state.saveRemoteCheckoutPath(entry, machineLabel, cx)
       })
     );
@@ -70293,21 +70295,23 @@ function appendPathFields(card3, params, stop) {
     card3.child(
       renderPathField(params, {
         kind: "skill",
+        inputId: "registration-remote-skill",
+        actionId: "registration-save-remote-skill",
         name: "Skill folder",
         example: "burn-down-github-issues",
         value: prov.skillDraftByRepo.get(entry.id) ?? savedSkillDir(params),
-        press: "Use skill",
+        actionLabel: "Use skill",
         save: (cx) => state.saveRemoteSkillPath(entry, machineLabel, cx)
       })
     );
 }
 function renderPathField({ t, state, entry, machineLabel, now }, field) {
   const { row, action } = registrationParts(t, state.busy);
-  const { kind, name, example, value, press, save } = field;
+  const { kind, inputId, actionId, name, example, value, actionLabel, save } = field;
   const input = renderInput(
     { ...kitContext(), host: state.provisioning.dialogHost },
     {
-      id: `registration-remote-${kind}-${entry.id}`,
+      id: `${inputId}-${entry.id}`,
       ariaLabel: `${name} path on ${machineLabel}`,
       placeholder: `/path/to/${example} on ${machineLabel}`,
       value,
@@ -70315,15 +70319,13 @@ function renderPathField({ t, state, entry, machineLabel, now }, field) {
       onValueChange: (path) => state.setRemotePathDraft(entry.id, kind, path)
     }
   );
-  return row().child(div143().flex_1().min_w(160).child(input)).child(
-    action(`save-remote-${kind}-${entry.id}`, press, save, isProvisionLockActive(entry, now))
-  );
+  return row().child(div143().flex_1().min_w(160).child(input)).child(action(`${actionId}-${entry.id}`, actionLabel, save, isProvisionLockActive(entry, now)));
 }
 function appendStop(card3, { t, state, entry }, { kind, sentence: sentence2, nextStep, command: command2 }) {
   const { action, notice } = registrationParts(t, state.busy);
   card3.child(
     notice(
-      `repo-stop-${entry.id}`,
+      `registration-repo-stop-${entry.id}`,
       kind === "unlinked-warning" ? "amber" : "slate",
       `${sentence2} ${nextStep}`
     )
@@ -70336,64 +70338,72 @@ function appendStop(card3, { t, state, entry }, { kind, sentence: sentence2, nex
       div143().flex_1().min_w(SPACE.s0).text_size(TEXT_SIZE.compact).text_color(t.text).whitespace_normal().child(command2)
     ).child(
       action(
-        `copy-scope-${entry.id}`,
+        `registration-copy-scope-${entry.id}`,
         prov.copiedKey === copyKey ? "Copied" : "Copy",
         (cx) => prov.copyCommand(copyKey, command2, cx)
       )
     )
   );
 }
-function renderPresses(params, stop) {
+function renderActions2(params, stop) {
   const { t, state, snapshot, entry, machineLabel, now } = params;
   const { row, action } = registrationParts(t, state.busy);
   const locked = isProvisionLockActive(entry, now);
   const spaceFolders = collectSpaceFolders(snapshot, entry.machine);
-  const presses = row();
-  const press = (id, title2, run2, disabled = locked) => presses.child(action(`${id}-${entry.id}`, title2, run2, disabled));
+  const actions2 = row();
+  const addAction = (id, title2, run2, disabled = locked) => actions2.child(action(`${id}-${entry.id}`, title2, run2, disabled));
   const noUnixShell = stop?.kind === "no-unix-shell";
   if (entry.phase === "creating" || stop?.kind === "timeout" || stop?.kind === "create-uncertain" || stop?.kind === "lock-active")
-    press(
-      "check-repo",
+    addAction(
+      "registration-check-repo",
       "Check boards",
       (cx) => state.checkRepositoryAfterTimeout(entry, cx),
       false
     );
   else if (entry.phase === "lanes-missing" && stop?.kind === "board-has-cards")
-    press("add-existing", "Add board", (cx) => state.addExistingRepositoryBoard(entry, cx));
+    addAction(
+      "registration-add-existing",
+      "Add board",
+      (cx) => state.addExistingRepositoryBoard(entry, cx)
+    );
   else if (entry.phase === "lanes-missing")
-    press(
-      "finish-repo",
+    addAction(
+      "registration-finish-repo",
       "Finish setup",
       (cx) => state.finishRepositorySetup(entry, machineLabel, spaceFolders, cx)
     );
   else if (stop?.kind !== "no-config" && !noUnixShell)
-    press(
-      "setup-repo",
+    addAction(
+      "registration-setup-repo",
       "Set up board",
       (cx) => state.prepareRepositorySetup(entry, machineLabel, spaceFolders, cx)
     );
   if (!noUnixShell && entry.machine === null) {
-    press(
-      "folder-repo",
+    addAction(
+      "registration-folder-repo",
       entry.folder ? "Change folder" : "Choose folder",
       (cx) => state.pickRepositoryFolder(entry, cx)
     );
     if (stop?.kind === "no-skill" || stop?.kind === "multiple-skills")
-      press("skill-repo", "Choose skill", (cx) => state.pickSkillFolder(entry, cx));
+      addAction(
+        "registration-skill-repo",
+        "Choose skill",
+        (cx) => state.pickSkillFolder(entry, cx)
+      );
   } else if (!noUnixShell) {
-    press(
-      "folder-repo",
+    addAction(
+      "registration-folder-repo",
       entry.folder ? "Change folder" : "Enter folder",
       (cx) => state.openRemotePathEditor(entry.id, "checkout", entry.folder ?? "", cx)
     );
-    press(
-      "skill-repo",
+    addAction(
+      "registration-skill-repo",
       "Skill path",
       (cx) => state.openRemotePathEditor(entry.id, "skill", savedSkillDir(params), cx)
     );
   }
-  press("remove-repo", "Remove", (cx) => state.removeRepository(entry.id, cx));
-  return presses;
+  addAction("registration-remove-repo", "Remove", (cx) => state.removeRepository(entry.id, cx));
+  return actions2;
 }
 function savedSkillDir({ state, entry }) {
   return getSkillDirForMachine(state.provisioning.register, entry.machine) ?? "";
@@ -70432,7 +70442,7 @@ function renderRegisteredFactoryCard(params) {
   const age = time ? formatAgeAgo(time, now) : null;
   const status = paused ? "Paused" : factory?.staleError ? "Could not read" : age ? `Read ${age}` : "Not read";
   const rawName = label3(name, true);
-  const card3 = factoryCard2(t, id, {
+  const card3 = factoryCardFrame(t, id, {
     picture: looks2 ? renderSettingsPictureThumb(t, path) : (path ? image16(path) : div144().bg(t.cardBg)).w(88).h(52).flex_none(),
     name: looks2 ? looks2.styleName(rawName, id) : rawName,
     line: label3(`${machineNames.get(machine) ?? machine} · ${status}`),
@@ -70443,9 +70453,11 @@ function renderRegisteredFactoryCard(params) {
   if (repos?.length) card3.child(label3(repos.join(" · ")));
   const open = state.menu === id;
   card3.child(
-    row().child(action(`check-${id}`, "Check now", (cx) => state.check(entry, cx), !!paused)).child(div144().flex_1()).child(
+    row().child(
+      action(`registration-check-${id}`, "Check now", (cx) => state.check(entry, cx), !!paused)
+    ).child(div144().flex_1()).child(
       action(
-        `more-${id}`,
+        `registration-more-${id}`,
         open ? "Close" : "More",
         (cx) => {
           state.menu = open ? null : id;
@@ -76925,7 +76937,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
     if (failed)
       return panel3().id("registration-error").child(label3(state.registerNotice ?? "Cannot read the factory register.", true)).child(
         label3("Check data/simian-space/factories.json in this Herdr home, then read it again.")
-      ).child(action("retry", "Read again", (cx) => state.readAgain(cx)));
+      ).child(action("registration-retry", "Read again", (cx) => state.readAgain(cx)));
     if (add2 ? state.registerState === "pending" : !state.register)
       return panel3().id("registration-pending").child(label3("Reading registered factories…"));
   }
@@ -76940,7 +76952,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
         bodyZone: label3(
           paused ? "In Settings, choose More › Resume on a paused factory." : "A factory reads a GitHub Projects board; Simian Space only writes when you press Create board in Settings."
         ),
-        footerZone: paused ? action("open", "Resume a factory", add2) : action("open", "Add factory", add2, false, ICONS.plus)
+        footerZone: paused ? action("registration-open", "Resume a factory", add2) : action("registration-open", "Add factory", add2, false, ICONS.plus)
       }
     );
     return scrollArea2({
@@ -76956,7 +76968,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
   const top = panel3().child(label3("Factories", true));
   items.push(top);
   if (snapshot.mode === "demo") {
-    top.child(label3("Demo uses fictional boards. Switch to Live to manage this home’s factories.")).child(action("live", "Switch to Live", toggle2));
+    top.child(label3("Demo uses fictional boards. Switch to Live to manage this home’s factories.")).child(action("registration-live", "Switch to Live", toggle2));
     looks2?.appendDemoCards(t, items, snapshot, skies, now, width);
   } else if (input) {
     const machines2 = row().child(label3("Read on"));
@@ -76978,14 +76990,19 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
         }).accessibility_label(state.machine === key ? `${name}, in use` : name)
       );
     top.child(machines2);
-    const controls = row().child(action("find", "Find boards", (cx) => state.find(cx), !state.register)).child(action("reload", "Reload list", (cx) => state.load(loaderHost(cx))));
+    const controls = row().child(action("registration-find", "Find boards", (cx) => state.find(cx), !state.register)).child(action("registration-reload", "Reload list", (cx) => state.load(loaderHost(cx))));
     const undo = state.undo;
     if (undo)
       controls.child(
-        action("undo", "Undo removal", (cx) => state.save({ kind: "restore", ...undo }, cx))
+        action(
+          "registration-undo",
+          "Undo removal",
+          (cx) => state.save({ kind: "restore", ...undo }, cx)
+        )
       );
     top.child(controls);
-    if (state.discoveryWarning) top.child(notice("incomplete", "slate", state.discoveryWarning));
+    if (state.discoveryWarning)
+      top.child(notice("registration-incomplete", "slate", state.discoveryWarning));
     if (state.message) top.child(label3(state.message));
     const spaceFolders = collectSpaceFolders(snapshot, state.machine);
     if (state.register) {
@@ -77003,13 +77020,14 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
         )
       ).child(
         action(
-          "submit",
+          "registration-submit",
           state.editing ? "Save name" : "Add",
           (cx) => state.submit(cx, spaceFolders, readerLabel),
           state.editing ? !state.draft.trim() : !(parsedBoard || parsedRepo)
         )
       );
-      if (state.editing) form.child(action("cancel", "Cancel", (cx) => state.edit(null, cx)));
+      if (state.editing)
+        form.child(action("registration-cancel", "Cancel", (cx) => state.edit(null, cx)));
       top.child(
         label3(
           state.editing ? "Factory name" : "Or paste a GitHub project address or repository (owner/repo)"
@@ -77019,7 +77037,13 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
     const provisioning = state.provisioning;
     const warning = provisioning?.lastWarning;
     if (warning)
-      top.child(notice("provision-warning", "amber", `${warning.sentence} ${warning.nextStep}`));
+      top.child(
+        notice(
+          "registration-provision-warning",
+          "amber",
+          `${warning.sentence} ${warning.nextStep}`
+        )
+      );
     if (state.found.length) {
       const selected = state.found.filter((b) => b.checked);
       const picks = panel3().child(label3("Found boards", true));
@@ -77104,7 +77128,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
             gap: "sm",
             contentZone: label3(repo.repository, true),
             footerZone: action(
-              `add-repo-${idx}`,
+              `registration-add-repo-${idx}`,
               "Add",
               (cx) => state.addPendingRepository(repo, readerLabel, spaceFolders, cx),
               false,
@@ -77222,10 +77246,7 @@ function renderProvisionConfirmDialog(t, state) {
       }
     }
   );
-  return div145().id("registration-provision-overlay").absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("left", stopModalPointer).on_mouse_down("right", stopModalPointer).on_mouse_down("middle", stopModalPointer).on_mouse_up("left", stopModalPointer).on_mouse_up("right", stopModalPointer).on_mouse_up("middle", stopModalPointer).on_scroll_wheel(stopModalPointer).child(dialogEl);
-}
-function stopModalPointer(_event, cx) {
-  cx.stop_propagation();
+  return div145().id("registration-provision-overlay").absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("left", stopEvent).on_mouse_down("right", stopEvent).on_mouse_down("middle", stopEvent).on_mouse_up("left", stopEvent).on_mouse_up("right", stopEvent).on_mouse_up("middle", stopEvent).on_scroll_wheel(stopEvent).child(dialogEl);
 }
 
 // src/mods/simian-space/runtime/canvas-zones.ts
@@ -77804,7 +77825,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "ae5a16911540db0a" : "source";
+var BUILD_MARK = true ? "216df1f7a3191f54" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

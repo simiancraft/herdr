@@ -60,7 +60,7 @@ export function renderRepositoryCard(params: RepositoryCard): NativeElement {
   if (entry.machine !== null && stop?.kind !== 'no-unix-shell')
     appendPathFields(card, params, stop);
   if (stop) appendStop(card, params, stop);
-  return card.child(renderPresses(params, stop));
+  return card.child(renderActions(params, stop));
 }
 
 function statusOf({ state, entry, now }: RepositoryCard): string {
@@ -100,7 +100,7 @@ function appendSteps(card: NativeElement, { state, entry }: RepositoryCard): voi
   );
 }
 
-/** One press for each checkout and each skill folder, where the search found more than one. */
+/** One button for each checkout and each skill folder, where the search found more than one. */
 function appendFoundFolders(card: NativeElement, { t, state, entry }: RepositoryCard): void {
   const { row, action } = registrationParts(t, state.busy);
   const append = (
@@ -116,11 +116,11 @@ function appendFoundFolders(card: NativeElement, { t, state, entry }: Repository
   };
   const { checkoutChoicesByRepo, skillChoicesByRepo } = state.provisioning;
   append(
-    'checkout',
+    'registration-checkout',
     (checkoutChoicesByRepo.get(entry.id) ?? []).map(({ folder }) => folder),
     (folder, cx) => state.chooseRepositoryFolder(entry.id, folder, cx),
   );
-  append('skill-choice', skillChoicesByRepo.get(entry.id) ?? [], (folder, cx) =>
+  append('registration-skill-choice', skillChoicesByRepo.get(entry.id) ?? [], (folder, cx) =>
     state.chooseSkillFolder(entry.id, entry.machine, folder, cx),
   );
 }
@@ -138,10 +138,12 @@ function appendPathFields(card: NativeElement, params: RepositoryCard, stop: Sto
     card.child(
       renderPathField(params, {
         kind: 'checkout',
+        inputId: 'registration-remote-checkout',
+        actionId: 'registration-save-remote-checkout',
         name: 'Checkout',
         example: entry.repository.split('/')[1] ?? 'repo',
         value: prov.checkoutDraftByRepo.get(entry.id) ?? entry.folder ?? '',
-        press: 'Use folder',
+        actionLabel: 'Use folder',
         save: (cx) => state.saveRemoteCheckoutPath(entry, machineLabel, cx),
       }),
     );
@@ -149,10 +151,12 @@ function appendPathFields(card: NativeElement, params: RepositoryCard, stop: Sto
     card.child(
       renderPathField(params, {
         kind: 'skill',
+        inputId: 'registration-remote-skill',
+        actionId: 'registration-save-remote-skill',
         name: 'Skill folder',
         example: 'burn-down-github-issues',
         value: prov.skillDraftByRepo.get(entry.id) ?? savedSkillDir(params),
-        press: 'Use skill',
+        actionLabel: 'Use skill',
         save: (cx) => state.saveRemoteSkillPath(entry, machineLabel, cx),
       }),
     );
@@ -162,19 +166,21 @@ function renderPathField(
   { t, state, entry, machineLabel, now }: RepositoryCard,
   field: {
     readonly kind: 'checkout' | 'skill';
+    readonly inputId: string;
+    readonly actionId: string;
     readonly name: string;
     readonly example: string;
     readonly value: string;
-    readonly press: string;
+    readonly actionLabel: string;
     readonly save: (cx: Context) => void;
   },
 ): NativeElement {
   const { row, action } = registrationParts(t, state.busy);
-  const { kind, name, example, value, press, save } = field;
+  const { kind, inputId, actionId, name, example, value, actionLabel, save } = field;
   const input = renderInput(
     { ...kitContext(), host: state.provisioning.dialogHost },
     {
-      id: `registration-remote-${kind}-${entry.id}`,
+      id: `${inputId}-${entry.id}`,
       ariaLabel: `${name} path on ${machineLabel}`,
       placeholder: `/path/to/${example} on ${machineLabel}`,
       value,
@@ -184,9 +190,7 @@ function renderPathField(
   );
   return row()
     .child(div().flex_1().min_w(160).child(input))
-    .child(
-      action(`save-remote-${kind}-${entry.id}`, press, save, isProvisionLockActive(entry, now)),
-    );
+    .child(action(`${actionId}-${entry.id}`, actionLabel, save, isProvisionLockActive(entry, now)));
 }
 
 function appendStop(
@@ -197,7 +201,7 @@ function appendStop(
   const { action, notice } = registrationParts(t, state.busy);
   card.child(
     notice(
-      `repo-stop-${entry.id}`,
+      `registration-repo-stop-${entry.id}`,
       kind === 'unlinked-warning' ? 'amber' : 'slate',
       `${sentence} ${nextStep}`,
     ),
@@ -227,22 +231,24 @@ function appendStop(
           .child(command),
       )
       .child(
-        action(`copy-scope-${entry.id}`, prov.copiedKey === copyKey ? 'Copied' : 'Copy', (cx) =>
-          prov.copyCommand(copyKey, command, cx),
+        action(
+          `registration-copy-scope-${entry.id}`,
+          prov.copiedKey === copyKey ? 'Copied' : 'Copy',
+          (cx) => prov.copyCommand(copyKey, command, cx),
         ),
       ),
   );
 }
 
 /** The next step of the setup first, then the folders, then Remove. */
-function renderPresses(params: RepositoryCard, stop: Stop): NativeElement {
+function renderActions(params: RepositoryCard, stop: Stop): NativeElement {
   const { t, state, snapshot, entry, machineLabel, now } = params;
   const { row, action } = registrationParts(t, state.busy);
   const locked = isProvisionLockActive(entry, now);
   const spaceFolders = collectSpaceFolders(snapshot, entry.machine);
-  const presses = row();
-  const press = (id: string, title: string, run: (cx: Context) => void, disabled = locked) =>
-    presses.child(action(`${id}-${entry.id}`, title, run, disabled));
+  const actions = row();
+  const addAction = (id: string, title: string, run: (cx: Context) => void, disabled = locked) =>
+    actions.child(action(`${id}-${entry.id}`, title, run, disabled));
   const noUnixShell = stop?.kind === 'no-unix-shell';
 
   if (
@@ -251,40 +257,44 @@ function renderPresses(params: RepositoryCard, stop: Stop): NativeElement {
     stop?.kind === 'create-uncertain' ||
     stop?.kind === 'lock-active'
   )
-    // The one press that works while another window holds the lock: it writes nothing to GitHub.
-    press(
-      'check-repo',
+    // The one button that works while another window holds the lock: it writes nothing to GitHub.
+    addAction(
+      'registration-check-repo',
       'Check boards',
       (cx) => state.checkRepositoryAfterTimeout(entry, cx),
       false,
     );
   else if (entry.phase === 'lanes-missing' && stop?.kind === 'board-has-cards')
-    press('add-existing', 'Add board', (cx) => state.addExistingRepositoryBoard(entry, cx));
+    addAction('registration-add-existing', 'Add board', (cx) =>
+      state.addExistingRepositoryBoard(entry, cx),
+    );
   else if (entry.phase === 'lanes-missing')
-    press('finish-repo', 'Finish setup', (cx) =>
+    addAction('registration-finish-repo', 'Finish setup', (cx) =>
       state.finishRepositorySetup(entry, machineLabel, spaceFolders, cx),
     );
   else if (stop?.kind !== 'no-config' && !noUnixShell)
-    press('setup-repo', 'Set up board', (cx) =>
+    addAction('registration-setup-repo', 'Set up board', (cx) =>
       state.prepareRepositorySetup(entry, machineLabel, spaceFolders, cx),
     );
 
   if (!noUnixShell && entry.machine === null) {
-    press('folder-repo', entry.folder ? 'Change folder' : 'Choose folder', (cx) =>
+    addAction('registration-folder-repo', entry.folder ? 'Change folder' : 'Choose folder', (cx) =>
       state.pickRepositoryFolder(entry, cx),
     );
     if (stop?.kind === 'no-skill' || stop?.kind === 'multiple-skills')
-      press('skill-repo', 'Choose skill', (cx) => state.pickSkillFolder(entry, cx));
+      addAction('registration-skill-repo', 'Choose skill', (cx) =>
+        state.pickSkillFolder(entry, cx),
+      );
   } else if (!noUnixShell) {
-    press('folder-repo', entry.folder ? 'Change folder' : 'Enter folder', (cx) =>
+    addAction('registration-folder-repo', entry.folder ? 'Change folder' : 'Enter folder', (cx) =>
       state.openRemotePathEditor(entry.id, 'checkout', entry.folder ?? '', cx),
     );
-    press('skill-repo', 'Skill path', (cx) =>
+    addAction('registration-skill-repo', 'Skill path', (cx) =>
       state.openRemotePathEditor(entry.id, 'skill', savedSkillDir(params), cx),
     );
   }
-  press('remove-repo', 'Remove', (cx) => state.removeRepository(entry.id, cx));
-  return presses;
+  addAction('registration-remove-repo', 'Remove', (cx) => state.removeRepository(entry.id, cx));
+  return actions;
 }
 
 function savedSkillDir({ state, entry }: RepositoryCard): string {

@@ -6,7 +6,7 @@ import { card as surface } from '../ui/card.ts';
 import { RULE, SPACE, type UiTokens } from '../ui/tokens.ts';
 
 /** A card with its head: the picture, and beside it the name over one line of text. */
-export function factoryCard(
+export function factoryCardFrame(
   t: UiTokens,
   id: string,
   head: {

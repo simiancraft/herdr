@@ -32,7 +32,7 @@ export function registrationParts(t: UiTokens, busy: boolean) {
     button(t, {
       icon,
       variant: 'compact',
-      id: `registration-${id}`,
+      id,
       label: title,
       size: 'md',
       tone: 'default',
@@ -41,7 +41,7 @@ export function registrationParts(t: UiTokens, busy: boolean) {
     });
   const notice = (id: string, tone: 'slate' | 'amber', text: string) =>
     alert(t, {
-      id: `registration-${id}`,
+      id,
       variant: 'strip',
       tone,
       titleZone: label(text).flex_1().min_w(SPACE.s0),
