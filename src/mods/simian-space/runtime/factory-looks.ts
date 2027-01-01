@@ -1,8 +1,8 @@
 import type { Context } from 'gpui-kit';
 import type { FactoryLoaderHost } from '../io/async-host.ts';
 import {
+  checkFactoryPictureFiles,
   cleanupUnreferencedOwnedPictures,
-  findBrokenFactoryPictureFiles,
   loadFactoryLooks,
   type PickPictureResult,
   pickAndCopyFactoryPicture,
@@ -18,6 +18,7 @@ import {
   type FactoryLooksDoc,
   pruneFactoryLooks,
   type ResolvedFactoryLook,
+  referencedFactoryPictureFiles,
   resetFactoryLookToDefaults,
   resolveFactoryLooksMap,
   serializeFactoryLooks,
@@ -36,7 +37,7 @@ export interface FactoryLooksIoDeps {
   readonly update?: (
     transform: (current: FactoryLooksDoc) => FactoryLooksDoc,
   ) => Promise<FactoryLooksDoc>;
-  readonly findBroken?: (doc: FactoryLooksDoc) => Promise<Set<string>>;
+  readonly checkPictures?: (doc: FactoryLooksDoc) => Promise<ReadonlyMap<string, string | null>>;
   readonly pickPicture?: (factoryId: string) => Promise<PickPictureResult>;
   readonly cleanupFiles?: (
     doc: FactoryLooksDoc,
@@ -54,7 +55,8 @@ export class FactoryLooksController {
   busyFactoryId: string | null = null;
   private liveDoc: FactoryLooksDoc = EMPTY_FACTORY_LOOKS;
   private demoDoc: FactoryLooksDoc = EMPTY_FACTORY_LOOKS;
-  private brokenFiles = new Set<string>();
+  /** Only a file with null in here is drawn; see `resolveFactoryLook`. */
+  private readonly checks = new Map<string, string | null>();
   private readonly notices = new Map<string, string>();
   private primed = false;
   private loaded = false;
@@ -68,7 +70,7 @@ export class FactoryLooksController {
     this.io = {
       load: deps.load ?? loadFactoryLooks,
       update: deps.update ?? updateFactoryLooks,
-      findBroken: deps.findBroken ?? findBrokenFactoryPictureFiles,
+      checkPictures: deps.checkPictures ?? checkFactoryPictureFiles,
       pickPicture: deps.pickPicture ?? ((id) => pickAndCopyFactoryPicture(id)),
       cleanupFiles: deps.cleanupFiles ?? cleanupUnreferencedOwnedPictures,
     };
@@ -100,7 +102,7 @@ export class FactoryLooksController {
           this.syncInFlight = false;
         }
         if (!(wrote || this.closed)) {
-          this.brokenFiles = await this.io.findBroken(this.liveDoc);
+          await this.checkPictures(this.liveDoc);
           if (!this.closed) task.notify();
         }
       } catch {
@@ -164,7 +166,7 @@ export class FactoryLooksController {
       }
       return resolveFactoryLooksMap(this.demoDoc, orderedIds);
     }
-    return resolveFactoryLooksMap(this.liveDoc, orderedIds, this.brokenFiles);
+    return resolveFactoryLooksMap(this.liveDoc, orderedIds, this.checks);
   }
 
   toggleEditor(factoryId: string, cx?: Context): void {
@@ -214,7 +216,6 @@ export class FactoryLooksController {
     const beforeDoc = this.liveDoc;
     const priorFile = this.previousOwnedFile(factoryId);
     this.liveDoc = chooseFactoryPicture(beforeDoc, factoryId, { kind: 'sky', slot });
-    if (priorFile !== null) this.brokenFiles.delete(priorFile);
     this.persistLive(
       factoryId,
       beforeDoc,
@@ -242,7 +243,7 @@ export class FactoryLooksController {
         }
         const beforeDoc = this.liveDoc;
         const priorFile = this.previousOwnedFile(factoryId);
-        this.brokenFiles.delete(result.file);
+        this.checks.set(result.file, null);
         this.liveDoc = chooseFactoryPicture(beforeDoc, factoryId, {
           kind: 'file',
           file: result.file,
@@ -255,10 +256,9 @@ export class FactoryLooksController {
           this.liveDoc = saved;
           this.savedJson = serializeFactoryLooks(saved);
           if (priorFile !== null && priorFile !== result.file) {
-            this.brokenFiles.delete(priorFile);
             await this.io.cleanupFiles(saved, [priorFile]);
           }
-          this.brokenFiles = await this.io.findBroken(saved);
+          await this.checkPictures(saved);
         } catch {
           this.liveDoc = beforeDoc;
           if (result.file !== priorFile) {
@@ -296,7 +296,6 @@ export class FactoryLooksController {
     const beforeDoc = this.liveDoc;
     const hadPictureChange = beforeDoc.entries.get(factoryId)?.chosenPicture !== undefined;
     const priorFile = this.previousOwnedFile(factoryId);
-    if (priorFile !== null) this.brokenFiles.delete(priorFile);
     this.liveDoc = resetFactoryLookToDefaults(beforeDoc, factoryId);
     this.persistLive(
       factoryId,
@@ -313,7 +312,7 @@ export class FactoryLooksController {
   refreshBrokenFiles(cx: Context): void {
     if (this.closed || isChecking()) return;
     loaderHost(cx).spawn(async (task) => {
-      this.brokenFiles = await this.io.findBroken(this.liveDoc);
+      await this.checkPictures(this.liveDoc);
       if (!this.closed) task.notify();
     });
   }
@@ -347,8 +346,9 @@ export class FactoryLooksController {
         if (cleanupCandidates.length > 0) {
           await this.io.cleanupFiles(saved, cleanupCandidates);
         }
-        if (checkPictures) {
-          this.brokenFiles = await this.io.findBroken(saved);
+        const files = [...referencedFactoryPictureFiles(saved)];
+        if (checkPictures || files.some((file) => !this.checks.has(file))) {
+          await this.checkPictures(saved);
         }
         if (!this.closed) task.notify();
       } catch {
@@ -359,6 +359,10 @@ export class FactoryLooksController {
         }
       }
     });
+  }
+
+  private async checkPictures(doc: FactoryLooksDoc): Promise<void> {
+    for (const [file, notice] of await this.io.checkPictures(doc)) this.checks.set(file, notice);
   }
 
   private async flushObservedInTask(task: { notify(): void }): Promise<boolean> {
@@ -383,7 +387,7 @@ export class FactoryLooksController {
         if (removedFiles.length > 0) {
           await this.io.cleanupFiles(saved, removedFiles);
         }
-        this.brokenFiles = await this.io.findBroken(saved);
+        await this.checkPictures(saved);
         if (!this.closed) task.notify();
       } catch {
         // Keep in-memory state if disk write fails transiently.

@@ -448,11 +448,13 @@ export function referencedFactoryPictureFiles(doc: FactoryLooksDoc): ReadonlySet
 /**
  * Resolves a factory's effective color swatch, mark, dash, and picture, falling back
  * to its assigned generated sky with a single notice sentence if a saved own picture is broken.
+ * `checks` holds null for a file that may be drawn, and the notice for one that may not. A file that
+ * is not in it was not read yet, and shows the assigned sky without a notice.
  */
 export function resolveFactoryLook(
   doc: FactoryLooksDoc,
   factoryId: string,
-  brokenFiles?: ReadonlySet<string>,
+  checks?: ReadonlyMap<string, string | null>,
 ): ResolvedFactoryLook {
   const record = doc.entries.get(factoryId) ??
     assignFactoryLooks(doc, [factoryId]).doc.entries.get(factoryId) ?? {
@@ -467,9 +469,8 @@ export function resolveFactoryLook(
   if (record.chosenPicture !== undefined) {
     if (record.chosenPicture.kind === 'sky') {
       picture = { kind: 'sky', slot: record.chosenPicture.slot };
-    } else if (brokenFiles?.has(record.chosenPicture.file)) {
-      picture = { kind: 'sky', slot: defaultSky };
-      brokenPictureNotice = FACTORY_BROKEN_PICTURE_NOTICE;
+    } else if (checks && checks.get(record.chosenPicture.file) !== null) {
+      brokenPictureNotice = checks.get(record.chosenPicture.file) ?? null;
     } else {
       picture = {
         kind: 'file',
@@ -497,12 +498,12 @@ export function resolveFactoryLook(
 export function resolveFactoryLooksMap(
   doc: FactoryLooksDoc,
   orderedIds: readonly string[],
-  brokenFiles?: ReadonlySet<string>,
+  checks?: ReadonlyMap<string, string | null>,
 ): ReadonlyMap<string, ResolvedFactoryLook> {
   const effectiveDoc = assignFactoryLooks(doc, orderedIds).doc;
   const out = new Map<string, ResolvedFactoryLook>();
   for (const id of orderedIds) {
-    out.set(id, resolveFactoryLook(effectiveDoc, id, brokenFiles));
+    out.set(id, resolveFactoryLook(effectiveDoc, id, checks));
   }
   return out;
 }

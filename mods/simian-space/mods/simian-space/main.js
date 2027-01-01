@@ -46333,9 +46333,9 @@ function linkParentChildCards(cards) {
   for (const card3 of cards) {
     const selfKey = cardIdentityKey(card3);
     if (selfKey !== null) {
-      const linked = childrenByParent.get(selfKey);
-      if (linked) {
-        card3.childKeys = [...linked];
+      const linked2 = childrenByParent.get(selfKey);
+      if (linked2) {
+        card3.childKeys = [...linked2];
       }
     }
     card3.isParent = card3.childKeys.length > 0 || card3.childrenReported !== null && card3.childrenReported > 0;
@@ -52359,7 +52359,7 @@ function pruneFactoryLooks(doc, keepIds) {
 function referencedFactoryPictureFiles(doc) {
   return referencedPictureFiles(doc.entries);
 }
-function resolveFactoryLook(doc, factoryId, brokenFiles) {
+function resolveFactoryLook(doc, factoryId, checks) {
   const record = doc.entries.get(factoryId) ?? assignFactoryLooks(doc, [factoryId]).doc.entries.get(factoryId) ?? {
     assignedColor: DEFAULT_SWATCH.id,
     assignedSky: 0
@@ -52372,9 +52372,8 @@ function resolveFactoryLook(doc, factoryId, brokenFiles) {
   if (record.chosenPicture !== void 0) {
     if (record.chosenPicture.kind === "sky") {
       picture = { kind: "sky", slot: record.chosenPicture.slot };
-    } else if (brokenFiles?.has(record.chosenPicture.file)) {
-      picture = { kind: "sky", slot: defaultSky };
-      brokenPictureNotice = FACTORY_BROKEN_PICTURE_NOTICE;
+    } else if (checks && checks.get(record.chosenPicture.file) !== null) {
+      brokenPictureNotice = checks.get(record.chosenPicture.file) ?? null;
     } else {
       picture = {
         kind: "file",
@@ -52397,11 +52396,11 @@ function resolveFactoryLook(doc, factoryId, brokenFiles) {
     brokenPictureNotice
   };
 }
-function resolveFactoryLooksMap(doc, orderedIds, brokenFiles) {
+function resolveFactoryLooksMap(doc, orderedIds, checks) {
   const effectiveDoc = assignFactoryLooks(doc, orderedIds).doc;
   const out = /* @__PURE__ */ new Map();
   for (const id of orderedIds) {
-    out.set(id, resolveFactoryLook(effectiveDoc, id, brokenFiles));
+    out.set(id, resolveFactoryLook(effectiveDoc, id, checks));
   }
   return out;
 }
@@ -74439,7 +74438,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "d9f4630c67205bfb" : "source";
+var BUILD_MARK = true ? "f3b7a7cf2d5fb651" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -76205,7 +76204,7 @@ function tracks2(p, marks, lanes) {
   const links = PathBuilder8.stroke(1);
   const orbits = PathBuilder8.stroke(1);
   const unreported = PathBuilder8.stroke(1).dash_array([3, 6]);
-  let linked = false, known = false, unknown = false;
+  let linked2 = false, known = false, unknown = false;
   for (const mark of marks.values()) {
     const { site, x, y } = mark;
     if (!site.parent) continue;
@@ -76213,7 +76212,7 @@ function tracks2(p, marks, lanes) {
     if (!parent) continue;
     if (site.target.kind === "system") {
       links.move_to(parent.x, parent.y).line_to(x, y);
-      linked = true;
+      linked2 = true;
     } else if ("role" in site.source && p.camera.zoom > 0.48) {
       const radius2 = Math.hypot(x - parent.x, y - parent.y);
       if (!visible(p, parent, radius2)) continue;
@@ -76229,7 +76228,7 @@ function tracks2(p, marks, lanes) {
     layers.push(
       globalThis.window.paint_path(backbone.build(), alpha(p.t.text, "72")).absolute().inset_0()
     );
-  if (linked)
+  if (linked2)
     layers.push(
       globalThis.window.paint_path(links.build(), alpha(p.t.textMuted, "69")).absolute().inset_0()
     );
@@ -81774,6 +81773,92 @@ import { exists, mkdir as mkdir4, readdir as readdir3, readFile, unlink as unlin
 import { appHome as appHome7, checking as checking8, pickFiles, readTextFile as readTextFile8, writeTextFile as writeTextFile6 } from "herdr";
 import { join as join5 } from "path";
 
+// src/mods/simian-space/model/utf8-decode.ts
+function decodeUtf8Strict(bytes) {
+  const parts = [];
+  for (let at = 0; at < bytes.byteLength; at += 8192)
+    parts.push(Reflect.apply(String.fromCharCode, null, bytes.subarray(at, at + 8192)));
+  try {
+    return decodeURIComponent(escape(parts.join("")));
+  } catch {
+    return null;
+  }
+}
+
+// src/mods/simian-space/model/factory/svg-risk.ts
+var SVG_EFFECT_NOTICE = "This SVG uses an effect that can close Herdr. Save it as PNG and choose that.";
+var SVG_UNCLEAR_NOTICE = "Part of this SVG cannot be checked, and it could close Herdr. Save it as PNG and choose that.";
+var NAMED = /* @__PURE__ */ new Map([
+  ["amp", "&"],
+  ["lt", "<"],
+  ["gt", ">"],
+  ["quot", '"'],
+  ["apos", "'"]
+]);
+var BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+function svgRisk(svg37) {
+  const texts = [svg37];
+  for (let text3 = texts.pop(); text3 !== void 0; text3 = texts.pop()) {
+    if (/feDisplacementMap/i.test(text3)) return SVG_EFFECT_NOTICE;
+    if (/<!ENTITY/i.test(text3)) return SVG_UNCLEAR_NOTICE;
+    for (const match of text3.matchAll(/href\s*=\s*(["'])/gi)) {
+      const element2 = text3.slice(text3.lastIndexOf("<", match.index) + 1, match.index);
+      if (/^(?:[^\s:/>]+:)?a\s/.test(element2)) continue;
+      const start = match.index + match[0].length;
+      const end = text3.indexOf(match[1] ?? '"', start);
+      const inner = linked(unescaped(text3.slice(start, end < 0 ? void 0 : end)).trim());
+      if (inner === null) return SVG_UNCLEAR_NOTICE;
+      texts.push(inner);
+    }
+  }
+  return null;
+}
+function linked(link) {
+  if (link === "" || link.startsWith("#")) return "";
+  const comma = link.indexOf(",");
+  if (!/^data:/i.test(link) || comma < 0) return null;
+  const body = link.slice(comma + 1);
+  const base64 = /;\s*base64\s*$/i.test(link.slice(0, comma));
+  if (base64 && /^\s*(?:iVBORw0KGgo|\/9j\/|R0lGOD|UklGR)/.test(body)) return "";
+  try {
+    const plain = decodeURIComponent(body.replace(/%(?![0-9a-f]{2})/gi, "%25"));
+    if (!base64) return plain;
+    const bytes = base64Bytes(plain.replace(/\s/g, ""));
+    return bytes && decodeUtf8Strict(bytes);
+  } catch {
+    return null;
+  }
+}
+function unescaped(value) {
+  if (!value.includes("&")) return value;
+  return value.replace(
+    /&(?:#x([0-9a-f]{1,6})|#([0-9]{1,7})|(amp|lt|gt|quot|apos));/gi,
+    (whole, hex, decimal, name) => {
+      if (name !== void 0) return NAMED.get(name) ?? whole;
+      const code = hex !== void 0 ? Number.parseInt(hex, 16) : Number(decimal);
+      return code <= 1114111 ? String.fromCodePoint(code) : whole;
+    }
+  );
+}
+function base64Bytes(text3) {
+  const digits = text3.replace(/={1,2}$/, "");
+  const bytes = new Uint8Array(Math.floor(digits.length * 3 / 4));
+  let bits = 0;
+  let held = 0;
+  let at = 0;
+  for (const char of digits) {
+    const value = BASE64.indexOf(char);
+    if (value < 0) return null;
+    bits = (bits << 6 | value) & 65535;
+    held += 6;
+    if (held >= 8) {
+      held -= 8;
+      bytes[at++] = bits >> held & 255;
+    }
+  }
+  return bytes;
+}
+
 // src/mods/simian-space/model/factory/picture-header.ts
 var MAX_FACTORY_PICTURE_BYTES = 8 * 1024 * 1024;
 var MAX_FACTORY_PICTURE_SIDE_PX = 4096;
@@ -81913,6 +81998,8 @@ function inspectSvg(bytes) {
   if (fullText === null) {
     return { ok: false, message: "The SVG picture is not valid UTF-8 text." };
   }
+  const risk = svgRisk(fullText);
+  if (risk !== null) return { ok: false, message: risk, closesApp: true };
   const openTagMatch = /<svg\b([^>]*)>/i.exec(fullText);
   const hasClose = Boolean(
     openTagMatch && (/<\/svg\s*>/i.test(fullText) || openTagMatch[0].endsWith("/>"))
@@ -81988,55 +82075,6 @@ function decodeUtf8Prefix(bytes, limit) {
   }
   return decodeUtf8Strict(bytes.subarray(0, end));
 }
-function decodeUtf8Strict(bytes) {
-  const chunks = [];
-  let codePoints = [];
-  let i = 0;
-  const len = bytes.byteLength;
-  while (i < len) {
-    const b0 = bytes[i] ?? 0;
-    let cp = 0;
-    if (b0 < 128) {
-      cp = b0;
-      i += 1;
-    } else if ((b0 & 224) === 192) {
-      if (i + 1 >= len) return null;
-      const b1 = bytes[i + 1] ?? 0;
-      if ((b1 & 192) !== 128) return null;
-      cp = (b0 & 31) << 6 | b1 & 63;
-      if (cp < 128) return null;
-      i += 2;
-    } else if ((b0 & 240) === 224) {
-      if (i + 2 >= len) return null;
-      const b1 = bytes[i + 1] ?? 0;
-      const b2 = bytes[i + 2] ?? 0;
-      if ((b1 & 192) !== 128 || (b2 & 192) !== 128) return null;
-      cp = (b0 & 15) << 12 | (b1 & 63) << 6 | b2 & 63;
-      if (cp < 2048 || cp >= 55296 && cp <= 57343) return null;
-      i += 3;
-    } else if ((b0 & 248) === 240) {
-      if (i + 3 >= len) return null;
-      const b1 = bytes[i + 1] ?? 0;
-      const b2 = bytes[i + 2] ?? 0;
-      const b3 = bytes[i + 3] ?? 0;
-      if ((b1 & 192) !== 128 || (b2 & 192) !== 128 || (b3 & 192) !== 128) return null;
-      cp = (b0 & 7) << 18 | (b1 & 63) << 12 | (b2 & 63) << 6 | b3 & 63;
-      if (cp < 65536 || cp > 1114111) return null;
-      i += 4;
-    } else {
-      return null;
-    }
-    codePoints.push(cp);
-    if (codePoints.length >= 2048) {
-      chunks.push(String.fromCodePoint(...codePoints));
-      codePoints = [];
-    }
-  }
-  if (codePoints.length > 0) {
-    chunks.push(String.fromCodePoint(...codePoints));
-  }
-  return chunks.join("");
-}
 
 // src/mods/simian-space/io/factory-looks.ts
 var LOOKS_FILE = "data/simian-space/looks.json";
@@ -82093,31 +82131,24 @@ async function updateFactoryLooks(transform) {
   }
   return loadFactoryLooks();
 }
-async function findBrokenFactoryPictureFiles(doc) {
-  const broken = /* @__PURE__ */ new Set();
+async function checkFactoryPictureFiles(doc) {
+  const checks = /* @__PURE__ */ new Map();
   const referenced = referencedFactoryPictureFiles(doc);
-  if (referenced.size === 0) return broken;
+  if (referenced.size === 0) return checks;
   const dir = join5(appHome7(), FACTORY_LOOKS_DIR);
   for (const file2 of referenced) {
-    if (!isOwnedFactoryPictureFile(file2)) {
-      broken.add(file2);
-      continue;
-    }
+    checks.set(file2, FACTORY_BROKEN_PICTURE_NOTICE);
+    if (!isOwnedFactoryPictureFile(file2)) continue;
     const fullPath = join5(dir, file2);
     try {
-      if (!await exists(fullPath)) {
-        broken.add(file2);
-        continue;
-      }
-      const bytes = await readFile(fullPath);
-      if (!inspectFactoryPictureBytes(bytes).ok) {
-        broken.add(file2);
-      }
+      if (!await exists(fullPath)) continue;
+      const inspection = inspectFactoryPictureBytes(await readFile(fullPath));
+      if (inspection.ok) checks.set(file2, null);
+      else if (inspection.closesApp) checks.set(file2, inspection.message);
     } catch {
-      broken.add(file2);
     }
   }
-  return broken;
+  return checks;
 }
 async function pickAndCopyFactoryPicture(factoryId, picker = () => pickFiles({ prompt: "Choose picture" })) {
   if (checking8()) return { kind: "cancelled" };
@@ -82185,7 +82216,8 @@ var FactoryLooksController = class {
   busyFactoryId = null;
   liveDoc = EMPTY_FACTORY_LOOKS;
   demoDoc = EMPTY_FACTORY_LOOKS;
-  brokenFiles = /* @__PURE__ */ new Set();
+  /** Only a file with null in here is drawn; see `resolveFactoryLook`. */
+  checks = /* @__PURE__ */ new Map();
   notices = /* @__PURE__ */ new Map();
   primed = false;
   loaded = false;
@@ -82198,7 +82230,7 @@ var FactoryLooksController = class {
     this.io = {
       load: deps.load ?? loadFactoryLooks,
       update: deps.update ?? updateFactoryLooks,
-      findBroken: deps.findBroken ?? findBrokenFactoryPictureFiles,
+      checkPictures: deps.checkPictures ?? checkFactoryPictureFiles,
       pickPicture: deps.pickPicture ?? ((id) => pickAndCopyFactoryPicture(id)),
       cleanupFiles: deps.cleanupFiles ?? cleanupUnreferencedOwnedPictures
     };
@@ -82227,7 +82259,7 @@ var FactoryLooksController = class {
           this.syncInFlight = false;
         }
         if (!(wrote || this.closed)) {
-          this.brokenFiles = await this.io.findBroken(this.liveDoc);
+          await this.checkPictures(this.liveDoc);
           if (!this.closed) task.notify();
         }
       } catch {
@@ -82279,7 +82311,7 @@ var FactoryLooksController = class {
       }
       return resolveFactoryLooksMap(this.demoDoc, orderedIds);
     }
-    return resolveFactoryLooksMap(this.liveDoc, orderedIds, this.brokenFiles);
+    return resolveFactoryLooksMap(this.liveDoc, orderedIds, this.checks);
   }
   toggleEditor(factoryId, cx) {
     this.openEditorId = this.openEditorId === factoryId ? null : factoryId;
@@ -82320,7 +82352,6 @@ var FactoryLooksController = class {
     const beforeDoc = this.liveDoc;
     const priorFile = this.previousOwnedFile(factoryId);
     this.liveDoc = chooseFactoryPicture(beforeDoc, factoryId, { kind: "sky", slot });
-    if (priorFile !== null) this.brokenFiles.delete(priorFile);
     this.persistLive(
       factoryId,
       beforeDoc,
@@ -82347,7 +82378,7 @@ var FactoryLooksController = class {
         }
         const beforeDoc = this.liveDoc;
         const priorFile = this.previousOwnedFile(factoryId);
-        this.brokenFiles.delete(result.file);
+        this.checks.set(result.file, null);
         this.liveDoc = chooseFactoryPicture(beforeDoc, factoryId, {
           kind: "file",
           file: result.file
@@ -82360,10 +82391,9 @@ var FactoryLooksController = class {
           this.liveDoc = saved;
           this.savedJson = serializeFactoryLooks(saved);
           if (priorFile !== null && priorFile !== result.file) {
-            this.brokenFiles.delete(priorFile);
             await this.io.cleanupFiles(saved, [priorFile]);
           }
-          this.brokenFiles = await this.io.findBroken(saved);
+          await this.checkPictures(saved);
         } catch {
           this.liveDoc = beforeDoc;
           if (result.file !== priorFile) {
@@ -82399,7 +82429,6 @@ var FactoryLooksController = class {
     const beforeDoc = this.liveDoc;
     const hadPictureChange = beforeDoc.entries.get(factoryId)?.chosenPicture !== void 0;
     const priorFile = this.previousOwnedFile(factoryId);
-    if (priorFile !== null) this.brokenFiles.delete(priorFile);
     this.liveDoc = resetFactoryLookToDefaults(beforeDoc, factoryId);
     this.persistLive(
       factoryId,
@@ -82415,7 +82444,7 @@ var FactoryLooksController = class {
   refreshBrokenFiles(cx) {
     if (this.closed || isChecking()) return;
     loaderHost(cx).spawn(async (task) => {
-      this.brokenFiles = await this.io.findBroken(this.liveDoc);
+      await this.checkPictures(this.liveDoc);
       if (!this.closed) task.notify();
     });
   }
@@ -82439,8 +82468,9 @@ var FactoryLooksController = class {
         if (cleanupCandidates.length > 0) {
           await this.io.cleanupFiles(saved, cleanupCandidates);
         }
-        if (checkPictures) {
-          this.brokenFiles = await this.io.findBroken(saved);
+        const files = [...referencedFactoryPictureFiles(saved)];
+        if (checkPictures || files.some((file2) => !this.checks.has(file2))) {
+          await this.checkPictures(saved);
         }
         if (!this.closed) task.notify();
       } catch {
@@ -82451,6 +82481,9 @@ var FactoryLooksController = class {
         }
       }
     });
+  }
+  async checkPictures(doc) {
+    for (const [file2, notice] of await this.io.checkPictures(doc)) this.checks.set(file2, notice);
   }
   async flushObservedInTask(task) {
     let wrote = false;
@@ -82474,7 +82507,7 @@ var FactoryLooksController = class {
         if (removedFiles.length > 0) {
           await this.io.cleanupFiles(saved, removedFiles);
         }
-        this.brokenFiles = await this.io.findBroken(saved);
+        await this.checkPictures(saved);
         if (!this.closed) task.notify();
       } catch {
         return wrote;
@@ -83538,13 +83571,13 @@ async function readBoard(boardUrl, machine, current, run2 = exec7) {
   const returned = typeof project4.url === "string" ? parseBoardUrl(project4.url) : null;
   if (!returned || returned.number !== target.number)
     throw new Error("Could not read the board from GitHub.");
-  const linked = [];
+  const linked2 = [];
   const repos = project4.repositories;
   if (isRecord(repos) && Array.isArray(repos.nodes)) {
     for (const repo of repos.nodes) {
       if (!isRecord(repo) || typeof repo.nameWithOwner !== "string") continue;
       const slug = repo.nameWithOwner.trim().toLowerCase();
-      if (slug) linked.push(slug);
+      if (slug) linked2.push(slug);
     }
   }
   return {
@@ -83553,7 +83586,7 @@ async function readBoard(boardUrl, machine, current, run2 = exec7) {
     name: cleanBoardTitle(project4.title, returned.number),
     closed: project4.closed,
     itemCount: totalCount,
-    linkedRepositories: linked
+    linkedRepositories: linked2
   };
 }
 async function findOwnerBoardsByTitle(owner, title2, machine, current, run2 = exec7) {
