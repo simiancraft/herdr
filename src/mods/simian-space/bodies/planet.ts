@@ -2,12 +2,11 @@ import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div, image } from 'gpui-kit';
 import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from '../ui/focus.ts';
-import { CONTROL, OPACITY, RADIUS, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../ui/tokens.ts';
+import { iconDisc } from '../ui/icon-disc.ts';
+import { CONTROL, OPACITY, RULE, SPACE, type UiTokens } from '../ui/tokens.ts';
 import { type OrbitalRingProps, orbitalRing } from './orbital.ts';
 
 export type PlanetTone = 'working' | 'blocked' | 'done' | 'idle' | 'error' | 'muted';
-
-export type PlanetAlertMark = 'none' | 'attention' | 'error' | 'unread';
 
 export type PlanetOrbitalConfig = Omit<OrbitalRingProps, 'frameSize' | 'frameZone' | 'centerZone'>;
 
@@ -28,9 +27,9 @@ export interface PlanetBodyProps {
   selectionRimDiameter?: number | undefined;
   /** Highlights the optional selection rim in cyan when true. */
   selected?: boolean | undefined;
-  /** Top-left alert or unread marker kind; defaults to 'none'. */
-  alertMark?: PlanetAlertMark | undefined;
-  /** Status tone controlling the alert/unread marker fill color. */
+  /** Top-left disc with the icon of what calls the person; a quiet one is a little smaller. */
+  alert?: { readonly icon: string; readonly quiet: boolean } | undefined;
+  /** Status tone controlling the fill color of the alert disc. */
   tone: PlanetTone;
   /**
    * Optional orbital ring specification mounted directly onto the planet frame with zero extra
@@ -49,12 +48,6 @@ export interface PlanetBodyProps {
   onClick?: ((cx: Context) => void) | undefined;
 }
 
-interface PlanetAlertSpec {
-  readonly visible: boolean;
-  readonly size: number;
-  readonly glyph: string;
-}
-
 const PLANET_TONE_COLOR: Record<PlanetTone, (t: UiTokens) => Color> = {
   working: (t) => t.working,
   blocked: (t) => t.blocked,
@@ -62,13 +55,6 @@ const PLANET_TONE_COLOR: Record<PlanetTone, (t: UiTokens) => Color> = {
   idle: (t) => t.idle,
   error: (t) => t.error,
   muted: (t) => t.textDim,
-};
-
-const PLANET_ALERT_SPEC: Record<PlanetAlertMark, PlanetAlertSpec> = {
-  none: { visible: false, size: SPACE.s0, glyph: '' },
-  unread: { visible: true, size: CONTROL.unreadDotSize, glyph: '' },
-  attention: { visible: true, size: CONTROL.alertBadgeSize, glyph: '!' },
-  error: { visible: true, size: CONTROL.alertBadgeSize, glyph: '×' },
 };
 
 const RING_DIAMETER_MULTIPLIER = 1.8;
@@ -79,8 +65,6 @@ const RING_DIAMETER_MULTIPLIER = 1.8;
  * onto the single frame container with zero extra wrapper elements.
  */
 export function planetBody(t: UiTokens, props: PlanetBodyProps): NativeElement {
-  const alertMark: PlanetAlertMark = props.alertMark ?? 'none';
-  const alertSpec = PLANET_ALERT_SPEC[alertMark];
   const accent = PLANET_TONE_COLOR[props.tone](t);
   const selected = props.selected === true;
   const disabled = props.disabled === true;
@@ -128,7 +112,7 @@ export function planetBody(t: UiTokens, props: PlanetBodyProps): NativeElement {
     );
   }
 
-  const alertBadge = alertSpec.visible ? renderAlertBadge(t, accent, alertSpec) : undefined;
+  const alertBadge = props.alert && renderAlertBadge(t, accent, props.alert);
 
   if (props.orbital !== undefined) {
     orbitalRing(t, {
@@ -159,19 +143,11 @@ function centeredArt(path: string, width: number, frameSize: number): NativeElem
   return image(path).size(width).absolute().top(offset).left(offset);
 }
 
-function renderAlertBadge(t: UiTokens, accent: Color, spec: PlanetAlertSpec): NativeElement {
-  return div()
-    .absolute()
-    .top(SPACE.s5)
-    .left(SPACE.s5)
-    .size(spec.size)
-    .rounded(RADIUS.indicator)
-    .bg(accent)
-    .flex()
-    .items_center()
-    .justify_center()
-    .text_size(TEXT_SIZE.subhead)
-    .font_bold()
-    .text_color(t.canvasBg)
-    .child(spec.glyph);
+function renderAlertBadge(
+  t: UiTokens,
+  fill: Color,
+  { icon, quiet }: NonNullable<PlanetBodyProps['alert']>,
+): NativeElement {
+  const side = quiet ? CONTROL.unreadDiscSize : CONTROL.alertBadgeSize;
+  return iconDisc({ icon, side, fill, ink: t.canvasBg }).absolute().top(SPACE.s5).left(SPACE.s5);
 }

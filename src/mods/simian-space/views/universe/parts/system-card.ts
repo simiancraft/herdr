@@ -4,9 +4,9 @@ import { div, image } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { type OrbitalSlot, orbitalRing } from '../../../bodies/orbital.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
-import { ART, planetThumbPath } from '../../../model/assets.ts';
-import { bodyLabel } from '../../../model/format/agent.ts';
+import { ART, ICONS, planetThumbPath } from '../../../model/assets.ts';
 import { formatMachineNeedsYouRow, formatSystemWorkingPill } from '../../../model/format/fleet.ts';
+import { ROLE_ICON } from '../../../model/presentation.ts';
 import {
   isHostUnavailable,
   summarizeSystemAttentionUnavailable,
@@ -15,6 +15,7 @@ import { sampleBodiesWithCap } from '../../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
 import type { Body, System } from '../../../model/types.ts';
 import { card } from '../../../ui/card.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import { labelValue } from '../../../ui/label-value.ts';
 import { panel } from '../../../ui/panel.ts';
 import { tailLine } from '../../../ui/text.ts';
@@ -205,7 +206,7 @@ function renderSystemMetricsColumn(
     .child(
       labelValue(t, {
         variant: 'metric',
-        glyph: '●',
+        icon: ICONS.planet,
         value: String(peerCount),
         label: peerCount === 1 ? 'planet' : 'planets',
         accent: t.text,
@@ -214,7 +215,7 @@ function renderSystemMetricsColumn(
     .child(
       labelValue(t, {
         variant: 'metric',
-        glyph: '◈',
+        icon: ICONS.working,
         value: workingPill.value,
         label: workingPill.label,
         accent: t.working,
@@ -224,7 +225,7 @@ function renderSystemMetricsColumn(
     .child(
       labelValue(t, {
         variant: 'metric',
-        glyph: '☾',
+        icon: ICONS.moon,
         value: String(moonCount),
         label: moonCount === 1 ? 'moon' : 'moons',
         accent: t.textMuted,
@@ -266,7 +267,7 @@ function renderRemoteHelperRow(
           .font_semibold()
           .text_color(t.text)
           .truncate()
-          .child(bodyLabel(helper)),
+          .child(iconWord({ ...ROLE_ICON[helper.role], word: helper.label, color: t.text })),
       )
       .child(
         statusBadge(t, helper.status, {

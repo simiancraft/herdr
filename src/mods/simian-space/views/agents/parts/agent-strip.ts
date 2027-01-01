@@ -30,7 +30,7 @@ import {
 } from '../../../model/format/agent.ts';
 import { formatAge, formatShortAge } from '../../../model/format/time.ts';
 import { AGENT_USAGE_OFF_TOOLTIP, usageSummary, usageText } from '../../../model/format/usage.ts';
-import { STATUS_PRESENTATION } from '../../../model/presentation.ts';
+import { callSign, STATUS_PRESENTATION } from '../../../model/presentation.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget } from '../../../model/types.ts';
@@ -273,22 +273,24 @@ export function renderTile(
       metric(t, visible, ICONS.moon, String(moons.length), t.textMuted, 'Direct helpers'),
     ]);
   let stackHeight = -SPACE.s2;
-  const satellites = (visible ? moons : moons.slice(0, MAX_ORBITS)).map((moon) => {
+  const satellites = (visible ? moons : moons.slice(0, MAX_ORBITS)).map((moon, i) => {
+    const sign = callSign(moon);
+    // The sign of the first moon stands over its edge, and the column cuts what stands out.
+    const room = i === 0 && sign !== undefined ? SPACE.s4 : SPACE.s0;
     const diameter = Math.round(MOON_SIZE * modelScale(moon));
-    stackHeight += diameter + SPACE.s2;
+    stackHeight += diameter + SPACE.s2 + room;
     return moonBody(t, {
       id: visible ? `agent-satellite-${moon.id}` : undefined,
       thumbSrc: p.worlds?.lookup(moon, false, 32).path ?? agentIdentity(moon).icon,
       diameter,
       tone: moon.status === 'unknown' ? 'muted' : moon.status,
-      alertKind:
-        moon.status === 'blocked' ? 'attention' : moon.status === 'error' ? 'error' : 'none',
+      alert: sign,
       selected: p.selection.kind === 'body' && p.selection.bodyId === moon.id,
       tooltip: visible
         ? `${bodyWords(moon)} · ${STATUS_PRESENTATION[moon.status].label}\n${formatSoftwareLine(moon)}${off ? '' : `\n${usageText(moon).tip}`}`
         : undefined,
       onClick: visible ? (cx) => p.navigate(moon.id, true, cx) : undefined,
-    });
+    }).mt(room);
   });
   const stack = !moons.length
     ? div().w(SIDE)

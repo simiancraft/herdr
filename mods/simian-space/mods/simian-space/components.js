@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "8f5482f5fbf04c91" : "source";
+var BUILD_MARK = true ? "7f918f7c7a17b6e3" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -72456,22 +72456,20 @@ var DESTINATION_BY_ID = new Map(
 var STATUS_PRESENTATION = {
   working: {
     icon: ICONS.working,
-    glyph: "◈",
     label: "Working",
     tone: "working",
     fillTone: "working"
   },
   blocked: {
     icon: ICONS.attention,
-    glyph: "!",
     label: "Needs you",
     tone: "blocked",
     fillTone: "blocked"
   },
-  done: { icon: ICONS.finished, glyph: "●", label: "Finished", tone: "done", fillTone: "done" },
-  idle: { icon: ICONS.idle, glyph: "○", label: "Idle", tone: "idle", fillTone: "card" },
-  error: { icon: ICONS.failed, glyph: "×", label: "Error", tone: "error", fillTone: "error" },
-  unknown: { icon: null, glyph: "?", label: "Unknown", tone: "dim", fillTone: "card" }
+  done: { icon: ICONS.finished, label: "Finished", tone: "done", fillTone: "done" },
+  idle: { icon: ICONS.idle, label: "Idle", tone: "idle", fillTone: "card" },
+  error: { icon: ICONS.failed, label: "Failed", tone: "error", fillTone: "error" },
+  unknown: { icon: null, label: "Unknown", tone: "dim", fillTone: "card" }
 };
 var ROLE_ICON = {
   planet: { icon: null },

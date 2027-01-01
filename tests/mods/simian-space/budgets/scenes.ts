@@ -93,9 +93,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     name: 'Live narrow Universe workspace (870x535)',
     scene:
       '4 machines, 12 systems, 48 agents (36 planets + 12 moons), full shell + Universe canvas',
-    measuredElements: 272,
-    ceilingElements: 286,
-    measuredHostCalls: 1789,
+    measuredElements: 288,
+    ceilingElements: 303,
+    measuredHostCalls: 1861,
     ceilingHostCalls: 1879,
     virtualViewport: null,
     render: () => renderLiveWorkspace('all', null),
@@ -103,9 +103,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow Galaxy workspace (870x535)',
     scene: 'Local machine zoomed to system cards (system-card-*), full shell + Galaxy canvas',
-    measuredElements: 215,
+    measuredElements: 216,
     ceilingElements: 226,
-    measuredHostCalls: 1309,
+    measuredHostCalls: 1316,
     ceilingHostCalls: 1379,
     virtualViewport: null,
     render: () => renderLiveWorkspace('galaxy', null),
@@ -113,9 +113,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow System workspace (870x535)',
     scene: '4 machines, 12 systems, 48 agents, full shell + System canvas on Space 0',
-    measuredElements: 218,
+    measuredElements: 222,
     ceilingElements: 224,
-    measuredHostCalls: 1576,
+    measuredHostCalls: 1586,
     ceilingHostCalls: 1612,
     virtualViewport: null,
     render: () => renderLiveWorkspace('system', liveFleet.snapshot.systems[0]?.id ?? null),
@@ -123,9 +123,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'System workspace under Context scan (870x535)',
     scene: 'Space 0 planets reporting contextUsed/contextCapacity under Context scan',
-    measuredElements: 245,
+    measuredElements: 249,
     ceilingElements: 249,
-    measuredHostCalls: 1683,
+    measuredHostCalls: 1693,
     ceilingHostCalls: 1730,
     virtualViewport: null,
     render: () =>
@@ -138,10 +138,10 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Planet workspace (870x535)',
     scene: 'Space 0 first planet zoomed with orbiting moons + planet-scale left rail card',
-    measuredElements: 157,
-    ceilingElements: 162,
-    measuredHostCalls: 1168,
-    ceilingHostCalls: 1182,
+    measuredElements: 171,
+    ceilingElements: 180,
+    measuredHostCalls: 1221,
+    ceilingHostCalls: 1283,
     virtualViewport: null,
     render: () =>
       renderLiveWorkspace('planet', liveFleet.snapshot.systems[0]?.id ?? null, {
@@ -151,10 +151,10 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Moon workspace (870x535, jump to parent)',
     scene: 'Space 0 helper moon zoomed drawing the jump-parent-planet control',
-    measuredElements: 134,
-    ceilingElements: 134,
-    measuredHostCalls: 977,
-    ceilingHostCalls: 982,
+    measuredElements: 137,
+    ceilingElements: 144,
+    measuredHostCalls: 990,
+    ceilingHostCalls: 1040,
     virtualViewport: null,
     render: () =>
       renderLiveWorkspace('planet', liveFleet.snapshot.systems[0]?.id ?? null, {
@@ -164,10 +164,10 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Demo dock open (System dock + Exchange & Workstation inspectors)',
     scene: 'Demo System canvas with dock & shuttles plus Exchange and Workstation inspectors',
-    measuredElements: 295,
-    ceilingElements: 300,
-    measuredHostCalls: 1870,
-    ceilingHostCalls: 1886,
+    measuredElements: 309,
+    ceilingElements: 325,
+    measuredHostCalls: 1912,
+    ceilingHostCalls: 2008,
     virtualViewport: null,
     render: () =>
       v_flex()
@@ -450,9 +450,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Agent inspector (blocked planet with 3 moons)',
     scene: 'Live fleet Space 0 root planet with 3 pictured helper moons, request, cwd, and actions',
-    measuredElements: 149,
+    measuredElements: 153,
     ceilingElements: 157,
-    measuredHostCalls: 1014,
+    measuredHostCalls: 1026,
     ceilingHostCalls: 1089,
     virtualViewport: null,
     render: () =>
@@ -465,9 +465,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Agent inspector (moon with parent link)',
     scene: 'Live fleet Space 0 pictured helper moon with a parent planet link',
-    measuredElements: 109,
+    measuredElements: 110,
     ceilingElements: 117,
-    measuredHostCalls: 737,
+    measuredHostCalls: 740,
     ceilingHostCalls: 786,
     virtualViewport: null,
     render: () =>
@@ -495,9 +495,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Machine inspector (remote host with hosted-elsewhere helper row)',
     scene: 'Remote machine hosting a helper moon placed under a local planet (insp-m-remote-*)',
-    measuredElements: 47,
+    measuredElements: 48,
     ceilingElements: 50,
-    measuredHostCalls: 280,
+    measuredHostCalls: 283,
     ceilingHostCalls: 295,
     virtualViewport: null,
     render: () =>
@@ -511,9 +511,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
     name: 'System inspector (Space 0 with 3 planets + moons)',
     scene:
       'Live fleet Space 0 listing its folder, branch, needs-you row, and 3 planets with helper counts',
-    measuredElements: 47,
+    measuredElements: 50,
     ceilingElements: 50,
-    measuredHostCalls: 314,
+    measuredHostCalls: 323,
     ceilingHostCalls: 327,
     virtualViewport: null,
     render: () =>
@@ -684,9 +684,9 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Agents tab wide (1280px, 48 rows)',
     scene: '48 synthetic bodies (30 blocked, 18 working, 3 pinned), virtualized 760px + 2 overscan',
-    measuredElements: 548,
+    measuredElements: 562,
     ceilingElements: 653,
-    measuredHostCalls: 3286,
+    measuredHostCalls: 3328,
     ceilingHostCalls: 3735,
     virtualViewport: LIST_VIEWPORT,
     render: () => agentsScene('list', 1280),
@@ -694,9 +694,9 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Agents tab compact (760px, 48 rows)',
     scene: '48 synthetic bodies at compact 760px width, virtualized 760px + 2 overscan',
-    measuredElements: 313,
+    measuredElements: 321,
     ceilingElements: 357,
-    measuredHostCalls: 2006,
+    measuredHostCalls: 2030,
     ceilingHostCalls: 2450,
     virtualViewport: LIST_VIEWPORT,
     render: () => agentsScene('list', 760),
@@ -714,9 +714,9 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Agents tab combined (1280px, 48 rows)',
     scene: '48 synthetic bodies, first carousel page and virtualized 500px list + 2 overscan',
-    measuredElements: 602,
+    measuredElements: 612,
     ceilingElements: 658,
-    measuredHostCalls: 3644,
+    measuredHostCalls: 3674,
     ceilingHostCalls: 3833,
     virtualViewport: { height: 500, overscan: 2 },
     render: () => agentsScene('combined', 1280),

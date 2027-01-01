@@ -70,7 +70,7 @@ const AGENT_STATUS_LABELS: Record<AgentStatus, string> = {
   idle: 'Idle',
   done: 'Finished',
   blocked: 'Needs you',
-  error: 'Error',
+  error: 'Failed',
   unknown: 'Unknown',
 };
 
@@ -147,7 +147,7 @@ const LIVE_EVENTS_PRESENTATION: EventsModePresentation = {
     { id: 'working', label: 'Working' },
     { id: 'done', label: 'Finished' },
     { id: 'idle', label: 'Idle' },
-    { id: 'error', label: 'Error' },
+    { id: 'error', label: 'Failed' },
   ],
   uncollectedNote:
     'One latest reported state per live agent. Exchanges and Gaps are not collected in live mode.',

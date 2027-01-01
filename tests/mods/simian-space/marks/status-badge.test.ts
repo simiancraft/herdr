@@ -6,6 +6,7 @@ import {
   installKitStandin,
   lastCallArg,
   type RecordedNode,
+  signsOf,
 } from '../kit-standin.ts';
 
 await installKitStandin();
@@ -20,19 +21,19 @@ const { statusBadge } = await importMod<{
 }>('marks/status-badge.ts');
 
 describe('marks/status-badge', () => {
-  test('pairs every AgentStatus with its distinct glyph, label, foreground color, and fill', () => {
+  test('pairs every AgentStatus with its icon, label, foreground color, and fill', () => {
     const t = uiTokens();
     const cases: [AgentStatus, string, string, string | undefined, string | undefined][] = [
-      ['working', '◈', 'Working', t.working, t.workingFill],
-      ['blocked', '!', 'Needs you', t.blocked, t.blockedFill],
-      ['done', '●', 'Finished', t.done, t.doneFill],
-      ['idle', '○', 'Idle', t.idle, t.cardBg],
-      ['error', '×', 'Error', t.error, t.errorFill],
-      ['unknown', '?', 'Unknown', t.textDim, t.cardBg],
+      ['working', '[working] ', 'Working', t.working, t.workingFill],
+      ['blocked', '[attention] ', 'Needs you', t.blocked, t.blockedFill],
+      ['done', '[finished] ', 'Finished', t.done, t.doneFill],
+      ['idle', '[idle] ', 'Idle', t.idle, t.cardBg],
+      ['error', '[failed] ', 'Failed', t.error, t.errorFill],
+      ['unknown', '', 'Unknown', t.textDim, t.cardBg],
     ];
-    for (const [status, glyph, label, color, fill] of cases) {
+    for (const [status, icon, label, color, fill] of cases) {
       const node = statusBadge(t, status);
-      expect(collectText(node)).toEqual([glyph, label]);
+      expect(signsOf(node)).toBe(`${icon}${label}`);
       expect(lastCallArg(node, 'text_color')).toBe(color);
       expect(lastCallArg(node, 'border_color')).toBe(color);
       expect(lastCallArg(node, 'bg')).toBe(fill);
@@ -57,15 +58,12 @@ describe('marks/status-badge', () => {
   test('renders inline Last known when wide and stacked secondary line when compact', () => {
     const t = uiTokens();
     const live = statusBadge(t, 'working', { lastKnown: false });
-    expect(live.childNodes).toHaveLength(0);
-    expect(collectText(live)).toEqual(['◈', 'Working']);
+    expect(signsOf(live)).toBe('[working] Working');
 
     const wideLastKnown = statusBadge(t, 'working', { lastKnown: true });
-    expect(wideLastKnown.childNodes).toHaveLength(0);
-    expect(collectText(wideLastKnown)).toEqual(['◈', 'Working · Last known']);
+    expect(collectText(wideLastKnown)).toEqual(['Working · Last known']);
 
     const compactLastKnown = statusBadge(t, 'working', { compact: true, lastKnown: true });
-    expect(compactLastKnown.childNodes).toHaveLength(1);
-    expect(collectText(compactLastKnown)).toEqual(['◈', 'Working', 'Last known']);
+    expect(collectText(compactLastKnown)).toEqual(['Working', 'Last known']);
   });
 });

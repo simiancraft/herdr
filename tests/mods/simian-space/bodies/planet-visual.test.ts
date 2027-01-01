@@ -13,6 +13,7 @@ import {
   lastCallArg,
   makeFakeContext,
   type RecordedNode,
+  signsOf,
 } from '../kit-standin.ts';
 
 await installKitStandin();
@@ -151,7 +152,7 @@ describe('bodies/planet-visual (planetVisual)', () => {
       isMoonWaiting: () => false,
       totalMoons: 0,
     });
-    expect(collectText(blocked)).toEqual(['!']);
+    expect(signsOf(blocked)).toBe('[orbit] [attention]');
     expect(findNodes(blocked, (n) => n.kind === 'svg')[0]?.srcPath).toBe(ART.orbit);
 
     const erroredWide = planetVisual(t, makeBody({ id: 'p-err', status: 'error' }), {
@@ -163,7 +164,7 @@ describe('bodies/planet-visual (planetVisual)', () => {
       isMoonWaiting: () => false,
       totalMoons: 0,
     });
-    expect(collectText(erroredWide)).toEqual(['×']);
+    expect(signsOf(erroredWide)).toBe('[orbit-dashed] [failed]');
     expect(findNodes(erroredWide, (n) => n.kind === 'svg')[0]?.srcPath).toBe(ART.orbitDashed);
 
     const erroredTiny = planetVisual(t, makeBody({ id: 'p-err-sm', status: 'error' }), {
@@ -175,7 +176,7 @@ describe('bodies/planet-visual (planetVisual)', () => {
       isMoonWaiting: () => false,
       totalMoons: 0,
     });
-    expect(collectText(erroredTiny)).toEqual(['×']);
+    expect(signsOf(erroredTiny)).toBe('[orbit] [failed]');
     expect(findNodes(erroredTiny, (n) => n.kind === 'svg')[0]?.srcPath).toBe(ART.orbit);
 
     const unread = planetVisual(
@@ -190,9 +191,22 @@ describe('bodies/planet-visual (planetVisual)', () => {
         totalMoons: 0,
       },
     );
-    const dot = findNodes(unread, (n) => lastCallArg(n, 'size') === 9)[0];
-    expect(dot).toBeDefined();
-    expect(lastCallArg(dot as RecordedNode, 'bg')).toBe(t.done);
+    const disc = findNodes(unread, (n) => signsOf(n) === '[finished]')[0];
+    expect(lastCallArg(disc as RecordedNode, 'size')).toBe(18);
+    expect(lastCallArg(disc as RecordedNode, 'bg')).toBe(t.done);
+    for (const unreadCompletion of [false, null])
+      expect(
+        signsOf(
+          planetVisual(t, makeBody({ id: 'p-seen', status: 'done', unreadCompletion }), {
+            scale: 'card',
+            selected: false,
+            reducedMotion: true,
+            blockedMoons: [],
+            isMoonWaiting: () => false,
+            totalMoons: 0,
+          }),
+        ),
+      ).toBe('[orbit]');
   });
 
   test('renders zoom selection rim and scales satellite moons with non-bubbling clicks', () => {
@@ -248,9 +262,9 @@ describe('bodies/planet-visual (planetVisual)', () => {
     expect(findNodes(satWait as RecordedNode, (n) => n.kind === 'image')[0]?.srcPath).toBe(
       planetThumbPath('m-wait'),
     );
-    expect(collectText(satWait as RecordedNode)).toEqual(['!']);
-    expect(collectText(satErr as RecordedNode)).toEqual(['×']);
-    expect(collectText(pill as RecordedNode)).toEqual(['3 moons', '! 1']);
+    expect(signsOf(satWait as RecordedNode)).toBe('[attention]');
+    expect(signsOf(satErr as RecordedNode)).toBe('[failed]');
+    expect(signsOf(pill as RecordedNode)).toBe('3 moons [attention] 1');
 
     const cx = {
       ...makeFakeContext(),

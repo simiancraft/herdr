@@ -6,15 +6,16 @@ import { closeOrbit } from '../../bodies/close-orbit.ts';
 import { planetVisual } from '../../bodies/planet-visual.ts';
 import { ICONS } from '../../model/assets.ts';
 import {
-  bodyLabel,
   formatLocation,
   formatPlanetCardTask,
   formatSoftwareLine,
 } from '../../model/format/agent.ts';
+import { ROLE_ICON } from '../../model/presentation.ts';
 import { areAllHostsUnavailable, isHostUnavailable } from '../../model/select/availability.ts';
 import { hasWaitingInSubtree, summarizeHelpersBelow } from '../../model/select/subtree.ts';
 import { button } from '../../ui/button.ts';
 import { emptyState } from '../../ui/empty.ts';
+import { iconWord } from '../../ui/icon-word.ts';
 import { scrollArea } from '../../ui/scroll-area.ts';
 import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import { helperLinks, renderPeerMetricsPlate, renderTerminalActions } from './parts/peer-card.ts';
@@ -63,7 +64,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
           .text_size(TEXT_SIZE.displayLg)
           .font_semibold()
           .text_color(t.text)
-          .child(bodyLabel(planet)),
+          .child(iconWord({ ...ROLE_ICON[planet.role], word: planet.label, color: t.text })),
       )
       .child(div().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(softwareSubtitle))
       .child(

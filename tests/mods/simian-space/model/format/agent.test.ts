@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  bodyLabel,
   bodyWords,
   describeBodyLocation,
   formatAgentCompactLocation,
@@ -34,11 +33,6 @@ describe('formatTokens', () => {
 });
 
 describe('bodyWords and formatRoleHeading', () => {
-  test('prefixes moons with crescent glyph and keeps planets bare', () => {
-    expect(bodyLabel({ label: 'Helios', role: 'planet' })).toBe('Helios');
-    expect(bodyLabel({ label: 'Relay', role: 'moon' })).toBe('☾ Relay');
-  });
-
   test('says in words that a name is a moon where no icon can be drawn', () => {
     expect(bodyWords({ label: 'Helios', role: 'planet' })).toBe('Helios');
     expect(bodyWords({ label: 'Relay', role: 'moon' })).toBe('Moon Relay');
@@ -400,12 +394,12 @@ describe('agent locations and helper subtree tooltip', () => {
     expect(formatMoonWaitingDescendants(0)).toBeNull();
     expect(formatMoonWaitingDescendants(1)).toBe('1 helper needs you');
     expect(formatMoonWaitingDescendants(2)).toBe('2 helpers need you');
-    expect(formatMoonSatelliteTooltip('Helper A', 'Error', 0)).toBe('Helper A · Error');
-    expect(formatMoonSatelliteTooltip('Helper A', 'Error', 1)).toBe(
-      'Helper A · Error · 1 helper needs you',
+    expect(formatMoonSatelliteTooltip('Helper A', 'Failed', 0)).toBe('Helper A · Failed');
+    expect(formatMoonSatelliteTooltip('Helper A', 'Failed', 1)).toBe(
+      'Helper A · Failed · 1 helper needs you',
     );
-    expect(formatMoonSatelliteTooltip('Helper A', 'Error', 2)).toBe(
-      'Helper A · Error · 2 helpers need you',
+    expect(formatMoonSatelliteTooltip('Helper A', 'Failed', 2)).toBe(
+      'Helper A · Failed · 2 helpers need you',
     );
   });
 });

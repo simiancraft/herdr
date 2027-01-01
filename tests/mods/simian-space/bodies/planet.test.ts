@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  collectText,
   createNode,
   findById,
   importMod,
@@ -10,12 +9,15 @@ import {
   lastCallArg,
   makeFakeContext,
   type RecordedNode,
+  signsOf,
 } from '../kit-standin.ts';
 
 await installKitStandin();
 
 type PlanetTone = 'working' | 'blocked' | 'done' | 'idle' | 'error' | 'muted';
-type PlanetAlertMark = 'none' | 'attention' | 'error' | 'unread';
+type PlanetAlert = { icon: string; quiet: boolean };
+const attention: PlanetAlert = { icon: 'mods/simian-space/attention.svg', quiet: false };
+const finished: PlanetAlert = { icon: 'mods/simian-space/finished.svg', quiet: true };
 
 interface TestPlanetProps {
   id?: string;
@@ -26,7 +28,7 @@ interface TestPlanetProps {
   ringSrc?: string;
   selectionRimDiameter?: number;
   selected?: boolean;
-  alertMark?: PlanetAlertMark;
+  alert?: PlanetAlert;
   tone: PlanetTone;
   orbital?: Record<string, unknown>;
   orbitalZone?: RecordedNode;
@@ -151,17 +153,16 @@ describe('planetBody primitive', () => {
     expect(lastCallArg(unselectedRim, 'border_color')).toBe(t.transparent);
   });
 
-  test('renders every alertMark variant and tone color accurately', () => {
+  test('renders every alert disc and tone color accurately', () => {
     const markCases: readonly {
-      alertMark: PlanetAlertMark;
+      alert?: PlanetAlert;
       tone: PlanetTone;
       expectedSize: number | null;
-      expectedGlyph: string[];
+      expectedSign: string;
     }[] = [
-      { alertMark: 'none', tone: 'working', expectedSize: null, expectedGlyph: [] },
-      { alertMark: 'unread', tone: 'done', expectedSize: 9, expectedGlyph: [] },
-      { alertMark: 'attention', tone: 'blocked', expectedSize: 22, expectedGlyph: ['!'] },
-      { alertMark: 'error', tone: 'error', expectedSize: 22, expectedGlyph: ['×'] },
+      { tone: 'working', expectedSize: null, expectedSign: '' },
+      { alert: finished, tone: 'done', expectedSize: 18, expectedSign: '[finished]' },
+      { alert: attention, tone: 'blocked', expectedSize: 22, expectedSign: '[attention]' },
     ];
 
     for (const c of markCases) {
@@ -169,7 +170,7 @@ describe('planetBody primitive', () => {
         frameSize: 192,
         diameter: 136,
         surfaceSrc: 'mods/simian-space/planet-0.webp',
-        alertMark: c.alertMark,
+        ...(c.alert ? { alert: c.alert } : {}),
         tone: c.tone,
       });
       if (c.expectedSize === null) {
@@ -181,7 +182,7 @@ describe('planetBody primitive', () => {
         expect(lastCallArg(badge, 'top')).toBe(5);
         expect(lastCallArg(badge, 'left')).toBe(5);
         expect(lastCallArg(badge, 'size')).toBe(c.expectedSize);
-        expect(collectText(badge)).toEqual(c.expectedGlyph);
+        expect(signsOf(badge)).toBe(c.expectedSign);
       }
     }
 
@@ -199,7 +200,7 @@ describe('planetBody primitive', () => {
         frameSize: 192,
         diameter: 136,
         surfaceSrc: 'mods/simian-space/planet-0.webp',
-        alertMark: 'unread',
+        alert: finished,
         tone,
       });
       const badge = node.childNodes[1] as RecordedNode;
@@ -216,7 +217,7 @@ describe('planetBody primitive', () => {
       thumbSrc: 'mods/simian-space/thumb-1.png',
       diameter: 26,
       tone: 'blocked',
-      alertKind: 'attention',
+      alert: attention,
       left: 150,
       top: 24,
       onClick: () => {
@@ -227,7 +228,7 @@ describe('planetBody primitive', () => {
       frameSize: 192,
       diameter: 136,
       surfaceSrc: 'mods/simian-space/planet-0.webp',
-      alertMark: 'attention',
+      alert: attention,
       tone: 'blocked',
       orbital: {
         trackDiameter: 154,
@@ -256,7 +257,7 @@ describe('planetBody primitive', () => {
     expect(planet.childNodes).toHaveLength(5);
     expect(planet.childNodes[0]?.kind).toBe('image');
     expect(planet.childNodes[1]?.kind).toBe('svg');
-    expect(collectText(planet.childNodes[2] as RecordedNode)).toEqual(['!']);
+    expect(signsOf(planet.childNodes[2] as RecordedNode)).toBe('[attention]');
     expect(planet.childNodes[3]?.idName).toBe('satellite-p1-m1');
     expect(planet.childNodes[4]?.idName).toBe('moon-request-p1');
 

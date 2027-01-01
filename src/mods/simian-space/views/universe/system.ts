@@ -163,13 +163,11 @@ function planetRow(
         mark: style?.mark ?? 'circle',
         color: ink?.color ?? t.text,
         quietColor: ink?.faintColor ?? t.textMuted,
-        flag: needsPerson(body, index)
-          ? {
-              icon: ICONS.attention,
-              color: t.blocked,
-              label: hasWaitingInSubtree(body, index) ? 'needs you' : 'failed',
-            }
-          : undefined,
+        flag: hasWaitingInSubtree(body, index)
+          ? { icon: ICONS.attention, color: t.blocked, label: 'needs you' }
+          : needsPerson(body, index)
+            ? { icon: ICONS.failed, color: t.error, label: 'failed' }
+            : undefined,
         cardZone: () => cardOf(body, at),
       };
     }),
