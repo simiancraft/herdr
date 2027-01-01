@@ -140,7 +140,12 @@ export default class SimianSpace extends View {
     onResetClickSuppression: () => this.pointer.resetSuppression(),
     openUrl: (url, cx) =>
       this.injectedOpenUrl !== undefined ? this.injectedOpenUrl(url, cx) : openExternalUrl(url, cx),
-    onMinimap: (key, cx) => this.explorer.minimap.activate(key, cx),
+    onMinimap: (key, cx) => {
+      // The keyboard chooses a sun in the small map; pressed once more, its mark opens the sun.
+      if (key !== this.explorer.chosenKey || !this.enterChosen(cx))
+        this.explorer.minimap.activate(key, cx);
+    },
+    onEnterChosen: (cx) => this.enterChosen(cx),
     onShowActivity: () => {
       this.activity.state.screen = 'activity';
     },
@@ -172,6 +177,16 @@ export default class SimianSpace extends View {
         () => this.currentData().index,
         (action, innerCx) => this.dispatch(action, innerCx),
         this.nav.camera.tab === 'tree',
+      ),
+    handleMapClick: (kind, id, count, choose, cx) =>
+      this.pointer.handleMapClick(
+        kind,
+        id,
+        count,
+        choose,
+        cx,
+        () => this.currentData().index,
+        (action, innerCx) => this.dispatch(action, innerCx),
       ),
     activateFocusTarget: (target, source, cx, adopt) =>
       this.focus.activateTarget(target, source, cx, adopt),
@@ -326,7 +341,7 @@ export default class SimianSpace extends View {
     if (prev.demoMode !== next.demoMode) {
       this.explorer.resetData();
     }
-    const restoredMap = this.explorer.restoreMap(prev, next, action);
+    const restoredMap = this.explorer.restoreMap(prev, next, action, index);
     if (
       !restoredMap &&
       next.camera.tab === 'universe' &&
@@ -362,6 +377,15 @@ export default class SimianSpace extends View {
     if (isSection(prevCam, 'about') && !isSection(nextCam, 'about')) this.focus.clearAboutError();
     if (action.type === 'toggle-demo' && !next.demoMode) this.live.leaveDemo(cx);
     cx.notify();
+  }
+
+  /** Opens what is chosen on the map; false where nothing is, or it has no view of its own. */
+  private enterChosen(cx: Context): boolean {
+    if (this.nav.camera.tab !== 'universe' || this.nav.selection.kind !== 'none') return false;
+    const way = this.explorer.wayIn(this.currentData().index);
+    if (way === null) return false;
+    this.dispatch(way.action, cx);
+    return true;
   }
 
   private onRootMouseDown(event: MouseButtonEvent, cx: Context): void {

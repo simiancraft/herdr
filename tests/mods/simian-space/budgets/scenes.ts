@@ -93,9 +93,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     name: 'Live narrow Universe workspace (870x535)',
     scene:
       '4 machines, 12 systems, 48 agents (36 planets + 12 moons), full shell + Universe canvas',
-    measuredElements: 258,
+    measuredElements: 259,
     ceilingElements: 271,
-    measuredHostCalls: 1706,
+    measuredHostCalls: 1720,
     ceilingHostCalls: 1734,
     virtualViewport: null,
     render: () => renderLiveWorkspace('all', null),
@@ -480,9 +480,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Machine inspector (local machine with 3 systems)',
     scene: 'Live fleet local machine listing its 3 systems, live working count, and needs-you row',
-    measuredElements: 44,
+    measuredElements: 42,
     ceilingElements: 48,
-    measuredHostCalls: 265,
+    measuredHostCalls: 255,
     ceilingHostCalls: 279,
     virtualViewport: null,
     render: () =>
@@ -495,9 +495,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Machine inspector (remote host with hosted-elsewhere helper row)',
     scene: 'Remote machine hosting a helper moon placed under a local planet (insp-m-remote-*)',
-    measuredElements: 46,
+    measuredElements: 44,
     ceilingElements: 50,
-    measuredHostCalls: 277,
+    measuredHostCalls: 267,
     ceilingHostCalls: 295,
     virtualViewport: null,
     render: () =>
@@ -511,9 +511,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
     name: 'System inspector (Space 0 with 3 planets + moons)',
     scene:
       'Live fleet Space 0 listing its folder, branch, needs-you row, and 3 planets with helper counts',
-    measuredElements: 49,
+    measuredElements: 47,
     ceilingElements: 50,
-    measuredHostCalls: 324,
+    measuredHostCalls: 314,
     ceilingHostCalls: 327,
     virtualViewport: null,
     render: () =>

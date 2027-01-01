@@ -511,6 +511,82 @@ describe('SimianSpace main.ts integration behavior', () => {
     }
   });
 
+  test('every door of a sun opens its solar system, and Back leads to the same place', () => {
+    herdrMock.props = () => ({ demo: true });
+    const timers: ((cx: unknown) => void)[] = [];
+    const cx = {
+      ...makeFakeContext(),
+      timer: {
+        every(ms: number, fn: (cx: unknown) => void) {
+          if (ms === 100) timers.push(fn);
+          return { cancel: () => {} };
+        },
+      },
+    };
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const click = (id: string, count = 1) => {
+        const action = findById(view.render(), id)?.onClick;
+        if (!action) throw new Error(`Expected a clickable ${id}`);
+        action({ click_count: count }, cx);
+      };
+      const sun = 'atlas-point-star/sys-nav';
+      const place = () => {
+        const node = findById(view.render(), sun);
+        if (!node) throw new Error('Missing sun');
+        return ['left', 'top', 'w'].map((method) => Number(lastCallArg(node, method)));
+      };
+      const doorAt = () => {
+        const node = findById(view.render(), 'atlas-door');
+        return node && ['left', 'top'].map((method) => Number(lastCallArg(node, method)));
+      };
+      const press = (x: number) =>
+        view.render().mouseDown.get('left')?.({ position: { x, y: 300 } }, cx);
+      const opened = () => findById(view.render(), 'system-planet-row') !== null;
+      view.render().onSizeChange?.({ width: 1440, height: 1180 }, cx);
+      click('toggle-reduced-motion');
+      view.render();
+      for (const fn of timers) fn(cx);
+      press(500);
+      click(sun);
+      // The button keeps the side it took at another zoom, also over a visit to the system.
+      view.render();
+      for (let step = 0; step < 4; step++) click('spatial-out');
+      expect(opened()).toBe(false);
+      const before = place();
+      const doorBefore = doorAt();
+      expect(doorBefore).not.toBeNull();
+      const doors: (() => void)[] = [
+        () => click('atlas-door'),
+        () => click('atlas-way-in'),
+        () => press(500),
+        () => click(sun, 2),
+        () => view.render().onKeyDown?.({ key: 'enter' }, cx),
+      ];
+      for (const [at, open] of doors.entries()) {
+        // The third door is the second press of a double click.
+        if (at === 2) {
+          press(500);
+          click(sun);
+        }
+        open();
+        expect(opened(), `door ${at}`).toBe(true);
+        view.render().onKeyUp?.({ key: 'enter' }, cx);
+        press(900);
+        click('top-back');
+        expect(place(), `door ${at}`).toEqual(before);
+        expect(doorAt(), `door ${at}`).toEqual(doorBefore);
+        press(900);
+      }
+      click('atlas-close');
+      view.render().onKeyDown?.({ key: 'enter' }, cx);
+      expect(opened()).toBe(false);
+    } finally {
+      view.close(cx);
+    }
+  });
+
   test('Tree and Universe are separate rail destinations and preserve the selected agent in both directions', () => {
     herdrMock.props = () => ({ demo: true });
     const timers: ((cx: unknown) => void)[] = [];

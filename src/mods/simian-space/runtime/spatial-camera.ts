@@ -9,6 +9,14 @@ import {
   type ViewportTransform,
 } from '../../../lib/simian-herdr-ui/behaviors/viewport.ts';
 
+/** Where a map stood, and in which window, so that a later change of the window still counts. */
+export interface MapPlace {
+  readonly pose: ViewportTransform;
+  readonly size: { readonly width: number; readonly height: number };
+  readonly left: number;
+  readonly covered: number;
+}
+
 export class MapCamera {
   private readonly limits: { minZoom: number; maxZoom: number };
   constructor(minZoom = 0.03) {
@@ -111,6 +119,21 @@ export class MapCamera {
     const t = this.fitted();
     this.set(t.panX, t.panY, t.zoom, cx);
     this.automatic = true;
+  }
+  get place(): MapPlace {
+    return { pose: this.pose, size: this.size, left: this.left, covered: this.covered };
+  }
+  /** Stands there again, also when the map has grown in the meantime. */
+  returnTo(place: MapPlace) {
+    this.stop();
+    this.pose = place.pose;
+    this.size = place.size;
+    this.left = place.left;
+    this.covered = place.covered;
+    this.initialized = true;
+    this.automatic = false;
+    this.keepVisible = false;
+    this.dragged = false;
   }
   stop() {
     this.tween?.cancel();

@@ -7,6 +7,7 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { ICONS } from '../../../model/assets.ts';
 import { bodyLabel, formatRoleHeading, formatSoftwareLine } from '../../../model/format/agent.ts';
+import { DOORS } from '../../../model/nav/way-in.ts';
 import type { resolveColdStartSystem } from '../../../model/select/selection.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
 import type { Body, UniverseScale } from '../../../model/types.ts';
@@ -27,13 +28,11 @@ export function renderColdStartCard(
   handlers: ShellHandlers,
 ): NativeElement {
   return card(t, {
-    id: 'current-system',
     fullWidth: false,
     surface: 'panel',
     tone: 'neutral',
     padding: narrowWindow ? 'compact' : 'md',
     gap: 'tiny',
-    focused: focusedId === 'current-system',
     headerZone: sectionEyebrow(t, coldStartSystem.heading),
     contentZone: div()
       .font_family(HEADING_FONT)
@@ -49,12 +48,14 @@ export function renderColdStartCard(
         .truncate()
         .child(coldStartSystem.machineName),
     ],
-    footerZone: div()
-      .pt(SPACE.s1)
-      .text_size(TEXT_SIZE.body)
-      .text_color(t.link)
-      .child('Open system  →'),
-    onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx),
+    footerZone: button(t, {
+      id: 'current-system',
+      size: 'compact',
+      tone: 'accent',
+      ...DOORS.system,
+      focused: focusedId === 'current-system',
+      onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx),
+    }),
   });
 }
 
@@ -183,7 +184,7 @@ function renderUniverseLegendCard(t: UiTokens, hasUnknownStatus: boolean): Nativ
     footerZone: div()
       .text_size(TEXT_SIZE.compact)
       .text_color(t.textDim)
-      .child('Click to inspect or double-click to zoom.'),
+      .child('Click to inspect or double-click to go closer.'),
   });
 }
 function legendRows(t: UiTokens, hasUnknownStatus: boolean) {

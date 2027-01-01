@@ -4043,7 +4043,7 @@ function resolveColdStartSystem(snapshot) {
   const active = snapshot.systems.find((s) => s.active);
   if (active !== void 0) {
     return {
-      heading: "Current system",
+      heading: "You are here",
       system: active,
       machineName: active.machineName
     };
@@ -4184,6 +4184,13 @@ function createSurfaceHandlers(host) {
 }
 function buildUniverseHandlers(host) {
   return {
+    onPressPlace: (target, clickCount, choose, cx) => {
+      if (target.kind === "system")
+        host.handleMapClick("system", target.systemId, clickCount, choose, cx);
+      else if (target.kind === "machine")
+        host.handleMapClick("machine", target.machineId, clickCount, choose, cx);
+    },
+    onEnterPlace: host.guardClick((way, cx) => host.dispatch(way.action, cx)),
     onClickMachine: (machineId, clickCount, cx) => host.handleEntityClick("machine", machineId, clickCount, cx),
     onZoomMachine: host.guardClick(
       (machineId, cx) => host.dispatch({ type: "zoom-machine", machineId }, cx)
@@ -42446,8 +42453,8 @@ function renderCarousel(context, options) {
   const capacity = stride > 0 ? Math.max(1, Math.floor((viewportWidth + gap2) / stride)) : items.length;
   const first = Math.max(0, s.index - Math.floor((capacity - 1) / 2));
   const offset = Math.min(first * stride, Math.max(0, trackWidth - viewportWidth));
-  const inView = (i) => i === s.index || i * stride >= offset && (i + 1) * stride - gap2 <= offset + viewportWidth;
-  const available = (i) => inView(i) && items[i]?.disabled !== true;
+  const inView2 = (i) => i === s.index || i * stride >= offset && (i + 1) * stride - gap2 <= offset + viewportWidth;
+  const available = (i) => inView2(i) && items[i]?.disabled !== true;
   const remembered = items.findIndex((item) => item.id === s.focusedKey);
   const stop = remembered >= 0 && available(remembered) ? remembered : available(s.index) ? s.index : items.findIndex((_, i) => available(i));
   const slides = items.map((item, i) => {
@@ -42455,7 +42462,7 @@ function renderCarousel(context, options) {
     const unavailable = props2.unavailable === true;
     const mediaChild = !unavailable && typeof item.src === "string" ? image3(item.src).size_full() : item.unavailableLabel ?? "Media unavailable";
     const slide = instance.part("slide", props2);
-    const visible2 = inView(i);
+    const visible2 = inView2(i);
     const tabindex = i === stop && !s.disabled ? "0" : "-1";
     return renderPart({
       ...base,
@@ -47712,7 +47719,7 @@ function simplifyPolyline(points, tolerance) {
     const a = points[from];
     const b = points[to];
     if (a === void 0 || b === void 0) continue;
-    let farthest = -1;
+    let farthest2 = -1;
     let most = tolerance;
     for (let index = from + 1; index < to; index += 1) {
       const point = points[index];
@@ -47720,12 +47727,12 @@ function simplifyPolyline(points, tolerance) {
       const distance2 = distanceToSegment(point[0], point[1], a, b);
       if (distance2 > most) {
         most = distance2;
-        farthest = index;
+        farthest2 = index;
       }
     }
-    if (farthest === -1) continue;
-    kept2.add(farthest);
-    open.push([from, farthest], [farthest, to]);
+    if (farthest2 === -1) continue;
+    kept2.add(farthest2);
+    open.push([from, farthest2], [farthest2, to]);
   }
   return points.filter((_point, index) => kept2.has(index));
 }
@@ -58096,11 +58103,36 @@ function renderExchangeInspector(props2, ex) {
 // src/mods/simian-space/views/inspector/subjects/machine.ts
 import { h_flex as h_flex62, v_flex as v_flex54 } from "gpui-base";
 import { div as div88 } from "gpui-kit";
+
+// src/mods/simian-space/model/nav/way-in.ts
+var DOORS = {
+  system: { icon: ICONS.solarSystem, label: "Solar system", tooltip: "Open solar system" },
+  machine: { icon: ICONS.machine, label: "Machine", tooltip: "Open machine" }
+};
+function wayInto(target, index) {
+  switch (target.kind) {
+    case "system":
+      return index.systemById.has(target.systemId) ? { ...DOORS.system, action: { type: "zoom-system", systemId: target.systemId } } : null;
+    case "machine":
+      return index.machineById.get(target.machineId)?.connection === "connected" ? { ...DOORS.machine, action: { type: "zoom-machine", machineId: target.machineId } } : null;
+    default:
+      return null;
+  }
+}
+
+// src/mods/simian-space/views/inspector/subjects/machine.ts
 function renderMachineInspector(props2, machine) {
   const { t, index, handlers } = props2;
   const systems = index.systemsByMachine.get(machine.id) ?? [];
   const remoteHelpers = index.remoteHelpersByMachine.get(machine.id) ?? [];
   const body = [
+    button2(t, {
+      size: "compact",
+      tone: "accent",
+      id: "insp-zoom-machine",
+      ...DOORS.machine,
+      onClick: (cx) => handlers.onZoomMachine(machine.id, cx)
+    }),
     renderMachineMetadataSection(props2, machine),
     separator2(t),
     renderMachineSystemsSection(props2, machine, systems)
@@ -58108,20 +58140,11 @@ function renderMachineInspector(props2, machine) {
   if (remoteHelpers.length > 0) {
     body.push(separator2(t), renderMachineRemoteHelpersSection(props2, remoteHelpers));
   }
-  const footer = button2(t, {
-    variant: "action",
-    id: "insp-zoom-machine",
-    icon: ICONS.zoom,
-    label: "Machine",
-    tooltip: "View machine",
-    onClick: (cx) => handlers.onZoomMachine(machine.id, cx)
-  });
   return inspectorFrame(
     props2,
     machine.displayName,
     `Machine · ${formatMachineSummary(systems.length, remoteHelpers.length)}`,
-    body,
-    footer
+    body
   );
 }
 function renderMachineMetadataSection(props2, machine) {
@@ -58793,19 +58816,18 @@ function renderSystemInspector(props2, sys) {
   const { t, index, handlers } = props2;
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const body = [
+    button2(t, {
+      size: "compact",
+      tone: "accent",
+      id: "insp-zoom-sys",
+      ...DOORS.system,
+      onClick: (cx) => handlers.onZoomSystem(sys.id, cx)
+    }),
     renderSystemMetadataSection(props2, sys),
     separator2(t),
     renderSystemPlanetsSection(props2, peers)
   ];
-  const footer = button2(t, {
-    variant: "action",
-    id: "insp-zoom-sys",
-    icon: ICONS.zoom,
-    label: "System",
-    tooltip: "Open system",
-    onClick: (cx) => handlers.onZoomSystem(sys.id, cx)
-  });
-  return inspectorFrame(props2, sys.name, `System · ${sys.machineName}`, body, footer);
+  return inspectorFrame(props2, sys.name, `System · ${sys.machineName}`, body);
 }
 function renderSystemMetadataSection(props2, sys) {
   const { t } = props2;
@@ -59427,7 +59449,11 @@ function renderSettingsGuideSection(p) {
     frame3().child(h_flex69().w_full().gap(SPACE.s16).items_center().child(portrait2).child(legend))
   );
   footer.child(section("Mouse and keys")).child(
-    frame3().child(copy("Drag to pan. Scroll to zoom, click to inspect, or double-click to zoom in.")).child(
+    frame3().child(
+      copy(
+        "Drag to pan. Scroll to zoom, click to inspect, or double-click to go closer. With a sun chosen, press Enter to open its solar system."
+      )
+    ).child(
       copy(
         "Choose Fit to show the whole map. Use Back or press Backspace outside a text field to go back."
       )
@@ -73491,7 +73517,8 @@ function renderActiveCanvasZone(frame3, deps) {
         reducedMotion: nav.reducedMotion,
         preferDirectoriesWhenEmpty: frame3.modePresentation.preferDirectoriesWhenEmpty,
         nowMs,
-        handlers: deps.handlers.universe
+        handlers: deps.handlers.universe,
+        placeHandlers: deps.handlers.universe
       });
     }
     case "factories":
@@ -73900,7 +73927,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "cece75b4ec0ce70a" : "source";
+var BUILD_MARK = true ? "36bbd41036bf3327" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -74229,6 +74256,118 @@ function miniSize(w, mode) {
 // src/mods/simian-space/views/atlas/index.ts
 import { div as div140, PathBuilder as PathBuilder9 } from "gpui-kit";
 
+// src/mods/simian-space/views/atlas/door.ts
+var DOOR_SIDE = CONTROL.buttonH;
+var GAP2 = SPACE.s2;
+var RINGS = 2;
+var DIRECTIONS = [
+  [1, 0],
+  [-1, 0],
+  [1, 1],
+  [-1, 1],
+  [1, -1],
+  [-1, -1],
+  [0, 1],
+  [0, -1]
+];
+var DoorAtPlace = class {
+  key = "";
+  spot = 0;
+  crossings = 0;
+  leave() {
+    this.key = "";
+  }
+  place(p, mark, { fixed, moving, orbits }) {
+    const spots = spotsAround(mark).map((box) => ({ box, crossings: crossed(box, orbits) }));
+    const stands = ({ box }) => inView(p, box) && !fixed.some((o) => meets(box, o, 2));
+    const kept2 = this.key === mark.site.key ? spots[this.spot] : void 0;
+    if (kept2 && kept2.crossings <= this.crossings && stands(kept2)) return kept2.box;
+    this.key = mark.site.key;
+    const open = spots.filter(stands);
+    const near = open.filter((spot) => spots.indexOf(spot) < DIRECTIONS.length);
+    const from = near.length ? near : open;
+    const clear = ({ box }) => !moving.some((other) => meets(box, other, GAP2));
+    const quiet = from.filter(({ crossings }) => crossings === 0);
+    const chosen = quiet.find(clear) ?? quiet[0] ?? farthest(from, moving) ?? spots.find(({ box }) => inView(p, box));
+    if (!chosen) return intoView(p, mark);
+    this.spot = spots.indexOf(chosen);
+    this.crossings = chosen.crossings;
+    return chosen.box;
+  }
+  draw(p, way, box) {
+    return button2(p.t, {
+      id: "atlas-door",
+      size: "sm",
+      tone: "dense",
+      icon: way.icon,
+      tooltip: way.tooltip,
+      onClick: (cx) => {
+        if (!p.camera.dragged) p.enterPlace(way, cx);
+      }
+    }).absolute().left(box.x - DOOR_SIDE / 2).top(box.y).w(DOOR_SIDE).h(DOOR_SIDE).px(SPACE.s0).border_color(p.t.cyan).text_color(p.t.cyan).accessibility_label(way.tooltip);
+  }
+};
+function planetPaths(marks) {
+  const paths = [];
+  for (const { site, x, y, radius: radius2 } of marks.values()) {
+    const sun = site.parent?.target.kind === "system" ? marks.get(site.parent.key) : void 0;
+    if (!sun) continue;
+    const lane = Math.hypot(x - sun.x, y - sun.y);
+    const inner = Math.max(0, lane - radius2);
+    paths.push({ x: sun.x, y: sun.y, inner, outer: lane + radius2 });
+  }
+  return paths;
+}
+function crossed(box, orbits) {
+  let count = 0;
+  for (const { x, y, inner, outer } of orbits) {
+    const dx = Math.abs(box.x - x);
+    const dy = Math.abs(box.y + box.h / 2 - y);
+    const closest = Math.hypot(Math.max(0, dx - box.w / 2), Math.max(0, dy - box.h / 2));
+    const corner = Math.hypot(dx + box.w / 2, dy + box.h / 2);
+    if (closest < outer && corner > inner) count += 1;
+  }
+  return count;
+}
+function farthest(spots, moving) {
+  let found;
+  let most = -1;
+  for (const spot of spots) {
+    const { x, y } = spot.box;
+    const room = Math.min(
+      Infinity,
+      ...moving.map((o) => Math.hypot(o.x - x, o.y + o.h / 2 - y - DOOR_SIDE / 2) - o.w / 2)
+    );
+    if (room > most) {
+      most = room;
+      found = spot;
+    }
+  }
+  return found;
+}
+function spotsAround({ x, y, radius: radius2 }) {
+  const spots = [];
+  for (let ring = 0; ring < RINGS; ring++) {
+    const reach = Math.max(8, radius2) + GAP2 + DOOR_SIDE / 2 + ring * (DOOR_SIDE + GAP2);
+    for (const [dx, dy] of DIRECTIONS) spots.push(boxAt(x + dx * reach, y + dy * reach));
+  }
+  return spots;
+}
+function boxAt(x, middle) {
+  return { x, y: middle - DOOR_SIDE / 2, w: DOOR_SIDE, h: DOOR_SIDE };
+}
+function inView(p, { x, y }) {
+  return x - DOOR_SIDE / 2 >= GAP2 && x + DOOR_SIDE / 2 <= p.canvasWidth - GAP2 && y >= GAP2 && y + DOOR_SIDE <= p.canvasHeight - GAP2;
+}
+function intoView(p, { x, y }) {
+  const edge = GAP2 + DOOR_SIDE / 2;
+  const within = (at, room) => Math.max(edge, Math.min(room - edge, at));
+  return boxAt(within(x, p.canvasWidth), within(y, p.canvasHeight));
+}
+function meets(a, b, room) {
+  return Math.abs(a.x - b.x) < (a.w + b.w) / 2 + room && a.y < b.y + b.h + room && a.y + a.h > b.y - room;
+}
+
 // src/mods/simian-space/views/atlas/hulls.ts
 function border(machine, padding = 0) {
   const points = [];
@@ -74367,6 +74506,19 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
       })
     )
   );
+  const way = wayInto(site.target, p.index);
+  if (way)
+    panel3.child(
+      button2(t, {
+        id: "atlas-way-in",
+        size: "compact",
+        tone: "accent",
+        icon: way.icon,
+        label: way.label,
+        tooltip: way.tooltip,
+        onClick: (cx) => p.enterPlace(way, cx)
+      }).accessibility_label(way.tooltip)
+    );
   for (const text3 of detail(p, site, rate))
     panel3.child(
       div137().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().tooltip(text3).child(text3)
@@ -75122,6 +75274,7 @@ function traffic(p, marks) {
 }
 
 // src/mods/simian-space/views/atlas/index.ts
+var SUN_AREA = 32;
 var AtlasView = class {
   hints = /* @__PURE__ */ new Map();
   lastCamera = "";
@@ -75137,6 +75290,8 @@ var AtlasView = class {
   }
   positions = new AtlasPositions();
   galaxies = new Galaxies();
+  door = new DoorAtPlace();
+  suns = { marks: /* @__PURE__ */ new Map(), pressed: null };
   prepare(snapshot, returning = false) {
     const updated = this.positions.prepare(snapshot);
     const compact = returning ? this.positions.compactAlternative(snapshot) : null;
@@ -75217,6 +75372,8 @@ var AtlasView = class {
     }
     canvas.children(domains(marks, p, this.borders, this.paths));
     canvas.children(tracks2(p, marks, this.lanes));
+    this.suns.marks = marks;
+    canvas.children(sunAreas(p, this.suns));
     canvas.child(traffic(p, marks));
     const pose = [camera.x, camera.y, camera.zoom].join("/");
     const duration = pose === this.lastCamera && !p.reducedMotion ? p.glideMs : 0;
@@ -75244,9 +75401,9 @@ var AtlasView = class {
       w: mini.width + 26,
       h: mini.height + 56
     });
-    const upperLeft = Array.from(marks.values()).some(
-      (m) => m.site.target.kind !== "body" && m.x >= 0 && m.x < 300 && m.y <= p.canvasHeight && m.y + (m.site.target.kind === "machine" ? m.radius + 50 : 0) > p.canvasHeight - 285
-    );
+    const lowerLeft = (m) => m.site.target.kind !== "body" && m.x >= 0 && m.x < 300 && m.y <= p.canvasHeight && m.y + (m.site.target.kind === "machine" ? m.radius + 50 : 0) > p.canvasHeight - 285;
+    const way = picked ? wayInto(picked.site.target, p.index) : null;
+    const upperLeft = picked && way && picked.x < 340 && (lowerLeft(picked) || picked.y < 340) ? lowerLeft(picked) : Array.from(marks.values()).some(lowerLeft);
     if (marks.has(selectedKey))
       occupied.push({ x: 150, y: upperLeft ? 0 : p.canvasHeight - 300, w: 290, h: 300 });
     const attention = /* @__PURE__ */ new Set();
@@ -75270,6 +75427,7 @@ var AtlasView = class {
         h: 2 * r
       });
     }
+    const worlds = [];
     for (const mark of marks.values()) {
       const { site, radius: radius2, color: color2 } = mark;
       if (!visible(p, mark, radius2)) continue;
@@ -75279,7 +75437,8 @@ var AtlasView = class {
       const hit = Math.max(16, size2);
       mark.tooltip = this.hints.get(site.key) ?? ("role" in source ? [site.name, ...detail(p, site, void 0)].join("\n") : site.name);
       this.hints.set(site.key, mark.tooltip);
-      const box = buttonAt(p, mark, hit, "atlas-point-").flex().items_center().justify_center().rounded_full().hover((s) => s.bg(t.hoverBg));
+      const suns = "role" in source ? void 0 : this.suns;
+      const box = buttonAt(p, mark, hit, "atlas-point-", { suns }).flex().items_center().justify_center().rounded_full().hover((s) => s.bg(t.hoverBg));
       if ("displayName" in source) {
         box.child(this.galaxies.draw(source.id, color2, size2, t.text));
       } else if ("planetIds" in source) box.child(star(mark, t.text));
@@ -75302,16 +75461,30 @@ var AtlasView = class {
           div140().absolute().right(offset).top(offset).size(side).rounded_full().flex().items_center().justify_center().bg(urgent ? t.attentionBeacon : failed ? t.cardFlag : t.scrimPlate).text_color(urgent || failed ? t.onAccent : toneColor(t, status.tone)).text_size(Math.min(TEXT_SIZE.body, side)).font_semibold().accessibility_label(status.label).child(status.glyph)
         );
       }
-      canvas.child(glide(box));
+      if ("role" in source) worlds.push(glide(box));
+      else canvas.child(glide(box));
       candidates.push(mark);
     }
     const priority2 = (m) => m.site.target.kind === "machine" ? -1 : attention.has(m.site.key) ? m.site.target.kind === "body" ? 0 : 1 : m.site.key === selectedKey ? 2 : failures.has(m.site.key) ? 2.5 : m.endpoint ? 3 : m.site.target.kind === "system" ? 4 : 5;
     candidates.sort((a, b) => priority2(a) - priority2(b));
+    let doorAt = null;
+    const settleMoving = () => {
+      if (picked && way && visible(p, picked, picked.radius)) {
+        doorAt = this.door.place(p, picked, {
+          fixed: occupied,
+          moving,
+          orbits: planetPaths(marks)
+        });
+        occupied.push(doorAt);
+      } else this.door.leave();
+      occupied.push(...moving);
+    };
+    let settled = false;
     for (const mark of candidates) {
       const { site, radius: radius2, x, y } = mark;
-      if (mark.site.target.kind !== "machine" && moving.length) {
-        occupied.push(...moving);
-        moving.length = 0;
+      if (mark.site.target.kind !== "machine" && !settled) {
+        settled = true;
+        settleMoving();
       }
       const urgent = attention.has(site.key);
       const machine = site.target.kind === "machine";
@@ -75325,7 +75498,8 @@ var AtlasView = class {
       );
       const h = machine ? 43 : 22;
       if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
-      const gap2 = Math.max(radius2, 8) + (machine ? 3 : 6);
+      const near = Math.max(radius2, 8) + (machine ? 3 : 6);
+      const gap2 = selected && doorAt ? Math.max(near, DOOR_SIDE / 2 + 3) : near;
       const rows3 = urgent || failed || site.target.kind === "body" ? 5 : 0;
       slots: for (let slot = 0; slot < 4 + 2 * rows3; slot++) {
         const side = slot === 2 || slot === 3;
@@ -75343,6 +75517,9 @@ var AtlasView = class {
         break;
       }
     }
+    if (!settled) settleMoving();
+    if (way && doorAt) canvas.child(glide(this.door.draw(p, way, doorAt)));
+    canvas.children(worlds);
     canvas.children(labels2);
     const active = marks.get(selectedKey);
     if (active) {
@@ -75385,15 +75562,57 @@ function focus(p, site, cx) {
   const z = Math.min(6, Math.max(0.03, Math.min(w - inset, h - 44) / Math.max(208, span2)));
   p.camera.set((w + inset) / 2 - anchor.x * z, h / 2 + 22 - anchor.y * z, z, cx);
 }
-function buttonAt(p, mark, side, id, left = mark.x - side / 2, top = mark.y - side / 2, height = side) {
+function sunAreas(p, suns) {
+  const areas = [];
+  for (const mark of suns.marks.values()) {
+    if (mark.site.target.kind !== "system" || mark.radius * 2 >= SUN_AREA) continue;
+    if (visible(p, mark, SUN_AREA / 2))
+      areas.push(buttonAt(p, mark, SUN_AREA, "atlas-area-", { suns, hint: false }));
+  }
+  return areas;
+}
+function nearestTo(at, mark, { marks }) {
+  let found = mark;
+  let least = Math.hypot(at.x - mark.x, at.y - mark.y);
+  for (const other of marks.values()) {
+    if (other.site.target.kind !== "system") continue;
+    const dx = Math.abs(at.x - other.x);
+    const dy = Math.abs(at.y - other.y);
+    const reach = Math.max(SUN_AREA / 2, other.radius);
+    const distance2 = Math.hypot(dx, dy);
+    if (dx <= reach && dy <= reach && distance2 < least) {
+      found = other;
+      least = distance2;
+    }
+  }
+  return found.site;
+}
+function buttonAt(p, mark, side, id, place2 = {}) {
+  const { left = mark.x - side / 2, top = mark.y - side / 2, height = side, suns } = place2;
   const elId = id + mark.site.key;
   const el = div140().absolute().left(left).top(top).w(side).h(height).id(elId).cursor_pointer();
-  if (!p.hoveredMessage) el.tooltip(mark.tooltip ?? mark.site.name);
-  return onPressClick(el, elId, (e, cx) => {
-    if (p.camera.dragged) return;
-    p.select(mark.site.target, cx);
-    if (e.click_count > 1) focus(p, mark.site, cx);
-  });
+  if (place2.hint !== false && !p.hoveredMessage) el.tooltip(mark.tooltip ?? mark.site.name);
+  return onPressClick(
+    el,
+    elId,
+    (e, cx) => {
+      if (p.camera.dragged) return;
+      const site = suns?.pressed ?? mark.site;
+      if (wayInto(site.target, p.index)) {
+        p.pressPlace(site.target, e.click_count, cx);
+        return;
+      }
+      p.select(site.target, cx);
+      if (e.click_count > 1) focus(p, site, cx);
+    },
+    {
+      // The drawing is often replaced before the release, so the choice is made at the press.
+      onMouseDown: ({ local_position: at }) => {
+        if (suns)
+          suns.pressed = at ? nearestTo({ x: left + at.x, y: top + at.y }, mark, suns) : null;
+      }
+    }
+  );
 }
 function star({ radius: radius2, color: color2 }, light) {
   const core = Math.max(4, radius2 * 0.86);
@@ -75405,7 +75624,11 @@ function label2(p, mark, selected, w, top, left, urgent, failed) {
   const { site, color: color2 } = mark;
   const isMachine = site.target.kind === "machine";
   const t = p.t;
-  const target = buttonAt(p, mark, w, "atlas-label-", left, top, isMachine ? 43 : 22).flex().flex_col().justify_center().bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate).hover((s) => s.bg(t.hoverBg)).border_t(urgent || mark.endpoint ? RULE.medium : RULE.hairline).border_color(
+  const target = buttonAt(p, mark, w, "atlas-label-", {
+    left,
+    top,
+    height: isMachine ? 43 : 22
+  }).flex().flex_col().justify_center().bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate).hover((s) => s.bg(t.hoverBg)).border_t(urgent || mark.endpoint ? RULE.medium : RULE.hairline).border_color(
     mark.endpoint ? t.cyan : urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : alpha(color2, "88")
   ).px(SPACE.s6).text_center().truncate().text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body).text_color(urgent ? t.attentionBeacon : failed ? t.cardFlag : selected ? t.cyan : t.text).child(urgent ? `! ${site.name}` : failed ? `× ${site.name}` : site.name);
   const m = site.source;
@@ -75475,13 +75698,13 @@ import { div as div143, PathBuilder as PathBuilder10 } from "gpui-kit";
 var MACHINE = { w: 200, h: 64 };
 var SYSTEM = { w: 214, h: 64 };
 var PLANET = { w: 258, h: 88 };
-var GAP2 = 36;
+var GAP3 = 36;
 var MACHINE_GAP = 44;
 var SYSTEM_GAP = 26;
 var PITCH = PLANET.h + 10;
-var SYSTEM_X = MACHINE.w + GAP2;
-var PLANET_X = SYSTEM_X + SYSTEM.w + GAP2;
-var SECOND_X = PLANET_X + PLANET.w + GAP2;
+var SYSTEM_X = MACHINE.w + GAP3;
+var PLANET_X = SYSTEM_X + SYSTEM.w + GAP3;
+var SECOND_X = PLANET_X + PLANET.w + GAP3;
 var DOUBLE_WIDTH = SECOND_X + PLANET.w;
 var treeLayouts = {
   flat: (data) => rows2(data, false, false),
@@ -76955,6 +77178,21 @@ var MapCamera = class {
     this.set(t.panX, t.panY, t.zoom, cx);
     this.automatic = true;
   }
+  get place() {
+    return { pose: this.pose, size: this.size, left: this.left, covered: this.covered };
+  }
+  /** Stands there again, also when the map has grown in the meantime. */
+  returnTo(place2) {
+    this.stop();
+    this.pose = place2.pose;
+    this.size = place2.size;
+    this.left = place2.left;
+    this.covered = place2.covered;
+    this.initialized = true;
+    this.automatic = false;
+    this.keepVisible = false;
+    this.dragged = false;
+  }
   stop() {
     this.tween?.cancel();
     this.tween = null;
@@ -77067,6 +77305,13 @@ var Explorer = class {
     this.worlds = worlds;
     this.select = select2;
   }
+  /** The mark of what is chosen on the map, in the small map's words; empty elsewhere. */
+  get chosenKey() {
+    return this.mode === "atlas" ? keyFor(this.chosen) : "";
+  }
+  wayIn(index) {
+    return this.mode === "atlas" ? wayInto(this.chosen, index) : null;
+  }
   get movingMap() {
     return this.mode === "atlas" && this.tick !== null && !this.frozen;
   }
@@ -77162,31 +77407,32 @@ var Explorer = class {
     this.chosen = this.reveal ?? { kind: "none" };
   }
   mapOrigins = /* @__PURE__ */ new WeakMap();
-  // Navigation records the scale. Remember whether that scale was drawn as a map.
-  restoreMap(prev, next, action) {
+  // Navigation records the scale. Remember whether that scale was drawn as a map, and its place.
+  restoreMap(prev, next, action, index) {
     this.rings.visit(next.camera);
     const entry = next.history.at(-1);
     if (prev.camera.tab === "tree" && next.camera.tab !== "tree") {
       this.tree.leave();
       this.cameras.tree.stop();
       if (entry && entry !== prev.history.at(-1) && action.type !== "back")
-        this.mapOrigins.set(entry, this.chosen);
+        this.mapOrigins.set(entry, { chosen: this.chosen });
     }
     const last = prev.history.at(-1);
     if (next.camera.tab === "tree" && last?.camera.tab === "tree" && next.history.length < prev.history.length) {
       this.mode = "tree";
       this.reveal = null;
-      this.chosen = this.mapOrigins.get(last) ?? { kind: "none" };
+      this.chosen = this.mapOrigins.get(last)?.chosen ?? { kind: "none" };
       return true;
     }
     if (this.mode === "atlas" && prev.camera.tab === "universe" && entry && entry !== prev.history.at(-1) && action.type !== "back")
-      this.mapOrigins.set(entry, this.chosen);
+      this.mapOrigins.set(entry, { chosen: this.chosen, place: this.cameras.atlas.place });
     if (action.type !== "back" || !last || next.history.length >= prev.history.length) return false;
-    const selection = this.mapOrigins.get(last);
-    if (!selection) return false;
+    const origin = this.mapOrigins.get(last);
+    if (!origin) return false;
     this.mode = "atlas";
     this.reveal = null;
-    this.chosen = selection;
+    this.chosen = isListed(origin.chosen, index) ? origin.chosen : { kind: "none" };
+    if (origin.place) this.cameras.atlas.returnTo(origin.place);
     return true;
   }
   returnToUniverse(snapshot) {
@@ -77201,6 +77447,7 @@ var Explorer = class {
     }
   }
   cards() {
+    this.cameras.atlas.stop();
     this.mode = "cards";
     this.frozen = null;
   }
@@ -77282,13 +77529,18 @@ var Explorer = class {
       selection,
       machineSlots: this.machineSlots,
       select: (target, cx) => {
+        if (this.mode !== mode) return;
         this.chosen = target;
         if (target.kind === "exchange" || mode === "tree" && target.kind === "body")
           this.select(target, cx);
         else if (props2.selection.kind !== "none") this.select({ kind: "none" }, cx);
         else cx.notify();
       },
-      showOther: (target, cx) => change(mode === "tree" ? "atlas" : "tree", cx, target),
+      pressPlace: (target, clickCount, cx) => props2.placeHandlers.onPressPlace(target, clickCount, () => p.select(target, cx), cx),
+      enterPlace: props2.placeHandlers.onEnterPlace,
+      showOther: (target, cx) => {
+        if (this.mode === mode) change(mode === "tree" ? "atlas" : "tree", cx, target);
+      },
       terminalAction: props2.terminalAction ?? (() => ({ available: false, reason: "Live terminal unavailable" })),
       openTerminal: props2.openTerminal ?? (() => {
       }),
@@ -77347,6 +77599,18 @@ var Explorer = class {
     ).child(mini) : stage;
   }
 };
+function isListed(target, index) {
+  switch (target.kind) {
+    case "machine":
+      return index.machineById.has(target.machineId);
+    case "system":
+      return index.systemById.has(target.systemId);
+    case "body":
+      return index.bodyById.has(target.bodyId);
+    default:
+      return true;
+  }
+}
 
 // src/mods/simian-space/model/demo/factory-records.ts
 var LIVES = /* @__PURE__ */ new Map([
@@ -79065,6 +79329,10 @@ var FocusController = class {
       case "focus-action":
         if (intent.activationKey !== void 0) {
           this.heldActivationKeys.add(intent.activationKey);
+        }
+        if (intent.activationKey === "enter" && !this.state.visible && this.deps.onEnterChosen?.(cx) === true) {
+          cx.stop_propagation();
+          return;
         }
         this.performAction(intent.action, this.buildPath(), cx);
         return;
@@ -90053,6 +90321,29 @@ var PointerClickTracker = class {
       cx.notify();
     }
   }
+  /**
+   * A click on the map, where `choose` marks the thing without a step in the navigation.
+   * The second press of a double click counts wherever the first has moved the names and panels.
+   */
+  handleMapClick(kind, clickedId, clickCount, choose, cx, getIndex, dispatch) {
+    if (this.suppressNextClick) return;
+    const outcome = resolveRepeatClick(
+      this.lastEntityClick,
+      kind,
+      clickedId,
+      clickCount,
+      Date.now(),
+      DOUBLE_CLICK_MS,
+      this.lastPointerDown
+    );
+    if (outcome.shouldZoom) {
+      this.lastEntityClick = null;
+      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex(), false), cx);
+      return;
+    }
+    choose();
+    this.lastEntityClick = outcome.nextState;
+  }
   handleEntityClick(kind, clickedId, clickCount, cx, getIndex, dispatch, tree2 = false) {
     if (this.suppressNextClick) return;
     const outcome = resolveRepeatClick(
@@ -90099,14 +90390,14 @@ import { div as div150 } from "gpui-kit";
 // src/mods/simian-space/model/demo/system-day.ts
 var MINUTE = 6e4;
 var HOUR = 60 * MINUTE;
-var GAP3 = { from: 18, to: 16 };
+var GAP4 = { from: 18, to: 16 };
 function demoStartMs(address, nowMs) {
   return nowMs - (26 + stableHash(address) % 20) * HOUR;
 }
 function demoHistoryDays(agents3, nowMs) {
   const spans = [
-    { startMs: nowMs - 26 * HOUR, endMs: nowMs - GAP3.from * HOUR },
-    { startMs: nowMs - GAP3.to * HOUR, endMs: nowMs }
+    { startMs: nowMs - 26 * HOUR, endMs: nowMs - GAP4.from * HOUR },
+    { startMs: nowMs - GAP4.to * HOUR, endMs: nowMs }
   ];
   const changes = [];
   for (const body of agents3) {
@@ -91495,11 +91786,11 @@ var TileScroll = class {
     const top = Math.ceil(before / prior.rows.stride);
     const at = this.anchor === null ? -1 : prior.ids.indexOf(this.anchor);
     const row = Math.floor(at / prior.columns);
-    const inView = at >= 0 && (row + 1) * prior.rows.stride > before && row * prior.rows.stride < before + prior.rows.view;
-    if (!inView && wanted !== null) return null;
-    const next = rowOf(inView ? this.anchor : prior.ids[top * prior.columns] ?? null);
+    const inView2 = at >= 0 && (row + 1) * prior.rows.stride > before && row * prior.rows.stride < before + prior.rows.view;
+    if (!inView2 && wanted !== null) return null;
+    const next = rowOf(inView2 ? this.anchor : prior.ids[top * prior.columns] ?? null);
     if (next === null) return null;
-    const above = inView ? Math.max(0, Math.min(row - top, fullRows(rows3) - 1)) : 0;
+    const above = inView2 ? Math.max(0, Math.min(row - top, fullRows(rows3) - 1)) : 0;
     return rowToReveal(rows3, offset, Math.max(0, next - above));
   }
 };
@@ -92843,20 +93134,24 @@ import { h_flex as h_flex102, v_flex as v_flex93 } from "gpui-base";
 import { div as div156 } from "gpui-kit";
 function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
   return card2(t, {
-    id: "current-system",
     fullWidth: false,
     surface: "panel",
     tone: "neutral",
     padding: narrowWindow ? "compact" : "md",
     gap: "tiny",
-    focused: focusedId === "current-system",
     headerZone: sectionEyebrow(t, coldStartSystem.heading),
     contentZone: div156().font_family(HEADING_FONT).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
     itemZones: [
       div156().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
     ],
-    footerZone: div156().pt(SPACE.s1).text_size(TEXT_SIZE.body).text_color(t.link).child("Open system  →"),
-    onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx)
+    footerZone: button2(t, {
+      id: "current-system",
+      size: "compact",
+      tone: "accent",
+      ...DOORS.system,
+      focused: focusedId === "current-system",
+      onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx)
+    })
   });
 }
 function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home2) {
@@ -92932,7 +93227,7 @@ function renderUniverseLegendCard(t, hasUnknownStatus) {
     gap: "snug",
     headerZone: sectionEyebrow(t, "Legend & Signals"),
     itemZones: [...legendRows(t, hasUnknownStatus), separator2(t)],
-    footerZone: div156().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Click to inspect or double-click to zoom.")
+    footerZone: div156().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Click to inspect or double-click to go closer.")
   });
 }
 function legendRows(t, hasUnknownStatus) {
@@ -93194,7 +93489,7 @@ function renderLeftRail(props2) {
       items2.push(
         button2(t, {
           id: "current-system",
-          icon: ICONS.zoom,
+          icon: ICONS.solarSystem,
           tooltip: `${coldStartSystem.heading} · ${coldStartSystem.system.name}`,
           focused: focusedId === "current-system",
           size: "toolbar",
@@ -93764,7 +94059,11 @@ var SimianSpace = class extends View5 {
     dispatch: (action, cx) => this.dispatch(action, cx),
     onResetClickSuppression: () => this.pointer.resetSuppression(),
     openUrl: (url, cx) => this.injectedOpenUrl !== void 0 ? this.injectedOpenUrl(url, cx) : openExternalUrl(url, cx),
-    onMinimap: (key, cx) => this.explorer.minimap.activate(key, cx),
+    onMinimap: (key, cx) => {
+      if (key !== this.explorer.chosenKey || !this.enterChosen(cx))
+        this.explorer.minimap.activate(key, cx);
+    },
+    onEnterChosen: (cx) => this.enterChosen(cx),
     onShowActivity: () => {
       this.activity.state.screen = "activity";
     },
@@ -93792,6 +94091,15 @@ var SimianSpace = class extends View5 {
       () => this.currentData().index,
       (action, innerCx) => this.dispatch(action, innerCx),
       this.nav.camera.tab === "tree"
+    ),
+    handleMapClick: (kind, id, count, choose, cx) => this.pointer.handleMapClick(
+      kind,
+      id,
+      count,
+      choose,
+      cx,
+      () => this.currentData().index,
+      (action, innerCx) => this.dispatch(action, innerCx)
     ),
     activateFocusTarget: (target, source, cx, adopt2) => this.focus.activateTarget(target, source, cx, adopt2),
     adoptPointerFocus: (stopId, memberId) => this.focus.adoptPointer(stopId, memberId),
@@ -93920,7 +94228,7 @@ var SimianSpace = class extends View5 {
     if (prev.demoMode !== next.demoMode) {
       this.explorer.resetData();
     }
-    const restoredMap = this.explorer.restoreMap(prev, next, action);
+    const restoredMap = this.explorer.restoreMap(prev, next, action, index);
     if (!restoredMap && next.camera.tab === "universe" && prev.camera !== next.camera && next.camera.scale !== "all")
       this.explorer.cards();
     else if (!restoredMap && (prev.camera.tab !== next.camera.tab || action.type === "switch-tab" && action.tab === "universe") && (next.camera.tab === "tree" || next.camera.tab === "universe")) {
@@ -93946,6 +94254,14 @@ var SimianSpace = class extends View5 {
     if (isSection(prevCam, "about") && !isSection(nextCam, "about")) this.focus.clearAboutError();
     if (action.type === "toggle-demo" && !next.demoMode) this.live.leaveDemo(cx);
     cx.notify();
+  }
+  /** Opens what is chosen on the map; false where nothing is, or it has no view of its own. */
+  enterChosen(cx) {
+    if (this.nav.camera.tab !== "universe" || this.nav.selection.kind !== "none") return false;
+    const way = this.explorer.wayIn(this.currentData().index);
+    if (way === null) return false;
+    this.dispatch(way.action, cx);
+    return true;
   }
   onRootMouseDown(event, cx) {
     this.pointer.handleRootMouseDown(

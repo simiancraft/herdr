@@ -20,6 +20,7 @@ import {
   captureAttentionScrollAnchor,
   MAX_ATTENTION_ITEMS,
 } from './model/nav/state.ts';
+import type { WayIn } from './model/nav/way-in.ts';
 import { isHostUnavailable } from './model/select/availability.ts';
 import { activeFactory } from './model/select/selection.ts';
 import type { SnapshotIndex } from './model/select/snapshot-index.ts';
@@ -28,6 +29,7 @@ import type {
   EventFilter,
   FactoryColumn,
   ScanMode,
+  SelectionTarget,
   SettingsSection,
   SimianSpaceSnapshot,
   TopTab,
@@ -42,6 +44,13 @@ export interface SurfaceHandlerHost {
     kind: RepeatClickKind,
     clickedId: string,
     clickCount: number,
+    cx: Context,
+  ) => void;
+  readonly handleMapClick: (
+    kind: RepeatClickKind,
+    clickedId: string,
+    clickCount: number,
+    choose: () => void,
     cx: Context,
   ) => void;
   readonly activateFocusTarget: (
@@ -81,6 +90,18 @@ export function createSurfaceHandlers(host: SurfaceHandlerHost) {
 
 function buildUniverseHandlers(host: SurfaceHandlerHost) {
   return {
+    onPressPlace: (
+      target: SelectionTarget,
+      clickCount: number,
+      choose: () => void,
+      cx: Context,
+    ) => {
+      if (target.kind === 'system')
+        host.handleMapClick('system', target.systemId, clickCount, choose, cx);
+      else if (target.kind === 'machine')
+        host.handleMapClick('machine', target.machineId, clickCount, choose, cx);
+    },
+    onEnterPlace: host.guardClick((way: WayIn, cx: Context) => host.dispatch(way.action, cx)),
     onClickMachine: (machineId: string, clickCount: number, cx: Context) =>
       host.handleEntityClick('machine', machineId, clickCount, cx),
     onZoomMachine: host.guardClick((machineId: string, cx: Context) =>

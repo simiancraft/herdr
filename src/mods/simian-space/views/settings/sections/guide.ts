@@ -268,7 +268,11 @@ export function renderSettingsGuideSection(p: SettingsGuideSectionProps): Native
     .child(section('Mouse and keys'))
     .child(
       frame()
-        .child(copy('Drag to pan. Scroll to zoom, click to inspect, or double-click to zoom in.'))
+        .child(
+          copy(
+            'Drag to pan. Scroll to zoom, click to inspect, or double-click to go closer. With a sun chosen, press Enter to open its solar system.',
+          ),
+        )
         .child(
           copy(
             'Choose Fit to show the whole map. Use Back or press Backspace outside a text field to go back.',

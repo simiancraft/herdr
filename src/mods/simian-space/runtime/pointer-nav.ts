@@ -105,6 +105,39 @@ export class PointerClickTracker {
     }
   }
 
+  /**
+   * A click on the map, where `choose` marks the thing without a step in the navigation.
+   * The second press of a double click counts wherever the first has moved the names and panels.
+   */
+  handleMapClick(
+    kind: RepeatClickKind,
+    clickedId: string,
+    clickCount: number,
+    choose: () => void,
+    cx: Context,
+    getIndex: () => SnapshotIndex,
+    dispatch: (action: NavAction, cx: Context) => void,
+  ): void {
+    if (this.suppressNextClick) return;
+    const outcome = resolveRepeatClick(
+      this.lastEntityClick,
+      kind,
+      clickedId,
+      clickCount,
+      Date.now(),
+      DOUBLE_CLICK_MS,
+      this.lastPointerDown,
+    );
+    if (outcome.shouldZoom) {
+      this.lastEntityClick = null;
+      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex(), false), cx);
+      return;
+    }
+    // Choosing can close the inspector, and that step forgets the last click.
+    choose();
+    this.lastEntityClick = outcome.nextState;
+  }
+
   handleEntityClick(
     kind: RepeatClickKind,
     clickedId: string,

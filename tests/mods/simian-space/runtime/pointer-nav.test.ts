@@ -19,6 +19,15 @@ const { PointerClickTracker } = await importMod<{
       getIndex: () => SnapshotIndex,
       dispatch: (action: NavAction, cx: unknown) => void,
     ) => void;
+    handleMapClick: (
+      kind: 'machine' | 'system',
+      clickedId: string,
+      clickCount: number,
+      choose: () => void,
+      cx: unknown,
+      getIndex: () => SnapshotIndex,
+      dispatch: (action: NavAction, cx: unknown) => void,
+    ) => void;
     handleEntityClick: (
       kind: 'machine' | 'system' | 'body',
       clickedId: string,
@@ -161,5 +170,48 @@ describe('PointerClickTracker', () => {
       (a) => dispatched.push(a),
     );
     expect(dispatched.length).toBe(before);
+  });
+
+  test('on the map one click only chooses, and the second press opens the first thing once', () => {
+    const tracker = new PointerClickTracker();
+    const dispatched: NavAction[] = [];
+    const cx = makeFakeContext();
+    let chosen = 0;
+    const down = (x: number) =>
+      tracker.handleRootMouseDown(
+        { position: { x, y: 120 } },
+        cx,
+        () => false,
+        () => demoIdx,
+        (a) => dispatched.push(a),
+      );
+    const click = (id: string, count: number) =>
+      tracker.handleMapClick(
+        'system',
+        id,
+        count,
+        () => {
+          chosen += 1;
+          // Choosing closes the inspector, which is a step that forgets a pending click.
+          tracker.clearOnNavAction('close-inspector');
+        },
+        cx,
+        () => demoIdx,
+        (a) => dispatched.push(a),
+      );
+    const open = { type: 'zoom-system', systemId: 'sys-nav' } as const;
+    down(100);
+    click('sys-nav', 1);
+    expect([chosen, dispatched]).toEqual([1, []]);
+    // A name or the panel lies under the pointer by now; its release is not a click of its own.
+    down(101);
+    click('sys-telemetry', 2);
+    expect([chosen, dispatched]).toEqual([1, [open]]);
+    // Two clicks on different suns are two choices.
+    down(300);
+    click('sys-nav', 1);
+    down(400);
+    click('sys-telemetry', 1);
+    expect([chosen, dispatched]).toEqual([3, [open]]);
   });
 });

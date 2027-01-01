@@ -846,7 +846,9 @@ describe('Shell and Agents views', () => {
       tab: 'universe',
       scale: 'all',
     });
-    expect(findById(allRoot, 'current-system')).not.toBeNull();
+    const here = findById(allRoot, 'current-system');
+    if (!here) throw new Error('Missing the way into the system one is in');
+    expect(collectText(here)).toContain('Solar system');
 
     // 2. Rail legend reads index.hasUnknownStatus instead of rescanning snapshot.bodies
     const noUnknownRoot = renderLeftRail({

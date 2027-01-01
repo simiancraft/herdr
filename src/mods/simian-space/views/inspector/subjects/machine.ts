@@ -3,7 +3,6 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
-import { ICONS } from '../../../model/assets.ts';
 import { bodyLabel } from '../../../model/format/agent.ts';
 import {
   formatConnection,
@@ -13,6 +12,7 @@ import {
   formatSystemActivityLine,
 } from '../../../model/format/fleet.ts';
 import { formatUnavailableLine } from '../../../model/format/grammar.ts';
+import { DOORS } from '../../../model/nav/way-in.ts';
 import {
   isHostUnavailable,
   isSystemAttentionLastKnown,
@@ -45,6 +45,13 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
   const remoteHelpers = index.remoteHelpersByMachine.get(machine.id) ?? [];
 
   const body: NativeElement[] = [
+    button(t, {
+      size: 'compact',
+      tone: 'accent',
+      id: 'insp-zoom-machine',
+      ...DOORS.machine,
+      onClick: (cx) => handlers.onZoomMachine(machine.id, cx),
+    }),
     renderMachineMetadataSection(props, machine),
     separator(t),
     renderMachineSystemsSection(props, machine, systems),
@@ -54,21 +61,11 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
     body.push(separator(t), renderMachineRemoteHelpersSection(props, remoteHelpers));
   }
 
-  const footer = button(t, {
-    variant: 'action',
-    id: 'insp-zoom-machine',
-    icon: ICONS.zoom,
-    label: 'Machine',
-    tooltip: 'View machine',
-    onClick: (cx) => handlers.onZoomMachine(machine.id, cx),
-  });
-
   return inspectorFrame(
     props,
     machine.displayName,
     `Machine · ${formatMachineSummary(systems.length, remoteHelpers.length)}`,
     body,
-    footer,
   );
 }
 

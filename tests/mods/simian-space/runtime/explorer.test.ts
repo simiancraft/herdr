@@ -3,6 +3,18 @@ import {
   modelScale,
   OrbitPhases,
 } from '../../../../src/mods/simian-space/model/body/orbit-rate.ts';
+import { buildDemoSnapshot } from '../../../../src/mods/simian-space/model/demo.ts';
+import { navigate } from '../../../../src/mods/simian-space/model/nav/reduce.ts';
+import {
+  createInitialNavState,
+  type NavAction,
+  type NavState,
+} from '../../../../src/mods/simian-space/model/nav/state.ts';
+import { wayInto } from '../../../../src/mods/simian-space/model/nav/way-in.ts';
+import {
+  indexSnapshot,
+  type SnapshotIndex,
+} from '../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import { recentRoutes } from '../../../../src/mods/simian-space/model/traffic.ts';
 
 test('orbit rate follows reported throughput independently of model tier', () => {
@@ -106,8 +118,26 @@ const { MapCamera } = await importMod<{
     move(x: number, y: number): boolean;
     up(): void;
     dragged: boolean;
+    readonly place: unknown;
+    returnTo(place: unknown): void;
   };
 }>('runtime/spatial-camera.ts');
+const { AgentWorlds } = await importMod<{ AgentWorlds: new () => object }>(
+  'runtime/agent-worlds.ts',
+);
+const { Explorer } = await importMod<{
+  Explorer: new (
+    worlds: object,
+    select: () => void,
+    switchTab: () => void,
+  ) => {
+    chosen: unknown;
+    readonly chosenKey: string;
+    readonly cameras: { readonly atlas: InstanceType<typeof MapCamera> };
+    cards(): void;
+    restoreMap(prev: NavState, next: NavState, action: NavAction, index: SnapshotIndex): boolean;
+  };
+}>('runtime/explorer.ts');
 
 test('zoom anchors a world point and a drag keeps its click from activating a body', () => {
   const c = new MapCamera();
@@ -162,4 +192,68 @@ test('automatic atlas fit follows late systems until the user zooms', () => {
   const manual = [c.x, c.y, c.zoom];
   c.fit(-600, -200, 1500, 1400, true);
   expect([c.x, c.y, c.zoom]).toEqual(manual);
+});
+
+test('a map left behind stands at the same place again, also after it has grown', () => {
+  const c = new MapCamera();
+  c.resize(1000, 800);
+  c.fit(0, 0, 300, 300, true);
+  c.down(10, 10);
+  const place = c.place;
+  const { x, y, zoom } = c;
+  // Another screen has a canvas of another height.
+  c.resize(1000, 700);
+  c.fit(-500, -400, 1800, 1200, true);
+  c.returnTo(place);
+  c.resize(1000, 800, true);
+  c.fit(-500, -400, 1800, 1200, true);
+  expect([c.x, c.y, c.zoom]).toEqual([x, y, zoom]);
+  expect(c.move(200, 200)).toBe(false);
+});
+
+test('Back keeps the sun chosen while it is listed, and chooses nothing once it is gone', () => {
+  const snapshot = buildDemoSnapshot(1_800_000_000_000);
+  const listed = indexSnapshot(snapshot);
+  const gone = indexSnapshot({
+    ...snapshot,
+    systems: snapshot.systems.filter((system) => system.id !== 'sys-nav'),
+  });
+  const target = { kind: 'system', systemId: 'sys-nav' } as const;
+  for (const [index, key] of [
+    [listed, 'star/sys-nav'],
+    [gone, ''],
+  ] as const) {
+    const explorer = new Explorer(
+      new AgentWorlds(),
+      () => {},
+      () => {},
+    );
+    explorer.chosen = target;
+    const camera = explorer.cameras.atlas;
+    camera.resize(1000, 800);
+    camera.fit(0, 0, 300, 300, true);
+    const before = [camera.x, camera.y, camera.zoom];
+    const go = (state: NavState, action: NavAction, at: SnapshotIndex) => {
+      const next = navigate(state, action, snapshot, at);
+      explorer.restoreMap(state, next, action, at);
+      return next;
+    };
+    const open = wayInto(target, listed);
+    if (!open) throw new Error('Expected a way into the sun');
+    const opened = go(
+      createInitialNavState({
+        demo: true,
+        initialTab: null,
+        initialScale: null,
+      }),
+      open.action,
+      listed,
+    );
+    explorer.cards();
+    expect(explorer.chosenKey).toBe('');
+    camera.fit(-500, -400, 1800, 1200, true);
+    go(opened, { type: 'back' }, index);
+    expect(explorer.chosenKey).toBe(key);
+    expect([camera.x, camera.y, camera.zoom]).toEqual(before);
+  }
 });

@@ -63,7 +63,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
       items.push(
         button(t, {
           id: 'current-system',
-          icon: ICONS.zoom,
+          icon: ICONS.solarSystem,
           tooltip: `${coldStartSystem.heading} · ${coldStartSystem.system.name}`,
           focused: focusedId === 'current-system',
           size: 'toolbar',

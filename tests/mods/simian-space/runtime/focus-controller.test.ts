@@ -47,7 +47,13 @@ afterEach(() => {
 });
 
 describe('FocusController', () => {
-  function makeController(overrides: { overlay?: string | null; notice?: string | null } = {}) {
+  function makeController(
+    overrides: {
+      overlay?: string | null;
+      notice?: string | null;
+      onEnterChosen?: () => boolean;
+    } = {},
+  ) {
     const demoSnap = buildDemoSnapshot(NOW);
     const demoIdx = indexSnapshot(demoSnap);
     let nav: NavState = createInitialNavState({
@@ -84,6 +90,7 @@ describe('FocusController', () => {
       onResetClickSuppression: () => {
         resetClicks += 1;
       },
+      onEnterChosen: overrides.onEnterChosen,
     });
 
     return {
@@ -155,6 +162,47 @@ describe('FocusController', () => {
 
     controller.close();
     expect(controller.getRootHandle()).toBeNull();
+  });
+
+  test('Enter opens what is chosen on the map once per press, only from the map itself', () => {
+    let entered = 0;
+    let chosen = true;
+    const { controller, dispatched } = makeController({
+      onEnterChosen: () => {
+        if (chosen) entered += 1;
+        return chosen;
+      },
+    });
+    const cx = makeFakeContext();
+    focusMock.focused = true;
+    controller.init(cx, { isOverlay: false, initialTab: 'universe' });
+    const press = (key: string) => {
+      controller.handleKeyDown({ key, is_held: false }, cx);
+      controller.handleKeyDown({ key, is_held: true }, cx);
+      controller.handleKeyUp({ key });
+    };
+    controller.onPointerDown();
+    press('enter');
+    press('enter');
+    expect(entered).toBe(2);
+    expect(dispatched).toEqual([]);
+    // Space, a visible mark, a text field, and a terminal keep the key.
+    press('space');
+    controller.handleTabAction('next', cx);
+    press('enter');
+    controller.onPointerDown();
+    controller.onInputFocus('lane-search');
+    press('enter');
+    controller.onInputBlur('lane-search');
+    focusMock.focused = false;
+    press('enter');
+    expect(entered).toBe(2);
+    focusMock.focused = true;
+    chosen = false;
+    controller.onPointerDown();
+    press('enter');
+    expect(entered).toBe(2);
+    controller.close();
   });
 
   test('Escape blurs focused text input and refocuses root handle', () => {

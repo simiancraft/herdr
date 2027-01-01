@@ -3,9 +3,9 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
-import { ICONS } from '../../../model/assets.ts';
 import { formatMachineNeedsYouRow } from '../../../model/format/fleet.ts';
 import { formatUnavailableLine } from '../../../model/format/grammar.ts';
+import { DOORS } from '../../../model/nav/way-in.ts';
 import {
   isHostUnavailable,
   summarizeSystemAttentionUnavailable,
@@ -30,21 +30,19 @@ export function renderSystemInspector(props: InspectorProps, sys: System): Nativ
   const peers = index.peersBySystem.get(sys.id) ?? [];
 
   const body: NativeElement[] = [
+    button(t, {
+      size: 'compact',
+      tone: 'accent',
+      id: 'insp-zoom-sys',
+      ...DOORS.system,
+      onClick: (cx) => handlers.onZoomSystem(sys.id, cx),
+    }),
     renderSystemMetadataSection(props, sys),
     separator(t),
     renderSystemPlanetsSection(props, peers),
   ];
 
-  const footer = button(t, {
-    variant: 'action',
-    id: 'insp-zoom-sys',
-    icon: ICONS.zoom,
-    label: 'System',
-    tooltip: 'Open system',
-    onClick: (cx) => handlers.onZoomSystem(sys.id, cx),
-  });
-
-  return inspectorFrame(props, sys.name, `System · ${sys.machineName}`, body, footer);
+  return inspectorFrame(props, sys.name, `System · ${sys.machineName}`, body);
 }
 
 function renderSystemMetadataSection(props: InspectorProps, sys: System): NativeElement {

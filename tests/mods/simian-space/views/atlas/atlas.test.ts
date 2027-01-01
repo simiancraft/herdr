@@ -1,6 +1,8 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import type { ActionAvailability } from '../../../../../src/mods/simian-space/model/actions.ts';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
+import type { NavAction } from '../../../../../src/mods/simian-space/model/nav/state.ts';
+import type { WayIn } from '../../../../../src/mods/simian-space/model/nav/way-in.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type {
   Body,
@@ -20,6 +22,7 @@ import {
   lastCallArg,
   makeFakeContext,
   type RecordedNode,
+  resetHerdrMock,
 } from '../../kit-standin.ts';
 
 await installKitStandin();
@@ -33,6 +36,8 @@ const { AtlasView } = await importMod<{
 const nowMs = 1_760_000_000_000;
 const system: SelectionTarget = { kind: 'system', systemId: 'sys-nav' };
 const architect: SelectionTarget = { kind: 'body', bodyId: 'planet-arch' };
+
+afterEach(resetHerdrMock);
 
 describe('Universe atlas', () => {
   for (const [questions, failures] of [
@@ -328,6 +333,173 @@ describe('Universe atlas', () => {
   });
 });
 
+describe('the way into a chosen sun', () => {
+  const box = (h: ReturnType<typeof harness>, id: string) => {
+    const node = findById(h.draw(), id);
+    if (!node) return null;
+    const last = (method: string) => Number(lastCallArg(node, method));
+    return { x: last('left'), y: last('top'), w: last('w'), h: id === 'atlas-door' ? 28 : 22 };
+  };
+  type Rect = NonNullable<ReturnType<typeof box>>;
+  const overlap = (a: Rect, b: Rect) =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const sunAt = (h: ReturnType<typeof harness>) => {
+    const at = box(h, 'atlas-point-star/sys-nav');
+    if (!at) throw new Error('Missing sun');
+    return at;
+  };
+
+  const bringSun = (h: ReturnType<typeof harness>, x: number, y: number, zoom: number) => {
+    const { camera } = h.props;
+    const sun = sunAt(h);
+    const worldX = (sun.x + sun.w / 2 - camera.x) / camera.zoom;
+    const worldY = (sun.y + sun.w / 2 - camera.y) / camera.zoom;
+    camera.set(x - worldX * zoom, y - worldY * zoom, zoom);
+  };
+
+  test('the sun and the panel each have a button, which goes with the choice', () => {
+    const h = harness();
+    expect(findById(h.draw(), 'atlas-door')).toBeNull();
+    expect(findById(h.draw(), 'atlas-way-in')).toBeNull();
+    h.click('atlas-point-star/sys-nav');
+    expect(h.presses).toEqual([1]);
+    expect(h.entered).toEqual([]);
+    expect(findById(h.draw(), 'atlas-door')?.tooltipText).toBe('Open solar system');
+    const panel = findById(h.draw(), 'atlas-inspect');
+    const order = panel ? buttonIds(panel) : [];
+    expect(order.slice(0, 2)).toEqual(['atlas-close', 'atlas-way-in']);
+    h.click('atlas-door');
+    h.click('atlas-way-in');
+    const open = { type: 'zoom-system', systemId: 'sys-nav' } as const;
+    expect(h.entered).toEqual([open, open]);
+    h.props.camera.dragged = true;
+    h.click('atlas-door');
+    expect(h.entered).toHaveLength(2);
+    h.click('atlas-close');
+    expect(findById(h.draw(), 'atlas-door')).toBeNull();
+    h.props.selection = architect;
+    expect(findById(h.draw(), 'atlas-door')).toBeNull();
+    expect(findById(h.draw(), 'atlas-way-in')).toBeNull();
+  });
+
+  test('the button stays on the map, beside the sun, and off its name at every edge and zoom', () => {
+    for (const zoom of [0.1, 0.35, 0.65, 1.5, 3]) {
+      for (const [x, y] of [
+        [600, 400],
+        [6, 300],
+        [1194, 300],
+        [700, 4],
+        [700, 776],
+        [1194, 4],
+      ] as const) {
+        const h = harness();
+        h.props.selection = system;
+        bringSun(h, x, y, zoom);
+        const where = `zoom ${zoom} at ${x},${y}`;
+        const door = box(h, 'atlas-door');
+        if (!door) throw new Error(`Missing button, ${where}`);
+        expect(door.x, where).toBeGreaterThanOrEqual(0);
+        expect(door.y, where).toBeGreaterThanOrEqual(0);
+        expect(door.x + door.w, where).toBeLessThanOrEqual(1200);
+        expect(door.y + door.h, where).toBeLessThanOrEqual(780);
+        const inside = door.x < x && x < door.x + door.w && door.y < y && y < door.y + door.h;
+        expect(inside, where).toBe(false);
+        const name = box(h, 'atlas-label-star/sys-nav');
+        if (name) expect(overlap(name, door), where).toBe(false);
+      }
+    }
+  });
+
+  test.each([0.65, 1.5])(
+    'at zoom %p the button keeps its spot below all that goes round',
+    (zoom) => {
+      const h = harness();
+      h.props.selection = system;
+      bringSun(h, 600, 400, zoom);
+      const order = () => {
+        const root = h.draw();
+        const ids = root.childNodes.flatMap(({ idName }) => (idName ? [idName] : []));
+        return { door: ids.indexOf('atlas-door'), ids };
+      };
+      const first = box(h, 'atlas-door');
+      if (!first) throw new Error('Missing button');
+      const steps = 72;
+      for (let step = 0; step < steps; step++) {
+        h.setPhase((step * 2 * Math.PI) / steps);
+        expect(box(h, 'atlas-door'), `step ${step}`).toEqual(first);
+        const planet = findById(h.draw(), 'atlas-point-world/planet-arch');
+        if (!planet) throw new Error('Missing planet');
+        const size = Number(lastCallArg(planet, 'w'));
+        const at = {
+          x: Number(lastCallArg(planet, 'left')),
+          y: Number(lastCallArg(planet, 'top')),
+          w: size,
+          h: size,
+        };
+        // Room that no planet ever passes is taken where there is any.
+        if (zoom > 1) expect(overlap(first, at), `step ${step}`).toBe(false);
+      }
+      const { door, ids } = order();
+      for (const [at, id] of ids.entries()) {
+        if (/^atlas-(point-world|label)/.test(id)) expect(at, id).toBeGreaterThan(door);
+        if (/^atlas-(area|point-(star|galaxy))/.test(id)) expect(at, id).toBeLessThan(door);
+      }
+    },
+  );
+
+  test('a sun answers for 32 px around it, and of two close ones the nearest is meant', () => {
+    const h = harness();
+    h.props.camera.zoom = 0.05;
+    const suns = h.props.snapshot.systems.filter(({ machineId }) => machineId === 'mach-orbital');
+    const [a, b] = suns.map(({ id }) => {
+      const area = findById(h.draw(), `atlas-area-star/${id}`);
+      if (!area) throw new Error(`Missing area of ${id}`);
+      expect(Number(lastCallArg(area, 'w'))).toBe(32);
+      return {
+        id,
+        x: Number(lastCallArg(area, 'left')) + 16,
+        y: Number(lastCallArg(area, 'top')) + 16,
+      };
+    });
+    if (!(a && b)) throw new Error('Two suns expected');
+    const gap = Math.hypot(a.x - b.x, a.y - b.y);
+    h.props.camera.zoom *= 20 / gap;
+    const press = (on: string, toward: number) => {
+      const root = h.draw();
+      const sun = (id: string) => {
+        const area = findById(root, `atlas-area-star/${id}`);
+        if (!area) throw new Error(`Missing area of ${id}`);
+        return { left: Number(lastCallArg(area, 'left')), top: Number(lastCallArg(area, 'top')) };
+      };
+      const [from, to] = [sun(a.id), sun(b.id)];
+      const area = findById(root, `atlas-area-star/${on}`);
+      const own = sun(on);
+      const at = {
+        x: from.left + 16 + toward * (to.left - from.left) - own.left,
+        y: from.top + 16 + toward * (to.top - from.top) - own.top,
+      };
+      const event = { button: 'left', click_count: 1, position: at, local_position: at };
+      area?.mouseDown.get('left')?.(event, makeFakeContext());
+      area?.onClick?.(event, makeFakeContext());
+      return h.props.selection;
+    };
+    for (const on of [a.id, b.id]) {
+      expect(press(on, 0.4)).toEqual({ kind: 'system', systemId: a.id });
+      expect(press(on, 0.6)).toEqual({ kind: 'system', systemId: b.id });
+    }
+  });
+
+  test('a connected machine has the same buttons, an unavailable one has none', () => {
+    const h = harness();
+    for (const { id, connection } of h.props.snapshot.machines) {
+      h.props.selection = { kind: 'machine', machineId: id };
+      const shown = connection === 'connected';
+      expect(!!findById(h.draw(), 'atlas-door'), id).toBe(shown);
+      expect(!!findById(h.draw(), 'atlas-way-in'), id).toBe(shown);
+    }
+  });
+});
+
 test('a machine caption holds its place through a complete orbit', () => {
   const h = harness();
   const location = () => {
@@ -353,6 +525,8 @@ function harness() {
   const focused: string[] = [];
   const drawn: string[] = [];
   const sizes: number[] = [];
+  const presses: number[] = [];
+  const entered: NavAction[] = [];
   let phase = 0;
   const props = {
     canvasWidth: 1200,
@@ -380,6 +554,11 @@ function harness() {
     select: (target: SelectionTarget) => {
       props.selection = target;
     },
+    pressPlace: (target: SelectionTarget, count: number) => {
+      presses.push(count);
+      props.selection = target;
+    },
+    enterPlace: (way: WayIn) => entered.push(way.action),
     terminalAction: (): ActionAvailability => ({ available: true, tooltip: 'Open terminal' }),
     openTerminal: (body: Body) => peeked.push(body.id),
     focusAction: (body: Body): ActionAvailability =>
@@ -407,6 +586,8 @@ function harness() {
     props,
     drawn,
     sizes,
+    presses,
+    entered,
     shown,
     peeked,
     focused,
@@ -414,4 +595,10 @@ function harness() {
       phase = n;
     },
   };
+}
+
+/** Ids of everything that can be pressed, in the order it is drawn. */
+function buttonIds(node: RecordedNode): string[] {
+  const own = node.onClick && node.idName ? [node.idName] : [];
+  return own.concat(node.childNodes.flatMap(buttonIds));
 }
