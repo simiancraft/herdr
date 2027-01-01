@@ -9188,6 +9188,10 @@ function createTabOrderCoordinator(deps) {
     activeFocusAddress = nextAddress;
     pendingFocusSync = true;
   };
+  const handlePartEscape = () => {
+    const focused = resolveActiveFocusAddress();
+    return focused !== null && partEscapeHandlers.get(focused)?.() === true;
+  };
   const resolveTopModal = () => {
     if (modalLayers.length === 0) return void 0;
     if (modalLayers.length === 1) return modalLayers[0];
@@ -9426,15 +9430,9 @@ function createTabOrderCoordinator(deps) {
           }
         }
       }
-      const focused = resolveActiveFocusAddress();
-      if (focused !== null) {
-        const partHandler = partEscapeHandlers.get(focused);
-        if (partHandler?.() === true) {
-          return true;
-        }
-      }
-      return false;
+      return handlePartEscape();
     },
+    handlePartEscape,
     requestFocusSync: () => {
       pendingFocusSync = true;
     },
@@ -9716,6 +9714,7 @@ function createKitHost() {
       }
       return handled;
     },
+    handlePartEscape: tabOrder.handlePartEscape,
     isFocusSyncPending: tabOrder.isFocusSyncPending,
     settleFocusSync: tabOrder.settleFocusSync,
     consumePendingFocusSync: tabOrder.consumePendingFocusSync,
@@ -77395,7 +77394,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "7bbb08f207ba2088" : "source";
+var BUILD_MARK = true ? "3b69e73a19a4274a" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

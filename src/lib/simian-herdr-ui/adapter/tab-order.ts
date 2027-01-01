@@ -64,6 +64,8 @@ export interface TabOrderCoordinator {
   readonly releaseEscapeLayer: (layerId: string) => void;
   readonly registerPartEscapeHandler: (partAddress: string, onEscape: () => boolean) => void;
   readonly handleEscape: () => boolean;
+  /** Asks only the part with the keys, and no open dialog or drawer. */
+  readonly handlePartEscape: () => boolean;
   readonly requestFocusSync: () => void;
   /** A pressed part has the focus, and no drawing has tied it to its handle yet. */
   readonly isFocusSyncPending: () => boolean;
@@ -284,6 +286,11 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     pressedAddress = null;
     activeFocusAddress = nextAddress;
     pendingFocusSync = true;
+  };
+
+  const handlePartEscape = (): boolean => {
+    const focused = resolveActiveFocusAddress();
+    return focused !== null && partEscapeHandlers.get(focused)?.() === true;
   };
 
   const resolveTopModal = (): ActiveModalLayer | undefined => {
@@ -537,15 +544,9 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
           }
         }
       }
-      const focused = resolveActiveFocusAddress();
-      if (focused !== null) {
-        const partHandler = partEscapeHandlers.get(focused);
-        if (partHandler?.() === true) {
-          return true;
-        }
-      }
-      return false;
+      return handlePartEscape();
     },
+    handlePartEscape,
     requestFocusSync: () => {
       pendingFocusSync = true;
     },

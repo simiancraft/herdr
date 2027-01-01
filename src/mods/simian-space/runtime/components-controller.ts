@@ -108,6 +108,9 @@ export class ComponentsController implements ComponentsScreen {
   }
 
   handleEscape(cx: Context): boolean {
+    // Examples of dialogs stand open on the page, often out of sight; the search comes first.
+    if (this.host.focusedPartAddress()?.startsWith('components-search:'))
+      return this.host.handlePartEscape();
     return this.host.handleEscape(cx);
   }
 

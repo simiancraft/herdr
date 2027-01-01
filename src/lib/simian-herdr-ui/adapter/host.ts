@@ -91,6 +91,8 @@ export interface KitHost {
   readonly releaseEscapeLayer: (layerId: string) => void;
   readonly registerPartEscapeHandler: (partAddress: string, onEscape: () => boolean) => void;
   readonly handleEscape: (cx: Context) => boolean;
+  /** Asks only the part with the keys, and no open dialog or drawer. */
+  readonly handlePartEscape: () => boolean;
   /** A pressed part has the focus, and no drawing has tied it to its handle yet. */
   readonly isFocusSyncPending: () => boolean;
   /** A drawing has tied the part to its focus handle. */
@@ -283,6 +285,7 @@ export function createKitHost(): KitHost {
       }
       return handled;
     },
+    handlePartEscape: tabOrder.handlePartEscape,
     isFocusSyncPending: tabOrder.isFocusSyncPending,
     settleFocusSync: tabOrder.settleFocusSync,
     consumePendingFocusSync: tabOrder.consumePendingFocusSync,

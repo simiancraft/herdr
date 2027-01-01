@@ -736,6 +736,37 @@ describe('views/components search filter', () => {
       resetHerdrMock();
     }
   });
+
+  test('Escape empties the search before it closes an example dialog', async () => {
+    herdrMock.props = () => ({ demo: true, tab: 'components' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const editor = findById(await drawnComponents(view), 'components-search-editor');
+      editor?.mouseDown.get('left')?.({}, cx);
+      view.render();
+      const field = inputMock.created.at(-1);
+      field?.set_value('focused task');
+      field?.emit('change', {}, cx);
+      view.render().onActions.get('simian-space:escape')?.({}, cx);
+      view.render();
+      expect(field?.value()).toBe('');
+
+      field?.set_value('focused task');
+      field?.emit('change', {}, cx);
+      const page = view.render();
+      expect(findById(page, 'sink-dialog-config-panel')).not.toBeNull();
+      // With the keys elsewhere on the page, the dialog takes Escape as before.
+      clickNode(page, 'components-density-regular');
+      view.render().onActions.get('simian-space:escape')?.({}, cx);
+      expect(findById(view.render(), 'sink-dialog-config-panel')).toBeNull();
+      expect(field?.value()).toBe('focused task');
+    } finally {
+      view.close(cx);
+      resetHerdrMock();
+    }
+  });
 });
 
 test('does not draw open anchored popups whose triggers are scrolled out of view on Layers & collections page 1', async () => {
