@@ -17,6 +17,7 @@ import {
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
 import { measuredTrack } from '../../adapter/track-width.ts';
+import { clamp, finiteOr } from '../../behaviors/bounded-number.ts';
 import {
   type BaseSlotProps,
   definePrimitive,
@@ -430,8 +431,8 @@ function buildTrackFill(
 }
 
 function buildMeterState(options: MeterOptions): MeterStoreState {
-  const min = toFinite(options.min, 0);
-  const max = Math.max(min, toFinite(options.max, 100));
+  const min = finiteOr(options.min, 0);
+  const max = Math.max(min, finiteOr(options.max, 100));
   const span = max > min ? max - min : 0;
   const value = toOptionalFinite(options.value);
   const clamped = value === null ? null : clamp(value, min, max);
@@ -458,7 +459,7 @@ function buildMeterState(options: MeterOptions): MeterStoreState {
     missing: value === null,
     variant: options.variant ?? 'inspector',
     scale: options.scale ?? 'continuous',
-    segmentCount: Math.max(1, Math.round(toFinite(options.segmentCount, 5))),
+    segmentCount: Math.max(1, Math.round(finiteOr(options.segmentCount, 5))),
     displayValue,
     ariaValueText: [displayValue, staleLabel, referenceText].filter(Boolean).join(', '),
     label,
@@ -494,14 +495,6 @@ function formatValue(value: number, unit: string): string {
 
 function formatPercent(ratio: number): `${number}%` {
   return `${Math.round(clamp(ratio, 0, 1) * 10000) / 100}%`;
-}
-
-function clamp(v: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, v));
-}
-
-function toFinite(v: number | undefined, fallback: number): number {
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 }
 
 function toOptionalFinite(v: number | null | undefined): number | null {

@@ -15,6 +15,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { finiteOr } from '../../behaviors/bounded-number.ts';
 import {
   type BaseSlotProps,
   definePrimitive,
@@ -450,8 +451,4 @@ function projectScrollAreaPartState(s: ScrollAreaStoreState): ScrollAreaPartStat
     disabled: s.disabled,
     pending: s.pending,
   };
-}
-
-function finiteOr(candidate: number | undefined, fallback: number): number {
-  return typeof candidate === 'number' && Number.isFinite(candidate) ? candidate : fallback;
 }

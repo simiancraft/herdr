@@ -6930,14 +6930,14 @@ function projection(bounds, width, height) {
 function footprint(map, lens, w, h, anchor, level) {
   const ratio = level ?? Math.min(1, lens.fitZoom / lens.zoom);
   const center2 = anchor ?? map.point({ x: (w / 2 - lens.x) / lens.zoom, y: (h / 2 - lens.y) / lens.zoom });
-  const clamp6 = (value, min, max) => Math.max(min, Math.min(max, value));
-  const width = clamp6(anchor ? map.width * ratio : w * map.scale / lens.zoom, 10, map.width);
-  const height = clamp6(anchor ? map.height * ratio : h * map.scale / lens.zoom, 8, map.height);
+  const clamp4 = (value, min, max) => Math.max(min, Math.min(max, value));
+  const width = clamp4(anchor ? map.width * ratio : w * map.scale / lens.zoom, 10, map.width);
+  const height = clamp4(anchor ? map.height * ratio : h * map.scale / lens.zoom, 8, map.height);
   return {
     width,
     height,
-    x: clamp6(center2.x - width / 2, 0, map.width - width),
-    y: clamp6(center2.y - height / 2, 0, map.height - height)
+    x: clamp4(center2.x - width / 2, 0, map.width - width),
+    y: clamp4(center2.y - height / 2, 0, map.height - height)
   };
 }
 function destination(lens, w, h, point, minimumZoom) {
@@ -35103,9 +35103,9 @@ function entryListRowHeight(row) {
   return row.kind === "day" ? DAY_ROW_H : ENTRY_ROW_H;
 }
 function entryRowsInStrip(list, first, last, topPx, bottomPx) {
-  const clamp6 = (row) => Math.min(last, Math.max(first, row));
-  const from = clamp6(rowAtPx(list, topPx));
-  const to = bottomPx > topPx ? Math.max(from, clamp6(rowAtPx(list, bottomPx - 1) + 1)) : from;
+  const clamp4 = (row) => Math.min(last, Math.max(first, row));
+  const from = clamp4(rowAtPx(list, topPx));
+  const to = bottomPx > topPx ? Math.max(from, clamp4(rowAtPx(list, bottomPx - 1) + 1)) : from;
   return {
     from,
     to,
@@ -47371,6 +47371,14 @@ function resolveTickStep(weight, maxWeight, steps) {
   return Math.min(steps, Math.ceil(weight / maxWeight * steps));
 }
 
+// src/lib/simian-herdr-ui/behaviors/bounded-number.ts
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+function finiteOr(candidate, fallback) {
+  return typeof candidate === "number" && Number.isFinite(candidate) ? candidate : fallback;
+}
+
 // src/lib/simian-herdr-ui/behaviors/value-axis.ts
 function computeNiceLinearDomain(values, options) {
   const finite = values.filter((v) => Number.isFinite(v));
@@ -47774,9 +47782,6 @@ function interpolate(x0, y0, x1, y1, x) {
   return y0 + (x - x0) / (x1 - x0) * (y1 - y0);
 }
 function noop() {
-}
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
 }
 
 // src/lib/simian-herdr-ui/components/chart-parts.ts
@@ -48812,7 +48817,7 @@ function placeLabelsVertically(targets, spacing, min, max) {
   let next = 0;
   for (let pool = 0; pool < sums.length; pool += 1) {
     const size2 = sizes[pool] ?? 0;
-    const level = clamp2((sums[pool] ?? 0) / Math.max(1, size2), lo, hi);
+    const level = clamp((sums[pool] ?? 0) / Math.max(1, size2), lo, hi);
     for (let k = 0; k < size2; k += 1) {
       const index = order[next];
       if (index !== void 0) placed[index] = level + next * spacing;
@@ -48879,8 +48884,8 @@ function placeReadingPanel(request) {
   const rawLeft = side === "right" ? guideX + offset : guideX - offset - width;
   return {
     side,
-    left: clamp2(rawLeft, 0, Math.max(0, boundsWidth - width)),
-    top: clamp2(request.top, 0, Math.max(0, boundsHeight - height))
+    left: clamp(rawLeft, 0, Math.max(0, boundsWidth - width)),
+    top: clamp(request.top, 0, Math.max(0, boundsHeight - height))
   };
 }
 function chooseReadingRows(count, capacity, keep) {
@@ -49001,9 +49006,6 @@ function boxesOverlap(a, b, rowHeight) {
 }
 function coversMark(box, other, rowHeight) {
   return other.endX > box.left && other.endX < box.left + box.width && Math.abs(other.endY - box.centre) < rowHeight / 2;
-}
-function clamp2(value, min, max) {
-  return Math.min(max, Math.max(min, value));
 }
 
 // src/lib/simian-herdr-ui/components/trend-chart/trend-plot.ts
@@ -52003,7 +52005,7 @@ function buildTrackFill(instance, shared2, s, t, seriesColor, tone, measure) {
   if (s.scale === "segmented") {
     const partialColor = seriesColor ?? resolveToneColor(t, tone);
     return Array.from({ length: s.segmentCount }, (_u, index) => {
-      const fillFraction = clamp3(s.ratio * s.segmentCount - index, 0, 1);
+      const fillFraction = clamp(s.ratio * s.segmentCount - index, 0, 1);
       const partial = fillFraction > 0 && fillFraction < 1 ? div50().h_full().w(formatPercent(fillFraction)).bg(partialColor) : null;
       const segOverride = {
         opacity: fillFraction > 0 ? t.opacity.full : t.opacity.muted,
@@ -52033,14 +52035,14 @@ function buildTrackFill(instance, shared2, s, t, seriesColor, tone, measure) {
   return [fillEl];
 }
 function buildMeterState(options) {
-  const min = toFinite(options.min, 0);
-  const max = Math.max(min, toFinite(options.max, 100));
+  const min = finiteOr(options.min, 0);
+  const max = Math.max(min, finiteOr(options.max, 100));
   const span2 = max > min ? max - min : 0;
   const value = toOptionalFinite(options.value);
-  const clamped = value === null ? null : clamp3(value, min, max);
-  const ratio = clamped === null || span2 === 0 ? 0 : clamp3((clamped - min) / span2, 0, 1);
+  const clamped = value === null ? null : clamp(value, min, max);
+  const ratio = clamped === null || span2 === 0 ? 0 : clamp((clamped - min) / span2, 0, 1);
   const threshold = toOptionalFinite(options.threshold);
-  const thresholdRatio = threshold === null || span2 === 0 ? null : clamp3((clamp3(threshold, min, max) - min) / span2, 0, 1);
+  const thresholdRatio = threshold === null || span2 === 0 ? null : clamp((clamp(threshold, min, max) - min) / span2, 0, 1);
   const unit = options.unit ?? "";
   const reference = toOptionalFinite(options.reference?.value);
   const referenceText = reference === null ? "" : `${options.reference?.label ?? ""} ${formatValue(reference, unit)}`;
@@ -52056,7 +52058,7 @@ function buildMeterState(options) {
     missing: value === null,
     variant: options.variant ?? "inspector",
     scale: options.scale ?? "continuous",
-    segmentCount: Math.max(1, Math.round(toFinite(options.segmentCount, 5))),
+    segmentCount: Math.max(1, Math.round(finiteOr(options.segmentCount, 5))),
     displayValue,
     ariaValueText: [displayValue, staleLabel, referenceText].filter(Boolean).join(", "),
     label: label3,
@@ -52084,13 +52086,7 @@ function formatValue(value, unit) {
   return unit === "%" ? `${num}%` : `${num} ${unit}`;
 }
 function formatPercent(ratio) {
-  return `${Math.round(clamp3(ratio, 0, 1) * 1e4) / 100}%`;
-}
-function clamp3(v, min, max) {
-  return Math.min(max, Math.max(min, v));
-}
-function toFinite(v, fallback) {
-  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+  return `${Math.round(clamp(ratio, 0, 1) * 1e4) / 100}%`;
 }
 function toOptionalFinite(v) {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
@@ -66308,7 +66304,7 @@ function formatHexRgb(r, g, b) {
   return `#${toHexByte(r)}${toHexByte(g)}${toHexByte(b)}`;
 }
 function rgbToHsl(r, g, b) {
-  const [rn, gn, bn] = [clamp4(r, 0, 255) / 255, clamp4(g, 0, 255) / 255, clamp4(b, 0, 255) / 255];
+  const [rn, gn, bn] = [clamp2(r, 0, 255) / 255, clamp2(g, 0, 255) / 255, clamp2(b, 0, 255) / 255];
   const max = Math.max(rn, gn, bn);
   const min = Math.min(rn, gn, bn);
   const delta = max - min;
@@ -66324,8 +66320,8 @@ function rgbToHsl(r, g, b) {
 }
 function hslToRgb(h, s, l) {
   const hn = Number.isFinite(h) ? (h % 360 + 360) % 360 : 0;
-  const sn = clamp4(s, 0, 100) / 100;
-  const ln = clamp4(l, 0, 100) / 100;
+  const sn = clamp2(s, 0, 100) / 100;
+  const ln = clamp2(l, 0, 100) / 100;
   const c = (1 - Math.abs(2 * ln - 1)) * sn;
   const x = c * (1 - Math.abs(hn / 60 % 2 - 1));
   const m = ln - c / 2;
@@ -66336,11 +66332,11 @@ function hslToRgb(h, s, l) {
     b: Math.round((b1 + m) * 255)
   };
 }
-function clamp4(v, min, max) {
+function clamp2(v, min, max) {
   return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min;
 }
 function toHexByte(v) {
-  return Math.round(clamp4(v, 0, 255)).toString(16).toUpperCase().padStart(2, "0");
+  return Math.round(clamp2(v, 0, 255)).toString(16).toUpperCase().padStart(2, "0");
 }
 
 // src/lib/simian-herdr-ui/components/color-picker/color-picker.ts
@@ -66889,9 +66885,9 @@ function applyChannelUpdate(rgb2, ch, next) {
   if (ch === "b") return formatHexRgb(rgb2.r, rgb2.g, next);
   const hsl = rgbToHsl(rgb2.r, rgb2.g, rgb2.b);
   const conv = hslToRgb(
-    ch === "h" ? clamp4(next, 0, 359) : hsl.h,
-    ch === "s" ? clamp4(next, 0, 100) : hsl.s,
-    ch === "l" ? clamp4(next, 0, 100) : hsl.l
+    ch === "h" ? clamp2(next, 0, 359) : hsl.h,
+    ch === "s" ? clamp2(next, 0, 100) : hsl.s,
+    ch === "l" ? clamp2(next, 0, 100) : hsl.l
   );
   return formatHexRgb(conv.r, conv.g, conv.b);
 }
@@ -77394,7 +77390,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "c24a475380148575" : "source";
+var BUILD_MARK = true ? "a1b31b8eb037432b" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -80615,9 +80611,9 @@ function clampViewportZoom(zoom, limits) {
   const minZoom = resolvePositive(limits?.minZoom, DEFAULT_MIN_ZOOM);
   const maxZoom = Math.max(minZoom, resolvePositive(limits?.maxZoom, DEFAULT_MAX_ZOOM));
   if (!Number.isFinite(zoom) || zoom <= 0) {
-    return clampNumber2(1, minZoom, maxZoom);
+    return clamp(1, minZoom, maxZoom);
   }
-  return clampNumber2(zoom, minZoom, maxZoom);
+  return clamp(zoom, minZoom, maxZoom);
 }
 function screenToWorld(point, transform) {
   const zoom = resolvePositive(transform.zoom, 1);
@@ -80676,9 +80672,6 @@ function fitBoundsToViewport(contentBounds, viewportSize, options) {
 }
 function resolvePositive(value, fallback) {
   return value !== void 0 && Number.isFinite(value) && value > 0 ? value : fallback;
-}
-function clampNumber2(value, min, max) {
-  return Math.min(max, Math.max(min, value));
 }
 
 // src/mods/simian-space/runtime/spatial-camera.ts
@@ -81334,7 +81327,7 @@ var carouselPrimitive = definePrimitive({
   sync: (o, cur) => syncState(o, cur.index),
   api: (ctx) => {
     const change = createChange(ctx);
-    const cur = () => clamp5(change.latest("index"), ctx.store.get().count);
+    const cur = () => clamp3(change.latest("index"), ctx.store.get().count);
     const canPrev = () => {
       const s = ctx.store.get();
       return !s.disabled && s.count > 1 && (s.loop || cur() > 0);
@@ -81347,7 +81340,7 @@ var carouselPrimitive = definePrimitive({
       const s = ctx.store.get();
       if (s.disabled || s.count <= 0 || !Number.isFinite(nextIdx)) return false;
       const whole2 = Math.trunc(nextIdx);
-      const target = whole2 >= 0 && whole2 < s.count ? whole2 : s.loop ? (whole2 % s.count + s.count) % s.count : clamp5(whole2, s.count);
+      const target = whole2 >= 0 && whole2 < s.count ? whole2 : s.loop ? (whole2 % s.count + s.count) % s.count : clamp3(whole2, s.count);
       return change("index", target, { reason: d?.reason ?? "imperative", source: d?.source });
     };
     const roving = createRovingFocus(ctx, {
@@ -81601,18 +81594,18 @@ function renderCarousel(context, options) {
 function syncState(o, fallbackIndex) {
   const count = o.count !== void 0 && Number.isFinite(o.count) ? Math.max(0, Math.trunc(o.count)) : 0;
   return {
-    index: clamp5(o.index ?? fallbackIndex, count),
+    index: clamp3(o.index ?? fallbackIndex, count),
     count,
     loop: o.loop === true,
     disabled: o.disabled === true,
     label: o.label ?? "Carousel"
   };
 }
-function clamp5(raw, count) {
+function clamp3(raw, count) {
   return count > 0 && Number.isFinite(raw) ? Math.max(0, Math.min(count - 1, Math.trunc(raw))) : 0;
 }
 function formatPosition(index, count) {
-  return count <= 0 ? "0 of 0" : `${clamp5(index, count) + 1} of ${count}`;
+  return count <= 0 ? "0 of 0" : `${clamp3(index, count) + 1} of ${count}`;
 }
 function toSlideProps(item, index) {
   const unavailable = item.imageFailed === true || typeof item.src !== "string" || item.src.trim().length === 0;
@@ -92698,7 +92691,7 @@ function resolveGalacticPlanes(_scene) {
   return SKY_STATIC_PLANES;
 }
 function resolveLayerTransitionPolicy(planeId, direction, totalMs = DEFAULT_TRANSITION_MS) {
-  const safeTotal = Math.max(1, Math.round(finiteOr(totalMs, DEFAULT_TRANSITION_MS)));
+  const safeTotal = Math.max(1, Math.round(finiteOr2(totalMs, DEFAULT_TRANSITION_MS)));
   const spec = direction === "in" ? INCOMING_PLANE_TIMINGS[planeId] : OUTGOING_PLANE_TIMINGS[planeId];
   const delay = Math.min(safeTotal - 1, Math.max(0, Math.round(spec.delayFrac * safeTotal)));
   const remaining = Math.max(1, safeTotal - delay);
@@ -92713,9 +92706,9 @@ function resolveShootingStarPalette(scene, placePalette) {
   return scene;
 }
 function planShootingStar(sequence2, viewportWidth, viewportHeight, palette2, trajectoryOverride) {
-  const seq = Math.max(1, Math.trunc(finiteOr(sequence2, 1)));
-  const vw = Math.max(240, finiteOr(viewportWidth, SKY_WIDTH));
-  const vh = Math.max(160, finiteOr(viewportHeight, SKY_HEIGHT));
+  const seq = Math.max(1, Math.trunc(finiteOr2(sequence2, 1)));
+  const vw = Math.max(240, finiteOr2(viewportWidth, SKY_WIDTH));
+  const vh = Math.max(160, finiteOr2(viewportHeight, SKY_HEIGHT));
   const r0 = unitHash(seq, 2654435761);
   const r1 = unitHash(seq, 2246822519);
   const r2 = unitHash(seq, 3266489917);
@@ -92756,7 +92749,7 @@ function planShootingStar(sequence2, viewportWidth, viewportHeight, palette2, tr
   };
 }
 function nextShootingStarDelayMs(sequence2, initial = false) {
-  const seq = Math.max(0, Math.trunc(finiteOr(sequence2, 0)));
+  const seq = Math.max(0, Math.trunc(finiteOr2(sequence2, 0)));
   const mix2 = unitHash(seq + 17, 374761393);
   if (initial) {
     return Math.round(1e4 + mix2 * 5e3);
@@ -92772,7 +92765,7 @@ function selectBrightStarsForGlints(candidates, count) {
 function selectSkyGlints(scene, seed2 = null, count = DEFAULT_GLINT_COUNT) {
   const clampedCount = Math.max(
     0,
-    Math.min(MAX_GLINT_COUNT, Math.trunc(finiteOr(count, DEFAULT_GLINT_COUNT)))
+    Math.min(MAX_GLINT_COUNT, Math.trunc(finiteOr2(count, DEFAULT_GLINT_COUNT)))
   );
   if (clampedCount === 0) return [];
   if (seed2 === null) {
@@ -92788,8 +92781,8 @@ function selectSkyGlints(scene, seed2 = null, count = DEFAULT_GLINT_COUNT) {
   return buildGlintSpecsFromStars(chosen);
 }
 function computeSkyCoverBox(viewportWidth, viewportHeight) {
-  const vw = Math.max(1, finiteOr(viewportWidth, SKY_WIDTH));
-  const vh = Math.max(1, finiteOr(viewportHeight, SKY_HEIGHT));
+  const vw = Math.max(1, finiteOr2(viewportWidth, SKY_WIDTH));
+  const vh = Math.max(1, finiteOr2(viewportHeight, SKY_HEIGHT));
   const aspect = SKY_WIDTH / SKY_HEIGHT;
   const targetW = Math.max(Math.ceil(vw * SKY_COVER_OVERSCAN), vw + SKY_COVER_MIN_BLEED_PX);
   const targetH = Math.max(Math.ceil(vh * SKY_COVER_OVERSCAN), vh + SKY_COVER_MIN_BLEED_PX);
@@ -92906,7 +92899,7 @@ function selectGlintSize(star2, index) {
   if (star2.radius >= 0.8 || index % 2 === 0) return GLINT_SIZE_BUCKETS_PX[1];
   return GLINT_SIZE_BUCKETS_PX[0];
 }
-function finiteOr(raw, fallback) {
+function finiteOr2(raw, fallback) {
   return typeof raw === "number" && Number.isFinite(raw) ? raw : fallback;
 }
 function unitHash(seed2, salt) {

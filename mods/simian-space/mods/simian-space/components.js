@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "c24a475380148575" : "source";
+var BUILD_MARK = true ? "a1b31b8eb037432b" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -23812,6 +23812,14 @@ function buildPointCategoryAnchors(categories, plotBox) {
 import { h_flex as h_flex5, v_flex as v_flex6 } from "gpui-base";
 import { div as div13 } from "gpui-kit";
 
+// src/lib/simian-herdr-ui/behaviors/bounded-number.ts
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+function finiteOr(candidate, fallback) {
+  return typeof candidate === "number" && Number.isFinite(candidate) ? candidate : fallback;
+}
+
 // src/lib/simian-herdr-ui/behaviors/trend-geometry.ts
 var TREND_DASH_PATTERNS = {
   solid: void 0,
@@ -24157,9 +24165,6 @@ function interpolate(x0, y0, x1, y1, x) {
   return y0 + (x - x0) / (x1 - x0) * (y1 - y0);
 }
 function noop() {
-}
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
 }
 
 // src/lib/simian-herdr-ui/components/chart-parts.ts
@@ -36822,9 +36827,6 @@ function resolveFillStyleOverride(state) {
   if (state.mode !== "determinate" || state.fraction <= 0) return void 0;
   return state.fraction >= 1 ? { width: "full" } : { flexGrow: state.fraction };
 }
-function finiteOr(candidate, fallback) {
-  return typeof candidate === "number" && Number.isFinite(candidate) ? candidate : fallback;
-}
 
 // src/lib/simian-herdr-ui/components/switch/switch.ts
 import { v_flex as v_flex23 } from "gpui-base";
@@ -38783,9 +38785,9 @@ function clampViewportZoom(zoom, limits) {
   const minZoom = resolvePositive(limits?.minZoom, DEFAULT_MIN_ZOOM);
   const maxZoom = Math.max(minZoom, resolvePositive(limits?.maxZoom, DEFAULT_MAX_ZOOM));
   if (!Number.isFinite(zoom) || zoom <= 0) {
-    return clampNumber2(1, minZoom, maxZoom);
+    return clamp(1, minZoom, maxZoom);
   }
-  return clampNumber2(zoom, minZoom, maxZoom);
+  return clamp(zoom, minZoom, maxZoom);
 }
 function worldToScreen(point, transform) {
   const zoom = resolvePositive(transform.zoom, 1);
@@ -38855,8 +38857,8 @@ function clampCropRect(rect, imageSize, options) {
   const minW = Math.min(maxW, resolvePositive(options?.minWidth, DEFAULT_MIN_CROP_SIZE));
   const minH = Math.min(maxH, resolvePositive(options?.minHeight, DEFAULT_MIN_CROP_SIZE));
   const ratio = options?.aspectRatio !== null && options?.aspectRatio !== void 0 && Number.isFinite(options.aspectRatio) && options.aspectRatio > 0 ? options.aspectRatio : null;
-  let width = clampNumber2(Number.isFinite(rect.width) ? rect.width : minW, minW, maxW);
-  let height = clampNumber2(Number.isFinite(rect.height) ? rect.height : minH, minH, maxH);
+  let width = clamp(Number.isFinite(rect.width) ? rect.width : minW, minW, maxW);
+  let height = clamp(Number.isFinite(rect.height) ? rect.height : minH, minH, maxH);
   if (ratio !== null) {
     height = width / ratio;
     if (height > maxH) {
@@ -38872,8 +38874,8 @@ function clampCropRect(rect, imageSize, options) {
       height = Math.min(maxH, width / ratio);
     }
   }
-  const x = clampNumber2(Number.isFinite(rect.x) ? rect.x : 0, 0, Math.max(0, maxW - width));
-  const y = clampNumber2(Number.isFinite(rect.y) ? rect.y : 0, 0, Math.max(0, maxH - height));
+  const x = clamp(Number.isFinite(rect.x) ? rect.x : 0, 0, Math.max(0, maxW - width));
+  const y = clamp(Number.isFinite(rect.y) ? rect.y : 0, 0, Math.max(0, maxH - height));
   return {
     x: Math.round(x),
     y: Math.round(y),
@@ -38883,8 +38885,8 @@ function clampCropRect(rect, imageSize, options) {
 }
 function nudgeCropRect(rect, deltaX, deltaY, imageSize, options) {
   const clamped = clampCropRect(rect, imageSize, options);
-  const nextX = clampNumber2(clamped.x + deltaX, 0, Math.max(0, imageSize.width - clamped.width));
-  const nextY = clampNumber2(clamped.y + deltaY, 0, Math.max(0, imageSize.height - clamped.height));
+  const nextX = clamp(clamped.x + deltaX, 0, Math.max(0, imageSize.width - clamped.width));
+  const nextY = clamp(clamped.y + deltaY, 0, Math.max(0, imageSize.height - clamped.height));
   return {
     ...clamped,
     x: Math.round(nextX),
@@ -38893,9 +38895,6 @@ function nudgeCropRect(rect, deltaX, deltaY, imageSize, options) {
 }
 function resolvePositive(value, fallback) {
   return value !== void 0 && Number.isFinite(value) && value > 0 ? value : fallback;
-}
-function clampNumber2(value, min, max) {
-  return Math.min(max, Math.max(min, value));
 }
 
 // src/lib/simian-herdr-ui/components/flow-graph/graph-state.ts
@@ -49464,7 +49463,7 @@ function buildTrackFill(instance, shared, s, t, seriesColor, tone, measure) {
   if (s.scale === "segmented") {
     const partialColor = seriesColor ?? resolveToneColor(t, tone);
     return Array.from({ length: s.segmentCount }, (_u, index) => {
-      const fillFraction = clamp4(s.ratio * s.segmentCount - index, 0, 1);
+      const fillFraction = clamp(s.ratio * s.segmentCount - index, 0, 1);
       const partial = fillFraction > 0 && fillFraction < 1 ? div72().h_full().w(formatPercent(fillFraction)).bg(partialColor) : null;
       const segOverride = {
         opacity: fillFraction > 0 ? t.opacity.full : t.opacity.muted,
@@ -49494,14 +49493,14 @@ function buildTrackFill(instance, shared, s, t, seriesColor, tone, measure) {
   return [fillEl];
 }
 function buildMeterState(options) {
-  const min = toFinite(options.min, 0);
-  const max = Math.max(min, toFinite(options.max, 100));
+  const min = finiteOr(options.min, 0);
+  const max = Math.max(min, finiteOr(options.max, 100));
   const span = max > min ? max - min : 0;
   const value = toOptionalFinite(options.value);
-  const clamped = value === null ? null : clamp4(value, min, max);
-  const ratio = clamped === null || span === 0 ? 0 : clamp4((clamped - min) / span, 0, 1);
+  const clamped = value === null ? null : clamp(value, min, max);
+  const ratio = clamped === null || span === 0 ? 0 : clamp((clamped - min) / span, 0, 1);
   const threshold = toOptionalFinite(options.threshold);
-  const thresholdRatio = threshold === null || span === 0 ? null : clamp4((clamp4(threshold, min, max) - min) / span, 0, 1);
+  const thresholdRatio = threshold === null || span === 0 ? null : clamp((clamp(threshold, min, max) - min) / span, 0, 1);
   const unit = options.unit ?? "";
   const reference = toOptionalFinite(options.reference?.value);
   const referenceText = reference === null ? "" : `${options.reference?.label ?? ""} ${formatValue(reference, unit)}`;
@@ -49517,7 +49516,7 @@ function buildMeterState(options) {
     missing: value === null,
     variant: options.variant ?? "inspector",
     scale: options.scale ?? "continuous",
-    segmentCount: Math.max(1, Math.round(toFinite(options.segmentCount, 5))),
+    segmentCount: Math.max(1, Math.round(finiteOr(options.segmentCount, 5))),
     displayValue,
     ariaValueText: [displayValue, staleLabel, referenceText].filter(Boolean).join(", "),
     label: label2,
@@ -49545,13 +49544,7 @@ function formatValue(value, unit) {
   return unit === "%" ? `${num}%` : `${num} ${unit}`;
 }
 function formatPercent(ratio) {
-  return `${Math.round(clamp4(ratio, 0, 1) * 1e4) / 100}%`;
-}
-function clamp4(v, min, max) {
-  return Math.min(max, Math.max(min, v));
-}
-function toFinite(v, fallback) {
-  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+  return `${Math.round(clamp(ratio, 0, 1) * 1e4) / 100}%`;
 }
 function toOptionalFinite(v) {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
@@ -57462,7 +57455,7 @@ var resizablePrimitive = definePrimitive({
     const setRatio = (next, d) => {
       const s = ctx.store.get();
       if (s.disabled || !Number.isFinite(next)) return false;
-      return change("ratio", clamp5(next, s.minRatio, s.minRatio, s.maxRatio), {
+      return change("ratio", clamp4(next, s.minRatio, s.minRatio, s.maxRatio), {
         reason: d?.reason ?? "imperative",
         source: d?.source
       });
@@ -57571,17 +57564,17 @@ function renderResizable(context, options) {
           renderPart({ ...shared, part: inst.part("grip"), extraStates: extra })
         ]
       }),
-      pane("secondPane", clamp5(1 - s.ratio, 0.5, 0, 1), secondPane)
+      pane("secondPane", clamp4(1 - s.ratio, 0.5, 0, 1), secondPane)
     ]
   }) ?? div90().id(options.id);
 }
 function resolveState(o, prev) {
-  const minRatio = clamp5(o.minRatio, 0.2, 0, 1);
-  const maxRatio = clamp5(o.maxRatio, 0.8, minRatio, 1);
-  const initialRatio = clamp5(o.defaultRatio, prev?.initialRatio ?? 0.5, minRatio, maxRatio);
+  const minRatio = clamp4(o.minRatio, 0.2, 0, 1);
+  const maxRatio = clamp4(o.maxRatio, 0.8, minRatio, 1);
+  const initialRatio = clamp4(o.defaultRatio, prev?.initialRatio ?? 0.5, minRatio, maxRatio);
   const disabled = o.disabled === true;
   return {
-    ratio: clamp5(o.ratio ?? prev?.ratio, initialRatio, minRatio, maxRatio),
+    ratio: clamp4(o.ratio ?? prev?.ratio, initialRatio, minRatio, maxRatio),
     initialRatio,
     minRatio,
     maxRatio,
@@ -57635,7 +57628,7 @@ function handleDrag(phase, ev, c) {
     });
   }
 }
-function clamp5(v, fallback, min, max) {
+function clamp4(v, fallback, min, max) {
   const n = typeof v === "number" && Number.isFinite(v) ? v : fallback;
   return Math.round(Math.min(max, Math.max(min, n)) * 1e4) / 1e4;
 }
@@ -57835,13 +57828,13 @@ import { div as div92 } from "gpui-kit";
 var VERTICAL_KEYS3 = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"];
 var HORIZONTAL_KEYS3 = ["ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"];
 function computeScrollThumbMetrics(params) {
-  const viewport2 = Math.max(1, finiteOr3(params.viewportSize, 1));
-  const content = Math.max(0, finiteOr3(params.contentSize, viewport2));
-  const track = Math.max(1, finiteOr3(params.trackLength, viewport2));
-  const minThumb = Math.max(1, Math.min(track, finiteOr3(params.minThumbLength, 24)));
+  const viewport2 = Math.max(1, finiteOr(params.viewportSize, 1));
+  const content = Math.max(0, finiteOr(params.contentSize, viewport2));
+  const track = Math.max(1, finiteOr(params.trackLength, viewport2));
+  const minThumb = Math.max(1, Math.min(track, finiteOr(params.minThumbLength, 24)));
   const maxScroll = Math.max(0, content - viewport2);
   const scrollable = maxScroll > 0;
-  const scrollOffset = scrollable ? Math.max(0, Math.min(maxScroll, finiteOr3(params.scrollOffset, 0))) : 0;
+  const scrollOffset = scrollable ? Math.max(0, Math.min(maxScroll, finiteOr(params.scrollOffset, 0))) : 0;
   const ratio = scrollable ? scrollOffset / maxScroll : 0;
   const rawThumb = content > 0 ? Math.round(viewport2 / content * track) : track;
   const thumbLength = scrollable ? Math.min(track, Math.max(minThumb, rawThumb)) : 0;
@@ -57885,7 +57878,7 @@ var scrollAreaPrimitive = definePrimitive({
       const s = context.store.get();
       if (s.disabled) return false;
       const maxScroll = Math.max(0, s.contentSize - s.viewportSize);
-      const clamped = Math.max(0, Math.min(maxScroll, Math.round(finiteOr3(raw, 0))));
+      const clamped = Math.max(0, Math.min(maxScroll, Math.round(finiteOr(raw, 0))));
       return change("scrollOffset", clamped, details);
     };
     const scrollBy = (delta, details) => scrollTo(change.latest("scrollOffset") + delta, details);
@@ -58061,16 +58054,16 @@ function renderScrollArea(context, options) {
   return rootEl ?? div92().id(options.id);
 }
 function buildScrollAreaState(options, rawOffset, prevHovered) {
-  const viewportSize = Math.max(1, finiteOr3(options.viewportSize, 160));
-  const contentSize = Math.max(0, finiteOr3(options.contentSize, viewportSize));
+  const viewportSize = Math.max(1, finiteOr(options.viewportSize, 160));
+  const contentSize = Math.max(0, finiteOr(options.contentSize, viewportSize));
   const maxScroll = Math.max(0, contentSize - viewportSize);
   return {
     orientation: options.orientation ?? "vertical",
     viewportSize,
     contentSize,
-    minThumbLength: Math.max(1, finiteOr3(options.minThumbLength, 24)),
-    step: Math.max(1, finiteOr3(options.step, 24)),
-    scrollOffset: Math.max(0, Math.min(maxScroll, Math.round(finiteOr3(rawOffset, 0)))),
+    minThumbLength: Math.max(1, finiteOr(options.minThumbLength, 24)),
+    step: Math.max(1, finiteOr(options.step, 24)),
+    scrollOffset: Math.max(0, Math.min(maxScroll, Math.round(finiteOr(rawOffset, 0)))),
     hovered: options.hovered !== void 0 ? options.hovered : prevHovered,
     dragging: options.dragging === true,
     disabled: options.disabled === true,
@@ -58098,9 +58091,6 @@ function projectScrollAreaPartState(s) {
     disabled: s.disabled,
     pending: s.pending
   };
-}
-function finiteOr3(candidate, fallback) {
-  return typeof candidate === "number" && Number.isFinite(candidate) ? candidate : fallback;
 }
 
 // src/lib/simian-herdr-ui/components/scroll-area/scene.ts
@@ -67359,7 +67349,7 @@ function placeLabelsVertically(targets, spacing, min, max) {
   let next = 0;
   for (let pool = 0; pool < sums.length; pool += 1) {
     const size2 = sizes[pool] ?? 0;
-    const level = clamp6((sums[pool] ?? 0) / Math.max(1, size2), lo, hi);
+    const level = clamp((sums[pool] ?? 0) / Math.max(1, size2), lo, hi);
     for (let k = 0; k < size2; k += 1) {
       const index = order[next];
       if (index !== void 0) placed[index] = level + next * spacing;
@@ -67426,8 +67416,8 @@ function placeReadingPanel(request) {
   const rawLeft = side === "right" ? guideX + offset : guideX - offset - width;
   return {
     side,
-    left: clamp6(rawLeft, 0, Math.max(0, boundsWidth - width)),
-    top: clamp6(request.top, 0, Math.max(0, boundsHeight - height))
+    left: clamp(rawLeft, 0, Math.max(0, boundsWidth - width)),
+    top: clamp(request.top, 0, Math.max(0, boundsHeight - height))
   };
 }
 function chooseReadingRows(count, capacity, keep) {
@@ -67548,9 +67538,6 @@ function boxesOverlap(a, b, rowHeight) {
 }
 function coversMark(box, other, rowHeight) {
   return other.endX > box.left && other.endX < box.left + box.width && Math.abs(other.endY - box.centre) < rowHeight / 2;
-}
-function clamp6(value, min, max) {
-  return Math.min(max, Math.max(min, value));
 }
 
 // src/lib/simian-herdr-ui/components/trend-chart/trend-plot.ts

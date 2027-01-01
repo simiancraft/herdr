@@ -14,6 +14,7 @@ import {
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
 import { measuredTrack } from '../../adapter/track-width.ts';
+import { finiteOr } from '../../behaviors/bounded-number.ts';
 import {
   type BaseSlotProps,
   definePrimitive,
@@ -273,8 +274,4 @@ function resolveProgressState(
 function resolveFillStyleOverride(state: ProgressStoreState): SkinPartStyle | undefined {
   if (state.mode !== 'determinate' || state.fraction <= 0) return undefined;
   return state.fraction >= 1 ? { width: 'full' } : { flexGrow: state.fraction };
-}
-
-function finiteOr(candidate: number | undefined, fallback: number): number {
-  return typeof candidate === 'number' && Number.isFinite(candidate) ? candidate : fallback;
 }
