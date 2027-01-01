@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "cb6c6e656faf7f81" : "source";
+var BUILD_MARK = true ? "a6df64206222f89f" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -22155,6 +22155,14 @@ import { div as div11 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/panel/panel.ts
 import { div as div7 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/components/zones.ts
+function normalizeZone(zone) {
+  if (zone === null || zone === void 0) return [];
+  return Array.isArray(zone) ? zone.filter((item) => item !== null && item !== void 0) : [zone];
+}
+
+// src/lib/simian-herdr-ui/components/panel/panel.ts
 var panelPrimitive = definePrimitive({
   name: "panel",
   options: {
@@ -22290,10 +22298,6 @@ function buildPanelState(options) {
     selected: options.selected === true,
     busy: options.busy === true
   };
-}
-function normalizeZone(zone) {
-  if (zone === null || zone === void 0) return [];
-  return Array.isArray(zone) ? zone.filter((item) => item !== null && item !== void 0) : [zone];
 }
 
 // src/lib/simian-herdr-ui/components/scene-parts.ts
@@ -22676,8 +22680,8 @@ function createDialogController() {
 }
 function renderDialog(context, options) {
   const env = resolveRenderEnvironment(context);
-  const bodyChildren = normalizeZone2(options.bodyZone);
-  const footerChildren = normalizeZone2(options.footerZone);
+  const bodyChildren = normalizeZone(options.bodyZone);
+  const footerChildren = normalizeZone(options.footerZone);
   const hasTrigger = options.triggerLabel !== void 0 || options.triggerZone !== void 0 && options.triggerZone !== null;
   const instance = mountPrimitive(
     dialogPrimitive,
@@ -22823,10 +22827,6 @@ function projectState(s) {
     dismissOnOutsidePress: s.dismissOnOutsidePress,
     showCloseButton: s.showCloseButton
   };
-}
-function normalizeZone2(zone) {
-  if (zone === null || zone === void 0) return [];
-  return Array.isArray(zone) ? zone.filter((item) => item !== null && item !== void 0) : [zone];
 }
 
 // src/lib/simian-herdr-ui/components/alert-dialog/alert-dialog.ts
@@ -37343,9 +37343,9 @@ function renderDrawer(context, options) {
     onReturnFocus,
     ...primitiveOpts
   } = options;
-  const contextChildren = normalizeZone3(contextZone);
-  const bodyChildren = normalizeZone3(bodyZone);
-  const footerChildren = normalizeZone3(footerZone);
+  const contextChildren = normalizeZone(contextZone);
+  const bodyChildren = normalizeZone(bodyZone);
+  const footerChildren = normalizeZone(footerZone);
   const instance = mountPrimitive(
     drawerPrimitive,
     {
@@ -37526,10 +37526,6 @@ function dockModalPanel(panel2, side, tokens) {
 }
 function hasContent(text, zone) {
   return text !== void 0 && text.trim().length > 0 || zone !== void 0 && zone !== null;
-}
-function normalizeZone3(zone) {
-  if (zone === null || zone === void 0) return [];
-  return Array.isArray(zone) ? zone.filter((item) => item !== null && item !== void 0) : [zone];
 }
 
 // src/lib/simian-herdr-ui/components/drawer/scene.ts
@@ -53482,11 +53478,11 @@ var popoverPrimitive = definePrimitive({
 });
 function renderPopover(context, options) {
   const env = resolveRenderEnvironment(context);
-  const bodyChildren = normalizeZone4(options.contentZone);
+  const bodyChildren = normalizeZone(options.contentZone);
   if (bodyChildren.length === 0 && options.content) {
     bodyChildren.push(div82().whitespace_normal().child(options.content));
   }
-  const footerChildren = normalizeZone4(options.footerZone);
+  const footerChildren = normalizeZone(options.footerZone);
   const instance = mountPrimitive(
     popoverPrimitive,
     {
@@ -53585,10 +53581,6 @@ function projectPartState4(s) {
 function projectSurfaceState(s) {
   const { disabled: _disabled, ...rest } = projectPartState4(s);
   return rest;
-}
-function normalizeZone4(zone) {
-  if (zone === null || zone === void 0) return [];
-  return Array.isArray(zone) ? zone.filter((item) => item !== null && item !== void 0) : [zone];
 }
 
 // src/lib/simian-herdr-ui/components/popover/scene.ts

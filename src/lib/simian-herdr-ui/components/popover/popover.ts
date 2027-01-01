@@ -32,13 +32,7 @@ import {
 } from '../../define-primitive.ts';
 import type { KitDensity } from '../../skins/contract.ts';
 import { type ControllerHandle, createController } from '../../store.ts';
-
-type PopoverZone =
-  | NativeElement
-  | string
-  | readonly (NativeElement | string | null | undefined)[]
-  | null
-  | undefined;
+import { normalizeZone, type ZoneContent } from '../zones.ts';
 
 interface PopoverApi
   extends Pick<
@@ -86,8 +80,8 @@ interface PopoverRenderOptions
   readonly triggerZone?: NativeElement | undefined;
   readonly titleZone?: NativeElement | undefined;
   readonly content?: string | undefined;
-  readonly contentZone?: PopoverZone;
-  readonly footerZone?: PopoverZone;
+  readonly contentZone?: ZoneContent;
+  readonly footerZone?: ZoneContent;
   readonly focused?: boolean | undefined;
   readonly tooltip?: string | undefined;
   readonly density?: KitDensity | undefined;
@@ -365,11 +359,4 @@ function projectPartState(s: PopoverStoreState): PopoverPartState {
 function projectSurfaceState(s: PopoverStoreState): PopoverSurfacePartState {
   const { disabled: _disabled, ...rest } = projectPartState(s);
   return rest;
-}
-
-function normalizeZone(zone: PopoverZone): Array<NativeElement | string> {
-  if (zone === null || zone === undefined) return [];
-  return Array.isArray(zone)
-    ? zone.filter((item): item is NativeElement | string => item !== null && item !== undefined)
-    : [zone as NativeElement | string];
 }

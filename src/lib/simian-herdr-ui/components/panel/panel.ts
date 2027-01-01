@@ -17,15 +17,10 @@ import {
   type PrimitiveBaseOptions,
 } from '../../define-primitive.ts';
 import type { KitDensity, KitTone } from '../../skins/contract.ts';
+import { normalizeZone, type ZoneContent } from '../zones.ts';
 
 type PanelVariant = 'docked' | 'overlay';
 type PanelHeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
-type PanelZone =
-  | NativeElement
-  | string
-  | readonly (NativeElement | string | null | undefined)[]
-  | null
-  | undefined;
 
 interface PanelOptions extends PrimitiveBaseOptions {
   readonly title?: string | undefined;
@@ -57,9 +52,9 @@ interface PanelRenderOptions
   extends Omit<PanelOptions, 'id' | 'hasTitleZone' | 'hasUtilities' | 'hasFooter'> {
   readonly id: string;
   readonly titleZone?: NativeElement | string | null | undefined;
-  readonly utilitiesZone?: PanelZone;
-  readonly bodyZone?: PanelZone;
-  readonly footerZone?: PanelZone;
+  readonly utilitiesZone?: ZoneContent;
+  readonly bodyZone?: ZoneContent;
+  readonly footerZone?: ZoneContent;
   readonly density?: KitDensity | undefined;
   readonly tone?: KitTone | undefined;
   readonly tooltip?: string | undefined;
@@ -226,11 +221,4 @@ function buildPanelState(options: PanelOptions): PanelState {
     selected: options.selected === true,
     busy: options.busy === true,
   };
-}
-
-function normalizeZone(zone: PanelZone): Array<NativeElement | string> {
-  if (zone === null || zone === undefined) return [];
-  return Array.isArray(zone)
-    ? zone.filter((item): item is NativeElement | string => item !== null && item !== undefined)
-    : [zone as NativeElement | string];
 }

@@ -67261,6 +67261,14 @@ import { div as div139, svg as svg39 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/dialog/dialog.ts
 import { div as div138 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/components/zones.ts
+function normalizeZone(zone) {
+  if (zone === null || zone === void 0) return [];
+  return Array.isArray(zone) ? zone.filter((item) => item !== null && item !== void 0) : [zone];
+}
+
+// src/lib/simian-herdr-ui/components/dialog/dialog.ts
 var dialogPrimitive = definePrimitive({
   name: "dialog",
   options: {
@@ -67567,10 +67575,6 @@ function projectState(s) {
     dismissOnOutsidePress: s.dismissOnOutsidePress,
     showCloseButton: s.showCloseButton
   };
-}
-function normalizeZone(zone) {
-  if (zone === null || zone === void 0) return [];
-  return Array.isArray(zone) ? zone.filter((item) => item !== null && item !== void 0) : [zone];
 }
 
 // src/lib/simian-herdr-ui/components/alert-dialog/alert-dialog.ts
@@ -77469,7 +77473,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "cb6c6e656faf7f81" : "source";
+var BUILD_MARK = true ? "a6df64206222f89f" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

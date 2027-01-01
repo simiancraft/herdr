@@ -40,15 +40,11 @@ import {
 } from '../../define-primitive.ts';
 import type { KitDensity, KitSize, KitTone } from '../../skins/contract.ts';
 import { type ControllerHandle, createController } from '../../store.ts';
+import { normalizeZone, type ZoneContent } from '../zones.ts';
 
 export type DialogRole = 'dialog' | 'alertdialog';
 export type DialogChangeReason = PopupChangeReason;
-export type DialogZone =
-  | NativeElement
-  | string
-  | readonly (NativeElement | string | null | undefined)[]
-  | null
-  | undefined;
+export type DialogZone = ZoneContent;
 
 export interface DialogApi
   extends Pick<
@@ -468,11 +464,4 @@ function projectState(s: DialogStoreState): DialogPartState {
     dismissOnOutsidePress: s.dismissOnOutsidePress,
     showCloseButton: s.showCloseButton,
   };
-}
-
-function normalizeZone(zone: DialogZone): Array<NativeElement | string> {
-  if (zone === null || zone === undefined) return [];
-  return Array.isArray(zone)
-    ? zone.filter((item): item is NativeElement | string => item !== null && item !== undefined)
-    : [zone as NativeElement | string];
 }
