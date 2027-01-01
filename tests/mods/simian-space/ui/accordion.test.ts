@@ -7,6 +7,7 @@ import {
   installKitStandin,
   lastCallArg,
   type RecordedNode,
+  signsOf,
 } from '../kit-standin.ts';
 
 await installKitStandin();
@@ -87,7 +88,7 @@ describe('accordion primitive', () => {
       contentZone: makeZone('body', 'Station rows'),
       onToggle: () => {},
     });
-    expect(collectText(collapsed)).toEqual(['▸', 'BUILD']);
+    expect(signsOf(collapsed)).toBe('[chevron-right] BUILD');
     expect(findById(collapsed, 'body')).toBeNull();
     const collapsedHeader = findById(collapsed, 'phase-header');
     expect(collapsedHeader).not.toBeNull();
@@ -101,7 +102,7 @@ describe('accordion primitive', () => {
       contentZone: makeZone('body', 'Station rows'),
       onToggle: () => {},
     });
-    expect(collectText(expanded)).toEqual(['▾', 'BUILD', 'Station rows']);
+    expect(signsOf(expanded)).toBe('[chevron-down] BUILD Station rows');
     expect(findById(expanded, 'body')).not.toBeNull();
     const expandedHeader = findById(expanded, 'phase-header');
     expect(expandedHeader && lastCallArg(expandedHeader, 'border_b')).toBe(1);

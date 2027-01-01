@@ -68,7 +68,7 @@ describe('ui/badge primitive', () => {
     expect(lastCallArg(solid, 'bg')).toBe(t.eventInspection);
     expect(lastCallArg(solid, 'text_color')).toBe(t.onAccent);
 
-    const chip = badge(t, { tone: 'link', variant: 'chip', glyph: '◆' });
+    const chip = badge(t, { tone: 'link', variant: 'chip', label: 'Parent' });
     expect(lastCallArg(chip, 'h')).toBe(20);
     expect(chip.calls.some((c) => c.method === 'font_semibold')).toBe(false);
 
@@ -97,27 +97,27 @@ describe('ui/badge primitive', () => {
     expect(lastCallArg(md, 'text_size')).toBe(11.5);
   });
 
-  test('renders glyph, primary and secondary labels, trailing glyph, and trailingZone', () => {
+  test('renders leadingZone, primary and secondary labels, and trailingZone', () => {
     const t = uiTokens();
     const trailing = createNode('div');
     (trailing as unknown as { id: (v: string) => { child: (c: string) => void } })
       .id('custom-trail')
-      .child('★');
+      .child('last');
+    const leading = createNode('div');
+    (leading as unknown as { child: (c: string) => void }).child('first');
     const node = badge(t, {
       id: 'status-chip',
       tone: 'warning',
-      glyph: '!',
+      leadingZone: leading,
       label: 'Needs you',
       secondaryLabel: 'last known',
-      trailingGlyph: '⑂',
-      trailingTone: 'link',
       trailingZone: trailing,
       tooltip: 'Waiting for input',
     });
 
     expect(node.idName).toBe('status-chip');
     expect(collectTooltips(node)).toEqual(['Waiting for input']);
-    expect(collectText(node)).toEqual(['!', 'Needs you', 'last known', '⑂', '★']);
+    expect(collectText(node)).toEqual(['first', 'Needs you', 'last known', 'last']);
     expect(findById(node, 'custom-trail')).not.toBeNull();
   });
 
@@ -156,7 +156,7 @@ describe('ui/badge primitive', () => {
       tone: 'gold',
       variant: 'chip',
       dimmed: true,
-      glyph: '◆',
+      label: 'Parent',
       onClick: () => {
         clicked += 1;
       },

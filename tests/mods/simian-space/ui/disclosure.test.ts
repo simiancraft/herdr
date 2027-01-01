@@ -6,6 +6,7 @@ import {
   installKitStandin,
   lastCallArg,
   type RecordedNode,
+  signsOf,
 } from '../kit-standin.ts';
 
 await installKitStandin();
@@ -46,7 +47,7 @@ describe('disclosureToggle primitive', () => {
     });
     expect(hasCall(inlineToggle, 'border')).toBe(false);
     expect(lastCallArg(inlineToggle, 'text_color')).toBe(t.cyan);
-    expect(inlineToggle.childNodes[0]?.texts).toEqual(['▾']);
+    expect(signsOf(inlineToggle)).toBe('[chevron-down] +3 more');
     expect(inlineToggle.texts).toEqual(['+3 more']);
 
     const blockToggle = disclosureToggle(t, {
@@ -61,7 +62,7 @@ describe('disclosureToggle primitive', () => {
     expect(lastCallArg(blockToggle, 'bg')).toBe(t.cardBg);
     expect(lastCallArg(blockToggle, 'h')).toBe(30);
     expect(lastCallArg(blockToggle, 'text_color')).toBe(t.textMuted);
-    expect(blockToggle.childNodes[0]?.texts).toEqual(['▴']);
+    expect(signsOf(blockToggle)).toBe('[chevron-up] Show less');
     expect(blockToggle.texts).toEqual(['Show less']);
   });
 

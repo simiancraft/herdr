@@ -202,9 +202,9 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Routed Factory canvas (415 cards, wide 1368px)',
     scene: '415 synthetic board items across 15 lanes + 5 unclassified, Done collapsed, 1368x874',
-    measuredElements: 341,
-    ceilingElements: 379,
-    measuredHostCalls: 3296,
+    measuredElements: 419,
+    ceilingElements: 440,
+    measuredHostCalls: 3497,
     ceilingHostCalls: 3595,
     virtualViewport: null,
     render: () =>
@@ -231,10 +231,10 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Narrow stacked Factory canvas (415 cards, 674px)',
     scene: '415 synthetic board items stacked on Delivery branch at narrow 674x874 width',
-    measuredElements: 189,
-    ceilingElements: 195,
-    measuredHostCalls: 1679,
-    ceilingHostCalls: 1712,
+    measuredElements: 221,
+    ceilingElements: 233,
+    measuredHostCalls: 1774,
+    ceilingHostCalls: 1863,
     virtualViewport: null,
     render: () =>
       renderFactoryCanvas({
@@ -333,9 +333,9 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Settings About page (650x535)',
     scene: 'Settings screen on the About section at 650x535 narrow width with first link focused',
-    measuredElements: 48,
-    ceilingElements: 51,
-    measuredHostCalls: 386,
+    measuredElements: 52,
+    ceilingElements: 55,
+    measuredHostCalls: 398,
     ceilingHostCalls: 401,
     virtualViewport: null,
     render: () =>
@@ -354,9 +354,9 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Settings About page (1280x800)',
     scene: 'Settings screen on the About section at 1280x800 wide width with first link focused',
-    measuredElements: 54,
-    ceilingElements: 57,
-    measuredHostCalls: 399,
+    measuredElements: 58,
+    ceilingElements: 61,
+    measuredHostCalls: 411,
     ceilingHostCalls: 413,
     virtualViewport: null,
     render: () =>
@@ -375,9 +375,9 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Left rail Factory card (wide)',
     scene: 'Left navigation rail on Factories tab showing multi-board Factory Scope card',
-    measuredElements: 106,
-    ceilingElements: 117,
-    measuredHostCalls: 955,
+    measuredElements: 122,
+    ceilingElements: 129,
+    measuredHostCalls: 1018,
     ceilingHostCalls: 1043,
     virtualViewport: null,
     render: () =>
@@ -410,9 +410,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
     name: 'Station inspector lane (172 cards)',
     scene:
       '172 synthetic cards in one station lane (40 discrepancies), virtualized 760px + 2 overscan',
-    measuredElements: 166,
+    measuredElements: 168,
     ceilingElements: 183,
-    measuredHostCalls: 1012,
+    measuredHostCalls: 1026,
     ceilingHostCalls: 1153,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
@@ -425,9 +425,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Station inspector lane with missing metrics (172 cards)',
     scene: '172 synthetic cards in station with partial metrics so Not reported line renders',
-    measuredElements: 161,
+    measuredElements: 163,
     ceilingElements: 178,
-    measuredHostCalls: 980,
+    measuredHostCalls: 994,
     ceilingHostCalls: 1118,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
@@ -526,10 +526,10 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Card inspector (Demo issue card)',
     scene: 'Demo Factory card with station, repository, worktree, parent/child & evidence metadata',
-    measuredElements: 57,
-    ceilingElements: 57,
-    measuredHostCalls: 355,
-    ceilingHostCalls: 355,
+    measuredElements: 59,
+    ceilingElements: 62,
+    measuredHostCalls: 364,
+    ceilingHostCalls: 383,
     virtualViewport: null,
     render: () =>
       renderInspectorScene(demoFixture, {
@@ -542,10 +542,10 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Card inspector (card with parent link and blocker row)',
     scene: 'Factory card drawing issue-parent-btn and issue-blocker-0 rows',
-    measuredElements: 70,
-    ceilingElements: 71,
-    measuredHostCalls: 439,
-    ceilingHostCalls: 443,
+    measuredElements: 72,
+    ceilingElements: 76,
+    measuredHostCalls: 448,
+    ceilingHostCalls: 471,
     virtualViewport: null,
     render: () =>
       renderInspectorScene(linkedCardFixture, {

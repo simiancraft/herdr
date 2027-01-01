@@ -57,6 +57,7 @@ import {
   lastCallArg,
   makeFakeInputState,
   type RecordedNode,
+  signsOf,
 } from '../../kit-standin.ts';
 
 await installKitStandin();
@@ -1226,18 +1227,20 @@ describe('Inspector and Factory views', () => {
 
     // Every station-queue row carries its full reference + full title tooltip (and redacted never duplicates prefix)
     expect(findById(root, 'lane-row-dec-1')?.tooltipText).toBe(
-      '#101 · Decision: retention policy for event bodies #1',
+      '#101 · Decision: retention policy for event bodies #1 (Feature)',
     );
     expect(findById(root, 'lane-row-dec-2')?.tooltipText).toBe(
-      '#102 · Decision: retention policy for event bodies #2',
+      '#102 · Decision: retention policy for event bodies #2 (Feature)',
     );
     expect(findById(root, 'lane-row-dec-3')?.tooltipText).toBe(
-      'example-org/api#42 · Decision: retention policy for event bodies #3',
+      'example-org/api#42 · Decision: retention policy for event bodies #3 (Feature)',
     );
     expect(findById(root, 'lane-row-dec-4')?.tooltipText).toBe(
-      'example-org/web#42 · Web mirror of decision #42',
+      'example-org/web#42 · Web mirror of decision #42 (Feature)',
     );
-    expect(findById(root, 'lane-row-dec-5')?.tooltipText).toBe('Not visible to this account');
+    expect(findById(root, 'lane-row-dec-5')?.tooltipText).toBe(
+      'Not visible to this account (Feature)',
+    );
 
     // Virtual row heights stay unchanged (66 for detail rows with waitReason, 48 for compact rows)
     const vlist = findById(root, 'station-lane-rows');
@@ -1253,10 +1256,10 @@ describe('Inspector and Factory views', () => {
       onSelectIssue: () => {},
     });
     expect(findById(glyphs, 'fg-dec-1')?.tooltipText).toBe(
-      '#101 · Decision: retention policy for event bodies #1 (needs a decision)',
+      '#101 · Decision: retention policy for event bodies #1 (Feature · needs a decision)',
     );
     expect(findById(glyphs, 'fg-dec-5')?.tooltipText).toBe(
-      'Not visible to this account (needs a decision)',
+      'Not visible to this account (Feature · needs a decision)',
     );
   });
 
@@ -2506,13 +2509,14 @@ describe('Inspector and Factory views', () => {
 
     const deliveryFamilyBadge = findById(narrowWithFamily, 'branch-tab-delivery-family');
     expect(deliveryFamilyBadge).not.toBeNull();
-    expect(collectText(deliveryFamilyBadge as RecordedNode)).toEqual(['⑂ 4']);
+    expect(collectText(deliveryFamilyBadge as RecordedNode)).toEqual(['4']);
+    expect(signsOf(deliveryFamilyBadge as RecordedNode)).toBe('[branch] 4');
     expect(lastCallArg(deliveryFamilyBadge as RecordedNode, 'text_color')).toBe(t.familyHighlight);
     expect(lastCallArg(deliveryFamilyBadge as RecordedNode, 'bg')).toBe(t.familyFill);
 
     const carvingFamilyBadge = findById(narrowWithFamily, 'branch-tab-carving-family');
     expect(carvingFamilyBadge).not.toBeNull();
-    expect(collectText(carvingFamilyBadge as RecordedNode)).toEqual(['⑂ parent']);
+    expect(collectText(carvingFamilyBadge as RecordedNode)).toEqual(['parent']);
     expect(lastCallArg(carvingFamilyBadge as RecordedNode, 'text_color')).toBe(t.familyHighlight);
 
     // Decisions has zero family matches -> no badge drawn
@@ -2574,10 +2578,14 @@ describe('Inspector and Factory views', () => {
     expect(titleNode).not.toBeNull();
     expect(lastCallArg(titleNode as RecordedNode, 'text_color')).toBe(t.text);
     expect(lastCallArg(titleNode as RecordedNode, 'opacity')).toBeUndefined();
-    const glyphNode = findTextNode(row0, '◆');
+    const findMark = (node: RecordedNode): RecordedNode | null =>
+      node.srcPath?.includes('/kind-')
+        ? node
+        : (node.childNodes.map(findMark).find(Boolean) ?? null);
+    const glyphNode = findMark(row0);
     expect(glyphNode).not.toBeNull();
     expect(lastCallArg(glyphNode as RecordedNode, 'opacity')).toBe(0.42);
-    const discrepancyNode = findTextNode(row0, '◆ Board discrepancy');
+    const discrepancyNode = findTextNode(row0, 'Board discrepancy');
     expect(discrepancyNode).not.toBeNull();
     expect(lastCallArg(discrepancyNode as RecordedNode, 'opacity')).toBe(0.42);
 
@@ -2734,7 +2742,7 @@ describe('Inspector and Factory views', () => {
     expect(collectText(zeroSysRoot)).toContain('Needs you');
   });
 
-  test('parent mark (⑂) renders on station inline glyphs and station queue rows, not only the Unclassified tray', () => {
+  test('parent mark renders on station inline glyphs and station queue rows, not only the Unclassified tray', () => {
     const t = uiTokens();
     const parentCard: Card = {
       id: 'card-parent',
@@ -2782,9 +2790,11 @@ describe('Inspector and Factory views', () => {
       familyCardIds: null,
       onSelectIssue: () => {},
     });
-    expect(collectText(findById(inlineGlyphRoot, 'fg-card-parent') as RecordedNode)).toContain('⑂');
-    expect(collectText(findById(inlineGlyphRoot, 'fg-card-leaf') as RecordedNode)).not.toContain(
-      '⑂',
+    expect(signsOf(findById(inlineGlyphRoot, 'fg-card-parent') as RecordedNode)).toContain(
+      '[branch]',
+    );
+    expect(signsOf(findById(inlineGlyphRoot, 'fg-card-leaf') as RecordedNode)).not.toContain(
+      '[branch]',
     );
 
     const stA2: Station = {
@@ -2868,11 +2878,11 @@ describe('Inspector and Factory views', () => {
       [parentCard, leafCard],
       false,
     );
-    expect(collectText(findById(stationRoot, 'lane-row-card-parent') as RecordedNode)).toContain(
-      '⑂',
+    expect(signsOf(findById(stationRoot, 'lane-row-card-parent') as RecordedNode)).toContain(
+      '[branch]',
     );
-    expect(collectText(findById(stationRoot, 'lane-row-card-leaf') as RecordedNode)).not.toContain(
-      '⑂',
+    expect(signsOf(findById(stationRoot, 'lane-row-card-leaf') as RecordedNode)).not.toContain(
+      '[branch]',
     );
   });
 
@@ -3093,7 +3103,7 @@ describe('Inspector and Factory views', () => {
       unkCard,
       null,
     );
-    expect(collectText(cardRoot)).toContain('○ Unknown');
+    expect(collectText(cardRoot)).toContain('Unknown');
     expect(collectText(cardRoot)).not.toContain('○ unknown');
 
     expect(collectText(contextMeter(t, null, null))).toContain('Unknown');

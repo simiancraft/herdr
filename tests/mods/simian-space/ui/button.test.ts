@@ -11,6 +11,7 @@ import {
   lastCallArg,
   measureRender,
   type RecordedNode,
+  signsOf,
 } from '../kit-standin.ts';
 
 await installKitStandin();
@@ -629,5 +630,15 @@ describe('ui/button primitive', () => {
     expect(linkDis.onClick).toBeNull();
     expect(lastCallArg(linkDis, 'opacity')).toBe(OPACITY.disabled);
     expect(lastCallArg(linkDis, 'text_color')).toBe(t.textDim);
+
+    const outside = button(t, {
+      variant: 'link',
+      id: 'link-out',
+      icon: 'mods/simian-space/external.svg',
+      label: 'The design note',
+      onClick: () => {},
+    });
+    expect(signsOf(outside)).toBe('[external] The design note');
+    expect(lastCallArg(outside.childNodes[0] as RecordedNode, 'text_color')).toBe(t.link);
   });
 });

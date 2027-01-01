@@ -4,6 +4,7 @@
 
 import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
+import { ICONS } from '../../../model/assets.ts';
 import { summarizeNarrowBranches } from '../../../model/factory/totals.ts';
 import type { FamilySummary } from '../../../model/family.ts';
 import type { Factory, FactoryColumn } from '../../../model/types.ts';
@@ -22,7 +23,7 @@ export function renderBranchTabs(
 ): NativeElement {
   const branchSummary = summarizeNarrowBranches(factory, family);
   const branchBadge = (id: string, text: string | null) =>
-    text !== null ? { id, text, tone: 'gold' as const } : null;
+    text !== null ? { id, icon: ICONS.branch, text, tone: 'gold' as const } : null;
 
   return h_flex()
     .w_full()

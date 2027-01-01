@@ -5,11 +5,12 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { kindMark } from '../../../marks/kind-mark.ts';
 import { FACTORY_KIND_ORDER, ISSUE_KIND_PRESENTATION } from '../../../model/presentation.ts';
 import type { Factory } from '../../../model/types.ts';
 import { separator } from '../../../ui/separator.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { CONTROL, RADIUS, SPACE, TEXT_SIZE, toneColor } from '../../../ui/tokens.ts';
+import { CONTROL, ICON_SIZE, RADIUS, SPACE, TEXT_SIZE, toneColor } from '../../../ui/tokens.ts';
 
 /** Renders the hairline-separated legend and blueprint version footer bar. */
 export function renderFactoryLegendBar(t: UiTokens, factory: Factory): NativeElement {
@@ -49,12 +50,7 @@ function renderFactoryLegend(t: UiTokens): NativeElement {
         return h_flex()
           .items_center()
           .gap(SPACE.s3)
-          .child(
-            div()
-              .text_size(TEXT_SIZE.caption)
-              .text_color(toneColor(t, meta.tone))
-              .child(meta.glyph),
-          )
+          .child(kindMark(kind, toneColor(t, meta.tone), ICON_SIZE.xs))
           .child(
             div()
               .text_size(TEXT_SIZE.caption)

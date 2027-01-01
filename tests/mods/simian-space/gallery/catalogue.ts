@@ -13,11 +13,13 @@ import {
   planetArtPath,
   planetThumbPath,
 } from '../../../../src/mods/simian-space/model/assets.ts';
+import { FACTORY_KIND_ORDER } from '../../../../src/mods/simian-space/model/presentation.ts';
 import type {
   AgentStatus,
   BlockedKind,
   Body,
   Card,
+  IssueKind,
 } from '../../../../src/mods/simian-space/model/types.ts';
 import { installKitStandin, makeFakeInputState, type RecordedNode } from '../kit-standin.ts';
 import type { GalleryElement, GalleryTokens, PrimitiveGalleryEntry } from './types.ts';
@@ -72,6 +74,15 @@ const { applyKeyboardFocusMark } = (await import(
 const { iconDisc } = (await import(
   '../../../../src/mods/simian-space/ui/icon-disc.ts'
 )) as unknown as { iconDisc: OptionsOnlyFn };
+const { chevron } = (await import(
+  '../../../../src/mods/simian-space/ui/chevron.ts'
+)) as unknown as {
+  chevron: (
+    direction: 'up' | 'down' | 'right',
+    color: string | undefined,
+    size?: number,
+  ) => RecordedNode;
+};
 const { iconWord } = (await import(
   '../../../../src/mods/simian-space/ui/icon-word.ts'
 )) as unknown as { iconWord: OptionsOnlyFn };
@@ -208,6 +219,11 @@ const { contextMeter } = (await import(
     capacity: number | null,
     compact?: boolean,
   ) => RecordedNode;
+};
+const { kindMark } = (await import(
+  '../../../../src/mods/simian-space/marks/kind-mark.ts'
+)) as unknown as {
+  kindMark: (kind: IssueKind, color: string | undefined, size?: number) => RecordedNode;
 };
 const { issueGlyphChip } = (await import(
   '../../../../src/mods/simian-space/marks/issue-chip.ts'
@@ -553,9 +569,8 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
             id: 'gal-badge-chip',
             tone: 'gold',
             variant: 'chip',
-            glyph: '◆',
+            icon: ICONS.branch,
             label: 'Parent',
-            trailingGlyph: '⑂',
             selected: true,
             focused: true,
             tooltip: 'Filter issue family',
@@ -894,6 +909,16 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
         render: (tokens) =>
           iconDisc({ icon: ICONS.finished, side: 14, fill: tokens.done, ink: tokens.canvasBg }),
       },
+    ],
+  },
+  {
+    file: 'ui/chevron.ts',
+    tier: 'ui',
+    name: 'chevron',
+    variants: [
+      { label: 'open section', render: (tokens) => chevron('down', tokens.textDim) },
+      { label: 'closed section', render: (tokens) => chevron('right', tokens.textDim) },
+      { label: 'list to fold up', render: (tokens) => chevron('up', tokens.text) },
     ],
   },
   {
@@ -1794,6 +1819,15 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
         render: (tokens) => contextMeter(tokens, 120_000, 200_000, true),
       },
     ],
+  },
+  {
+    file: 'marks/kind-mark.ts',
+    tier: 'marks',
+    name: 'kindMark',
+    variants: FACTORY_KIND_ORDER.map((kind) => ({
+      label: kind,
+      render: (tokens: GalleryTokens) => kindMark(kind, tokens.text),
+    })),
   },
   {
     file: 'marks/issue-chip.ts',

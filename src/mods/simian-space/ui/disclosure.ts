@@ -1,8 +1,8 @@
 import { h_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
 import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { button } from './button.ts';
+import { chevron } from './chevron.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
@@ -35,7 +35,7 @@ export function disclosureToggle(t: UiTokens, options: DisclosureToggleOptions):
   const focused = options.focused === true;
   const showChevron = options.showChevron === true;
   const textColor = disabled ? t.textDim : DISCLOSURE_TONE_COLOR[tone](t);
-  const chevron = showChevron ? renderChevron(options.expanded, textColor) : null;
+  const mark = showChevron ? chevron(options.expanded ? 'up' : 'down', textColor) : null;
 
   if (variant === 'block' || variant === 'action') {
     return button(t, {
@@ -44,7 +44,7 @@ export function disclosureToggle(t: UiTokens, options: DisclosureToggleOptions):
       layout: variant === 'block' ? 'block' : 'fill',
       label: options.label,
       labelColor: textColor,
-      leadingZone: chevron,
+      leadingZone: mark,
       ...(options.tooltip !== undefined ? { tooltip: options.tooltip } : {}),
       disabled,
       focused,
@@ -69,29 +69,15 @@ export function disclosureToggle(t: UiTokens, options: DisclosureToggleOptions):
     );
   }
 
-  if (chevron !== null) {
-    el = el.child(chevron);
+  if (mark !== null) {
+    el = el.child(mark);
   }
   el = el.child(options.label);
 
   return applyKeyboardFocusMark(el, t, focused, 'button');
 }
 
-function renderChevron(expanded: boolean, textColor: Color): NativeElement {
-  return div()
-    .flex_none()
-    .text_size(TEXT_SIZE.tag)
-    .text_color(textColor)
-    .child(DISCLOSURE_CHEVRON[expanded ? 'expanded' : 'collapsed']);
-}
-
-type ExpandState = 'expanded' | 'collapsed';
 type LightweightDisclosureVariant = 'button' | 'inline';
-
-const DISCLOSURE_CHEVRON: Record<ExpandState, string> = {
-  expanded: '▴',
-  collapsed: '▾',
-};
 
 const DISCLOSURE_TONE_COLOR: Record<DisclosureTone, (t: UiTokens) => Color> = {
   link: (t) => t.link,

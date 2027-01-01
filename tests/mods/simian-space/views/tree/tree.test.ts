@@ -569,8 +569,7 @@ describe('Tree canvas', () => {
     expect(zoom).toBeGreaterThanOrEqual(0.48);
     const jump = findById(draw(), 'tree-more-down');
     if (!jump) throw new Error('No jump below');
-    expect(signsOf(jump)).toContain('[attention]');
-    expect(collectText(jump).join(' ')).toContain(' · 2 ↓');
+    expect(signsOf(jump)).toMatch(/^\[attention\] \[chevron-down\] .* · 2$/);
     click('tree-more-down');
     expect(props.camera.y).toBeLessThan(y);
     expect(props.camera.zoom).toBe(zoom);

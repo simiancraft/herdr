@@ -41,7 +41,7 @@ export function orderKeys(enabled: boolean) {
   return enabled ? allKeys : basicKeys;
 }
 const layoutKeys = Object.keys(layouts) as AgentLayout[];
-export const compactSortWidth = 594;
+export const compactSortWidth = 600;
 
 /** Layout and sort share one row from here. */
 export function controlsInOneRow(width: number, enabled: boolean): boolean {

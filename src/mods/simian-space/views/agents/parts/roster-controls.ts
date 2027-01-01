@@ -64,7 +64,12 @@ export function rosterControls(
     .gap(SPACE.s4)
     .child(div().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child('FLOW'));
   const pending = view.pendingOrder;
-  const indicator = pending || view.order === 'priority' ? '' : view.descending ? ' ↓' : ' ↑';
+  const indicator =
+    pending || view.order === 'priority'
+      ? null
+      : view.descending
+        ? ICONS.chevronDown
+        : ICONS.chevronUp;
   for (const item of items) {
     if (item.control === 'resort') continue;
     const interval = item.id.startsWith('flow-range-');
@@ -101,13 +106,15 @@ export function rosterControls(
       item.control === 'reverse'
         ? pending
           ? 'Priority'
-          : directionLabel(view.order, view.descending, first) + indicator
-        : item.label + (active && !interval && !item.mode ? indicator : '');
+          : directionLabel(view.order, view.descending, first)
+        : item.label;
+    const sorts = item.control === 'reverse' || (active && !interval && !item.mode);
     const group = interval ? ranges : item.mode ? mode : sort;
     group.child(
       toggleChip(t, {
         id: item.id,
         label,
+        icon: sorts ? indicator : null,
         active,
         size: 'sm',
         focused: item.id === focused,

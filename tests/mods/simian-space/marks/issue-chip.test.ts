@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { Card, IssueKind } from '../../../../src/mods/simian-space/model/types.ts';
 import {
-  collectText,
   importMod,
   installKitStandin,
   lastCallArg,
   makeFakeContext,
   type RecordedNode,
+  signsOf,
 } from '../kit-standin.ts';
 
 await installKitStandin();
@@ -60,18 +60,26 @@ function makeCard(overrides: Partial<Card> = {}): Card {
   };
 }
 
+/** The color of the kind: of its drawing, or of the ring where the kind is unknown. */
+const markColor = (slot: RecordedNode): unknown => {
+  const mark = slot.childNodes[0] as RecordedNode;
+  return mark.kind === 'svg'
+    ? lastCallArg(mark, 'text_color')
+    : lastCallArg(mark.childNodes[0] as RecordedNode, 'border_color');
+};
+
 describe('marks/issue-chip', () => {
-  test('renders the kind glyph, id, tooltip metadata, and stops click propagation', () => {
+  test('renders the mark of its kind, id, tooltip metadata, and stops click propagation', () => {
     const t = uiTokens();
     const cases: [IssueKind, string, string | undefined][] = [
-      ['feature', '◆', t.link],
-      ['fix', '●', t.working],
-      ['test', '▲', t.done],
-      ['refactor', '⬡', t.kindRefactor],
-      ['docs', '▤', t.textMuted],
-      ['unknown', '○', t.textDim],
+      ['feature', '[kind-feature]', t.link],
+      ['fix', '[kind-fix]', t.working],
+      ['test', '[kind-test]', t.done],
+      ['refactor', '[kind-refactor]', t.kindRefactor],
+      ['docs', '[kind-docs]', t.textMuted],
+      ['unknown', '', t.textDim],
     ];
-    for (const [kind, glyph, color] of cases) {
+    for (const [kind, sign, color] of cases) {
       let clicked = 0;
       const chip = issueGlyphChip(t, makeCard({ id: `c-${kind}`, kind }), {
         highlighted: false,
@@ -82,8 +90,8 @@ describe('marks/issue-chip', () => {
         },
       });
       expect(chip.idName).toBe(`glyph-c-${kind}`);
-      expect(collectText(chip)).toEqual([glyph]);
-      expect(lastCallArg(chip, 'text_color')).toBe(color);
+      expect(signsOf(chip)).toBe(sign);
+      expect(markColor(chip)).toBe(color);
       expect(lastCallArg(chip, 'border_color')).toBe(t.hairline);
       expect(lastCallArg(chip, 'bg')).toBe(t.cardBg);
       expect(lastCallArg(chip, 'opacity')).toBeUndefined();
@@ -112,8 +120,8 @@ describe('marks/issue-chip', () => {
         onClick: () => {},
       },
     );
-    expect(collectText(flagged)).toEqual(['◆', '⑂']);
-    expect(lastCallArg(flagged, 'text_color')).toBe(t.cardFlag);
+    expect(signsOf(flagged)).toBe('[kind-feature] [branch]');
+    expect(markColor(flagged)).toBe(t.cardFlag);
     expect(lastCallArg(flagged, 'border_color')).toBe(t.cardFlag);
     expect(lastCallArg(flagged, 'opacity')).toBe(0.28);
     expect(flagged.tooltipText).toBe(
@@ -128,7 +136,7 @@ describe('marks/issue-chip', () => {
     });
     expect(lastCallArg(selectedFlagged, 'border_color')).toBe(t.cyan);
     expect(lastCallArg(selectedFlagged, 'bg')).toBe(t.cyanFill);
-    expect(lastCallArg(selectedFlagged, 'text_color')).toBe(t.cardFlag);
+    expect(markColor(selectedFlagged)).toBe(t.cardFlag);
 
     const highlightedDiscrepancy = issueGlyphChip(
       t,
@@ -142,7 +150,7 @@ describe('marks/issue-chip', () => {
     );
     expect(lastCallArg(highlightedDiscrepancy, 'border_color')).toBe(t.familyHighlight);
     expect(lastCallArg(highlightedDiscrepancy, 'bg')).toBe(t.familyFill);
-    expect(lastCallArg(highlightedDiscrepancy, 'text_color')).toBe(t.discrepancy);
+    expect(markColor(highlightedDiscrepancy)).toBe(t.discrepancy);
     expect(highlightedDiscrepancy.tooltipText).toContain('Draft');
   });
 
@@ -172,14 +180,14 @@ describe('marks/issue-chip', () => {
       },
     });
     expect(plain.idName).toBe('fg-inline-plain');
-    expect(collectText(plain)).toEqual(['◆']);
+    expect(signsOf(plain)).toBe('[kind-feature]');
     expect(lastCallArg(plain, 'w')).toBe(16);
     expect(lastCallArg(plain, 'h')).toBe(18);
-    expect(lastCallArg(plain, 'text_color')).toBe(t.link);
+    expect(markColor(plain)).toBe(t.link);
     expect(lastCallArg(plain, 'bg')).toBeUndefined();
     expect(lastCallArg(plain, 'border_color')).toBeUndefined();
     expect(lastCallArg(plain, 'opacity')).toBeUndefined();
-    expect(plain.tooltipText).toBe('#42 · Add keyboard focus path');
+    expect(plain.tooltipText).toBe('#42 · Add keyboard focus path (Feature)');
 
     const cx = makeFakeContext();
     let stopped = false;
@@ -209,14 +217,14 @@ describe('marks/issue-chip', () => {
       },
     );
     expect(parentSelected.idName).toBe('fg-inline-parent');
-    expect(collectText(parentSelected)).toEqual(['◆', '⑂']);
-    expect(lastCallArg(parentSelected, 'w')).toBe(26);
-    expect(lastCallArg(parentSelected, 'text_color')).toBe(t.cardFlag);
+    expect(signsOf(parentSelected)).toBe('[kind-feature] [branch]');
+    expect(lastCallArg(parentSelected, 'w')).toBe(32);
+    expect(markColor(parentSelected)).toBe(t.cardFlag);
     expect(lastCallArg(parentSelected, 'bg')).toBe(t.cyanFill);
     expect(lastCallArg(parentSelected, 'border_color')).toBe(t.cyan);
     expect(lastCallArg(parentSelected, 'opacity')).toBe(0.32);
     expect(parentSelected.tooltipText).toBe(
-      'example/api#42 · Add keyboard focus path (needs a decision)',
+      'example/api#42 · Add keyboard focus path (Feature · needs a decision)',
     );
 
     const highlightedSelected = issueGlyphChip(
@@ -230,9 +238,9 @@ describe('marks/issue-chip', () => {
         onClick: () => {},
       },
     );
-    expect(lastCallArg(highlightedSelected, 'text_color')).toBe(t.familyHighlight);
+    expect(markColor(highlightedSelected)).toBe(t.familyHighlight);
     expect(lastCallArg(highlightedSelected, 'bg')).toBe(t.familyFill);
     expect(lastCallArg(highlightedSelected, 'border_color')).toBe(t.cyan);
-    expect(highlightedSelected.tooltipText).toBe('Draft · Add keyboard focus path');
+    expect(highlightedSelected.tooltipText).toBe('Draft · Add keyboard focus path (Fix)');
   });
 });

@@ -7,6 +7,7 @@ import {
   FACTORY_KIND_ORDER,
   factoryCardTone,
   ISSUE_KIND_PRESENTATION,
+  issueKindWords,
   KIND_SOURCE_LABEL,
   LINE_STATE_PRESENTATION,
   planetDiameter,
@@ -90,18 +91,19 @@ describe('model/presentation', () => {
   test('FACTORY_KIND_ORDER lists every IssueKind once and ISSUE_KIND_PRESENTATION resolves to token colors', () => {
     const t = uiTokens();
     expect(FACTORY_KIND_ORDER).toEqual(['feature', 'fix', 'test', 'refactor', 'docs', 'unknown']);
-    const expected: Record<IssueKind, [string, string, string | undefined]> = {
-      feature: ['◆', 'Feature', t.link],
-      fix: ['●', 'Fix', t.working],
-      test: ['▲', 'Test', t.done],
-      refactor: ['⬡', 'Refactor', t.kindRefactor],
-      docs: ['▤', 'Docs', t.textMuted],
-      unknown: ['○', 'Unknown', t.textDim],
+    const expected: Record<IssueKind, [string | null, string, string | undefined]> = {
+      feature: ['kind-feature', 'Feature', t.link],
+      fix: ['kind-fix', 'Fix', t.working],
+      test: ['kind-test', 'Test', t.done],
+      refactor: ['kind-refactor', 'Refactor', t.kindRefactor],
+      docs: ['kind-docs', 'Docs', t.textMuted],
+      unknown: [null, 'Unknown', t.textDim],
     };
     for (const kind of FACTORY_KIND_ORDER) {
       const meta = ISSUE_KIND_PRESENTATION[kind];
-      const [glyph, label, color] = expected[kind];
-      expect(meta.glyph).toBe(glyph);
+      const [icon, label, color] = expected[kind];
+      expect(meta.icon).toBe(icon === null ? null : `mods/simian-space/${icon}.svg`);
+      expect(issueKindWords(kind)).toBe(kind === 'unknown' ? 'Kind unknown' : label);
       expect(meta.label).toBe(label);
       expect(toneColor(t, meta.tone)).toBe(color ?? '');
     }

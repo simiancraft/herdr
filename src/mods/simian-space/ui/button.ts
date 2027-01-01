@@ -103,6 +103,7 @@ export interface ChipButtonOptions extends BaseButtonOptions {
 export interface LinkButtonOptions extends BaseButtonOptions {
   variant: 'link';
   label: string;
+  icon?: string | undefined;
   tone?: LinkButtonTone | undefined;
   size?: LinkButtonSize | undefined;
   selected?: boolean | undefined;
@@ -296,13 +297,18 @@ function renderChip(t: UiTokens, o: ChipButtonOptions): NativeElement {
 
 function renderLink(t: UiTokens, o: LinkButtonOptions): NativeElement {
   const text = o.disabled ? t.textDim : o.selected ? t.cyan : LINK_TONES[o.tone ?? 'default'](t);
-  const el = div()
+  const el = (o.icon === undefined ? div() : h_flex().items_start().gap(S.s4))
     .id(o.id)
     .text_size(LINK_SIZES[o.size ?? 'md'])
     .font_medium()
     .text_color(text);
   attachInteraction(el, o, false, OPACITY.disabled, true, (s) => s.text_color(t.text));
-  if (o.label) el.child(o.label);
+  // The icon stays in the first line of a label that wraps.
+  if (o.icon !== undefined)
+    el.child(svg(o.icon).size(I.sm).flex_none().mt(S.s2).text_color(text)).child(
+      div().min_w(S.s0).child(o.label),
+    );
+  else if (o.label) el.child(o.label);
   return applyKeyboardFocusMark(el, t, o.focused === true, 'button');
 }
 
