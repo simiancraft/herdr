@@ -6,6 +6,9 @@ import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts
 import { scrollArea } from '../../../ui/scroll-area.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
+/** Left and right of a tile's words. */
+export const TILE_PAD_X = SPACE.s10;
+
 export interface SinceZones {
   readonly t: UiTokens;
   readonly isStacked: boolean;
@@ -82,7 +85,7 @@ export function sinceLayout(zones: SinceZones): NativeElement {
     .min_w(SPACE.s0)
     .gap(SPACE.s2)
     .child(titleZone.font_family(HEADING_FONT).text_size(TEXT_SIZE.title).text_color(t.text))
-    .child(textZone.text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate());
+    .child(textZone.text_size(TEXT_SIZE.body).text_color(t.textMuted).whitespace_normal());
   if (isStacked) {
     return v_flex().size_full().justify_center().gap(SPACE.s6).child(words).child(rangeZone);
   }
@@ -108,10 +111,16 @@ export function tileLayout(zones: TileZones): NativeElement {
         .flex_1()
         .justify_center()
         .gap(SPACE.s3)
-        .px(SPACE.s12)
+        .px(TILE_PAD_X)
         .child(zones.captionZone.text_size(TEXT_SIZE.compact).text_color(t.textMuted))
         .child(zones.valueZone)
-        .child(zones.detailZone.w_full().text_size(TEXT_SIZE.compact).text_color(t.text).truncate())
+        .child(
+          zones.detailZone
+            .w_full()
+            .text_size(TEXT_SIZE.compact)
+            .text_color(t.text)
+            .whitespace_normal(),
+        )
         .child(
           zones.periodZone.w_full().text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate(),
         ),

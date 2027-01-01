@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FactoryLoaderHost } from '../../../../../src/mods/simian-space/io/async-host.ts';
 import {
-  buildAwayHistoryDayDeltas,
+  buildAwayMachineProjection,
   parseAgentAwayStdout,
 } from '../../../../../src/mods/simian-space/io/session-records/away-parse.ts';
 import {
@@ -505,7 +505,7 @@ describe('io/session-records/away-script and away-parse 24-hour sh script, caps,
     expect(zeroPidParsed.every((r) => r.matchedPid === null)).toBe(true);
 
     // Mapping to day deltas attaches terminal addresses for live PIDs and 'ended' (terminal: null) for ended ones.
-    const deltas = buildAwayHistoryDayDeltas(
+    const { deltas } = buildAwayMachineProjection(
       null,
       parsed,
       new Map([
@@ -913,7 +913,7 @@ describe('io/session-records/away-poller visibility trigger, 15-minute throttle,
 
     // Build history deltas on remote machine "east": bare "t4" inherits "east/t4", readFromMs is persisted,
     // and non-overlapping read stretches stay separate in mergeDayRecords so unread middle stays a gap!
-    const deltas = buildAwayHistoryDayDeltas(
+    const { deltas } = buildAwayMachineProjection(
       'east',
       parsed,
       new Map([

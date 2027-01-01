@@ -12,6 +12,7 @@ export interface UniverseSceneZones {
 /** Shared scrollable gallery layout for Universe and Galaxy scale scenes. */
 export function universeScene(t: UiTokens, zones: UniverseSceneZones): NativeElement {
   return scrollArea({
+    id: 'universe-scene-scroll',
     fill: true,
     padding: { x: SPACE.s20, y: SPACE.s18 },
     gap: SPACE.s12,

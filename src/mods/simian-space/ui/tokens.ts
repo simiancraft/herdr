@@ -155,6 +155,9 @@ export function textWidth(text: string, size: number): number {
   return Math.ceil(text.length * size * 0.57);
 }
 
+/** Width of the column of moons beside a planet. */
+export const MOON_LINE_W = 26;
+
 /**
  * Exact spacing scale (in px) for gap, padding, and margin calls.
  * Covers every existing step in views and primitives without rounding.

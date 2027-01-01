@@ -65,6 +65,7 @@ export function factoryStateCardLayout(zones: FactoryStateCardZones): NativeElem
   const { t, contentZone, canvasHeight } = zones;
   const padY = canvasHeight < STATE_CARD_COMPACT_H ? SPACE.s12 : SPACE.s24;
   return scrollArea({
+    id: 'factory-state-scroll',
     fill: true,
     align: 'center',
     justify: canvasHeight >= STATE_CARD_CENTER_H ? 'center' : 'start',

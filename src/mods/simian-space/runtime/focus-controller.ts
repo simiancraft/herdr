@@ -39,6 +39,7 @@ import { activeFactory } from '../model/select/selection.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { SimianSpaceSnapshot, TopTab } from '../model/types.ts';
 import type { AgentRosterView } from '../views/agents/roster-view.ts';
+import { footerEvents } from '../views/shell/footer-events.ts';
 import { computeCanvasBudget, MAP_RAIL_W } from '../views/shell/layout.ts';
 import { bindKeysOnce } from './key-bindings.ts';
 
@@ -299,6 +300,12 @@ export class FocusController {
       replayEventId: nav.replayEventId,
       actionNotice: this.deps.getActionNotice(),
       modePresentation,
+      footerEvents: footerEvents({
+        index,
+        replayEventId: nav.replayEventId,
+        modePresentation,
+        windowWidth: budget.windowWidth,
+      }).events,
       railWidth: budget.railWidth,
       compactMap: budget.railWidth === MAP_RAIL_W,
       canvasWidth: budget.canvasWidth,

@@ -87,8 +87,6 @@ interface AutocompleteApi
   readonly submit: (source?: ChangeSource) => boolean;
   readonly handleKeyDown: (event: KitKeyEvent) => boolean;
   readonly handleSurfaceKeyDown: (event: KitKeyEvent) => boolean;
-  readonly preservePopupOnTriggerPress: () => void;
-  readonly clearPendingOutsidePress: () => void;
 }
 
 export type AutocompleteController = ControllerHandle<AutocompleteApi>;
@@ -362,8 +360,6 @@ export const autocompletePrimitive = definePrimitive({
       return handled;
     };
 
-    let pendingOutsideRestore: { readonly highlightedId: string | null } | null = null;
-
     return {
       ...textEntry,
       clear,
@@ -371,21 +367,9 @@ export const autocompletePrimitive = definePrimitive({
       openPopup: popup.openPopup,
       closePopup: popup.closePopup,
       handleOutsidePress: () => {
-        const prevHighlight = context.store.get().highlightedId;
-        const wasOpen = popup.isOpen();
         const closed = popup.handleOutsidePress();
         if (closed) setHighlightedId(null);
-        pendingOutsideRestore = closed && wasOpen ? { highlightedId: prevHighlight } : null;
         return closed;
-      },
-      preservePopupOnTriggerPress: () => {
-        if (pendingOutsideRestore === null) return;
-        const saved = pendingOutsideRestore;
-        pendingOutsideRestore = null;
-        context.store.set({ open: true, highlightedId: saved.highlightedId });
-      },
-      clearPendingOutsidePress: () => {
-        pendingOutsideRestore = null;
       },
       getMatches,
       getHighlightedId: () => context.store.get().highlightedId,
@@ -560,7 +544,6 @@ export function renderAutocomplete(
     opts.instance,
   );
 
-  instance.api.clearPendingOutsidePress();
   const s = instance.getState();
   const matches = instance.api.getMatches();
   const showPopup = shouldShowPopup(s, matches.length);
@@ -600,9 +583,6 @@ export function renderAutocomplete(
     onFocusChange: (next) => {
       instance.api.setFocused(next);
       opts.onFocusChange?.(next);
-    },
-    onPointerDown: () => {
-      instance.api.preservePopupOnTriggerPress();
     },
   });
 

@@ -592,7 +592,11 @@ export default class SimianSpace extends View {
             stopId: 'shell:rail-actions',
             memberId: LEGEND_MARK_ID,
           }),
-        setOpen: (open, cx) => this.setLegend(open, cx),
+        onOutsidePress: () => {
+          const wasOpen = this.legendOpen;
+          this.legendOpen = false;
+          return wasOpen;
+        },
       },
     });
     // Without its mark the card is gone, and Esc must not wait for it.

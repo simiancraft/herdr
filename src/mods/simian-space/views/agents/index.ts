@@ -121,7 +121,6 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
     header.child(
       renderUsageLine(t, {
         totals: usageSummary(sorted),
-        agents: sorted.length,
         width,
         focusedMemberId: props.focusedMemberId ?? null,
         onOpen: (body, cx) => handlers.onClickAgentRow(body.id, cx),

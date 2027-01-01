@@ -45,6 +45,7 @@ import {
 import type { BandLine, BandModel, SystemRow, SystemScene } from '../views/universe/band/types.ts';
 import { KeptView } from './kept-view.ts';
 import { type LoadDays, StoredDays } from './stored-days.ts';
+import { VisitScroll } from './visit-scroll.ts';
 
 /** Where a planet's past comes from. */
 interface TrailSource {
@@ -143,6 +144,7 @@ export class SystemDayView {
    * chart redraws the band and not the cards, and moving planets do not redraw the chart.
    */
   private readonly bandView = new KeptView(() => this.drawBand());
+  private readonly scroll = new VisitScroll();
   private bandProps: BandProps | null = null;
   /** Redraws the whole screen, also when a press inside the band's own view asks for it. */
   private owner: Context | null = null;
@@ -206,6 +208,7 @@ export class SystemDayView {
       planets: order.ids.flatMap((id) => byId.get(id) ?? []),
       styles,
       band: this.band(planets, day, input),
+      scroll: this.scroll.frame(scope),
       row: {
         id: rowId,
         context: this.context(input.reducedMotion),
@@ -292,6 +295,7 @@ export class SystemDayView {
   /** Between renders: reads the record and names the shown agents. */
   flush(cx: Context): void {
     this.owner = cx;
+    this.scroll.tend();
     this.bandView.flush(cx);
     this.askTrails(this.shown && !this.demo ? this.wanted : []);
     if (!this.shown) {
@@ -312,6 +316,7 @@ export class SystemDayView {
     this.prominent = [];
     this.pointedId = null;
     this.oneLine = null;
+    this.scroll.leave();
     this.bandView.renew();
   }
 
@@ -333,6 +338,7 @@ export class SystemDayView {
     this.askTrails([]);
     this.stored.close();
     this.bandView.release();
+    this.scroll.release();
     this.host.dispose();
   }
 

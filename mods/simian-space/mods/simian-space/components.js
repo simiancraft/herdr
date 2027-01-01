@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "fa3652ccf990d69b" : "source";
+var BUILD_MARK = true ? "f313a529d6f1042b" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -22845,8 +22845,7 @@ function enterOverlay({ owner, env }, id, surface, kind) {
 
 // src/lib/simian-herdr-ui/adapter/popup-host.ts
 function renderAnchoredPopup(options) {
-  const anchor = options.anchor ?? "bottom_left";
-  const popup = Popup.new(options.id, options.trigger).anchor(anchor);
+  const popup = () => Popup.new(options.id, options.trigger).anchor(options.anchor ?? "bottom_left");
   const host = options.motion?.env.host;
   const escapeLayerId = `popup:${options.id}`;
   const anchorVisible = options.anchorVisible !== false && options.motion?.env.anchorVisible !== false;
@@ -22858,7 +22857,7 @@ function renderAnchoredPopup(options) {
       host.unregisterTabStops(collectZoneTabStops(options.surface));
     }
     host?.releaseEscapeLayer(escapeLayerId);
-    return popup;
+    return popup();
   }
   const surface = options.surface;
   if (host !== void 0) {
@@ -22876,14 +22875,9 @@ function renderAnchoredPopup(options) {
     }
   }
   if (options.dismissOnOutsidePress !== false && options.onOutsidePress !== void 0) {
-    const dismiss = options.onOutsidePress;
-    surface.on_mouse_down_out((_ev, cx) => {
-      if (dismiss()) {
-        cx.notify();
-      }
-    });
+    dismissOnPressOutside(options.trigger, surface, options.onOutsidePress);
   }
-  return popup.content(surface);
+  return popup().content(surface);
 }
 function restoreTriggerFocus(host, partAddress, cx) {
   if (host === void 0 || partAddress === null || partAddress.length === 0) {
@@ -22891,6 +22885,22 @@ function restoreTriggerFocus(host, partAddress, cx) {
   }
   host.focusPart(partAddress, cx);
   cx?.notify();
+}
+function dismissOnPressOutside(trigger, surface, dismiss) {
+  let first = null;
+  const hear = (heardBy) => (event, cx) => {
+    if (first === null || first.heardBy === heardBy || !isSamePress(first.event, event)) {
+      first = { heardBy, event };
+      return;
+    }
+    first = null;
+    if (dismiss()) cx.notify();
+  };
+  trigger.on_mouse_down_out(hear(trigger));
+  surface.on_mouse_down_out(hear(surface));
+}
+function isSamePress(a, b) {
+  return a.button === b.button && a.position.x === b.position.x && a.position.y === b.position.y;
 }
 
 // src/lib/simian-herdr-ui/behaviors/popup.ts
@@ -26984,7 +26994,6 @@ var autocompletePrimitive = definePrimitive({
       if (handled && textEntry.getValue() !== prev) syncPopupAfterEdit("keyboard");
       return handled;
     };
-    let pendingOutsideRestore = null;
     return {
       ...textEntry,
       clear,
@@ -26992,21 +27001,9 @@ var autocompletePrimitive = definePrimitive({
       openPopup: popup.openPopup,
       closePopup: popup.closePopup,
       handleOutsidePress: () => {
-        const prevHighlight = context.store.get().highlightedId;
-        const wasOpen = popup.isOpen();
         const closed = popup.handleOutsidePress();
         if (closed) setHighlightedId(null);
-        pendingOutsideRestore = closed && wasOpen ? { highlightedId: prevHighlight } : null;
         return closed;
-      },
-      preservePopupOnTriggerPress: () => {
-        if (pendingOutsideRestore === null) return;
-        const saved = pendingOutsideRestore;
-        pendingOutsideRestore = null;
-        context.store.set({ open: true, highlightedId: saved.highlightedId });
-      },
-      clearPendingOutsidePress: () => {
-        pendingOutsideRestore = null;
       },
       getMatches,
       getHighlightedId: () => context.store.get().highlightedId,
@@ -27162,7 +27159,6 @@ function renderAutocomplete(context, opts) {
     env,
     opts.instance
   );
-  instance.api.clearPendingOutsidePress();
   const s = instance.getState();
   const matches = instance.api.getMatches();
   const showPopup = shouldShowPopup(s, matches.length);
@@ -27195,9 +27191,6 @@ function renderAutocomplete(context, opts) {
     onFocusChange: (next) => {
       instance.api.setFocused(next);
       opts.onFocusChange?.(next);
-    },
-    onPointerDown: () => {
-      instance.api.preservePopupOnTriggerPress();
     }
   });
   const controlEl = paint(instance.part("control"), {
@@ -31032,7 +31025,7 @@ function renderCardRow(context, options) {
 }
 function cardRowZones(context, options) {
   const env = resolveRenderEnvironment(context);
-  const { items, previousIcon, nextIcon, drawAhead, arrowCenter } = options;
+  const { items, previousIcon, nextIcon, drawAhead, cardEdge, arrowCenter } = options;
   const instance = mountPrimitive(
     cardRowPrimitive,
     {
@@ -31059,8 +31052,9 @@ function cardRowZones(context, options) {
   const row3 = rowOf(s);
   const base = { instance, context };
   const near = drawnCards(s, drawAhead ?? DRAW_AHEAD_PX);
+  const seen = drawnCards(s, 0 - (cardEdge ?? 0));
   const cards = items.map(
-    (item, at) => near[at] === true ? div26().flex_none().w(item.width).child(item.cardZone()) : div26().id(`${options.id}-place-${item.id}`).flex_none().w(item.width)
+    (item, at) => near[at] === true ? div26().flex_none().w(item.width).child(item.cardZone(seen[at] === true)) : div26().id(`${options.id}-place-${item.id}`).flex_none().w(item.width)
   );
   const track = renderPart({
     ...base,
@@ -34332,32 +34326,6 @@ var comboboxPrimitive = definePrimitive({
       }
       return handled;
     };
-    let pendingOutsideRestore = null;
-    const handleOutsidePress = () => {
-      const s = context.store.get();
-      const snapshot = popup.isOpen() ? {
-        inputValue: textEntry.getValue(),
-        highlightedKey: selection.getHighlightedKey(),
-        selectionStart: s.selectionStart,
-        selectionEnd: s.selectionEnd
-      } : null;
-      const closed = dismissAndRevert(popup.handleOutsidePress(), "pointer");
-      pendingOutsideRestore = closed ? snapshot : null;
-      return closed;
-    };
-    const preserveQueryOnTriggerPress = () => {
-      if (pendingOutsideRestore === null) return;
-      const saved = pendingOutsideRestore;
-      pendingOutsideRestore = null;
-      context.store.set({
-        open: true,
-        inputValue: saved.inputValue,
-        highlightedKey: saved.highlightedKey,
-        selectionStart: saved.selectionStart,
-        selectionEnd: saved.selectionEnd,
-        selectionRequestId: context.store.get().selectionRequestId + 1
-      });
-    };
     return {
       isOpen: popup.isOpen,
       setOpen: popup.setOpen,
@@ -34378,11 +34346,7 @@ var comboboxPrimitive = definePrimitive({
       clearQuery: revertQuery,
       toggleOpen,
       handleKeyDown,
-      handleOutsidePress,
-      preserveQueryOnTriggerPress,
-      clearPendingOutsidePress: () => {
-        pendingOutsideRestore = null;
-      },
+      handleOutsidePress: () => dismissAndRevert(popup.handleOutsidePress(), "pointer"),
       setFocused: textEntry.setFocused,
       syncNativeSelection: textEntry.syncNativeSelection
     };
@@ -34597,7 +34561,6 @@ function renderCombobox(context, options) {
     env,
     ext
   );
-  instance.api.clearPendingOutsidePress();
   const s = instance.getState();
   const isFocused = isHostedEditorFocused(env.host, editorAddr, s.disabled, s.focused, focused);
   const paint = (part, extra) => renderPart({ instance, context, tone, density, part, ...extra });
@@ -34635,7 +34598,6 @@ function renderCombobox(context, options) {
       onFocusChange?.(next);
     },
     onPointerDown: () => {
-      instance.api.preserveQueryOnTriggerPress();
       if (!instance.api.isOpen()) instance.api.toggleOpen("pointer");
     }
   });
@@ -46904,6 +46866,7 @@ var laneChartPrimitive = definePrimitive({
     headWidth: "number",
     tailWidth: "number",
     laneHeight: "number",
+    headHeight: "number",
     highlighted: "value",
     pictures: "value",
     formatReading: "callback",
@@ -46945,10 +46908,12 @@ var laneChartPrimitive = definePrimitive({
       return true;
     };
     const readingUnder = (track, x, y) => {
-      const { headWidth, trackWidth } = laneChartSize(context.options());
+      const { headWidth, headHeight, trackWidth } = laneChartSize(context.options());
       const trackX = x - headWidth;
-      if (trackX < 0 || trackX >= trackWidth) return null;
-      return readLaneAt(track, { x: trackX, row: y < MARK_ROW_BOTTOM ? "moments" : "stretches" });
+      const trackY = y - headHeight;
+      if (trackX < 0 || trackX >= trackWidth || trackY < 0) return null;
+      const row3 = trackY < MARK_ROW_BOTTOM ? "moments" : "stretches";
+      return readLaneAt(track, { x: trackX, row: row3 });
     };
     const moveLane = (laneId, delta) => {
       const { laneIds, onLaneFocus } = context.options();
@@ -47086,7 +47051,7 @@ function mountLaneChart(context, options) {
     size: laneChartSize(options)
   };
   return {
-    axisHeight: AXIS_HEIGHT,
+    axisHeight: mounted.size.headHeight + AXIS_HEIGHT,
     laneHeight: mounted.size.laneHeight,
     axis: (zones = {}) => renderAxisRow(mounted, zones),
     lane: (lane, zones) => renderLaneRow(mounted, lane, zones),
@@ -47138,15 +47103,16 @@ function renderAxisRow(chart, zones) {
     });
     return left === null ? label2.right(tokens.space.s0) : label2.left(left).w(TICK_LABEL_WIDTH);
   });
+  const isHeadAbove = size2.headHeight > 0;
   return renderChartPart(chart, instance.part("axis"), {
-    container: "row",
-    style: { width: options.width, height: AXIS_HEIGHT },
+    container: isHeadAbove ? "column" : "row",
+    style: { width: options.width, height: size2.headHeight + AXIS_HEIGHT },
     children: [
       renderChartPart(chart, instance.part("axisHead"), {
-        style: { width: size2.headWidth, height: AXIS_HEIGHT },
+        style: isHeadAbove ? { width: options.width, height: size2.headHeight } : { width: size2.headWidth, height: AXIS_HEIGHT },
         children: [zones.headZone]
       }),
-      div62().relative().flex_none().w(size2.trackWidth).h_full().children(labels),
+      div62().relative().flex_none().w(size2.trackWidth).h(AXIS_HEIGHT).children(labels),
       zones.tailZone
     ]
   });
@@ -47154,7 +47120,7 @@ function renderAxisRow(chart, zones) {
 function renderLaneRow(chart, lane, zones) {
   const { instance, options, size: size2, tokens } = chart;
   const { id } = lane;
-  const height = size2.laneHeight;
+  const { laneHeight, headHeight, trackHeight: height } = size2;
   const { drawing, parts, make } = trackPicture(lane, options, size2, tokens);
   const cursor = shownCursor(chart, id);
   const reading = cursor === null ? null : readLaneAt(drawing.track, cursor);
@@ -47171,14 +47137,15 @@ function renderLaneRow(chart, lane, zones) {
       reading === null ? null : renderCursorBox(chart, id, reading)
     ]
   });
+  const isHeadAbove = headHeight > 0;
   return renderChartPart(
     chart,
     instance.part("lane", { id, lane, track: drawing.track, readout }),
     {
-      container: "row",
-      style: { width: options.width, height },
+      container: isHeadAbove ? "column" : "row",
+      style: { width: options.width, height: laneHeight },
       children: [
-        renderChartPart(chart, instance.part("head", { id }), {
+        isHeadAbove ? renderHeadLine(chart, id, zones) : renderChartPart(chart, instance.part("head", { id }), {
           style: { width: size2.headWidth, height },
           children: [zones.headZone, tail === null ? zones.tailZone : null]
         }),
@@ -47189,6 +47156,23 @@ function renderLaneRow(chart, lane, zones) {
     }
   );
 }
+function renderHeadLine(chart, id, { headZone, tailZone }) {
+  const { headHeight } = chart.size;
+  const line = div62().flex().flex_none().w_full().h(headHeight);
+  line.child(
+    renderChartPart(chart, chart.instance.part("head", { id }), {
+      style: { flexGrow: 1, flexShrink: 1, height: headHeight },
+      children: [headZone]
+    })
+  );
+  if (tailZone === null || tailZone === void 0) return line;
+  return line.child(
+    renderChartPart(chart, chart.instance.part("tail", { id }), {
+      style: { height: headHeight },
+      children: [tailZone]
+    })
+  );
+}
 function shownCursor({ instance, context }, laneId) {
   const { readingLane, cursor, isKeyReading } = instance.getState();
   if (readingLane !== laneId) return null;
@@ -47196,7 +47180,7 @@ function shownCursor({ instance, context }, laneId) {
   const address = formatPartAddress(instance.id, "lane", laneId);
   return isKeyReading && host?.isPartFocused(address) === false ? null : cursor;
 }
-function trackPicture({ id, stretches, moments }, options, { trackWidth: width, laneHeight: height }, tokens) {
+function trackPicture({ id, stretches, moments }, options, { trackWidth: width, trackHeight: height }, tokens) {
   const { axis } = options;
   const highlighted = options.highlighted ?? null;
   const wholeLane = highlighted?.has(id) === true;
@@ -47220,7 +47204,7 @@ function trackPicture({ id, stretches, moments }, options, { trackWidth: width, 
   };
 }
 function renderCursorBox(chart, id, reading) {
-  const { trackWidth, laneHeight } = chart.size;
+  const { trackWidth, trackHeight } = chart.size;
   const { x } = reading.cursor;
   const from = reading.kind === "moments" ? x - MARK_BOX / 2 : x;
   const to = reading.kind === "moments" ? x + MARK_BOX / 2 : laneX(reading.stretch.toMs, chart.options.axis, trackWidth);
@@ -47228,7 +47212,7 @@ function renderCursorBox(chart, id, reading) {
   const width = Math.max(MIN_CURSOR_WIDTH, Math.round(Math.min(trackWidth, to) - left));
   return renderChartPart(chart, chart.instance.part("cursor", { id }), {
     container: "div",
-    style: { width, height: laneHeight }
+    style: { width, height: trackHeight }
   }).left(left);
 }
 function renderReadout(chart, id, reading, text) {
@@ -47241,13 +47225,18 @@ function renderReadout(chart, id, reading, text) {
   return x < options.width / 2 ? readout.left(x) : readout.right(options.width - x);
 }
 function laneChartSize(options) {
-  const headWidth = Math.max(0, Math.floor(options.headWidth ?? DEFAULT_HEAD_WIDTH));
-  const tailWidth = Math.max(0, Math.floor(options.tailWidth ?? DEFAULT_TAIL_WIDTH));
+  const headHeight = Math.max(0, Math.floor(options.headHeight ?? 0));
+  const beside = (width) => headHeight > 0 ? 0 : Math.max(0, Math.floor(width));
+  const headWidth = beside(options.headWidth ?? DEFAULT_HEAD_WIDTH);
+  const tailWidth = beside(options.tailWidth ?? DEFAULT_TAIL_WIDTH);
+  const laneHeight = options.laneHeight ?? DEFAULT_LANE_HEIGHT;
   return {
     headWidth,
     tailWidth,
     trackWidth: Math.max(MIN_TRACK_WIDTH, Math.floor(options.width) - headWidth - tailWidth),
-    laneHeight: options.laneHeight ?? DEFAULT_LANE_HEIGHT
+    laneHeight,
+    headHeight,
+    trackHeight: laneHeight - headHeight
   };
 }
 function pressOf(laneId, reading) {
@@ -47408,6 +47397,19 @@ var LANE_CHART_CATALOGUE_ENTRY = {
         headWidth: 110,
         tailWidth: 0,
         highlighted: HIGHLIGHTED,
+        lanes: LANES.map((lane) => ({ ...lane, ...laneZones(ctx, lane) }))
+      })
+    },
+    {
+      id: "lane-chart-head-above",
+      title: "Names over the tracks",
+      description: "In the same narrow width each name and its tail stand on a line over a track as wide as the chart.",
+      render: (ctx) => renderLaneChart(ctx, {
+        id: "scene-lane-chart-head-above",
+        axis: NIGHT,
+        width: NARROW_WIDTH,
+        headHeight: 24,
+        laneHeight: 72,
         lanes: LANES.map((lane) => ({ ...lane, ...laneZones(ctx, lane) }))
       })
     }
@@ -78626,12 +78628,8 @@ function scrollArea2(options) {
   const scrollbar = options.scrollbar ?? "visible";
   const align = options.align ?? "stretch";
   const justify = options.justify ?? "start";
-  let container = CONTAINER_FACTORY[axis]();
-  if (options.id !== void 0 && options.id.length > 0) {
-    container = container.id(options.id);
-  }
-  container = applyDimensions2(
-    container,
+  let container = applyDimensions2(
+    CONTAINER_FACTORY[axis]().id(options.id),
     axis,
     options.width,
     options.height,
@@ -78926,7 +78924,7 @@ function renderComponentsHeader(props) {
   const interactionStatus = interactions !== void 0 ? `interactions: ${interactions.count}${interactions.lastTarget !== null ? ` (${interactions.lastTarget} via ${interactions.lastSource ?? "unknown"})` : ""}` : "interactions: stateless";
   return v_flex88().id("components-screen-header").w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s4).bg(t.colors.glass).border_b(t.stroke.hairline).border_color(tokenAudit.ok ? t.colors.border : t.colors.danger).child(
     h_flex76().justify_between().items_center().gap(t.space.s8).flex_wrap().child(displayTitle("Simian Herdr UI", 16, t.colors.foreground)).child(
-      div123().text_size(t.fontSize.sm).text_color(t.colors.soft).child(
+      div123().min_w(t.space.s0).whitespace_normal().text_size(t.fontSize.sm).text_color(t.colors.soft).child(
         `${componentCount} components · ${sceneCount} scenes · ${skin.name} · density: ${density}`
       )
     ).child(

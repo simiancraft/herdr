@@ -12,24 +12,31 @@ import {
 } from '../../model/format/agent.ts';
 import { formatConnection, formatMachineWorkingValue } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
+import { charsPerLine } from '../../model/format/lines.ts';
 import { formatAgeLabel } from '../../model/format/time.ts';
-import { usageText } from '../../model/format/usage.ts';
+import { rateLine, rateWords, usageSummary, usageText } from '../../model/format/usage.ts';
 import { wayInto } from '../../model/nav/way-in.ts';
 import { STATUS_PRESENTATION } from '../../model/presentation.ts';
+import type { Body } from '../../model/types.ts';
 import { button } from '../../ui/button.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
-import type { Activity, Site } from './positions.ts';
+import type { Site } from './positions.ts';
 
 /** The widest it gets, and the space it keeps to the edge of the map. */
 export const INSPECT_W = 280;
 export const INSPECT_EDGE = SPACE.s10;
+
+interface DetailLine {
+  readonly text: string;
+  /** What the tooltip says where it is more than the text. */
+  readonly tip?: string;
+}
 
 /** Pin the control surface so the user never has to chase an orbiting target. */
 export function inspect(
   p: SpatialProps,
   site: Site,
   ancestor: Site | undefined,
-  rate: Activity | undefined,
   center: (cx: Context) => void,
   children: Site[],
   upperLeft: boolean,
@@ -85,9 +92,17 @@ export function inspect(
         onClick: (cx) => p.enterPlace(way, cx),
       }).accessibility_label(way.tooltip),
     );
-  for (const text of detail(p, site, rate))
+  const chars = charsPerLine(w - 2 * (SPACE.s10 + RULE.hairline), TEXT_SIZE.body);
+  // Without an id a line forgets the pointer at each redraw, and a moving map never shows its tooltip.
+  for (const [i, { text, tip = text }] of detail(p, site.source, chars).entries())
     panel.child(
-      div().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().tooltip(text).child(text),
+      div()
+        .id(`atlas-line-${i}`)
+        .text_size(TEXT_SIZE.body)
+        .text_color(t.textMuted)
+        .truncate()
+        .tooltip(tip)
+        .child(text),
     );
   if (ancestor) {
     panel.child(
@@ -150,24 +165,23 @@ export function inspect(
   return panel.child(actions(p, site, center));
 }
 
-export function detail(p: SpatialProps, site: Site, rate: Activity | undefined) {
-  const { source } = site;
-  if ('displayName' in source) {
-    const measured = rate?.reported
-      ? `Written ${Math.round(rate.sum * 60)} / min${rate.reported < rate.total ? ' (partial)' : ''}`
-      : 'Rate not reported';
+/** What is known about a place, a line each; the rates of a machine keep to `chars` characters. */
+export function detail(p: SpatialProps, source: Site['source'], chars?: number): DetailLine[] {
+  const off = p.snapshot.usage === 'off';
+  if ('displayName' in source)
     return [
-      formatConnection(source.connection, source.lastSeenMs, p.nowMs),
-      `${formatMachineWorkingValue(source)} working · ${measured}`,
+      { text: formatConnection(source.connection, source.lastSeenMs, p.nowMs) },
+      { text: `${formatMachineWorkingValue(source)} working` },
+      off ? { text: 'Tokens off' } : machineRates(p, source.id, chars),
     ];
-  }
   if ('planetIds' in source)
     return [
-      source.machineName,
-      `${formatCountNoun(source.planetIds.length, 'planet', 'planets')} · ${formatCountNoun(source.moonCount, 'moon', 'moons')}`,
+      { text: source.machineName },
+      {
+        text: `${formatCountNoun(source.planetIds.length, 'planet', 'planets')} · ${formatCountNoun(source.moonCount, 'moon', 'moons')}`,
+      },
     ];
   const host = p.index.machineById.get(source.machineId);
-  const off = p.snapshot.usage === 'off';
   const context =
     source.contextUsed !== null &&
     source.contextUsed >= 0 &&
@@ -183,17 +197,33 @@ export function detail(p: SpatialProps, site: Site, rate: Activity | undefined) 
           source.contextUsed >= 0 &&
           source.contextCapacity === null
         ? formatTokens(source.contextUsed)
-        : off
-          ? 'Off'
-          : 'Not reported';
-  const rateText = off ? 'Off' : usageText(source).summary;
+        : 'Off';
   const age = formatAgeLabel(source.sinceMs, p.nowMs, source.sinceSource);
   return [
-    formatSoftwareLine(source),
-    `${host?.connection === 'unavailable' ? 'Last known · ' : ''}${STATUS_PRESENTATION[source.status].label} · ${age}`,
-    source.rates && !off ? usageText(source).tip : `Context · ${contextText} · ${rateText}`,
-    formatPlanetCardTask(source).text,
+    { text: formatSoftwareLine(source) },
+    {
+      text: `${host?.connection === 'unavailable' ? 'Last known · ' : ''}${STATUS_PRESENTATION[source.status].label} · ${age}`,
+    },
+    off ? { text: `Context · ${contextText} · Off` } : agentUsage(source, chars),
+    { text: formatPlanetCardTask(source).text },
   ];
+}
+
+/** What does not fit on the card, such as the share from the cache, is in the tooltip. */
+function agentUsage(body: Body, chars = Number.POSITIVE_INFINITY): DetailLine {
+  const { context, tip } = usageText(body);
+  return { text: `${context}\n${rateLine(body, chars)}`, tip };
+}
+
+function machineRates(p: SpatialProps, machineId: string, chars?: number): DetailLine {
+  const { rates, boundReason } = usageSummary(
+    p.index.orderedBodies.filter((body) => body.machineId === machineId),
+  );
+  const whole = rateWords(rates);
+  return {
+    text: rateWords(rates, chars),
+    tip: boundReason === null ? whole : `${whole}\n${boundReason}`,
+  };
 }
 
 /** Terminal and Focus keep their words; beside them Center and Tree shrink to icons. */

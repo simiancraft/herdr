@@ -9,7 +9,6 @@ import { ICONS } from '../../model/assets.ts';
 import { formatEventTitle } from '../../model/format/event.ts';
 import { formatClock } from '../../model/format/time.ts';
 import { eventBadgePresentation } from '../../model/mode.ts';
-import { recentEventsAsc } from '../../model/select/snapshot-index.ts';
 import type { TimelineEvent } from '../../model/types.ts';
 import { alert } from '../../ui/alert.ts';
 import { badge } from '../../ui/badge.ts';
@@ -27,12 +26,9 @@ import {
   toneColor,
   type UiTokens,
 } from '../../ui/tokens.ts';
+import { FOOTER, footerBadgeLabel, footerEvents } from './footer-events.ts';
 import { BOTTOM_BAR_H } from './layout.ts';
 import type { ShellProps } from './types.ts';
-
-const MOTION_TOGGLE_W = 64;
-const EVENT_PIP_MAX_W = 140;
-const FOOTER_EVENT_LIMIT = 6;
 
 /** Dismissible shell banner shown when a terminal action (Peek, Assist, Focus, or Pin) fails. */
 export function renderActionNoticeBar(
@@ -66,45 +62,36 @@ export function renderActionNoticeBar(
 
 /** Bottom observation and event strip kept in one stable place across every view. */
 export function renderBottomBar(props: ShellProps): NativeElement {
-  const { t, index, replayEventId } = props;
+  const { t, replayEventId } = props;
   const focusedId = props.focusedMemberId ?? null;
-  const replayEvent: TimelineEvent | null =
-    replayEventId !== null ? (index.eventById.get(replayEventId) ?? null) : null;
   const isInspectingEvent = replayEventId !== null;
 
   return h_flex()
     .w_full()
     .h(BOTTOM_BAR_H)
     .flex_none()
-    .px(SPACE.s14)
-    .gap(SPACE.s12)
+    .px(FOOTER.padX)
+    .gap(FOOTER.gap)
     .items_center()
     .justify_between()
     .bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg)
     .border_t(RULE.hairline)
     .border_color(isInspectingEvent ? t.eventInspection : t.hairline)
-    .child(renderObservationBadge(props, replayEvent, isInspectingEvent, focusedId))
+    .child(renderObservationBadge(props, isInspectingEvent, focusedId))
     .child(renderTimelineStrip(props, focusedId))
     .child(renderFooterControls(props, focusedId));
 }
 
 function renderObservationBadge(
   props: ShellProps,
-  replayEvent: TimelineEvent | null,
   isInspectingEvent: boolean,
   focusedId: string | null,
 ): NativeElement {
   const { t, modePresentation, handlers } = props;
 
-  const badgeLabel = isInspectingEvent
-    ? replayEvent !== null && replayEvent.atMs !== null
-      ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}`
-      : 'INSPECTING EVENT'
-    : modePresentation.modeBadgeLabel;
-
   return h_flex()
     .items_center()
-    .gap(SPACE.s8)
+    .gap(FOOTER.badgeGap)
     .flex_none()
     .child(
       badge(t, {
@@ -112,7 +99,7 @@ function renderObservationBadge(
         variant: isInspectingEvent ? 'solid' : 'subtle',
         size: 'bar',
         icon: isInspectingEvent ? ICONS.replay : ICONS.live,
-        label: badgeLabel,
+        label: footerBadgeLabel(props),
       }),
     )
     .when(isInspectingEvent, (el) =>
@@ -134,18 +121,18 @@ function renderObservationBadge(
 }
 
 function renderTimelineStrip(props: ShellProps, focusedId: string | null): NativeElement {
-  const { t, index, modePresentation } = props;
-  const footerEvents = recentEventsAsc(index.eventsDesc, FOOTER_EVENT_LIMIT);
+  const { t, modePresentation } = props;
+  const { events, nameMaxWidth } = footerEvents(props);
 
   return h_flex()
     .flex_1()
     .min_w(SPACE.s0)
     .items_center()
-    .gap(SPACE.s6)
+    .gap(FOOTER.eventGap)
     .overflow_hidden()
     .children(
-      footerEvents.length > 0
-        ? footerEvents.map((ev) => renderTimelinePip(props, ev, focusedId))
+      events.length > 0
+        ? events.map((ev) => renderTimelinePip(props, ev, nameMaxWidth, focusedId))
         : [
             emptyState(t, {
               variant: 'inline',
@@ -160,6 +147,7 @@ function renderTimelineStrip(props: ShellProps, focusedId: string | null): Nativ
 function renderTimelinePip(
   props: ShellProps,
   ev: TimelineEvent,
+  nameMaxWidth: number,
   focusedId: string | null,
 ): NativeElement {
   const { t, index, replayEventId, modePresentation, handlers } = props;
@@ -189,7 +177,9 @@ function renderTimelinePip(
             .flex_none()
             .text_color(toneColor(t, ink))
             .accessibility_label(label),
-    trailingZone: div().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle),
+    ...(nameMaxWidth > 0
+      ? { trailingZone: div().max_w(nameMaxWidth).truncate().child(eventTitle) }
+      : {}),
     onClick: (cx) => handlers.onSelectReplayEvent(ev.id, cx),
   });
 }
@@ -222,7 +212,7 @@ function renderFooterControls(props: ShellProps, focusedId: string | null): Nati
 
   return h_flex()
     .items_center()
-    .gap(SPACE.s6)
+    .gap(FOOTER.controlGap)
     .flex_none()
     .child(
       toggleChip(t, {
@@ -231,7 +221,7 @@ function renderFooterControls(props: ShellProps, focusedId: string | null): Nati
         active: reducedMotion,
         size: 'sm-plain',
         tone: 'cyan-dim',
-        width: MOTION_TOGGLE_W,
+        width: FOOTER.motionWidth,
         focused: focusedId === 'toggle-reduced-motion',
         tooltip: 'Toggle static alternative to motion (M)',
         onClick: (cx) => handlers.onToggleReducedMotion(cx),
@@ -239,7 +229,7 @@ function renderFooterControls(props: ShellProps, focusedId: string | null): Nati
     )
     .child(
       div()
-        .pl(SPACE.s4)
+        .pl(FOOTER.clockPadLeft)
         .text_size(TEXT_SIZE.compact)
         .text_color(t.textDim)
         .child(formatClock(nowMs)),

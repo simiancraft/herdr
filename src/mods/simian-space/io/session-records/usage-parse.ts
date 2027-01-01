@@ -3,7 +3,6 @@
  * `LiveBodyUsageOverlay` projector for 30-second live session-record polling.
  */
 
-import { formatTokens } from '../../model/format/agent.ts';
 import { isNonNegativeSafeInt, isPositiveSafeInt } from '../../model/guards.ts';
 import { isValidTalkAddress } from '../../model/history/types.ts';
 import { isValidEpochMs } from '../../model/time.ts';
@@ -133,22 +132,6 @@ export function parseAgentUsageStdout(stdout: string): Map<number, ParsedPidUsag
     });
   }
   return byPid;
-}
-
-/**
- * Formats a 5-minute token sum as a compact per-minute rate (`'12k/min'`, `'450/min'`,
- * `'0/min'`), prefixing `'at least '` when the 5-minute window was not completely covered.
- */
-export function formatPerMinuteTokenRate(
-  tokensInWindow: number,
-  windowCovered = true,
-  windowMs = AGENT_USAGE_RATE_WINDOW_MS,
-): string {
-  const minutes = Math.max(1 / 60, windowMs / 60_000);
-  const clamped = Math.max(0, tokensInWindow);
-  const perMin = clamped <= 0 ? 0 : Math.max(1, Math.round(clamped / minutes));
-  const prefix = windowCovered ? '' : 'at least ';
-  return `${prefix}${formatTokens(perMin)}/min`;
 }
 
 /** Projects one terminal's stored reading and `createdMs` onto `LiveBodyUsageOverlay` at `nowMs`. */

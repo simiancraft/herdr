@@ -27,6 +27,7 @@ const {
   findNodeById,
   findNodesByRole,
   gpuiRoleOfNode,
+  pressOutside,
   readLastCallArg,
   roleOfNode,
   tabStopInfoOf,
@@ -257,7 +258,7 @@ describe('components/select', () => {
         | ((ev: unknown, cx: unknown) => void)
         | undefined;
       expect(typeof outHandler).toBe('function');
-      outHandler?.({}, { ...makeFakeContext(), notify: () => {} });
+      pressOutside(view.root(), { ...makeFakeContext(), notify: () => {} });
       view.rerender();
       expect(controller.call((api) => api.isOpen())).toBe(false);
       expect(controller.call((api) => api.getValue())).toBe('alpha');

@@ -6,7 +6,7 @@
  * `esbuild` omits it from production mod bundles that do not import `testing/`.
  */
 
-import type { Context } from 'gpui-kit';
+import type { Context, MouseButtonEvent } from 'gpui-kit';
 import { createKitHost, formatPartAddress, type KitHost } from '../adapter/host.ts';
 import { enablePartMetaTracking, getPartMeta } from '../adapter/meta.ts';
 import {
@@ -55,6 +55,8 @@ export interface MountedTreeDriver {
   readonly shiftTab: () => InspectableNode | null;
   readonly tabStops: () => readonly InspectableNode[];
   readonly click: (target: string | InspectableNode) => void;
+  /** One press of the pointer as the host reports it: outside presses first, then down and up. */
+  readonly press: (target: string | InspectableNode) => void;
   readonly pressKey: (key: string, modifiers?: DriverKeyModifiers) => void;
   readonly dispose: () => void;
 }
@@ -243,6 +245,11 @@ export function findNodesBySlot(root: InspectableNode, dataSlot: string): Inspec
   return findAllNodes(root).filter((node) => attrOfNode(node, 'data-slot') === dataSlot);
 }
 
+/** A press beside everything that is drawn, as the host reports it. */
+export function pressOutside(root: InspectableNode, cx: unknown): void {
+  hearPressOutside(root, null, pressAt(0), cx as Context);
+}
+
 /**
  * Builds a child -> parent map for event bubbling and ancestor queries.
  */
@@ -330,6 +337,7 @@ export function createTreeDriver(
   const handlePool = new Set<{ focused: boolean }>();
   let inRender = false;
   let activeDomId: string | null = null;
+  let pressCount = 0;
   let currentTree: InspectableNode;
 
   const syncActiveDomIdFromHost = (): void => {
@@ -548,6 +556,28 @@ export function createTreeDriver(
     }
   };
 
+  const press = (target: string | InspectableNode): void => {
+    clearSuppressedKeyboardClicks();
+    const downOn = resolveTargetNode(target);
+    if (downOn === null) return;
+    pressCount += 1;
+    const event = pressAt(pressCount);
+    const downState = { stopped: false, notified: false };
+    const downCx = createDriverCx(downState) as unknown as Context;
+    hearPressOutside(currentTree, downOn, event, downCx);
+    bubbleMouse(currentTree, downOn, 'on_mouse_down', event, downCx, downState);
+    if (downState.notified) rerender();
+    const upOn = resolveTargetNode(target);
+    if (upOn !== null) {
+      const upState = { stopped: false, notified: false };
+      const upCx = createDriverCx(upState) as unknown as Context;
+      bubbleMouse(currentTree, upOn, 'on_mouse_up', event, upCx, upState);
+      if (upState.notified) rerender();
+    }
+    // The native click comes last; the gesture has already activated the part once.
+    click(target);
+  };
+
   const pressKey = (key: string, mods?: DriverKeyModifiers): void => {
     if (key === 'Tab' && mods?.shift !== true) {
       stepTab(1);
@@ -629,6 +659,7 @@ export function createTreeDriver(
     shiftTab: () => stepTab(-1),
     tabStops: collectTabStops,
     click,
+    press,
     pressKey,
     dispose: () => {
       if (ownsHost) {
@@ -689,4 +720,53 @@ function resolveNodePartAddress(node: InspectableNode): string | null {
     return formatPartAddress(baseId, 'control', '');
   }
   return null;
+}
+
+type MouseHandler = (event: MouseButtonEvent, cx: Context) => void;
+
+/** A press of the left button at a place of its own. */
+function pressAt(place: number): MouseButtonEvent {
+  return {
+    button: 'left',
+    click_count: 1,
+    position: { x: place * 16, y: 0 },
+    modifiers: { shift: false, control: false, alt: false, platform: false, function: false },
+  };
+}
+
+/** Tells every element that does not hold `target` of the press; without one, every element. */
+function hearPressOutside(
+  root: InspectableNode,
+  target: InspectableNode | null,
+  event: MouseButtonEvent,
+  cx: Context,
+): void {
+  const parents = buildParentMap(root);
+  const holders = new Set<InspectableNode>();
+  for (let at = target ?? undefined; at !== undefined; at = parents.get(at)) holders.add(at);
+  for (const node of findAllNodes(root)) {
+    if (holders.has(node)) continue;
+    for (const { method, args } of node.calls) {
+      if (method === 'on_mouse_down_out') (args[0] as MouseHandler)(event, cx);
+    }
+  }
+}
+
+function bubbleMouse(
+  root: InspectableNode,
+  target: InspectableNode,
+  method: 'on_mouse_down' | 'on_mouse_up',
+  event: MouseButtonEvent,
+  cx: Context,
+  state: { readonly stopped: boolean },
+): void {
+  const parents = buildParentMap(root);
+  for (let at: InspectableNode | undefined = target; at !== undefined; at = parents.get(at)) {
+    for (const call of [...at.calls].reverse()) {
+      if (state.stopped) return;
+      if (call.method === method && call.args[0] === event.button) {
+        (call.args[1] as MouseHandler)(event, cx);
+      }
+    }
+  }
 }

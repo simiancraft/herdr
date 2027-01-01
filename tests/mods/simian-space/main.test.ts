@@ -3,6 +3,7 @@ import { buildSynthetic100Factory } from '../../../src/mods/simian-space/model/d
 import type { FactoryLoadState } from '../../../src/mods/simian-space/model/factory/load.ts';
 import type { FocusPath } from '../../../src/mods/simian-space/model/focus/types.ts';
 import { indexSnapshot } from '../../../src/mods/simian-space/model/select/snapshot-index.ts';
+import { findNodes } from '../../drawn-tree.ts';
 import { cutShort } from './cut-short.ts';
 import {
   collectText,
@@ -419,6 +420,33 @@ describe('SimianSpace main.ts integration behavior', () => {
     }
   });
 
+  test('everything that scrolls has a name of its own, and keeps it in the next drawing', () => {
+    const cx = makeFakeContext();
+    for (const demo of [false, true])
+      for (const width of [360, 1440]) {
+        herdrMock.props = () => ({ demo });
+        const view = new SimianSpace();
+        view.init({}, cx);
+        try {
+          view.render().onSizeChange?.({ width, height: 1024 }, cx);
+          const scrolling = () =>
+            findNodes(view.render(), (node) =>
+              node.calls.some((call) => /^overflow_(x_|y_)?scroll/.test(call.method)),
+            ).map((node) => node.idName);
+          for (const page of ['universe', 'tree', 'factories', 'agents', 'events', 'settings']) {
+            findById(view.render(), `nav-${page}`)?.onClick?.({ click_count: 1 }, cx);
+            const names = scrolling();
+            expect(names).toContain('left-rail');
+            expect(names).not.toContain(null);
+            expect(new Set(names).size).toBe(names.length);
+            expect(scrolling()).toEqual(names);
+          }
+        } finally {
+          view.close(cx);
+        }
+      }
+  });
+
   describe('what floats over the map', () => {
     const SUN = 'atlas-point-star/sys-nav';
     const open = (width: number) => {
@@ -449,10 +477,11 @@ describe('SimianSpace main.ts integration behavior', () => {
       /** One press of the pointer: outside an open card first, then on the mark itself. */
       const pressMark = () => {
         const root = view.render();
+        const event = { button: 'left', position: { x: 0, y: 0 } };
         const card = findById(root, 'universe-legend');
         if (card)
-          (lastCallArg(card, 'on_mouse_down_out') as (e: unknown, c: unknown) => void)({}, cx);
-        findById(root, 'rail-legend')?.mouseDown.get('left')?.({ position: { x: 0, y: 0 } }, cx);
+          (lastCallArg(card, 'on_mouse_down_out') as (e: unknown, c: unknown) => void)(event, cx);
+        findById(root, 'rail-legend')?.mouseDown.get('left')?.(event, cx);
         click('rail-legend');
       };
       const shows = (...ids: string[]) => {

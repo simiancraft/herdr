@@ -33,6 +33,8 @@ export interface ActivityTileText {
   /** The number, or the reason there is none (then `noun` is empty). */
   readonly headline: string;
   readonly noun: string;
+  /** For a narrow tile. */
+  readonly shortNoun?: string;
   readonly detail: string;
   /** Which time the tile covers. */
   readonly period: string;
@@ -430,6 +432,7 @@ function repositoryText(tile: RepositoryTile, nowMs: number): ActivityTileText {
     atLeast: atLeast && count > 0,
     headline: noneKnown ? 'None known' : String(count),
     noun: noneKnown ? '' : (nouns[count === 1 ? 0 : 1] ?? ''),
+    ...(merged && !noneKnown ? { shortNoun: count === 1 ? 'PR' : 'PRs' } : {}),
     detail: details.slice(0, 2).join(' · ') || 'All factories read',
     tooltip: `Show the ${things} (${covers}). ${readWords}${unreadWords}`,
   };

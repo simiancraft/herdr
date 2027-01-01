@@ -20,6 +20,7 @@ await installKitStandin();
 const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/tokens.ts');
 const { demoDockLayout } = await importMod<{
   demoDockLayout: (zones: {
+    width: number;
     exchangesZone: RecordedNode;
     assignmentsZone: RecordedNode;
     workstationsZone: RecordedNode;
@@ -81,27 +82,34 @@ function hasStartEllipsisDescendant(root: RecordedNode, expectedText: string): b
 }
 
 describe('views/universe/dock layout, dock columns, and shuttle links', () => {
-  test('demoDockLayout arranges exchanges, assignments, and workstations zones side by side', () => {
-    const exchangesZone = createNode('v_flex');
-    exchangesZone.idName = 'zone-ex';
-    const assignmentsZone = createNode('v_flex');
-    assignmentsZone.idName = 'zone-asgn';
-    const workstationsZone = createNode('v_flex');
-    workstationsZone.idName = 'zone-ws';
-
-    const layout = demoDockLayout({ exchangesZone, assignmentsZone, workstationsZone });
-    expect(layout.kind).toBe('h_flex');
-    expect(layout.childNodes.map((child) => child.idName)).toEqual([
-      'zone-ex',
-      'zone-asgn',
-      'zone-ws',
-    ]);
+  test('demoDockLayout sets the three lists side by side, or one below the other without room', () => {
+    for (const [width, kind] of [
+      [276, 'v_flex'],
+      [627, 'v_flex'],
+      [628, 'h_flex'],
+      [1100, 'h_flex'],
+    ] as const) {
+      const zone = (idName: string) => Object.assign(createNode('v_flex'), { idName });
+      const layout = demoDockLayout({
+        width,
+        exchangesZone: zone('zone-ex'),
+        assignmentsZone: zone('zone-asgn'),
+        workstationsZone: zone('zone-ws'),
+      });
+      expect(layout.kind).toBe(kind);
+      expect(layout.childNodes.map((child) => child.idName)).toEqual([
+        'zone-ex',
+        'zone-asgn',
+        'zone-ws',
+      ]);
+    }
   });
 
   test('renderSystemDemoDock shows empty-state cards when all three lists are empty', () => {
     const { handlers } = makeDockHandlers();
     const root = renderSystemDemoDock({
       t: uiTokens(),
+      width: 1100,
       sysExchanges: [],
       assignedPeers: [],
       sysWorkstations: [],
@@ -158,6 +166,7 @@ describe('views/universe/dock layout, dock columns, and shuttle links', () => {
     const { handlers, calls } = makeDockHandlers();
     const collapsed = renderSystemDemoDock({
       t: uiTokens(),
+      width: 1100,
       sysExchanges: exchanges,
       assignedPeers: peers,
       sysWorkstations: workstations,
@@ -190,6 +199,7 @@ describe('views/universe/dock layout, dock columns, and shuttle links', () => {
 
     const expanded = renderSystemDemoDock({
       t: uiTokens(),
+      width: 1100,
       sysExchanges: exchanges,
       assignedPeers: peers,
       sysWorkstations: workstations,

@@ -75,20 +75,6 @@ export function summarizeMachineAttentionUnavailable(
 }
 
 /**
- * Decides whether a machine's attention badge should read `'! N · Last known'`
- * rather than plain `'! N needs/need you'`: true when the machine counts at least one
- * request and every counted request is hosted on an unavailable machine, regardless of the
- * machine's own connection state.
- */
-export function isMachineAttentionLastKnown(
-  machine: Pick<Machine, 'id' | 'connection' | 'attentionCount'>,
-  attentionQueue: readonly Pick<AttentionItem, 'machineId' | 'placedMachineId'>[],
-  index: Pick<SnapshotIndex, 'machineById'>,
-): boolean {
-  return summarizeMachineAttentionUnavailable(machine, attentionQueue, index).allUnavailable;
-}
-
-/**
  * Summarizes how many attention requests attributed to `system` come from unavailable hosts,
  * using the builder's `attentionCount` and `unavailableAttentionCount`.
  */

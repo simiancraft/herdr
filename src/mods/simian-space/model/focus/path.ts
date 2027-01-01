@@ -31,12 +31,12 @@ import {
   resolveColdStartSystem,
   showsFactoryOverview,
 } from '../select/selection.ts';
-import type { SnapshotIndex } from '../select/snapshot-index.ts';
-import { recentEventsAsc } from '../select/snapshot-index.ts';
+import { recentEventsAsc, type SnapshotIndex } from '../select/snapshot-index.ts';
 import type {
   ScanMode,
   SettingsSection,
   SimianSpaceSnapshot,
+  TimelineEvent,
   TopTab,
   UniverseScale,
 } from '../types.ts';
@@ -77,6 +77,8 @@ interface BuildFocusPathInput {
   readonly replayEventId: string | null;
   readonly actionNotice: string | null;
   readonly modePresentation: ShellModePresentation;
+  /** The events drawn in the foot bar; the latest six when it is not given. */
+  readonly footerEvents?: readonly TimelineEvent[];
   readonly railWidth: number;
   readonly compactMap?: boolean;
   readonly canvasWidth: number;
@@ -623,12 +625,12 @@ function appendFooterStops(stops: FocusStop[], input: BuildFocusPathInput): void
     });
   }
 
-  const footerEvents = recentEventsAsc(index.eventsDesc, 6);
-  if (footerEvents.length > 0) {
+  const events = input.footerEvents ?? recentEventsAsc(index.eventsDesc, 6);
+  if (events.length > 0) {
     stops.push({
       id: 'shell:footer-events',
       orientation: 'horizontal',
-      members: footerEvents.map((ev) => {
+      members: events.map((ev) => {
         const title = formatEventTitle(ev);
         return {
           id: `tl-pip-${ev.id}`,

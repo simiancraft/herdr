@@ -54,7 +54,7 @@ export function spatialStage(
     .flex_none()
     .items_center()
     .gap(tiny ? 1 : SPACE.s3)
-    .px(tiny ? 1 : SPACE.s6)
+    .px(SPACE.s6)
     .h(40)
     .bg(t.scrimSoft);
   if (mode !== 'tree')

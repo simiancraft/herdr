@@ -193,19 +193,10 @@ export function parseAgentAwayStdout(stdout: string): readonly ParsedAwayScriptR
 }
 
 /**
- * Splits parsed 24-hour script records for one machine across local calendar days,
- * attaching live Herdr terminal addresses where matched, recovering inter-agent talks
- * for live terminals, and marking non-running records as `'ended'` without inventing names.
+ * Projects parsed away-pass records into per-day deltas, live talks, and receiver coverage. A record
+ * that still runs gets its live terminal address; one that ended is marked `'ended'`, without an
+ * invented name.
  */
-export function buildAwayHistoryDayDeltas(
-  machineKey: string | null,
-  parsedRecords: readonly ParsedAwayScriptRecord[],
-  liveByPid: ReadonlyMap<number, AwayLivePidBinding>,
-): readonly HistoryDayRecord[] {
-  return buildAwayMachineProjection(machineKey, parsedRecords, liveByPid).deltas;
-}
-
-/** Projects parsed away-pass records into per-day deltas, live talks, and receiver coverage. */
 export function buildAwayMachineProjection(
   machineKey: string | null,
   parsedRecords: readonly ParsedAwayScriptRecord[],

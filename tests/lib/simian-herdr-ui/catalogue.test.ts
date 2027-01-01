@@ -15,9 +15,8 @@ const { SIMIAN_SPACE_SKIN } = await import(
 const { resolveKitTokens, simianSpaceTokens } = await import(
   '../../../src/lib/simian-herdr-ui/skins/tokens.ts'
 );
-const { attrOfNode, findAllNodes, findDuplicateIds, findNodeById } = await import(
-  '../../../src/lib/simian-herdr-ui/testing/tree.ts'
-);
+const { attrOfNode, findAllNodes, findDuplicateIds, findNodeById, pressOutside, readLastCallArg } =
+  await import('../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 describe('catalogue', () => {
   test('KIT_CATALOGUE contains unique entries and unique scene IDs', () => {
@@ -294,6 +293,62 @@ describe('catalogue', () => {
       }
     },
   );
+
+  test('a second press on the trigger of every popup closes it, and a press beside both closes it', () => {
+    const faults: string[] = [];
+    const entries = new Set<string>();
+
+    for (const entry of KIT_CATALOGUE) {
+      for (const scene of entry.scenes) {
+        const view = mountKit((ctx) => scene.render(ctx));
+        const expanded = (id: string): boolean => {
+          const trigger = findNodeById(view.root(), id);
+          return trigger !== null && attrOfNode(trigger, 'aria-expanded') === 'true';
+        };
+        const isPopupOpen = (id: string): boolean =>
+          expanded(id) &&
+          findAllNodes(view.root()).some((n) => readLastCallArg(n, 'on_mouse_down_out'));
+        try {
+          const triggers = findAllNodes(view.root()).filter(
+            (node) => attrOfNode(node, 'aria-expanded') !== undefined && node.idName !== null,
+          );
+          for (const { idName } of triggers) {
+            const id = idName ?? '';
+            if (!isPopupOpen(id)) view.press(id);
+            if (!isPopupOpen(id)) continue;
+            entries.add(entry.id);
+
+            // The list stays at its text field, and a hover card where the pointer is.
+            const stays = id.endsWith('-editor') || entry.id === 'hover-card';
+            view.press(id);
+            if (expanded(id) !== stays) faults.push(`${id}: second press`);
+            if (!expanded(id)) view.press(id);
+            if (!expanded(id)) faults.push(`${id}: third press`);
+
+            pressOutside(view.root(), makeFakeContext());
+            view.rerender();
+            if (expanded(id)) faults.push(`${id}: press beside it`);
+          }
+        } finally {
+          view.dispose();
+        }
+      }
+    }
+
+    expect(faults).toEqual([]);
+    expect([...entries].sort()).toEqual([
+      'autocomplete',
+      'combobox',
+      'date-picker',
+      'hover-card',
+      'menubar',
+      'navigation-menu',
+      'popover',
+      'preferences',
+      'select',
+      'trigger-menu',
+    ]);
+  }, 30_000);
 
   // Draws every entry again at each focus stop, about 1,500 drawings a skin: on a busy machine
   // both together can take longer than the 5 s Bun allows, so each skin has a test and its own limit.

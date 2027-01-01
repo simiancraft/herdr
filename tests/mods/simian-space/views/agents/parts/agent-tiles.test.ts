@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
-import { tileHeight } from '../../../../../../src/mods/simian-space/model/agent-tiles.ts';
+import { TILE_GAP, tileHeight } from '../../../../../../src/mods/simian-space/model/agent-tiles.ts';
+import { agentIdentity } from '../../../../../../src/mods/simian-space/model/body/agent-worlds.ts';
 import { buildDemoSnapshot } from '../../../../../../src/mods/simian-space/model/demo.ts';
 import {
   type FlowSummary,
@@ -38,7 +39,10 @@ const { readout } = await importMod<{
     change: () => void,
   ) => RecordedNode;
 }>('views/flow/readouts.ts');
-const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/tokens.ts');
+const { uiTokens, FLOW_SLOT } = await importMod<{
+  uiTokens: () => Record<string, string>;
+  FLOW_SLOT: { card: number };
+}>('ui/tokens.ts');
 afterEach(resetHerdrMock);
 
 const end = 1800000000000;
@@ -134,6 +138,33 @@ test('until the host moved, the tiles stand where they will be, outside their ro
   const next = draw(turned);
   expect(shown(next)).toBeNull();
   expect(collectText(next)).toContain('m59');
+});
+
+test('the planets of the rows kept ready above and below the view rest', () => {
+  const places = new Map<string, () => boolean>();
+  const lookup = (body: Body) => ({ identity: agentIdentity(body), path: undefined });
+  const worlds = {
+    lookup,
+    within: (inSight: () => boolean) => ({
+      lookup: (body: Body) => {
+        places.set(body.id, inSight);
+        return lookup(body);
+      },
+    }),
+  };
+  const many = Array.from({ length: 60 }, (_, i) => agent(`m${i}`));
+  const input = props(many, { canvasHeight: 900, worlds });
+  scrollMock.viewportHeight = 900;
+  const stride = tileHeight({ width: 1571, usageOff: false, flow: FLOW_SLOT.card }) + TILE_GAP;
+  scrollMock.offsetY = 4 * stride;
+  draw(input);
+  const columns = rowsOf(draw(input))[4]?.childNodes.length ?? 0;
+  const isSeen = (row: number) => places.get(`m${row * columns}`)?.();
+  expect(columns).toBeGreaterThan(1);
+  expect([isSeen(3), isSeen(4)]).toEqual([false, true]);
+  // The host scrolls without a drawing; the answer follows at once.
+  scrollMock.offsetY = 4 * stride - TILE_GAP - 1;
+  expect(isSeen(3)).toBe(true);
 });
 
 for (const [name, patch] of [

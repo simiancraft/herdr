@@ -26,6 +26,9 @@ import {
 } from './parts/universe-rail-cards.ts';
 import type { ShellProps } from './types.ts';
 
+/** One of the two rails is drawn at a time, so they share the name. */
+const RAIL_ID = 'left-rail';
+
 const NAV_ITEMS: readonly (RailNavItem & { id: TopTab })[] = NAV_DESTINATIONS.map((dest, idx) => ({
   id: dest.id,
   icon: dest.icon,
@@ -98,6 +101,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
         ),
       );
     return scrollArea({
+      id: RAIL_ID,
       width: MAP_RAIL_W,
       fullHeight: true,
       padding: SPACE.s4,
@@ -143,6 +147,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   }
 
   return scrollArea({
+    id: RAIL_ID,
     width: railWidth,
     fullHeight: true,
     padding: narrowWindow ? SPACE.s10 : SPACE.s12,

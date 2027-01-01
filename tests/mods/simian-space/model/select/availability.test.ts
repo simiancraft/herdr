@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import {
   areAllHostsUnavailable,
   isHostUnavailable,
-  isMachineAttentionLastKnown,
   isSystemAttentionLastKnown,
   summarizeMachineAttentionUnavailable,
   summarizeSystemAttentionUnavailable,
@@ -218,7 +217,10 @@ describe('host availability predicates', () => {
     // Host unavailable, placed on CONNECTED machine/system -> Last known on item, machine, AND system!
     const hostUnavailableOnOnline = { machineId: 'm-unavailable', placedMachineId: 'm-online' };
     expect(isHostUnavailable(hostUnavailableOnOnline, idx)).toBe(true);
-    expect(isMachineAttentionLastKnown(onlineMachine, [hostUnavailableOnOnline], idx)).toBe(true);
+    expect(
+      summarizeMachineAttentionUnavailable(onlineMachine, [hostUnavailableOnOnline], idx)
+        .allUnavailable,
+    ).toBe(true);
     expect(isSystemAttentionLastKnown(sysOnline)).toBe(true);
     expect(
       summarizeMachineAttentionUnavailable(onlineMachine, [hostUnavailableOnOnline], idx),
@@ -232,9 +234,10 @@ describe('host availability predicates', () => {
     // Case 2: Host connected, placed system on unavailable machine -> LIVE on item, plain on unavailable machine + system
     const hostOnlineOnUnavailable = { machineId: 'm-online', placedMachineId: 'm-unavailable' };
     expect(isHostUnavailable(hostOnlineOnUnavailable, idx)).toBe(false);
-    expect(isMachineAttentionLastKnown(unavailableMachine, [hostOnlineOnUnavailable], idx)).toBe(
-      false,
-    );
+    expect(
+      summarizeMachineAttentionUnavailable(unavailableMachine, [hostOnlineOnUnavailable], idx)
+        .allUnavailable,
+    ).toBe(false);
     expect(isSystemAttentionLastKnown({ ...sysUnavailable, unavailableAttentionCount: 0 })).toBe(
       false,
     );
@@ -242,7 +245,10 @@ describe('host availability predicates', () => {
     // Case 3: Both host and placed system unavailable -> Last known on item, machine, and system
     const bothUnavailable = { machineId: 'm-unavailable', placedMachineId: 'm-unavailable' };
     expect(isHostUnavailable(bothUnavailable, idx)).toBe(true);
-    expect(isMachineAttentionLastKnown(unavailableMachine, [bothUnavailable], idx)).toBe(true);
+    expect(
+      summarizeMachineAttentionUnavailable(unavailableMachine, [bothUnavailable], idx)
+        .allUnavailable,
+    ).toBe(true);
     expect(isSystemAttentionLastKnown(sysUnavailable)).toBe(true);
 
     // Mixed (1 unavailable host + 2 live hosts): badge stays plain, summary reports mixed 1 of 3
@@ -264,7 +270,11 @@ describe('host availability predicates', () => {
       mixed: true,
     });
     expect(
-      isMachineAttentionLastKnown({ ...unavailableMachine, attentionCount: 3 }, mixedQueue, idx),
+      summarizeMachineAttentionUnavailable(
+        { ...unavailableMachine, attentionCount: 3 },
+        mixedQueue,
+        idx,
+      ).allUnavailable,
     ).toBe(false);
     expect(
       isSystemAttentionLastKnown({
@@ -291,7 +301,10 @@ describe('host availability predicates', () => {
     // Host online, placed system on unknown machine -> live on item and plain on unknown machine
     const hostOnlineOnUnknown = { machineId: 'm-online', placedMachineId: 'm-unknown' };
     expect(isHostUnavailable(hostOnlineOnUnknown, idx)).toBe(false);
-    expect(isMachineAttentionLastKnown(unknownMachine, [hostOnlineOnUnknown], idx)).toBe(false);
+    expect(
+      summarizeMachineAttentionUnavailable(unknownMachine, [hostOnlineOnUnknown], idx)
+        .allUnavailable,
+    ).toBe(false);
 
     // Loading and unknown hosts are NOT unavailable / NOT Last known
     const hostLoading = { machineId: 'm-loading', placedMachineId: 'm-loading' };
@@ -302,14 +315,20 @@ describe('host availability predicates', () => {
     expect(isHostUnavailable(hostUnknown, idx)).toBe(false);
     expect(isHostUnavailable(hostLoadingOnUnavailable, idx)).toBe(false);
     expect(isHostUnavailable(hostUnknownOnUnavailable, idx)).toBe(false);
-    expect(isMachineAttentionLastKnown(loadingMachine, [hostLoading], idx)).toBe(false);
-    expect(isMachineAttentionLastKnown(unknownMachine, [hostUnknown], idx)).toBe(false);
-    expect(isMachineAttentionLastKnown(unavailableMachine, [hostLoadingOnUnavailable], idx)).toBe(
-      false,
-    );
-    expect(isMachineAttentionLastKnown(unavailableMachine, [hostUnknownOnUnavailable], idx)).toBe(
-      false,
-    );
+    expect(
+      summarizeMachineAttentionUnavailable(loadingMachine, [hostLoading], idx).allUnavailable,
+    ).toBe(false);
+    expect(
+      summarizeMachineAttentionUnavailable(unknownMachine, [hostUnknown], idx).allUnavailable,
+    ).toBe(false);
+    expect(
+      summarizeMachineAttentionUnavailable(unavailableMachine, [hostLoadingOnUnavailable], idx)
+        .allUnavailable,
+    ).toBe(false);
+    expect(
+      summarizeMachineAttentionUnavailable(unavailableMachine, [hostUnknownOnUnavailable], idx)
+        .allUnavailable,
+    ).toBe(false);
     expect(isSystemAttentionLastKnown(sysLoading)).toBe(false);
     expect(isSystemAttentionLastKnown(sysUnknown)).toBe(false);
 

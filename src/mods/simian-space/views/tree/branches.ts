@@ -3,6 +3,8 @@ import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget } from '../../model/types.ts';
 
 export const TREE_MIN_ZOOM = 0.48;
+/** Room at the left and right edges where the tree is as wide as the page, or wider. */
+const EDGE = 4;
 
 import {
   type Branch,
@@ -145,14 +147,32 @@ export function pathFor(forest: Forest, target: SelectionTarget, index: Snapshot
 export function frameFor(forest: Forest, node: Branch, width: number, height: number) {
   const fit = Math.min(1, width / forest.expandedWidth, height / forest.height);
   const zoom =
-    fit >= 0.65 ? fit : Math.max(TREE_MIN_ZOOM, Math.min(1, width / forest.expandedWidth));
+    fit >= 0.65
+      ? fit
+      : Math.max(TREE_MIN_ZOOM, Math.min(1, (width - 2 * EDGE) / forest.expandedWidth));
   const center = (room: number, extent: number, focus: number) => {
     const spare = room - extent * zoom;
     return spare >= 0 ? spare / 2 : Math.max(spare, Math.min(0, room / 2 - focus * zoom));
   };
+  const x = center(width, forest.expandedWidth, node.x + node.w / 2);
   return {
-    x: center(width, forest.expandedWidth, node.x + node.w / 2),
+    x: forest.polar ? x : wholeColumn(forest, node, x, zoom),
     y: center(height, forest.height, node.y),
     zoom,
   };
+}
+
+// A column cut by the left edge has no names to read: the view begins with the next whole one.
+function wholeColumn(forest: Forest, node: Branch, x: number, zoom: number): number {
+  const columns = forest.roots.flatMap((root) => [
+    root,
+    ...root.children.flatMap((system) => [system, ...system.children]),
+  ]);
+  const isCut = columns.some((item) => x + item.x * zoom < 0 && x + (item.x + item.w) * zoom > 0);
+  if (!isCut) return x;
+  const first = Math.min(
+    node.x,
+    ...columns.filter((item) => x + item.x * zoom >= 0).map((item) => item.x),
+  );
+  return EDGE - first * zoom;
 }

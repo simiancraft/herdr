@@ -8,6 +8,7 @@ import {
   rosterToolbar,
 } from '../../../../../src/mods/simian-space/model/focus/roster-controls.ts';
 import {
+  rateWords,
   usageSummary,
   usageText,
 } from '../../../../../src/mods/simian-space/model/format/usage.ts';
@@ -242,17 +243,13 @@ test('Tokens sums Read and Written. Context sorts by share and missing values st
   expect(summary.peak).toBe(38000);
   expect(summary.highest?.id).toBe('high');
   expect(summary.full).toBe(1);
-  expect(summary.read).toBe('at least 41k');
-  expect(summary.written).toBe('at least 13k');
+  expect(rateWords(summary.rates)).toBe('Read ≥41k · Written ≥13k / min');
   expect(usageText(full).context).toContain('93% nearly full');
   expect(usageText(high).context).not.toContain('nearly full');
   expect(usageText(high).tip).toContain('New 4k · From cache 32k');
-  expect(usageText(full).summary.toLowerCase()).toContain('at least');
+  expect(usageText(full).summary).toBe('Read ≥5k · Written ≥11k / min');
   expect(usageText(unreported).summary).toBe('Tokens not reported');
-  expect(usageText(high).compact).toBe('Read 36k · Written 2k / min');
-  expect(usageText(full).compact).toContain('/ min');
-  expect(usageSummary([unreported]).written).toBe('Not reported');
-  expect(usageSummary([{ ...high, rates: { ...high.rates, writtenPerMin: 0 } }]).written).toBe('0');
+  expect(usageText(high).summary).toBe('Read 36k · Written 2k / min');
   const off = { ...sample, usage: 'off' as const };
   expect(view.project(off)).toBe(off);
   expect(view.order).toBe('priority');

@@ -34,6 +34,7 @@ const {
   findNodesByRole,
   findNodesBySlot,
   gpuiRoleOfNode,
+  pressOutside,
   readLastCallArg,
   roleOfNode,
   tabStopInfoOf,
@@ -252,7 +253,7 @@ describe('components/combobox', () => {
       const surface = requireNode(view.root(), 'cb-empty-surface');
       const outHandler = readLastCallArg(surface, 'on_mouse_down_out');
       expect(typeof outHandler).toBe('function');
-      (outHandler as (ev: unknown, cx: unknown) => void)({}, makeFakeContext());
+      pressOutside(view.root(), makeFakeContext());
       view.rerender();
 
       expect(controller.call((api) => api.isOpen())).toBe(false);

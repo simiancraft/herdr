@@ -25,6 +25,8 @@ import { traffic } from './traffic.ts';
 
 /** A sun can be pressed this far around, in pixels from side to side. */
 const SUN_AREA = 32;
+/** Names keep this much from the left and right edges of the map. */
+const NAME_EDGE = 8;
 
 export interface Mark extends Point {
   tooltip?: string;
@@ -97,7 +99,7 @@ export class AtlasView {
   render(p: SpatialProps): NativeElement {
     const { camera, t } = p;
     const canvas = div().relative().size_full().overflow_hidden().font_family(HEADING_FONT);
-    const { sites, bounds, activity } = this.positions;
+    const { sites, bounds } = this.positions;
     if (!sites.size)
       return canvas.child(
         div().text_color(t.textMuted).p(SPACE.s20).child('Waiting for Herdr to report a machine.'),
@@ -222,7 +224,9 @@ export class AtlasView {
       const hit = Math.max(16, size);
       mark.tooltip =
         this.hints.get(site.key) ??
-        ('role' in source ? [site.name, ...detail(p, site, undefined)].join('\n') : site.name);
+        ('role' in source
+          ? [site.name, ...detail(p, source).map(({ text, tip }) => tip ?? text)].join('\n')
+          : site.name);
       this.hints.set(site.key, mark.tooltip);
       const suns = 'role' in source ? undefined : this.suns;
       const box = buttonAt(p, mark, hit, 'atlas-point-', { suns })
@@ -314,7 +318,7 @@ export class AtlasView {
       )
         continue;
       const w = Math.min(
-        p.canvasWidth - 8,
+        p.canvasWidth - 2 * NAME_EDGE,
         machine
           ? MACHINE_NAME_W
           : Math.min(210, Math.max(64, site.name.length * 8 + (urgent || failed ? 36 : 18))),
@@ -332,7 +336,7 @@ export class AtlasView {
         const offset = gap + (slot < 4 ? 0 : Math.floor((slot - 2) / 2) * (h + 4));
         const top = side ? y - h / 2 : slot % 2 === 0 ? y + offset : y - offset - h;
         if (top < 4 || top + h > p.canvasHeight - 4) continue;
-        const center = Math.min(p.canvasWidth - 4 - w / 2, Math.max(w / 2 + 4, cx));
+        const center = Math.min(p.canvasWidth - NAME_EDGE - w / 2, Math.max(w / 2 + NAME_EDGE, cx));
         for (const r of occupied) {
           if (
             top < r.y + r.h + 2 &&
@@ -361,7 +365,6 @@ export class AtlasView {
           p,
           site,
           sites.get(site.parentKey ?? ''),
-          activity.get(site.source.id),
           (cx) => focus(p, active.home, cx),
           children,
           upperLeft,

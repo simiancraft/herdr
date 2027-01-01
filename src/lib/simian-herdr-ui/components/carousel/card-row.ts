@@ -134,8 +134,11 @@ export interface CardRowItem extends RowCard {
   readonly flag?:
     | { readonly icon: string; readonly color: Color; readonly label: string }
     | undefined;
-  /** Called only for a card in or near the view. */
-  readonly cardZone: () => NativeElement;
+  /**
+   * Called only for a card in or near the view; `isSeen` says whether some of it, without its
+   * `cardEdge`, is in view or glides through it.
+   */
+  readonly cardZone: (isSeen: boolean) => NativeElement;
 }
 
 interface CardRowRenderOptions extends Omit<CardRowOptions, 'cards' | 'glideMs'> {
@@ -151,6 +154,8 @@ interface CardRowRenderOptions extends Omit<CardRowOptions, 'cards' | 'glideMs'>
   readonly nextIcon?: string | undefined;
   /** How far beside the view a card is still drawn, so that a short move meets no empty place. */
   readonly drawAhead?: number | undefined;
+  /** The part of a card at either side that does not make it a seen one. */
+  readonly cardEdge?: number | undefined;
 }
 
 /** The row of cards, and the marks that move it; `null` while all cards fit. */
@@ -381,7 +386,7 @@ export function cardRowZones(
   options: CardRowRenderOptions,
 ): CardRowZones {
   const env = resolveRenderEnvironment(context);
-  const { items, previousIcon, nextIcon, drawAhead, arrowCenter } = options;
+  const { items, previousIcon, nextIcon, drawAhead, cardEdge, arrowCenter } = options;
   const instance = mountPrimitive(
     cardRowPrimitive,
     {
@@ -408,9 +413,13 @@ export function cardRowZones(
   const row = rowOf(s);
   const base = { instance, context };
   const near = drawnCards(s, drawAhead ?? DRAW_AHEAD_PX);
+  const seen = drawnCards(s, 0 - (cardEdge ?? 0));
   const cards = items.map((item, at) =>
     near[at] === true
-      ? div().flex_none().w(item.width).child(item.cardZone())
+      ? div()
+          .flex_none()
+          .w(item.width)
+          .child(item.cardZone(seen[at] === true))
       : div().id(`${options.id}-place-${item.id}`).flex_none().w(item.width),
   );
   const track = renderPart({

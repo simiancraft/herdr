@@ -16,6 +16,7 @@ import {
 } from '../../../../../src/mods/simian-space/views/atlas/positions.ts';
 import {
   collectText,
+  collectTooltips,
   createNode,
   findById,
   importMod,
@@ -67,10 +68,7 @@ describe('Universe atlas', () => {
   test('keeps the spiral layer through zoom and releases it on theme, density, removal, and close', async () => {
     const { Galaxies } = await importMod<{
       Galaxies: new () => {
-        prepare(
-          ids: string[],
-          activity: Map<string, { sum: number; reported: number; total: number }>,
-        ): void;
+        prepare(ids: string[], activity: Map<string, { sum: number; reported: number }>): void;
         draw(id: string, color: string, size: number, foreground: string): unknown;
         flush(cx: unknown): void;
         close(): void;
@@ -101,7 +99,7 @@ describe('Universe atlas', () => {
     expect(made).toBe(1);
     draw(80, '#123456');
     expect(released).toBe(1);
-    galaxies.prepare(['star'], new Map([['star', { sum: 140, reported: 1, total: 1 }]]));
+    galaxies.prepare(['star'], new Map([['star', { sum: 140, reported: 1 }]]));
     expect(released).toBe(2);
     draw(80);
     galaxies.prepare([], new Map());
@@ -357,6 +355,54 @@ describe('Universe atlas', () => {
     expect(upper).toBe(true);
     expect(edge('top')).toBeGreaterThan(300);
     expect(edge('top') + 43).toBeLessThan(h.props.canvasHeight);
+  });
+  test('the card of a machine words its rates as the head of the agents does', () => {
+    const h = harness();
+    h.props.selection = { kind: 'machine', machineId: 'mach-orbital' };
+    const crew = h.props.index.orderedBodies.filter((b) => b.machineId === 'mach-orbital');
+    const card = (silent: number, usage: 'off' | 'on' = 'on') => {
+      h.props.snapshot.usage = usage;
+      for (const [i, body] of crew.entries()) {
+        const rates = { readPerMin: 3000, readCachedPerMin: 0, writtenPerMin: 200 };
+        if (i < silent) delete body.rates;
+        else body.rates = { ...rates, rateCovered: true };
+      }
+      const panel = findById(h.draw(), 'atlas-inspect');
+      if (!panel) throw new Error('Missing inspector');
+      return { words: collectText(panel), tips: collectTooltips(panel) };
+    };
+    const sum = (agents: number, bound = '') =>
+      `Read ${bound}${agents * 3}k · Written ${bound}${agents / 5}k / min`;
+    expect(crew.length).toBeGreaterThan(6);
+    expect(card(0).words).toContain(sum(crew.length));
+    const partly = card(1);
+    expect(partly.words).toContain(sum(crew.length - 1, '≥'));
+    expect(partly.tips).toContain(
+      `${sum(crew.length - 1, '≥')}\n1 of ${crew.length} agents did not report.`,
+    );
+    expect(card(crew.length).words).toContain('Tokens not reported');
+    expect(card(0, 'off').words).toContain('Tokens off');
+  });
+  test('the card of an agent shows its context and rates whole, and its tooltip the rest', () => {
+    const h = harness();
+    h.props.selection = architect;
+    const body = h.props.index.bodyById.get(architect.bodyId);
+    if (!body) throw new Error('No agent');
+    h.props.snapshot.usage = 'on';
+    body.rates = {
+      readPerMin: 3000,
+      readCachedPerMin: 1000,
+      writtenPerMin: 200,
+      rateCovered: true,
+    };
+    const panel = findById(h.draw(), 'atlas-inspect');
+    if (!panel) throw new Error('Missing inspector');
+    const shown = collectText(panel).find((text) => text.includes('Read 3k')) ?? '';
+    expect(shown.split('\n')).toEqual([
+      expect.stringMatching(/^Context \d+%$/),
+      'Read 3k · Written 200 / min',
+    ]);
+    expect(collectTooltips(panel).join()).toContain(`${shown}\nNew 2k · From cache 1k\n`);
   });
   test('a moon travels along with its moving parent and a distant view culls raster demand', () => {
     const h = harness();

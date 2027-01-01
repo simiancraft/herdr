@@ -9,6 +9,8 @@ import type { Body, SimianSpaceSnapshot, TokenRates } from '../types.ts';
 import { formatTokens, hasReportedContext, hasTokenRate } from './agent.ts';
 import { formatCountNoun } from './grammar.ts';
 
+const UNSEEN: Rate = { perMin: null, isLowerBound: true };
+
 export const AGENT_USAGE_SWITCH_ID = 'settings-agent-usage-switch';
 export const AGENT_USAGE_SWITCH_LABEL = 'Read session records';
 export const AGENT_USAGE_OFF_TOOLTIP = `Turn on “${AGENT_USAGE_SWITCH_LABEL}” in Settings > Data for messages, token rates, and context.`;
@@ -235,47 +237,47 @@ export function usageText(body: Body) {
         ? `Context ${formatTokens(body.contextUsed)}`
         : 'Context not reported'
       : `Context ${Math.floor(share * 100 + 1e-9)}%${share >= 0.9 ? ' nearly full' : ''}`;
-  const read = rateText(r?.readPerMin ?? null, r?.rateCovered);
-  const written = rateText(r?.writtenPerMin ?? null, r?.rateCovered);
+  const summary = rateWords(ratesOf([body]));
+  if (!(r && hasTokenRate(body))) return { context, summary, tip: `${context}\n${summary}` };
   const fresh =
-    r && r.readPerMin !== null && r.readCachedPerMin !== null
+    r.readPerMin !== null && r.readCachedPerMin !== null
       ? Math.max(0, r.readPerMin - r.readCachedPerMin)
       : null;
-  const split = `New ${rateText(fresh, r?.rateCovered)} · From cache ${rateText(r?.readCachedPerMin ?? null, r?.rateCovered)}`;
-  const helpers = r ? helperShareText(r) : null;
-  const missing = 'Tokens not reported';
-  if (!hasTokenRate(body))
-    return { context, summary: missing, compact: missing, tip: `${context}\n${missing}` };
-  const lower =
-    r &&
-    !r.rateCovered &&
-    r.readPerMin !== null &&
-    r.writtenPerMin !== null &&
-    r.readPerMin > 0 &&
-    r.writtenPerMin > 0;
-  const summary = lower
-    ? `At least ${rateText(r.readPerMin)} read · ${rateText(r.writtenPerMin)} written / min`
-    : `Read ${read} · Written ${written} / min`;
-  const compact = lower
-    ? `Read ≥${rateText(r.readPerMin)} · Written ≥${rateText(r.writtenPerMin)} / min`
-    : summary;
+  const part = (perMin: number | null) => boundText(seenRate(perMin, r.rateCovered), rateText);
+  const split = `New ${part(fresh)} · From cache ${part(r.readCachedPerMin)}`;
+  const helpers = helperShareText(r);
   return {
     context,
     summary,
-    compact,
     tip: `${context}\n${summary}\n${split}\n${helpers === null ? '' : `${helpers}\n`}Tokens per minute over the last five minutes`,
   };
 }
 
+/** What one agent, or several together, read and write per minute. */
+export interface UsageRates {
+  readonly read: Rate;
+  readonly written: Rate;
+}
+
+interface Rate {
+  /** `null` when nobody said anything about it. */
+  readonly perMin: number | null;
+  /** Something is missing: an agent that did not report, or a part of the five minutes. */
+  readonly isLowerBound: boolean;
+}
+
 /**
- * The token rates for one line of `chars` characters, in the longest form that fits. The short
- * ones leave out the unit and the decimals; the tooltip has both.
+ * The words for token rates, the same for one agent and for several: what was seen, with "≥"
+ * where something is missing, zero included. In the longest form that `chars` characters hold;
+ * the short ones leave out the unit and the decimals, and the tooltip has both.
  */
-export function rateLine(body: Body, chars: number): string {
-  const r = body.rates;
-  if (!(r && hasTokenRate(body))) return 'Tokens not reported';
+export function rateWords(
+  { read: reads, written: writes }: UsageRates,
+  chars = Number.POSITIVE_INFINITY,
+): string {
+  if (reads.perMin === null && writes.perMin === null) return 'Tokens not reported';
   const say = (read: string, written: string, write: (rate: number) => string): string =>
-    `${read} ${boundText(r.readPerMin, r.rateCovered, write)} · ${written} ${boundText(r.writtenPerMin, r.rateCovered, write)}`;
+    `${read} ${boundText(reads, write)} · ${written} ${boundText(writes, write)}`;
   const forms = [
     `${say('Read', 'Written', rateText)} / min`,
     `${say('Read', 'Written', wholeRateText)} / min`,
@@ -284,16 +286,17 @@ export function rateLine(body: Body, chars: number): string {
   return forms.find((form) => form.length <= chars) ?? say('In', 'Out', wholeRateText);
 }
 
+/** `rateWords` of one agent. */
+export function rateLine(body: Body, chars: number): string {
+  return rateWords(ratesOf([body]), chars);
+}
+
 export function usageSummary(bodies: readonly Body[]) {
-  let read: number | null = null,
-    written: number | null = null,
-    peak = 0,
+  const rates = ratesOf(bodies);
+  let peak = 0,
     highest: Body | null = null,
-    full = 0,
-    reported = 0;
-  let covered = true,
-    reads = 0,
-    writes = 0;
+    full = 0;
+  let covered = true;
   let helperRead = 0,
     helperWritten = 0;
   for (const body of bodies) {
@@ -301,18 +304,9 @@ export function usageSummary(bodies: readonly Body[]) {
     const total = totalRate(body);
     const r = body.rates;
     if (total === null || !r) continue;
-    reported++;
     helperRead += r.helpers?.readPerMin ?? 0;
     helperWritten += r.helpers?.writtenPerMin ?? 0;
     if (!r.rateCovered) covered = false;
-    if (r.readPerMin !== null) {
-      read = (read ?? 0) + r.readPerMin;
-      reads++;
-    }
-    if (r.writtenPerMin !== null) {
-      written = (written ?? 0) + r.writtenPerMin;
-      writes++;
-    }
     if (total > peak) {
       highest = body;
       peak = total;
@@ -322,12 +316,11 @@ export function usageSummary(bodies: readonly Body[]) {
     peak,
     highest,
     full,
-    reported,
-    read: rateText(read, covered && reads === bodies.length),
-    written: rateText(written, covered && writes === bodies.length),
+    rates,
+    boundReason: boundReason(bodies, rates),
     helpers: helperShareText({
-      readPerMin: read,
-      writtenPerMin: written,
+      readPerMin: rates.read.perMin,
+      writtenPerMin: rates.written.perMin,
       rateCovered: covered,
       ...(helperRead + helperWritten > 0
         ? { helpers: { readPerMin: helperRead, writtenPerMin: helperWritten } }
@@ -361,10 +354,45 @@ function sharePercent(part: number, whole: number): string {
   return `${Math.round(percent)}%`;
 }
 
-// A zero that was only partly seen says nothing, so it is unknown as well.
-function boundText(rate: number | null, covered: boolean, write: (rate: number) => string): string {
-  if (rate === null || (!covered && rate === 0)) return 'unknown';
-  return `${covered ? '' : '≥'}${write(rate)}`;
+function ratesOf(bodies: readonly Pick<Body, 'rates'>[]): UsageRates {
+  const sum = (pick: (rates: TokenRates) => number | null): Rate => {
+    let perMin: number | null = null;
+    let isLowerBound = false;
+    for (const { rates } of bodies) {
+      const seen = rates ? seenRate(pick(rates), rates.rateCovered) : UNSEEN;
+      if (seen.perMin !== null) perMin = (perMin ?? 0) + seen.perMin;
+      if (seen.isLowerBound) isLowerBound = true;
+    }
+    return { perMin, isLowerBound };
+  };
+  return { read: sum((r) => r.readPerMin), written: sum((r) => r.writtenPerMin) };
+}
+
+/** Why a rate that is shown carries "≥", or null when none does. */
+function boundReason(bodies: readonly Body[], { read, written }: UsageRates): string | null {
+  if (![read, written].some((rate) => rate.perMin !== null && rate.isLowerBound)) return null;
+  let silent = 0;
+  let cut = 0;
+  for (const { rates } of bodies) {
+    if (!rates || (rates.readPerMin === null && rates.writtenPerMin === null)) silent += 1;
+    else if (!rates.rateCovered) cut += 1;
+  }
+  const reasons: string[] = [];
+  if (silent > 0) reasons.push(`${silent} of ${bodies.length} agents did not report.`);
+  if (cut === 1) reasons.push('The record of 1 agent was read only in part.');
+  if (cut > 1) reasons.push(`The records of ${cut} agents were read only in part.`);
+  return reasons.join(' ');
+}
+
+// A zero of an agent that was only partly seen says nothing, so it is unknown as well.
+function seenRate(perMin: number | null, covered: boolean): Rate {
+  return perMin === null || (!covered && perMin === 0)
+    ? UNSEEN
+    : { perMin, isLowerBound: !covered };
+}
+
+function boundText({ perMin, isLowerBound }: Rate, write: (rate: number) => string): string {
+  return perMin === null ? 'unknown' : `${isLowerBound ? '≥' : ''}${write(perMin)}`;
 }
 
 function wholeRateText(rate: number): string {
@@ -372,12 +400,10 @@ function wholeRateText(rate: number): string {
   return /^\d\d+\./.test(text) ? text.replace(/\.\d/, '') : text;
 }
 
-function rateText(rate: number | null, covered = true): string {
-  if (rate === null || (!covered && rate === 0)) return 'Not reported';
+function rateText(rate: number): string {
   const scale = rate >= 1000000 ? 1000000 : rate >= 1000 ? 1000 : 1;
   const value = Math.floor((rate / scale) * (scale === 1 ? 1 : 10)) / (scale === 1 ? 1 : 10);
   return (
-    (covered ? '' : 'at least ') +
     (rate > 0 && value === 0 ? '<1' : String(value)) +
     (scale === 1000000 ? 'M' : scale === 1000 ? 'k' : '')
   );

@@ -20,8 +20,12 @@ export interface ScrollAreaPaddingEdges {
 export type ScrollAreaPadding = number | ScrollAreaPaddingEdges;
 
 export interface ScrollAreaOptions {
-  /** Stable element id for scrolling, testing, and focus targeting. */
-  readonly id?: string | undefined;
+  /**
+   * Stable element id for scrolling, testing, and focus targeting. Without one, the host tells the
+   * area by its place in the drawing. That moves when something before it comes or goes, and a popup
+   * that hangs in the area then misses presses.
+   */
+  readonly id: string;
   /** Primary scroll axis; `'y'` stacks vertically and `'x'` flows horizontally. Defaults to `'y'`. */
   readonly axis?: ScrollAxis | undefined;
   /** Whether GPUI paints its built-in scrollbar (`'visible'`) or scrolls without one (`'hidden'`). Defaults to `'visible'`. */
@@ -95,14 +99,8 @@ export function scrollArea(options: ScrollAreaOptions): NativeElement {
   const align: ScrollAreaAlign = options.align ?? 'stretch';
   const justify: ScrollAreaJustify = options.justify ?? 'start';
 
-  let container = CONTAINER_FACTORY[axis]();
-
-  if (options.id !== undefined && options.id.length > 0) {
-    container = container.id(options.id);
-  }
-
-  container = applyDimensions(
-    container,
+  let container = applyDimensions(
+    CONTAINER_FACTORY[axis]().id(options.id),
     axis,
     options.width,
     options.height,

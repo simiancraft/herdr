@@ -92,9 +92,9 @@ export function pageRows(input: PageRowInput): readonly PageRow[] {
 export function pageRowHeight(row: PageRow, m: ActivityMetrics, axisH: number): number {
   switch (row.kind) {
     case 'since':
-      return m.isSinceStacked ? 96 : 64;
+      return m.sinceHeight;
     case 'notice':
-      return m.isSinceStacked ? 64 : 44;
+      return m.isSinceStacked ? 78 : 44;
     case 'tiles': {
       const lines = 4 / m.tileColumns;
       return lines * m.tileHeight + (lines - 1) * m.tileGap + SPACE.s14;

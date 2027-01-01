@@ -17,6 +17,8 @@ const { AgentTurning } = await importMod<{
       working: boolean,
       bodyId?: string,
       selected?: boolean,
+      diameter?: number,
+      inSight?: () => boolean,
     ) => { path?: string; pending: string[]; loaded: (path: string) => void };
     start: (cx: unknown) => void;
     close: () => void;
@@ -673,4 +675,175 @@ test('the large picture follows the smaller one without turning the planet back'
   }
   driver.close();
   await Promise.all(tasks);
+});
+
+/** Planets that turn in a window of their own clock; every frame loads at once and is drawn. */
+function sky(demand: (driver: InstanceType<typeof AgentTurning>, load: Load) => void) {
+  const state = { now: 1000, redraws: [] as number[], written: [] as Written[], open: true };
+  const tasks: Promise<unknown>[] = [];
+  let tick = () => {};
+  const cx = {
+    timer: {
+      every: (_ms: number, fn: (context: unknown) => void) => {
+        tick = () => fn(cx);
+        return { cancel: () => {} };
+      },
+    },
+    notify: () => {
+      state.redraws.push(state.now);
+      draw();
+    },
+    sleep: async () => {},
+    spawn: (fn: (context: unknown) => Promise<unknown>) => {
+      tasks.push(fn(cx));
+    },
+  };
+  const driver = new AgentTurning(
+    {
+      probeBakedTextures: async () => ({ surface: 's', water: 'w', clouds: 'c' }),
+      probeBakedSphere: async () => ({ map: 'm' }),
+      writeTurningFrame: ({ key }: { key: string }, phase: number) => {
+        const path = `${key}-${state.written.length}`;
+        state.written.push({ key, phase, path, atMs: state.now });
+        return Promise.resolve({ path });
+      },
+      unlinkTurningFrame: () => {},
+    },
+    () => state.now,
+  );
+  const draw = (): void => {
+    driver.begin(true);
+    demand(driver, (view) => {
+      for (const path of view.pending) view.loaded(path);
+      return state.written.find(({ path }) => path === view.path)?.phase;
+    });
+  };
+  driver.start(cx);
+  draw();
+  return {
+    state,
+    draw,
+    /** Runs the ticks of a stretch of time. */
+    run: async (ms: number) => {
+      for (const end = state.now + ms; state.now < end; ) {
+        state.now += 16;
+        tick();
+        for (let i = 0; i < 8; i++) await Promise.resolve();
+      }
+    },
+    end: async () => {
+      driver.close();
+      await Promise.all(tasks);
+    },
+  };
+}
+interface Written {
+  readonly key: string;
+  readonly phase: number;
+  readonly path: string;
+  readonly atMs: number;
+}
+type Load = (view: {
+  readonly path?: string;
+  readonly pending: string[];
+  readonly loaded: (path: string) => void;
+}) => number | undefined;
+const world = (key: string) => ({ key, world: 'ocean', label: key });
+
+test('the size of a disk changes its steps and never its speed: a turn takes 60 seconds', async () => {
+  const sizes = [
+    [17, 32],
+    [30, 32],
+    [54, 96],
+    [94, 96],
+    [256, 256],
+  ] as const;
+  const { state, run, end } = sky((driver, load) => {
+    for (const [diameter, tier] of sizes)
+      load(driver.demand(world(`d${diameter}`), tier, true, `d${diameter}`, false, diameter));
+  });
+  await run(30_000);
+  for (const [diameter] of sizes) {
+    const pictures = state.written.filter(({ key }) => key === `d${diameter}`);
+    const [first, ...rest] = pictures;
+    const last = rest.at(-1);
+    if (first === undefined || last === undefined) throw new Error(`${diameter} did not turn`);
+    const step = last.phase / rest.length;
+    for (const [at, { phase, atMs }] of rest.entries()) {
+      // Each picture shows where a turn of 60 seconds stands, no more than a tick later.
+      expect(phase).toBeCloseTo((at + 1) * step, 9);
+      const late = (atMs - first.atMs) / 60_000 - phase;
+      expect(late).toBeGreaterThanOrEqual(-1e-9);
+      expect(late).toBeLessThan(16 / 60_000);
+    }
+    const pixels = step * Math.PI * diameter;
+    if (diameter < 100) expect(pixels).toBeCloseTo(0.5, 9);
+    else expect(step).toBeCloseTo(1 / (60 * 12), 9);
+  }
+  await end();
+});
+
+test('however many planets turn, they redraw the page at most 12 times a second', async () => {
+  const { state, run, end } = sky((driver, load) => {
+    for (let i = 0; i < 9; i++)
+      load(driver.demand(world(`p${i}`), 96, true, `p${i}`, false, 40 + 9 * i));
+  });
+  await run(2000);
+  state.redraws.length = 0;
+  await run(10_000);
+  const most = Math.max(
+    ...state.redraws.map(
+      (from) => state.redraws.filter((at) => at >= from && at < from + 984).length,
+    ),
+  );
+  expect(most).toBe(12);
+  expect(state.redraws.length).toBeGreaterThan(110);
+  await end();
+});
+
+test('a planet out of sight rests, and goes on from where it stands', async () => {
+  let isSeen = true;
+  let shown: number | undefined;
+  let other: number | undefined;
+  const { state, run, draw, end } = sky((driver, load) => {
+    shown = load(driver.demand(world('page'), 96, true, 'page', true, 94, () => isSeen));
+    other = load(driver.demand(world('side'), 96, true, 'side', false, 94));
+  });
+  await run(3000);
+  const stands = shown;
+  if (stands === undefined) throw new Error('The planet did not turn');
+  expect(stands).toBeGreaterThan(0.03);
+  isSeen = false;
+  await run(64);
+  const before = state.written.filter(({ key }) => key === 'page').length;
+  const beside = other;
+  await run(20_000);
+  draw();
+  expect(state.written.filter(({ key }) => key === 'page').length).toBe(before);
+  expect(shown).toBe(stands);
+  // What stays in sight turns on.
+  expect((other ?? 0) - (beside ?? 0)).toBeGreaterThan(0.3);
+  isSeen = true;
+  const seen: number[] = [];
+  for (let i = 0; i < 200; i++) {
+    await run(16);
+    if (shown !== undefined && shown !== seen.at(-1)) seen.push(shown);
+  }
+  expect(seen[0]).toBe(stands);
+  for (const [at, phase] of seen.slice(1).entries()) {
+    expect(phase - (seen[at] ?? 0)).toBeGreaterThanOrEqual(0);
+    expect(phase - (seen[at] ?? 0)).toBeLessThan(0.005);
+  }
+  expect((seen.at(-1) ?? 0) - stands).toBeGreaterThan(0.04);
+  await end();
+});
+
+test('a planet seen at one place turns, though another place of it is out of sight', async () => {
+  const { state, run, end } = sky((driver, load) => {
+    load(driver.demand(world('twice'), 96, true, 'twice', false, 54, () => false));
+    load(driver.demand(world('twice'), 96, true, 'twice', false, 54));
+  });
+  await run(2000);
+  expect(state.written.length).toBeGreaterThan(8);
+  await end();
 });

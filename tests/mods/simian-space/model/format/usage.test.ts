@@ -1,15 +1,25 @@
 import { describe, expect, test } from 'bun:test';
-import { rateLine } from '../../../../../src/mods/simian-space/model/format/usage.ts';
+import {
+  rateLine,
+  rateWords,
+  usageSummary,
+  usageText,
+} from '../../../../../src/mods/simian-space/model/format/usage.ts';
 import type { Body, TokenRates } from '../../../../../src/mods/simian-space/model/types.ts';
 
 const WIDE = 40;
 const NARROW = 21;
 
-function line(rates: Partial<TokenRates> | null, chars: number): string {
+type Reported = Partial<TokenRates> | null;
+
+// Nobody is meant by `null`; an empty object is an agent whose record was read and has a zero.
+function agent(rates: Reported): Body {
   const whole = { readPerMin: 0, readCachedPerMin: null, writtenPerMin: 0, rateCovered: true };
-  const body = { rates: rates === null ? undefined : { ...whole, ...rates } };
-  return rateLine(body as unknown as Body, chars);
+  const body = { contextUsed: null, rates: rates === null ? undefined : { ...whole, ...rates } };
+  return body as unknown as Body;
 }
+
+const line = (rates: Reported, chars: number): string => rateLine(agent(rates), chars);
 
 describe('model/format/usage rateLine', () => {
   const known = { readPerMin: 57_600, writtenPerMin: 1240 };
@@ -36,5 +46,52 @@ describe('model/format/usage rateLine', () => {
     expect(line({ ...known, writtenPerMin: 0, rateCovered: false }, NARROW)).toBe(
       'In ≥57k · Out unknown',
     );
+  });
+});
+
+describe('model/format/usage rateWords', () => {
+  const together = (...rates: readonly Reported[]) =>
+    rateWords(usageSummary(rates.map(agent)).rates);
+  const busy = { readPerMin: 3000, writtenPerMin: 200 };
+
+  test('all reported: the sum, and a zero where nothing was used', () => {
+    expect(together({}, {}, {})).toBe('Read 0 · Written 0 / min');
+    expect(together(busy, {}, busy)).toBe('Read 6k · Written 400 / min');
+  });
+
+  test('none reported: says so, without a unit', () => {
+    expect(together(null, null)).toBe('Tokens not reported');
+    expect(together()).toBe('Tokens not reported');
+    // A zero of a record that was read only in part says nothing.
+    expect(together({ rateCovered: false }, null)).toBe('Tokens not reported');
+  });
+
+  test('some reported: what was seen is a lower bound, zero included', () => {
+    expect(together({}, null)).toBe('Read ≥0 · Written ≥0 / min');
+    expect(together(busy, null, {})).toBe('Read ≥3k · Written ≥200 / min');
+    expect(together(busy, { ...busy, rateCovered: false })).toBe('Read ≥6k · Written ≥400 / min');
+    expect(together(busy, { rateCovered: false })).toBe('Read ≥3k · Written ≥200 / min');
+    expect(together(busy, { ...busy, readPerMin: null })).toBe('Read ≥3k · Written 400 / min');
+    expect(together({ ...busy, readPerMin: null }, null)).toBe('Read unknown · Written ≥200 / min');
+  });
+
+  test('a lower bound has its reason, and nothing else has one', () => {
+    const why = (...rates: readonly Reported[]) => usageSummary(rates.map(agent)).boundReason;
+    const cut = { ...busy, rateCovered: false };
+    expect(why({}, null, null)).toBe('2 of 3 agents did not report.');
+    expect(why(busy, cut)).toBe('The record of 1 agent was read only in part.');
+    expect(why(cut, cut, null)).toBe(
+      '1 of 3 agents did not report. The records of 2 agents were read only in part.',
+    );
+    for (const rates of [[busy, {}], [null, null], []]) expect(why(...rates)).toBeNull();
+  });
+
+  test('one agent has the same words on its card and in its tooltip', () => {
+    for (const rates of [{}, busy, { ...busy, rateCovered: false }, null, { writtenPerMin: null }])
+      expect(usageText(agent(rates)).summary).toBe(together(rates));
+    expect(usageText(agent({ writtenPerMin: null })).tip).toContain(
+      'New unknown · From cache unknown',
+    );
+    expect(usageText(agent(null)).tip).toBe('Context not reported\nTokens not reported');
   });
 });

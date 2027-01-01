@@ -58,6 +58,8 @@ export interface ShellProps {
   /** Wide when it is not given. */
   headerRoom?: HeaderRoom;
   compactMap?: boolean;
+  /** The foot bar names every event when it is not given. */
+  windowWidth?: number;
   inspectorOpen: boolean;
   replayEventId: string | null;
   reducedMotion: boolean;

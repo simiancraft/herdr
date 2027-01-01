@@ -3,12 +3,13 @@ import { isWindowVisible } from '../io/herdr.ts';
 import type { SvgPlanetAssetStore } from '../io/svg-planet-assets.ts';
 import { pictureSize, smallerPicture, textureWidth } from '../model/body/picture-size.ts';
 import { PlanetClock } from '../model/body/planet-clock.ts';
-import { planetUpdateRate } from '../model/body/planet-update-rate.ts';
+import { MAX_RATE, planetUpdateRate, TURN_SEC } from '../model/body/planet-update-rate.ts';
 import type {
   BakedPlanetFramePaths,
   SvgPlanetDefinition,
   SvgPlanetSizePx,
 } from '../model/body/svg-planet-adapter.ts';
+import type { InSight } from '../model/in-sight.ts';
 import { type PendingPlanetPicture, PlanetPicturePipeline } from './planet-picture-pipeline.ts';
 
 const MAX_STREAMS = 32;
@@ -16,6 +17,8 @@ const MAX_FRAMES = 64;
 /** In turns: how far a picture of the next size may be ahead of the one it replaces. */
 const HANDOFF_STEP = 1 / 200;
 const HANDOFF_TRIES = 12;
+const TICK_MS = 16;
+const REPAINT_MS = 1000 / MAX_RATE;
 
 interface HeldFrame {
   key: string;
@@ -43,6 +46,11 @@ interface Stream {
   replaces?: Stream | undefined;
   tries: number;
   drawn: number;
+  /** The largest disk it fills, in pixels. */
+  diameter: number;
+  /** One for each place it is drawn at; `undefined` where nothing can hide it. */
+  places: (InSight | undefined)[];
+  isInSight: boolean;
   wanted: boolean;
   running: boolean;
   clock: PlanetClock;
@@ -69,6 +77,7 @@ export class AgentTurning {
   /** The pictures being prepared; those that wait for another one rest meanwhile. */
   private preparing: Stream[] = [];
   private dirty = false;
+  /** The turning asks for no redraw before this. */
   private repaintMs = 0;
   constructor(store: SvgPlanetAssetStore, clock?: () => number) {
     this.pipeline = new PlanetPicturePipeline(store, clock ? { clock } : {});
@@ -83,6 +92,8 @@ export class AgentTurning {
       stream.wanted = false;
       stream.seen = false;
       stream.drawn = 0;
+      stream.diameter = 0;
+      stream.places = [];
       stream.selected = false;
     }
   }
@@ -102,6 +113,7 @@ export class AgentTurning {
     id = input.key,
     selected = false,
     diameter = drawn,
+    inSight?: InSight,
   ): TurningPicture {
     const size = pictureSize(drawn);
     const def = { ...input, bakeWidth: textureWidth(size) };
@@ -113,7 +125,7 @@ export class AgentTurning {
       working &&
       this.bodies.get(bodyId)?.size !== 512 &&
       !this.streams.get(`${def.key}:${size}`)?.displayed
-        ? this.demand(input, smallerPicture(size), working, id, selected, diameter)
+        ? this.demand(input, smallerPicture(size), working, id, selected, diameter, inSight)
         : undefined;
     const held = this.bodies.get(bodyId);
     if (held && held.key !== def.key) this.bodies.delete(bodyId);
@@ -134,6 +146,9 @@ export class AgentTurning {
         previous,
         tries: 0,
         drawn,
+        diameter,
+        places: [],
+        isInSight: true,
         wanted: false,
         running: false,
         clock: new PlanetClock(),
@@ -149,6 +164,7 @@ export class AgentTurning {
     // A redraw can still be showing the previous size. Retain the new
     // stream and its loading frames until the first one is promoted.
     stream.drawn = Math.max(stream.drawn, drawn);
+    place(stream, diameter, inSight);
     stream.selected ||= selected;
     stream.wanted ||= working;
     stream.seen = true;
@@ -157,6 +173,7 @@ export class AgentTurning {
     if (!stream.displayed && previous && previous !== stream && working) {
       previous.wanted = true;
       previous.seen = true;
+      place(previous, diameter, inSight);
     }
     const shown = stream.displayed ? stream : (previous ?? stream);
     if (working && this.enabled && stream.displayed && held?.path !== stream.displayed) {
@@ -197,7 +214,7 @@ export class AgentTurning {
     if (!('timer' in cx)) return;
     const timer = cx.timer as { every: (ms: number, fn: (cx: Context) => void) => Task };
     const interval = [...this.streams.values()].some((s) => this.allowed(s) && !s.failed)
-      ? 16
+      ? TICK_MS
       : 250;
     if (this.task && this.interval === interval) return;
     this.task?.cancel();
@@ -205,7 +222,9 @@ export class AgentTurning {
     this.task = timer.every(interval, (tick) => this.tick(tick));
   }
   private allowed(s: Stream): boolean {
-    return !this.closed && this.enabled && s.wanted && s.admitted && isWindowVisible();
+    return (
+      !this.closed && this.enabled && s.wanted && s.admitted && s.isInSight && isWindowVisible()
+    );
   }
   // The largest picture takes a minute, so it goes on only while no smaller one is missing, and a
   // smaller one never waits for it. Of the smaller ones the selected planet's comes first. So each
@@ -231,8 +250,9 @@ export class AgentTurning {
         if (stream.displayed) this.retired.add(stream.displayed);
         this.streams.delete(key);
       }
+    this.look();
     const ranked = [...this.streams.values()]
-      .filter((s) => s.wanted)
+      .filter((s) => s.wanted && s.isInSight)
       .sort(
         (a, b) =>
           Number(b.selected) - Number(a.selected) ||
@@ -264,7 +284,7 @@ export class AgentTurning {
           s.previous = undefined;
         }
         s.running = true;
-        s.clock.reset(now, 60, s.phase);
+        s.clock.reset(now, TURN_SEC, s.phase);
         s.last = -1;
       }
       this.pipeline.expire(s.pending, 5000);
@@ -275,7 +295,7 @@ export class AgentTurning {
         s.phase = promoted.phase;
         this.dirty = true;
       }
-      const sample = s.clock.sample(now, planetUpdateRate(s.drawn), s.last);
+      const sample = s.clock.sample(now, planetUpdateRate(s.diameter), s.last);
       if (sample === null || s.writing || s.pending.length >= 3) continue;
       s.last = sample;
       s.writing = true;
@@ -305,11 +325,24 @@ export class AgentTurning {
         this.pipeline.store.unlinkTurningFrame(path);
         this.retired.delete(path);
       }
-    if (this.dirty && now - this.repaintMs >= 1000 / 24) {
+    if (this.dirty && now >= this.repaintMs) {
       this.dirty = false;
-      this.repaintMs = now;
+      // What a tick comes late by is not lost, so that the redraws keep their rate.
+      const isLate = now - this.repaintMs < 2 * TICK_MS;
+      this.repaintMs = (isLate ? this.repaintMs : now) + REPAINT_MS;
       cx.notify();
     }
+  }
+  /** Scrolling draws nothing anew, so every tick asks again; all planets of a page share one answer. */
+  private look(): void {
+    const seen = new Map<InSight, boolean>();
+    for (const s of this.streams.values())
+      s.isInSight = s.places.some((inSight) => {
+        if (inSight === undefined) return true;
+        const known = seen.get(inSight) ?? inSight();
+        seen.set(inSight, known);
+        return known;
+      });
   }
   /**
    * Larger pictures take longer to load, so the first one would turn the planet back. It is shown
@@ -328,7 +361,7 @@ export class AgentTurning {
     }
     const lead = signedTurn(picture.phase - before.clock.phase(picture.requestedMs));
     const needed = lead - ahead + HANDOFF_STEP / 2;
-    s.clock.reset(now, 60, (before.clock.phase(now) + needed + 1) % 1);
+    s.clock.reset(now, TURN_SEC, (before.clock.phase(now) + needed + 1) % 1);
     s.last = -1;
     s.tries += 1;
     this.pipeline.store.unlinkTurningFrame(picture.path);
@@ -373,6 +406,11 @@ export class AgentTurning {
     this.bodies.clear();
     this.streams.clear();
   }
+}
+
+function place(s: Stream, diameter: number, inSight: InSight | undefined): void {
+  s.diameter = Math.max(s.diameter, diameter);
+  s.places.push(inSight);
 }
 
 function isLargest(s: Stream): boolean {

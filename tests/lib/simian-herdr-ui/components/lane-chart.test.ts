@@ -304,6 +304,53 @@ describe('components/lane-chart', () => {
     }
   });
 
+  test('with a height of its own the head is a line over a track as wide as the chart', () => {
+    const presses: LaneChartPress[] = [];
+    const view = mountKit((ctx) => {
+      const rows = mountLaneChart(ctx, {
+        id: 'lc',
+        axis: AXIS,
+        laneIds: ['north'],
+        width: TRACK,
+        headHeight: 20,
+        laneHeight: 70,
+        onPress: (press) => presses.push(press),
+      });
+      expect(rows.laneHeight).toBe(70);
+      const lane = LANES[0];
+      if (lane === undefined) throw new Error('fixture');
+      const tail = renderLaneChartLegend(ctx, { id: 'tail', items: [], columnWidth: 10 });
+      return rows.stack([rows.axis(), rows.lane(lane, { tailZone: tail })]);
+    });
+    const at = (x: number, y: number) => {
+      const position = { x, y };
+      const event = { button: 'left', click_count: 1, position, local_position: position };
+      nodeOf(view, 'lc-lane-north').mouseDown.get('left')?.(
+        { ...event, modifiers: {} },
+        makeFakeContext(),
+      );
+      view.click('lc-lane-north');
+    };
+    try {
+      const last = (id: string, method: string) =>
+        nodeOf(view, id)
+          .calls.filter((call) => call.method === method)
+          .at(-1)?.args[0];
+      expect(last('lc-track-north', 'w')).toBe(TRACK);
+      expect(last('lc-track-north', 'h')).toBe(50);
+      expect(last('lc-head-north', 'h')).toBe(20);
+      const beside = nodeOf(view, 'lc-tail-north') as unknown as Parameters<typeof findNodeById>[0];
+      expect(findNodeById(beside, 'tail-legend')).not.toBeNull();
+      // The line with the name is the lane; the marks begin under it.
+      at(42, 10);
+      at(42, 30);
+      at(150, 60);
+      expect(presses.map((press) => press.kind)).toEqual(['lane', 'moments', 'stretch']);
+    } finally {
+      view.dispose();
+    }
+  });
+
   test('a lane that leaves takes its reading along', () => {
     let lanes = LANES;
     const view = mountKit((ctx) => renderLaneChart(ctx, options({ lanes })));
