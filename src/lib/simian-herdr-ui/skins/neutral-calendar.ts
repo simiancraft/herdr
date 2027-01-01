@@ -8,12 +8,13 @@
  * keyboard focus with a warm inset focus frame.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { type KitTokens, READOUT_FONT } from './tokens.ts';
 
 /** Builds the neutral skin rules for every `calendar` part. */
 export function buildNeutralCalendarSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = standardFocusRing(t);
+  const focusRing = neutralFocusRing(t);
   const navButtonRule = {
     base: {
       width: t.density.regular.hitH,
@@ -317,14 +318,5 @@ export function buildNeutralCalendarSkin(t: KitTokens): ComponentSkinParts {
         textSize: t.fontSize.xs,
       },
     },
-  };
-}
-
-function standardFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
   };
 }

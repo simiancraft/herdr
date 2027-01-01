@@ -7,12 +7,13 @@
  * warm inset focus frame on root, and clear disabled and invalid states.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin part rules for the `checkbox` component. */
 export function buildNeutralCheckboxSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = checkboxFocusRing(t);
+  const focusRing = neutralFocusRing(t);
   return {
     root: {
       base: {
@@ -286,14 +287,5 @@ export function buildNeutralCheckboxSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
-}
-
-function checkboxFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
   };
 }

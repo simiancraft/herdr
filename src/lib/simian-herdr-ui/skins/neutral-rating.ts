@@ -6,11 +6,12 @@
  * the warm inset focus frame without shifting layout.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 export function buildNeutralRatingSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = standardFocusRing(t);
+  const focusRing = neutralFocusRing(t);
   return {
     root: {
       base: {
@@ -192,14 +193,5 @@ export function buildNeutralRatingSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
-}
-
-function standardFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
   };
 }

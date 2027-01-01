@@ -6,12 +6,13 @@
  * validation feedback.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin rules for every `token-input` part. */
 export function buildNeutralTokenInputSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = standardFocusRing(t);
+  const focusRing = neutralFocusRing(t);
   return {
     root: {
       base: {
@@ -152,14 +153,5 @@ export function buildNeutralTokenInputSkin(t: KitTokens): ComponentSkinParts {
         textColor: t.colors.danger,
       },
     },
-  };
-}
-
-function standardFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
   };
 }

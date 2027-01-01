@@ -6,14 +6,15 @@
  * validation or bounds feedback message using `KitTokens` exclusively.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { type KitTokens, READOUT_FONT } from './tokens.ts';
 
 /**
  * Builds the neutral skin part table for `number-input`.
  */
 export function buildNeutralNumberInputSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = standardFocusRing(t);
+  const focusRing = neutralFocusRing(t);
   const stepButtonRule = {
     base: {
       width: t.control.smH,
@@ -212,14 +213,5 @@ export function buildNeutralNumberInputSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
-}
-
-function standardFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
   };
 }
