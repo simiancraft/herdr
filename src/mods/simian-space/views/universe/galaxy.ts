@@ -71,7 +71,7 @@ function buildUniverseScene(
             size: ICON_SIZE.xl,
             gap: SPACE.s8,
           })
-            .flex_1()
+            .max_w_full()
             .font_family(HEADING_FONT)
             .text_size(TEXT_SIZE.displaySm),
     detailZone: div()

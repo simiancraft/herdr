@@ -131,11 +131,11 @@ function hashRecordedTree(root: unknown): string {
 const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   [
     'Live narrow Universe workspace (870x535)',
-    'bd995ad5c9f8bdc1472b5574d4c36f8addc2640ec64e7ba4038a4a1d48e54f55',
+    'b5d6a18d988e14ceca57afd77f33dc5a3da457d1b19ad7a37db56592141f99ac',
   ],
   [
     'Live narrow Galaxy workspace (870x535)',
-    '3f08af7b2d7d7ac613fa765040c7bb43b4e031d0783611b22acfe97063461758',
+    '9a0db7dc4e11f6d0b488540b4218ce8dbc60c05ab47f08c56d5567725768b8a4',
   ],
   [
     'Live narrow System workspace (870x535)',

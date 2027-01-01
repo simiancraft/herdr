@@ -42742,7 +42742,34 @@ function appendRowTrailing(root, headerGap, opts, isolate) {
 // src/mods/simian-space/views/agents/parts/agent-usage.ts
 import { v_flex as v_flex9 } from "gpui-base";
 import { div as div20 } from "gpui-kit";
-function agentUsage(t, body, scale) {
+
+// src/mods/simian-space/model/format/lines.ts
+var ADVANCE = 0.6;
+var ELLIPSIS = "…";
+function charsPerLine(widthPx, fontSizePx) {
+  return Math.max(1, Math.floor(widthPx / (fontSizePx * ADVANCE)));
+}
+function cutToLines(text3, perLine, lines) {
+  const plain = text3.trim().replace(/\s+/g, " ");
+  let from = 0;
+  for (let line = 1; ; line += 1) {
+    if (plain.length - from <= perLine) return plain;
+    const end = endOfLine(plain, from, perLine);
+    if (line === lines) {
+      const kept2 = plain.slice(0, Math.min(end, from + perLine - 1));
+      return `${kept2.replace(/[\s.,;:]+$/, "")}${ELLIPSIS}`;
+    }
+    from = plain[end] === " " ? end + 1 : end;
+  }
+}
+function endOfLine(text3, from, perLine) {
+  const gap2 = text3.lastIndexOf(" ", from + perLine);
+  return gap2 > from ? gap2 : from + perLine;
+}
+
+// src/mods/simian-space/views/agents/parts/agent-usage.ts
+var CARD_ROOM_W = 230;
+function agentUsage(t, body, scale, room = CARD_ROOM_W) {
   const share = contextShare(body);
   const total = totalRate(body);
   const copy = usageText(body);
@@ -42756,7 +42783,7 @@ function agentUsage(t, body, scale) {
 ${comparison}`);
   block.child(line(copy.context, ink));
   block.child(bar(share ?? 0, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
-  block.child(line(copy.compact, t.text));
+  block.child(line(rateLine(body, charsPerLine(room, TEXT_SIZE.caption)), t.text));
   block.child(bar(scale?.peak ? (total ?? 0) / scale.peak : 0, t.discrepancy));
   return block;
 }
@@ -42899,7 +42926,13 @@ function renderAgentRow(props2) {
         ).child(now.flex_1().tooltip(formatAgentNowCell(body).text))
       );
     }
-    if (props2.usage !== "off") info.child(agentUsage(t, body, props2.peak));
+    const usage = props2.usage === "off" ? null : agentUsage(t, body, props2.peak);
+    if (usage && props2.stacked)
+      return listItem2(t, {
+        ...rowOptions,
+        titleZone: v_flex10().flex_1().min_w(SPACE.s0).gap(SPACE.s2).child(h_flex11().items_center().gap(SPACE.s8).child(thumb).child(info)).child(usage)
+      });
+    if (usage) info.child(usage);
     return listItem2(t, {
       ...rowOptions,
       gap: SPACE.s8,
@@ -42924,7 +42957,7 @@ function renderAgentRow(props2) {
   ];
   if (props2.showContextCol) {
     cellZones.push(
-      div21().w(AGENT_COL_WIDTH.context).child(agentUsage(t, body, props2.peak))
+      div21().w(AGENT_COL_WIDTH.context).child(agentUsage(t, body, props2.peak, AGENT_COL_WIDTH.context))
     );
   }
   if (props2.flow) cellZones.push(props2.flow(body, "cell"));
@@ -60088,7 +60121,8 @@ function universeScene(t, zones) {
     padding: { x: SPACE.s20, y: SPACE.s18 },
     gap: SPACE.s12,
     itemZones: [
-      h_flex73().w_full().items_center().justify_between().pb(SPACE.s9).gap(SPACE.s10).border_b(RULE.hairline).border_color(t.hairline).child(zones.titleZone).child(zones.detailZone),
+      // In a narrow window, what does not fit beside the title stands below it.
+      h_flex73().w_full().items_center().justify_between().flex_wrap().pb(SPACE.s9).gap_x(SPACE.s10).gap_y(SPACE.s4).border_b(RULE.hairline).border_color(t.hairline).child(zones.titleZone).child(zones.detailZone),
       h_flex73().w_full().flex_wrap().flex_grow(1).flex_shrink(0).justify_center().items_center().gap(SPACE.s16).children(zones.contentZones)
     ]
   });
@@ -60700,7 +60734,7 @@ function buildUniverseScene(t, title2, detail2, cardZones, emptyText) {
       color: t.text,
       size: ICON_SIZE.xl,
       gap: SPACE.s8
-    }).flex_1().font_family(HEADING_FONT).text_size(TEXT_SIZE.displaySm),
+    }).max_w_full().font_family(HEADING_FONT).text_size(TEXT_SIZE.displaySm),
     detailZone: div107().font_family(HEADING_FONT).text_size(TEXT_SIZE.lead).text_color(t.textMuted).child(detail2),
     contentZones: cardZones.length > 0 ? cardZones : [emptyState2(t, { variant: "inline", tone: "muted", size: "md", description: emptyText })]
   });
@@ -60925,30 +60959,6 @@ function buildMoonOverflowPill(planetId, options) {
 // src/mods/simian-space/views/universe/parts/peer-card.ts
 import { h_flex as h_flex77, v_flex as v_flex71 } from "gpui-base";
 import { div as div109, svg as svg32 } from "gpui-kit";
-
-// src/mods/simian-space/model/format/lines.ts
-var ADVANCE = 0.6;
-var ELLIPSIS = "…";
-function charsPerLine(widthPx, fontSizePx) {
-  return Math.max(1, Math.floor(widthPx / (fontSizePx * ADVANCE)));
-}
-function cutToLines(text3, perLine, lines) {
-  const plain = text3.trim().replace(/\s+/g, " ");
-  let from = 0;
-  for (let line = 1; ; line += 1) {
-    if (plain.length - from <= perLine) return plain;
-    const end = endOfLine(plain, from, perLine);
-    if (line === lines) {
-      const kept2 = plain.slice(0, Math.min(end, from + perLine - 1));
-      return `${kept2.replace(/[\s.,;:]+$/, "")}${ELLIPSIS}`;
-    }
-    from = plain[end] === " " ? end + 1 : end;
-  }
-}
-function endOfLine(text3, from, perLine) {
-  const gap2 = text3.lastIndexOf(" ", from + perLine);
-  return gap2 > from ? gap2 : from + perLine;
-}
 
 // src/lib/simian-herdr-ui/adapter/chart-mark.ts
 var shapesOf = /* @__PURE__ */ new Map();
@@ -74670,7 +74680,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "3e99123328dab131" : "source";
+var BUILD_MARK = true ? "98417cf441cdde0d" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
