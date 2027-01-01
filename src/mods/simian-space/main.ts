@@ -87,6 +87,7 @@ export default class SimianSpace extends View {
   });
   private readonly systemDay = new SystemDayView({
     unsaved: () => this.live.unsavedHistory(),
+    saveFailure: () => this.live.saveFailure,
     trails: this.live,
     returnKeys: () => this.focus.takeFromPagePart(),
   });

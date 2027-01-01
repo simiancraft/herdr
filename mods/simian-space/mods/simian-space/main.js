@@ -1659,167 +1659,90 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
     ...fullReadAfterwards.length > 0 ? { readAfterwards: fullReadAfterwards } : {},
     ...dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}
   };
-  let text3 = stringifyWireRecord(normalized);
-  let bytes = utf8ByteLength(text3);
-  if (bytes <= maxBytes) {
-    return { text: text3, bytes, trimmed: false };
-  }
-  const buildTrimmedChangesCandidate = (keep2) => {
-    const sliced = sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep2);
-    const readAfterwards = filterAfterwardsAgainstObserved(
-      mergedAfterwards,
-      sliced.spans,
-      sliced.changes
-    );
-    return {
-      version: HISTORY_SCHEMA_VERSION,
-      date: record.date,
-      spans: sliced.spans,
-      changes: sliced.changes,
-      boardHours: mergedBoardHours,
-      ...readAfterwards.length > 0 ? { readAfterwards } : {},
-      ...dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}
-    };
-  };
-  let lo = 0;
-  let hi = dedupedChanges.length - 1;
-  let bestKeep = -1;
-  let bestText = null;
-  let bestBytes = 0;
-  while (lo <= hi) {
-    const keep2 = Math.floor((lo + hi) / 2);
-    const candText = stringifyWireRecord(buildTrimmedChangesCandidate(keep2));
-    const candBytes = utf8ByteLength(candText);
-    if (candBytes <= maxBytes) {
-      bestKeep = keep2;
-      bestText = candText;
-      bestBytes = candBytes;
-      lo = keep2 + 1;
-    } else {
-      hi = keep2 - 1;
-    }
-  }
-  if (bestText !== null) {
-    for (let probe = bestKeep + 1; probe < dedupedChanges.length && probe <= bestKeep + 4; probe += 1) {
-      const candText = stringifyWireRecord(buildTrimmedChangesCandidate(probe));
-      const candBytes = utf8ByteLength(candText);
-      if (candBytes <= maxBytes) {
-        bestText = candText;
-        bestBytes = candBytes;
+  const whole = writeDay(normalized);
+  if (whole.bytes <= maxBytes) return { ...whole, trimmed: false };
+  const spans = dedupedChanges.length > 0 ? [] : coalescedSpans;
+  const readAfterwards = filterAfterwardsAgainstObserved(mergedAfterwards, spans, []);
+  const withoutChanges = { ...normalized, spans, changes: [], readAfterwards };
+  const withoutTalks = { ...withoutChanges, talks: [] };
+  const withoutAfterwards = { ...withoutTalks, readAfterwards: [] };
+  const afterwardsByEnd = [...readAfterwards].sort(
+    (x, y) => x.lastAtMs - y.lastAtMs || x.recordAtMs - y.recordAtMs
+  );
+  const parts = [
+    {
+      count: dedupedChanges.length,
+      keepNewest: (keep2) => {
+        const kept2 = sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep2);
+        return {
+          ...normalized,
+          ...kept2,
+          readAfterwards: filterAfterwardsAgainstObserved(
+            mergedAfterwards,
+            kept2.spans,
+            kept2.changes
+          )
+        };
       }
+    },
+    {
+      count: dedupedTalks.length,
+      keepNewest: (keep2) => ({ ...withoutChanges, talks: newest(dedupedTalks, keep2) })
+    },
+    {
+      count: afterwardsByEnd.length,
+      keepNewest: (keep2) => ({
+        ...withoutTalks,
+        readAfterwards: mergeAfterwardsRecords(newest(afterwardsByEnd, keep2))
+      })
+    },
+    {
+      count: mergedBoardHours.length,
+      keepNewest: (keep2) => ({
+        ...withoutAfterwards,
+        boardHours: newest(mergedBoardHours, keep2)
+      })
+    },
+    {
+      count: spans.length,
+      keepNewest: (keep2) => ({ ...withoutAfterwards, boardHours: [], spans: newest(spans, keep2) })
     }
-    return { text: bestText, bytes: bestBytes, trimmed: true };
+  ];
+  let { bytes } = whole;
+  for (const part2 of parts) {
+    if (part2.count === 0) continue;
+    const without = writeDay(part2.keepNewest(0));
+    if (without.bytes <= maxBytes) {
+      return { ...fitNewest(part2, bytes, without, maxBytes), trimmed: true };
+    }
+    bytes = without.bytes;
   }
-  const fallbackSpans = dedupedChanges.length > 0 ? [] : coalescedSpans;
-  const fallbackAfterwards = filterAfterwardsAgainstObserved(mergedAfterwards, fallbackSpans, []);
-  const withoutChanges = {
-    version: HISTORY_SCHEMA_VERSION,
-    date: record.date,
-    spans: fallbackSpans,
-    changes: [],
-    boardHours: mergedBoardHours,
-    ...fallbackAfterwards.length > 0 ? { readAfterwards: fallbackAfterwards } : {},
-    ...dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}
-  };
-  const talksList = withoutChanges.talks ?? [];
-  if (talksList.length > 0) {
-    let tLo = 0;
-    let tHi = talksList.length;
-    let bestTalkText = null;
-    let bestTalkBytes = 0;
-    while (tLo <= tHi) {
-      const keep2 = Math.floor((tLo + tHi) / 2);
-      const slicedTalks = talksList.slice(talksList.length - keep2);
-      const candRecord = {
-        version: withoutChanges.version,
-        date: withoutChanges.date,
-        spans: withoutChanges.spans,
-        changes: [],
-        boardHours: withoutChanges.boardHours,
-        ...withoutChanges.readAfterwards !== void 0 ? { readAfterwards: withoutChanges.readAfterwards } : {},
-        ...slicedTalks.length > 0 ? { talks: slicedTalks } : {}
-      };
-      const candText = stringifyWireRecord(candRecord);
-      const candBytes = utf8ByteLength(candText);
-      if (candBytes <= maxBytes) {
-        bestTalkText = candText;
-        bestTalkBytes = candBytes;
-        tLo = keep2 + 1;
-      } else {
-        tHi = keep2 - 1;
-      }
-    }
-    if (bestTalkText !== null) {
-      return { text: bestTalkText, bytes: bestTalkBytes, trimmed: true };
-    }
+  return { ...writeDay(createEmptyDayRecord(record.date)), trimmed: true };
+}
+var FIT_TRIES = 3;
+var FIT_SHARE = 0.9;
+var FULL_SHARE = 0.95;
+function fitNewest({ count, keepNewest }, wholeBytes, without, maxBytes) {
+  const room = (maxBytes - without.bytes) * FIT_SHARE;
+  let keep2 = count;
+  let bytes = wholeBytes;
+  let best = without;
+  for (let tries = 0; tries < FIT_TRIES; tries += 1) {
+    keep2 = Math.floor(keep2 * room / (bytes - without.bytes));
+    if (keep2 === 0) break;
+    const day = writeDay(keepNewest(keep2));
+    if (day.bytes <= maxBytes) best = day;
+    if (day.bytes <= maxBytes * FULL_SHARE) break;
+    bytes = day.bytes;
   }
-  const withoutTalks = {
-    version: withoutChanges.version,
-    date: withoutChanges.date,
-    spans: withoutChanges.spans,
-    changes: [],
-    boardHours: withoutChanges.boardHours,
-    ...withoutChanges.readAfterwards !== void 0 ? { readAfterwards: withoutChanges.readAfterwards } : {}
-  };
-  const afterwardsList = withoutTalks.readAfterwards ?? [];
-  if (afterwardsList.length > 0) {
-    const byNewest = [...afterwardsList].sort(
-      (x, y) => x.lastAtMs - y.lastAtMs || x.recordAtMs - y.recordAtMs
-    );
-    let raKeep = byNewest.length;
-    while (raKeep > 0) {
-      raKeep -= 1;
-      const sliced = byNewest.slice(byNewest.length - raKeep);
-      const candRecord = {
-        version: withoutTalks.version,
-        date: withoutTalks.date,
-        spans: withoutTalks.spans,
-        changes: [],
-        boardHours: withoutTalks.boardHours,
-        ...sliced.length > 0 ? { readAfterwards: mergeAfterwardsRecords(sliced) } : {}
-      };
-      const candText = stringifyWireRecord(candRecord);
-      const candBytes = utf8ByteLength(candText);
-      if (candBytes <= maxBytes) {
-        return { text: candText, bytes: candBytes, trimmed: true };
-      }
-    }
-  }
-  const withoutAfterwards = {
-    version: withoutTalks.version,
-    date: withoutTalks.date,
-    spans: withoutTalks.spans,
-    changes: [],
-    boardHours: withoutTalks.boardHours
-  };
-  let bhKeep = withoutAfterwards.boardHours.length;
-  while (bhKeep > 0) {
-    bhKeep -= 1;
-    const candText = stringifyWireRecord({
-      ...withoutAfterwards,
-      boardHours: withoutAfterwards.boardHours.slice(withoutAfterwards.boardHours.length - bhKeep)
-    });
-    const candBytes = utf8ByteLength(candText);
-    if (candBytes <= maxBytes) {
-      return { text: candText, bytes: candBytes, trimmed: true };
-    }
-  }
-  let spanKeep = withoutAfterwards.spans.length;
-  while (spanKeep > 0) {
-    spanKeep -= 1;
-    const candText = stringifyWireRecord({
-      ...withoutAfterwards,
-      boardHours: [],
-      spans: withoutAfterwards.spans.slice(withoutAfterwards.spans.length - spanKeep)
-    });
-    const candBytes = utf8ByteLength(candText);
-    if (candBytes <= maxBytes) {
-      return { text: candText, bytes: candBytes, trimmed: true };
-    }
-  }
-  text3 = stringifyWireRecord(createEmptyDayRecord(record.date));
-  bytes = utf8ByteLength(text3);
-  return { text: text3, bytes, trimmed: true };
+  return best;
+}
+function writeDay(day) {
+  const text3 = stringifyWireRecord(day);
+  return { text: text3, bytes: utf8ByteLength(text3) };
+}
+function newest(entries, keep2) {
+  return entries.slice(entries.length - keep2);
 }
 function cutLegacyFullFileAtNextSpan(coalescedSpans, dedupedChanges) {
   const firstKept = dedupedChanges[0];
@@ -33094,8 +33017,8 @@ var EventsScreenState = class {
     this.held = null;
   }
   /** The view that is to be drawn: the newest one, or the one that is held. */
-  viewToDraw(newest) {
-    return this.held?.view ?? newest;
+  viewToDraw(newest2) {
+    return this.held?.view ?? newest2;
   }
   content(view, notices) {
     const choice = this.held?.choice ?? this.choice();
@@ -44275,12 +44198,14 @@ function visibleRows(d) {
 function gap(height) {
   return div38().w_full().h(height).flex_none();
 }
-function activityNotices({ areRecordsOn, readFailure }, view) {
+function activityNotices({ areRecordsOn, readFailure, saveFailure }, view) {
   const notices = [];
   const { data } = view.tiles.finishedTurns;
   const hasGap = view.coverage.coverage !== "full" || !data.known || data.coverage.coverage !== "full";
   if (!areRecordsOn && hasGap) notices.push({ kind: "records-off" });
-  if (readFailure !== void 0) notices.push({ kind: "unreadable", text: readFailure });
+  for (const text3 of [readFailure, saveFailure]) {
+    if (text3 !== void 0) notices.push({ kind: "failure", text: text3 });
+  }
   return notices;
 }
 function chartFrame({ kit, pictures, otherWidth }, m) {
@@ -44449,7 +44374,7 @@ function renderSince({ t, kit, m, view, state, actions: actions2 }) {
 }
 function renderNotice({ t, kit, m, actions: actions2 }, notice) {
   const words = div38().text_size(TEXT_SIZE.body).text_color(t.text).whitespace_normal();
-  if (notice.kind === "unreadable") {
+  if (notice.kind === "failure") {
     return headingLayout({
       isStacked: false,
       titleZone: words.child(notice.text),
@@ -74475,7 +74400,7 @@ function renderFactoryZone(frame3, deps) {
 function renderActivityZone({ t, nav, snapshot, index, budget, physicalWidth, nowMs }, deps) {
   const { activity, handlers } = deps;
   const { inspector } = handlers;
-  const { view, readFailure } = deps.readActivity(activity.state.range);
+  const { view, readFailure, saveFailure } = deps.readActivity(activity.state.range);
   const { narrowWindow, inspectorWidth } = budget;
   return renderActivity({
     t,
@@ -74483,6 +74408,7 @@ function renderActivityZone({ t, nav, snapshot, index, budget, physicalWidth, no
     state: activity.state,
     view,
     readFailure,
+    saveFailure,
     areRecordsOn: snapshot.usage !== "off",
     index,
     selection: nav.selection,
@@ -74540,7 +74466,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "2494621ca474a168" : "source";
+var BUILD_MARK = true ? "f223df83564b8297" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -81803,7 +81729,8 @@ var ActivityRecord = class {
   }
   live(snapshot, unsaved, lastVisitMs, range2, nowMs) {
     const { days } = this.stored;
-    if (days === null) return { view: null, readFailure: void 0 };
+    const { saveFailure } = unsaved;
+    if (days === null) return { view: null, readFailure: void 0, saveFailure };
     const { bodies: agents3, factories } = snapshot;
     const parts = [
       clockStep(nowMs, range2),
@@ -81828,8 +81755,8 @@ var ActivityRecord = class {
         lastVisitMs
       })
     });
-    if (view === null) return { view, readFailure: void 0 };
-    return { view, readFailure: this.stored.readFailure(view.axis.fromMs, view.axis.toMs) };
+    const readFailure = view === null ? void 0 : this.stored.readFailure(view.axis.fromMs, view.axis.toMs);
+    return { view, readFailure, saveFailure };
   }
   demoReading(snapshot, range2, nowMs) {
     const { bodies: agents3, capturedAtMs, factories } = snapshot;
@@ -81844,7 +81771,7 @@ var ActivityRecord = class {
         range: range2
       })
     });
-    return { view, readFailure: void 0 };
+    return { view, readFailure: void 0, saveFailure: void 0 };
   }
   agentsKey(bodies) {
     if (this.agents?.bodies !== bodies) this.agents = { bodies, key: agentsKey(bodies) };
@@ -85416,6 +85343,7 @@ function readDays(left) {
 }
 
 // src/mods/simian-space/runtime/history-recorder.ts
+var SAVE_GIVEN_UP_AFTER_MS = 2 * 6e4;
 var HistoryRecorder = class {
   ioDeps;
   flushIntervalMs;
@@ -85434,6 +85362,8 @@ var HistoryRecorder = class {
   lastFlushAtMs = null;
   lastPrunedDate = null;
   activeFlush = null;
+  flushBeganAtMs = 0;
+  hasSaveFailed = false;
   closed = false;
   /** Counts the agent changes recorded so far, so a reader knows when to look again. */
   recordedChanges = 0;
@@ -85480,6 +85410,7 @@ var HistoryRecorder = class {
     if (this.closed || this.checkGuard()) return;
     this.observe(input, factories, nowMs);
     this.leaveUnsaved();
+    this.giveUpLostSave(nowMs);
     if (!this.shouldFlush(nowMs)) return;
     this.lastFlushAtMs = nowMs;
     this.spawnFlush(nowMs, cx);
@@ -85516,12 +85447,24 @@ var HistoryRecorder = class {
   unsavedRecords() {
     return [...this.inFlight, ...this.pendingRecords()];
   }
+  /** Says that the last save failed; what it held is kept and tried again. */
+  get saveFailure() {
+    return this.hasSaveFailed ? "What is recorded now cannot be saved." : void 0;
+  }
   /** Ends the recording. What is not in the files yet stays with the handover. */
   close() {
     this.closed = true;
     this.lastAgents.clear();
     this.knownKeyByAddress.clear();
     this.lastBoardHourSig.clear();
+  }
+  giveUpLostSave(nowMs) {
+    if (this.activeFlush === null || nowMs - this.flushBeganAtMs < SAVE_GIVEN_UP_AFTER_MS) return;
+    const lost = this.inFlight;
+    this.activeFlush = null;
+    this.inFlight = [];
+    for (const day of lost) this.keepForLater(day);
+    this.hasSaveFailed = true;
   }
   shouldFlush(nowMs) {
     if (this.activeFlush !== null || this.pendingByDate.size === 0) return false;
@@ -85536,20 +85479,13 @@ var HistoryRecorder = class {
     const snapshots = this.takePendingSnapshots();
     if (snapshots.length === 0) return Promise.resolve();
     this.lastFlushAtMs = nowMs;
+    this.flushBeganAtMs = nowMs;
     this.inFlight = snapshots;
-    const run2 = (async () => {
-      for (const delta of snapshots) {
-        const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
-        this.inFlight = this.inFlight.filter((record) => record !== delta);
-        if (!res.saved && res.reason !== "checking") this.keepForLater(delta);
-        this.leaveUnsaved();
-      }
-      const todayKey = formatLocalDateKey(nowMs);
-      if (this.lastPrunedDate !== todayKey) {
-        await pruneOldHistoryFiles(nowMs, this.retentionDays, this.ioDeps);
-        this.lastPrunedDate = todayKey;
-      }
-    })().finally(() => {
+    const run2 = this.saveDays(
+      snapshots,
+      nowMs,
+      () => this.activeFlush !== run2
+    ).finally(() => {
       if (this.activeFlush === run2) {
         this.activeFlush = null;
         this.inFlight = [];
@@ -85557,6 +85493,25 @@ var HistoryRecorder = class {
     });
     this.activeFlush = run2;
     return run2;
+  }
+  async saveDays(days, nowMs, isGivenUp) {
+    let hasFailed = false;
+    for (const delta of days) {
+      const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
+      if (isGivenUp()) return;
+      this.inFlight = this.inFlight.filter((record) => record !== delta);
+      if (!res.saved && res.reason !== "checking") {
+        hasFailed = true;
+        this.keepForLater(delta);
+      }
+      this.leaveUnsaved();
+    }
+    this.hasSaveFailed = hasFailed;
+    const todayKey = formatLocalDateKey(nowMs);
+    if (this.lastPrunedDate !== todayKey) {
+      await pruneOldHistoryFiles(nowMs, this.retentionDays, this.ioDeps);
+      this.lastPrunedDate = todayKey;
+    }
   }
   observeAgents(input, nowMs) {
     const current = extractLiveAgents(input, this.knownKeyByAddress);
@@ -86980,11 +86935,11 @@ function applyUpdatePage(repo, kind, page) {
   const more = page.hasNextPage && oldestMs !== null && oldestMs >= floorMs;
   return { repo: mergeItems(repo, kind, changed), more, newestMs };
 }
-function finishUpdate(repo, newest, updatedMs, asOfMs) {
+function finishUpdate(repo, newest2, updatedMs, asOfMs) {
   return {
     ...repo,
-    pulls: { ...repo.pulls, sinceMs: laterOf(repo.pulls.sinceMs, newest.pulls) },
-    issues: { ...repo.issues, sinceMs: laterOf(repo.issues.sinceMs, newest.issues) },
+    pulls: { ...repo.pulls, sinceMs: laterOf(repo.pulls.sinceMs, newest2.pulls) },
+    issues: { ...repo.issues, sinceMs: laterOf(repo.issues.sinceMs, newest2.issues) },
     asOfMs,
     updatedMs
   };
@@ -87389,7 +87344,7 @@ var FactoryRecords = class {
     }
     const updateMs = this.now();
     if (!updateDue(repositoryOf(slot.stored, name), updateMs)) return "done";
-    const newest = { pulls: null, issues: null };
+    const newest2 = { pulls: null, issues: null };
     let asOfMs = null;
     for (const kind of KINDS) {
       let after = null;
@@ -87404,9 +87359,9 @@ var FactoryRecords = class {
         if (page.kind !== "page") return await this.refused(slot, page, current);
         asOfMs ??= page.serverMs;
         const applied = applyUpdatePage(repo, kind, page);
-        const seenMs = newest[kind];
+        const seenMs = newest2[kind];
         if (applied.newestMs !== null && (seenMs === null || applied.newestMs > seenMs)) {
-          newest[kind] = applied.newestMs;
+          newest2[kind] = applied.newestMs;
         }
         if (!await this.writePage(slot, applied.repo, page, current)) return "stop";
         notify();
@@ -87416,7 +87371,7 @@ var FactoryRecords = class {
       }
     }
     if (asOfMs === null) return "done";
-    const finished = finishUpdate(repositoryOf(slot.stored, name), newest, updateMs, asOfMs);
+    const finished = finishUpdate(repositoryOf(slot.stored, name), newest2, updateMs, asOfMs);
     if (!await this.writePage(slot, finished, null, current)) return "stop";
     notify();
     return "done";
@@ -87979,6 +87934,10 @@ var LiveData = class {
   /** Observed days the recorder has not stored yet. */
   unsavedHistory() {
     return this.history.unsavedRecords();
+  }
+  /** Says that the last save of the record failed. */
+  get saveFailure() {
+    return this.history.saveFailure;
   }
   flowSummary(body, range2, nowMs) {
     return this.flow.summary(body, range2, nowMs);
@@ -91857,8 +91816,8 @@ function renderRanking(props2, grid) {
   const box = div149().id("system-band-ranking").w_full().h(grid.rows * RANK_ROW_H).flex_none().overflow_hidden();
   if (band.lines.length === 0) return box;
   const cells2 = h_flex101().w_full().flex_wrap().whitespace_nowrap().text_size(TEXT_SIZE.compact);
-  const newest = Math.max(...band.lines.map((line) => line.points.at(-1)?.x ?? 0));
-  const x = placeOf(band) ?? newest;
+  const newest2 = Math.max(...band.lines.map((line) => line.points.at(-1)?.x ?? 0));
+  const x = placeOf(band) ?? newest2;
   const rows3 = band.lines.flatMap((line) => {
     const value = valueAt(line, x, band.measure);
     return value === null ? [] : [{ line, value }];
@@ -92241,19 +92200,19 @@ var SystemDayView = class {
   drawBand() {
     const drawn = this.bandProps;
     if (drawn === null) return div150();
-    const newest = () => this.bandProps ?? drawn;
+    const newest2 = () => this.bandProps ?? drawn;
     return renderSystemBand({
       ...drawn,
       band: {
         ...drawn.band,
         readingX: this.readingX,
         pointedId: this.pointedId,
-        onMeasure: (next, cx) => newest().band.onMeasure(next, this.owner ?? cx),
-        onFold: (folded, cx) => newest().band.onFold(folded, this.owner ?? cx),
-        onShowChart: (cx) => newest().band.onShowChart(this.owner ?? cx)
+        onMeasure: (next, cx) => newest2().band.onMeasure(next, this.owner ?? cx),
+        onFold: (folded, cx) => newest2().band.onFold(folded, this.owner ?? cx),
+        onShowChart: (cx) => newest2().band.onShowChart(this.owner ?? cx)
       },
-      onSelect: (bodyId, cx) => newest().onSelect(bodyId, this.owner ?? cx),
-      onOpenData: (cx) => newest().onOpenData(this.owner ?? cx)
+      onSelect: (bodyId, cx) => newest2().onSelect(bodyId, this.owner ?? cx),
+      onOpenData: (cx) => newest2().onOpenData(this.owner ?? cx)
     });
   }
   /** Between renders: reads the record and names the shown agents. */
@@ -92411,6 +92370,8 @@ var SystemDayView = class {
     const notes2 = [...without].map(
       ([reason, names]) => names.length === 1 ? `${reason}: ${names[0]}` : `${reason} (${names.length}): ${names.join(", ")}`
     );
+    const saveFailure = input.demo ? void 0 : this.options.saveFailure?.();
+    if (ofRecord && saveFailure !== void 0) notes2.unshift(saveFailure);
     return {
       measure,
       contextInTokens,
@@ -95024,6 +94985,7 @@ var SimianSpace = class extends View5 {
   });
   systemDay = new SystemDayView({
     unsaved: () => this.live.unsavedHistory(),
+    saveFailure: () => this.live.saveFailure,
     trails: this.live,
     returnKeys: () => this.focus.takeFromPagePart()
   });

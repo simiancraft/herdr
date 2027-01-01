@@ -83,6 +83,7 @@ export interface ActivityProps {
   /** Null while the record is being read. */
   readonly view: ActivityView | null;
   readonly readFailure: string | undefined;
+  readonly saveFailure: string | undefined;
   /** False when session records are switched off. */
   readonly areRecordsOn: boolean;
   readonly index: SnapshotIndex;
@@ -218,7 +219,7 @@ function gap(height: number): NativeElement {
 }
 
 function activityNotices(
-  { areRecordsOn, readFailure }: ActivityProps,
+  { areRecordsOn, readFailure, saveFailure }: ActivityProps,
   view: ActivityView,
 ): readonly ActivityNotice[] {
   const notices: ActivityNotice[] = [];
@@ -226,7 +227,9 @@ function activityNotices(
   const hasGap =
     view.coverage.coverage !== 'full' || !data.known || data.coverage.coverage !== 'full';
   if (!areRecordsOn && hasGap) notices.push({ kind: 'records-off' });
-  if (readFailure !== undefined) notices.push({ kind: 'unreadable', text: readFailure });
+  for (const text of [readFailure, saveFailure]) {
+    if (text !== undefined) notices.push({ kind: 'failure', text });
+  }
   return notices;
 }
 
@@ -422,7 +425,7 @@ function renderSince({ t, kit, m, view, state, actions }: Drawing): NativeElemen
 
 function renderNotice({ t, kit, m, actions }: Drawing, notice: ActivityNotice): NativeElement {
   const words = div().text_size(TEXT_SIZE.body).text_color(t.text).whitespace_normal();
-  if (notice.kind === 'unreadable') {
+  if (notice.kind === 'failure') {
     return headingLayout({
       isStacked: false,
       titleZone: words.child(notice.text),

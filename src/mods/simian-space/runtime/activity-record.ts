@@ -14,13 +14,16 @@ import { type LoadDays, StoredDays } from './stored-days.ts';
 /** What is recorded and not stored yet, and a number that grows with every change in it. */
 export interface UnsavedHistory {
   readonly recordedChanges: number;
+  /** Says that the last save failed. */
+  readonly saveFailure: string | undefined;
   unsavedRecords(): readonly HistoryDayRecord[];
 }
 
-/** The view, or null while there is none yet; and what could not be read. */
+/** The view, or null while there is none yet; and what could not be read or saved. */
 export interface ActivityReading {
   readonly view: ActivityView | null;
   readonly readFailure: string | undefined;
+  readonly saveFailure: string | undefined;
 }
 
 const STORED_DAYS = 14;
@@ -66,7 +69,8 @@ export class ActivityRecord {
     nowMs: number,
   ): ActivityReading {
     const { days } = this.stored;
-    if (days === null) return { view: null, readFailure: undefined };
+    const { saveFailure } = unsaved;
+    if (days === null) return { view: null, readFailure: undefined, saveFailure };
     const { bodies: agents, factories } = snapshot;
     const parts: unknown[] = [
       clockStep(nowMs, range),
@@ -91,8 +95,9 @@ export class ActivityRecord {
         lastVisitMs,
       }),
     });
-    if (view === null) return { view, readFailure: undefined };
-    return { view, readFailure: this.stored.readFailure(view.axis.fromMs, view.axis.toMs) };
+    const readFailure =
+      view === null ? undefined : this.stored.readFailure(view.axis.fromMs, view.axis.toMs);
+    return { view, readFailure, saveFailure };
   }
 
   demoReading(snapshot: SimianSpaceSnapshot, range: ActivityRange, nowMs: number): ActivityReading {
@@ -108,7 +113,7 @@ export class ActivityRecord {
         range,
       }),
     });
-    return { view, readFailure: undefined };
+    return { view, readFailure: undefined, saveFailure: undefined };
   }
 
   private agentsKey(bodies: AgentInput): string {

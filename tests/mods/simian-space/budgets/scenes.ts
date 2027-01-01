@@ -650,6 +650,7 @@ function activityScene(width: number, options: { isExpanded?: boolean } = {}): B
       state,
       view: activityView,
       readFailure: undefined,
+      saveFailure: undefined,
       areRecordsOn: false,
       index: scaledLists.index,
       selection: { kind: 'none' },

@@ -263,6 +263,11 @@ export class LiveData {
     return this.history.unsavedRecords();
   }
 
+  /** Says that the last save of the record failed. */
+  get saveFailure(): string | undefined {
+    return this.history.saveFailure;
+  }
+
   flowSummary(body: Body, range: FlowRange, nowMs: number): FlowSummary {
     return this.flow.summary(body, range, nowMs);
   }

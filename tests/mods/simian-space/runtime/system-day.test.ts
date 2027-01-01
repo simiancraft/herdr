@@ -144,6 +144,13 @@ describe('runtime/system-day', () => {
     expect(damaged.shown().band.readFailure).toBe('The record for Jan 15 cannot be read.');
     damaged.view.close();
 
+    const unsaved = 'What is recorded now cannot be saved.';
+    const view = new SystemDayView({ unsaved: () => [], saveFailure: () => unsaved, trails });
+    view.begin();
+    expect(view.scene(input(false)).band.notes).toContain(unsaved);
+    expect(view.scene(input(true)).band.notes).not.toContain(unsaved);
+    view.close();
+
     const whole = await readWith(() => Promise.resolve([]));
     expect(whole.shown().band.readFailure).toBeUndefined();
     whole.view.close();

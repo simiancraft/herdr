@@ -35,6 +35,9 @@ import {
 import type { Factory, LiveInput } from '../model/types.ts';
 import { HistoryHandover } from './history-handover.ts';
 
+/** Herdr ends a save that computes too long without a word to it; after this it is given up. */
+const SAVE_GIVEN_UP_AFTER_MS = 2 * 60_000;
+
 interface LastObservedAgent {
   readonly agent: HistoryAgentKey;
   readonly state: HistoryAgentState;
@@ -79,6 +82,8 @@ export class HistoryRecorder {
   private lastFlushAtMs: number | null = null;
   private lastPrunedDate: string | null = null;
   private activeFlush: Promise<void> | null = null;
+  private flushBeganAtMs = 0;
+  private hasSaveFailed = false;
   private closed = false;
   /** Counts the agent changes recorded so far, so a reader knows when to look again. */
   recordedChanges = 0;
@@ -141,6 +146,7 @@ export class HistoryRecorder {
     if (this.closed || this.checkGuard()) return;
     this.observe(input, factories, nowMs);
     this.leaveUnsaved();
+    this.giveUpLostSave(nowMs);
     if (!this.shouldFlush(nowMs)) return;
     this.lastFlushAtMs = nowMs;
     this.spawnFlush(nowMs, cx);
@@ -181,12 +187,26 @@ export class HistoryRecorder {
     return [...this.inFlight, ...this.pendingRecords()];
   }
 
+  /** Says that the last save failed; what it held is kept and tried again. */
+  get saveFailure(): string | undefined {
+    return this.hasSaveFailed ? 'What is recorded now cannot be saved.' : undefined;
+  }
+
   /** Ends the recording. What is not in the files yet stays with the handover. */
   close(): void {
     this.closed = true;
     this.lastAgents.clear();
     this.knownKeyByAddress.clear();
     this.lastBoardHourSig.clear();
+  }
+
+  private giveUpLostSave(nowMs: number): void {
+    if (this.activeFlush === null || nowMs - this.flushBeganAtMs < SAVE_GIVEN_UP_AFTER_MS) return;
+    const lost = this.inFlight;
+    this.activeFlush = null;
+    this.inFlight = [];
+    for (const day of lost) this.keepForLater(day);
+    this.hasSaveFailed = true;
   }
 
   private shouldFlush(nowMs: number): boolean {
@@ -204,20 +224,13 @@ export class HistoryRecorder {
     const snapshots = this.takePendingSnapshots();
     if (snapshots.length === 0) return Promise.resolve();
     this.lastFlushAtMs = nowMs;
+    this.flushBeganAtMs = nowMs;
     this.inFlight = snapshots;
-    const run = (async () => {
-      for (const delta of snapshots) {
-        const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
-        this.inFlight = this.inFlight.filter((record) => record !== delta);
-        if (!res.saved && res.reason !== 'checking') this.keepForLater(delta);
-        this.leaveUnsaved();
-      }
-      const todayKey = formatLocalDateKey(nowMs);
-      if (this.lastPrunedDate !== todayKey) {
-        await pruneOldHistoryFiles(nowMs, this.retentionDays, this.ioDeps);
-        this.lastPrunedDate = todayKey;
-      }
-    })().finally(() => {
+    const run: Promise<void> = this.saveDays(
+      snapshots,
+      nowMs,
+      () => this.activeFlush !== run,
+    ).finally(() => {
       if (this.activeFlush === run) {
         this.activeFlush = null;
         this.inFlight = [];
@@ -225,6 +238,31 @@ export class HistoryRecorder {
     });
     this.activeFlush = run;
     return run;
+  }
+
+  private async saveDays(
+    days: readonly HistoryDayRecord[],
+    nowMs: number,
+    isGivenUp: () => boolean,
+  ): Promise<void> {
+    let hasFailed = false;
+    for (const delta of days) {
+      const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
+      // Its days are with the next save by now, and that one speaks for itself.
+      if (isGivenUp()) return;
+      this.inFlight = this.inFlight.filter((record) => record !== delta);
+      if (!res.saved && res.reason !== 'checking') {
+        hasFailed = true;
+        this.keepForLater(delta);
+      }
+      this.leaveUnsaved();
+    }
+    this.hasSaveFailed = hasFailed;
+    const todayKey = formatLocalDateKey(nowMs);
+    if (this.lastPrunedDate !== todayKey) {
+      await pruneOldHistoryFiles(nowMs, this.retentionDays, this.ioDeps);
+      this.lastPrunedDate = todayKey;
+    }
   }
 
   private observeAgents(input: LiveInput, nowMs: number): void {

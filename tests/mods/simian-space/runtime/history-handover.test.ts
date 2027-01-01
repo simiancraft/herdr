@@ -61,6 +61,9 @@ function harness() {
     settle: async () => {
       while (tasks.length > 0) await tasks.shift();
     },
+    /** The end of the save that began first. */
+    settleFirst: () => tasks.shift(),
+    isHeld: () => gate === null,
     hold: () => {
       const { promise, resolve } = Promise.withResolvers<void>();
       gate = promise;
@@ -160,6 +163,43 @@ test('a save that still runs when the next build takes over is written once', as
   expect(last.recorder.unsavedRecords().flatMap((day) => day.changes)).toMatchObject([
     { atMs: at(35), to: 'working' },
   ]);
+});
+
+test('a save that Herdr ended is given up, said, and made up for', async () => {
+  const space = harness();
+  // Never released: the promise of a script that was ended does not settle.
+  space.hold();
+  const { recorder, look } = space.open();
+  for (let seconds = 0; seconds < 120; seconds += 15) look('working', seconds);
+  expect(recorder.saveFailure).toBeUndefined();
+  look('working', 120);
+  expect(recorder.saveFailure).toBe('What is recorded now cannot be saved.');
+  expect(recorder.unsavedRecords().flatMap((day) => day.spans)).toHaveLength(1);
+  await until(() => recorder.saveFailure === undefined, 'the next save is through');
+  expect((await space.saved()).spans).toEqual([[0, 120]]);
+  expect(recorder.unsavedRecords()).toEqual([]);
+});
+
+test('a save that ends after it was given up says nothing about the next one', async () => {
+  const space = harness();
+  const releaseOld = space.hold();
+  const { recorder, look } = space.open();
+  look('working', 0);
+  await until(space.isHeld, 'the old save waits');
+  for (let seconds = 15; seconds < 120; seconds += 15) look('working', seconds);
+  const releaseNext = space.hold();
+  look('working', 120);
+  releaseOld();
+  await space.settleFirst();
+  expect((await space.saved()).spans).toEqual([[0, 0]]);
+  expect(recorder.saveFailure).toBe('What is recorded now cannot be saved.');
+  expect(recorder.unsavedRecords().flatMap((day) => day.spans)).toHaveLength(1);
+
+  releaseNext();
+  await until(() => recorder.saveFailure === undefined, 'the next save is through');
+  expect((await space.saved()).spans).toEqual([[0, 120]]);
+  expect((await space.saved()).changes).toHaveLength(9);
+  expect(recorder.unsavedRecords()).toEqual([]);
 });
 
 test('leaves alone what another version left, and takes nothing it cannot read', () => {

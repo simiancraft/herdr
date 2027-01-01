@@ -735,7 +735,7 @@ function renderActivityZone(
 ): NativeElement {
   const { activity, handlers } = deps;
   const { inspector } = handlers;
-  const { view, readFailure } = deps.readActivity(activity.state.range);
+  const { view, readFailure, saveFailure } = deps.readActivity(activity.state.range);
   const { narrowWindow, inspectorWidth } = budget;
   return renderActivity({
     t,
@@ -743,6 +743,7 @@ function renderActivityZone(
     state: activity.state,
     view,
     readFailure,
+    saveFailure,
     areRecordsOn: snapshot.usage !== 'off',
     index,
     selection: nav.selection,

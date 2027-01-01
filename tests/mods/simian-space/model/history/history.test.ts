@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import {
   buildAgentFiveMinuteSteps,
   buildFactoryPhaseSeries,
@@ -227,6 +227,65 @@ describe('model/history/record merge, strict parsing, privacy, and 256 KB cap', 
     expect(reparsed).not.toBeNull();
     // Newest change is preserved when oldest are trimmed.
     expect(reparsed?.changes.at(-1)?.turn).toBe(9999);
+  });
+});
+
+describe('a day over its limit', () => {
+  const t0 = localMs(2026, 6, 15, 9, 0);
+  const day = (parts: Partial<HistoryDayRecord>): HistoryDayRecord => ({
+    ...createEmptyDayRecord('2026-06-15'),
+    ...parts,
+  });
+  /** Changes of many agents; the newest ones may take more room than the average. */
+  const changes = (count: number, areNewestLong: boolean): HistoryAgentChange[] =>
+    Array.from({ length: count }, (_, at) => ({
+      atMs: t0 + at * 1_000,
+      agent: { machine: null, terminal: `t${at % 50}`, startMs: 1_760_000_000_000 },
+      from: at % 2 === 0 ? 'working' : 'done',
+      to: at % 2 === 0 ? 'done' : 'working',
+      turn: areNewestLong && at > count * 0.6 ? 1_000_000_000 + at : at % 9,
+    }));
+  const spans = [{ startMs: t0, endMs: t0 + 12_000_000 }];
+  const boardHours = Array.from({ length: 9_000 }, (_, at) => ({
+    boardKey: historyBoardKey(`factory:demo/board-${at}`),
+    hourMs: localHourStartMs(t0),
+    recordedAtMs: t0 + at,
+    phases: new Map([['work', at]]),
+  }));
+  const talks = Array.from({ length: 9_000 }, (_, at) => ({
+    atMs: t0 + at * 1_000,
+    from: 't2',
+    to: 't10',
+  }));
+
+  test.each([
+    ['changes', day({ spans, changes: changes(12_000, false) })],
+    ['changes, the newest the longest', day({ spans, changes: changes(12_000, true) })],
+    ['talks', day({ spans, changes: changes(200, false), talks })],
+    ['boards', day({ spans, changes: changes(200, false), boardHours })],
+  ])('is cut by its sizes, and written out only a few times: %s', (_name, record) => {
+    const write = spyOn(JSON, 'stringify');
+    const cut = serializeDayRecordBounded(record);
+    const timesWritten = write.mock.calls.length;
+    write.mockRestore();
+    expect(timesWritten).toBeLessThanOrEqual(5);
+    expect(cut.trimmed).toBe(true);
+    expect(cut.bytes).toBeLessThanOrEqual(HISTORY_MAX_BYTES_PER_DAY);
+    expect(cut.bytes).toBeGreaterThan(HISTORY_MAX_BYTES_PER_DAY * 0.8);
+  });
+
+  test('has room for the next saves after a cut, and keeps its newest changes', () => {
+    const cut = parseDayJsonText(
+      serializeDayRecordBounded(day({ spans, changes: changes(12_000, true) })).text,
+    );
+    if (cut === null) throw new Error('the cut day cannot be read');
+    expect(cut.changes.at(-1)?.atMs).toBe(t0 + 11_999_000);
+    const more = changes(500, true).map((change) => ({
+      ...change,
+      atMs: change.atMs + 12_000_000,
+    }));
+    const next = mergeDayRecords(cut, day({ changes: more }));
+    expect(serializeDayRecordBounded(next).trimmed).toBe(false);
   });
 });
 
