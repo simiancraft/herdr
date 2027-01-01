@@ -19,7 +19,8 @@ import { SPACE } from '../../ui/tokens.ts';
 import { renderSystemDemoDock } from './dock/index.ts';
 import { renderShuttleLink } from './dock/shuttle.ts';
 import { renderDirectories } from './parts/directories-panel.ts';
-import { planetCenterInCard, renderPeerColumn } from './parts/peer-card.ts';
+import { helperLinkLines } from './parts/helper-links.ts';
+import { peerCardRoom, planetCenterInCard, renderPeerColumn } from './parts/peer-card.ts';
 import { renderSystemButtons } from './parts/system-cue.ts';
 import type { UniverseCanvasProps } from './types.ts';
 
@@ -203,11 +204,16 @@ function planetCards(
 ): (peer: Body, idx: number, isSeen: boolean) => NativeElement {
   const { t, index, selection, scan, reducedMotion, nowMs, handlers } = props;
   const reserveModelSlot = shouldReservePlanetModelSlot(peers, scan);
-  const reserveAlert = peers.some(
-    (peer) =>
-      summarizeHelpersBelow(peer.id, index).blocked.length ||
-      index.attention.failed.some((m) => m.id !== peer.id && m.rootPlanetId === peer.id),
-  );
+  const helpersOf = (peer: Body) => ({
+    alerts: summarizeHelpersBelow(peer.id, index).blocked.filter(
+      (m) => !isHostUnavailable(m, index),
+    ),
+    failed: index.attention.failed.filter(
+      (m) => m.rootPlanetId === peer.id && m.id !== peer.id && !isHostUnavailable(m, index),
+    ),
+  });
+  const room = peerCardRoom(layout);
+  const alertLines = Math.max(0, ...peers.map((peer) => helperLinkLines(helpersOf(peer), room)));
   const { pictures } = props;
   const seen = pictures?.within?.(inSight) ?? pictures;
   // The planet of a card that only stands ready beside the view rests.
@@ -231,7 +237,7 @@ function planetCards(
       lineStyle: props.systemScene?.styles.get(peer.id),
       facts: props.systemScene?.facts(peer),
       reserveModelSlot,
-      reserveAlert,
+      alertLines,
       selected,
       selectedMoonId,
       scan,
@@ -241,10 +247,7 @@ function planetCards(
       totalMoons: helperSubtree.total,
       directMoons: helperSubtree.direct,
       blockedMoons: helperSubtree.blocked,
-      alerts: helperSubtree.blocked.filter((m) => !isHostUnavailable(m, index)),
-      failed: index.attention.failed.filter(
-        (m) => m.rootPlanetId === peer.id && m.id !== peer.id && !isHostUnavailable(m, index),
-      ),
+      ...helpersOf(peer),
       blockedMoonsLastKnown: areAllHostsUnavailable(helperSubtree.blocked, index),
       hasWaiting,
       hostUnavailable: isHostUnavailable(peer, index),

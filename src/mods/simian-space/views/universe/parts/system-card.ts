@@ -6,6 +6,7 @@ import { type OrbitalSlot, orbitalRing } from '../../../bodies/orbital.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
 import { ART, ICONS, planetThumbPath } from '../../../model/assets.ts';
 import { formatMachineNeedsYouRow, formatSystemWorkingPill } from '../../../model/format/fleet.ts';
+import { breakName, charsPerLine } from '../../../model/format/lines.ts';
 import { ROLE_ICON } from '../../../model/presentation.ts';
 import {
   isHostUnavailable,
@@ -29,9 +30,12 @@ import {
   type UiTokens,
 } from '../../../ui/tokens.ts';
 import type { UniverseCanvasProps } from '../types.ts';
-import { drillButton, requestMark } from './action-controls.ts';
+import { drillButton, drillButtonRoom, requestMark } from './action-controls.ts';
 
 const SYSTEM_CARD_W = 264;
+const SYSTEM_CARD_ROOM_PX = SYSTEM_CARD_W - 2 * SPACE.s10 - 2 * RULE.hairline;
+const SYSTEM_NAME_LINES = 2;
+const SYSTEM_NAME_LINE_H = 27;
 const SYSTEM_ORBIT_FRAME_PX = 118;
 const SYSTEM_ORBIT_TRACK_PX = 86;
 const SYSTEM_ORBIT_CENTER_OFFSET_PX = 50;
@@ -39,8 +43,17 @@ const SYSTEM_ORBIT_RADIUS_PX = 43;
 const SYSTEM_ORBIT_BASE_ANGLE = -0.64;
 const SYSTEM_ORBIT_SAMPLE_CAP = 9;
 
+/** Lines that the longest of the names takes, so that all cards of a page are equally high. */
+export function systemNameLines(systems: readonly System[]): number {
+  return Math.max(1, ...systems.map((sys) => nameOnCard(sys.name).split('\n').length));
+}
+
 /** Renders a Galaxy-scale system summary card with its orbital star disc and planet counts. */
-export function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): NativeElement {
+export function renderSystemSummaryCard(
+  props: UniverseCanvasProps,
+  sys: System,
+  nameLines = 1,
+): NativeElement {
   const { selection, handlers, t, scan, index } = props;
   const selected = selection.kind === 'system' && selection.systemId === sys.id;
   const sysAttentionSummary = summarizeSystemAttentionUnavailable(sys);
@@ -53,6 +66,8 @@ export function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System)
     lastKnown: sys.lastKnownWorkingCount,
   });
   const zoom = (cx: Context) => handlers.onZoomSystem(sys.id, cx);
+  const name = nameOnCard(sys.name);
+  const what = 'System';
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const selectedBodyId = selection.kind === 'body' ? selection.bodyId : null;
   const { shown: orbitSample } = sampleBodiesWithCap(
@@ -78,8 +93,11 @@ export function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System)
         .font_family(HEADING_FONT)
         .text_size(TEXT_SIZE.title)
         .text_color(t.text)
-        .truncate()
-        .child(sys.name),
+        .when(nameLines > 1, (el) =>
+          el.line_height(`${SYSTEM_NAME_LINE_H}px`).h(nameLines * SYSTEM_NAME_LINE_H),
+        )
+        .when(name.includes('…'), (el) => el.tooltip(sys.name))
+        .child(name),
       renderSystemCardSubline(t, sys),
       h_flex()
         .items_center()
@@ -94,17 +112,19 @@ export function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System)
         .border_color(t.hairline)
         .child(
           sys.attentionCount
-            ? requestMark(
-                t,
-                sys.attentionCount,
-                sysAttentionSummary.allUnavailable,
-                sysAttentionTooltip !== null
-                  ? { id: `sys-req-${sys.id}`, tooltip: sysAttentionTooltip }
-                  : undefined,
-              )
+            ? div()
+                .py(SPACE.s3)
+                .child(
+                  requestMark(t, sys.attentionCount, sysAttentionSummary.allUnavailable, {
+                    room: SYSTEM_CARD_ROOM_PX - drillButtonRoom(what),
+                    ...(sysAttentionTooltip !== null
+                      ? { id: `sys-req-${sys.id}`, tooltip: sysAttentionTooltip }
+                      : {}),
+                  }),
+                )
             : div(),
         )
-        .child(drillButton(t, `zoom-${sys.id}`, 'System', 'Open system', zoom)),
+        .child(drillButton(t, `zoom-${sys.id}`, what, 'Open system', zoom)),
     ],
   });
 }
@@ -143,6 +163,10 @@ export function renderRemoteHelpersCard(
         ),
     ],
   });
+}
+
+function nameOnCard(name: string): string {
+  return breakName(name, charsPerLine(SYSTEM_CARD_ROOM_PX, TEXT_SIZE.title), SYSTEM_NAME_LINES);
 }
 
 function renderSystemCardSubline(t: UiTokens, sys: System): NativeElement {

@@ -131,11 +131,11 @@ function hashRecordedTree(root: unknown): string {
 const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   [
     'Live narrow Universe workspace (870x535)',
-    '81ef9d934567bae94b685b4fe0da567bfd97afaeb10a09a11f3278eaf4844140',
+    '34d7cffa3e15c0eee948ae9141d6be1922d4ffc8a4a5805d9430dd0168794055',
   ],
   [
     'Live narrow Galaxy workspace (870x535)',
-    '72bbe90ada9b93a0f5f2f9c4714ac91f7a98ed312beac13c82ff8906993593b2',
+    'dd6b372085ed0efc638e8409dbe5a4b1f7c3c7470ddc01394ba0fc87f02fefa4',
   ],
   [
     'Live narrow System workspace (870x535)',
@@ -155,7 +155,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
-    '75a5587391385f50a0cc654aaba3db9f47c780d7ab224fc460d2a4f878926487',
+    '3e2546b8ca6f86f2113f3551fba5fb96c72b9aa8e1b4a6830255ede8590f22a7',
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',

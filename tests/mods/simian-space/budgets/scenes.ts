@@ -95,9 +95,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     name: 'Live narrow Universe workspace (870x535)',
     scene:
       '4 machines, 12 systems, 48 agents (36 planets + 12 moons), full shell + Universe canvas',
-    measuredElements: 290,
+    measuredElements: 286,
     ceilingElements: 303,
-    measuredHostCalls: 1874,
+    measuredHostCalls: 1878,
     ceilingHostCalls: 1879,
     virtualViewport: null,
     render: () => renderLiveWorkspace('all', null),
@@ -105,9 +105,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow Galaxy workspace (870x535)',
     scene: 'Local machine zoomed to system cards (system-card-*), full shell + Galaxy canvas',
-    measuredElements: 218,
+    measuredElements: 219,
     ceilingElements: 226,
-    measuredHostCalls: 1329,
+    measuredHostCalls: 1334,
     ceilingHostCalls: 1379,
     virtualViewport: null,
     render: () => renderLiveWorkspace('galaxy', null),
@@ -169,7 +169,7 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     scene: 'Demo System canvas with dock & shuttles plus Exchange and Workstation inspectors',
     measuredElements: 307,
     ceilingElements: 325,
-    measuredHostCalls: 1908,
+    measuredHostCalls: 1914,
     ceilingHostCalls: 2008,
     virtualViewport: null,
     render: () =>

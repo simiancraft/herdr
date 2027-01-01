@@ -9,6 +9,8 @@ import {
   formatConnection,
   formatMachineNeedsYouRow,
 } from '../../../model/format/fleet.ts';
+import { formatCountNoun } from '../../../model/format/grammar.ts';
+import { breakAtDots, breakName, charsPerLine } from '../../../model/format/lines.ts';
 import {
   summarizeMachineAttentionUnavailable,
   summarizeSystemAttentionUnavailable,
@@ -20,9 +22,18 @@ import { disclosureToggle } from '../../../ui/disclosure.ts';
 import { iconWord } from '../../../ui/icon-word.ts';
 import { labelValue } from '../../../ui/label-value.ts';
 import { listItem } from '../../../ui/list-item.ts';
-import { CONTROL, OPACITY, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import {
+  CONTROL,
+  ICON_SIZE,
+  OPACITY,
+  RULE,
+  SPACE,
+  TEXT_SIZE,
+  textWidth,
+  type UiTokens,
+} from '../../../ui/tokens.ts';
 import type { UniverseCanvasProps, UniverseViewHandlers } from '../types.ts';
-import { drillButton, requestMark } from './action-controls.ts';
+import { drillButton, drillButtonRoom, requestMark } from './action-controls.ts';
 
 const MAX_MACHINE_COLUMNS = 4;
 const PREVIEW_SYSTEM_LIMIT = 3;
@@ -32,6 +43,9 @@ const MACHINE_DISC_MIN_AVAIL_PX = 176;
 const MACHINE_DISC_MAX_PX = 350;
 const MACHINE_DISC_FALLBACK_PX = 240;
 const MACHINE_CARD_EXTRA_W_PX = 38;
+/** The card's edges, so what is left of its width for the content. */
+const MACHINE_CARD_EDGES_PX = 2 * SPACE.s10 + 2 * RULE.hairline;
+const MACHINE_NAME_LINES = 3;
 const MACHINE_CAPTION_MIN_H_PX = 24;
 const MACHINE_PREVIEW_LIST_H_PX = 90;
 
@@ -71,6 +85,12 @@ export function renderMachineCard(
     available >= MACHINE_DISC_MIN_AVAIL_PX
       ? Math.min(MACHINE_DISC_MAX_PX, available)
       : MACHINE_DISC_FALLBACK_PX;
+  const room = side + MACHINE_CARD_EXTRA_W_PX - MACHINE_CARD_EDGES_PX;
+  const name = breakName(
+    machine.displayName,
+    charsPerLine(room, TEXT_SIZE.display),
+    MACHINE_NAME_LINES,
+  );
 
   return card(t, {
     id: `machine-card-${machine.id}`,
@@ -90,12 +110,13 @@ export function renderMachineCard(
     onClick: (cx, event) => handlers.onClickMachine(machine.id, event.click_count, cx),
     itemZones: [
       div()
-        .max_w(side)
-        .truncate()
+        .max_w(room)
+        .text_center()
         .font_family(HEADING_FONT)
         .text_size(TEXT_SIZE.display)
         .text_color(t.text)
-        .child(machine.displayName),
+        .when(name.includes('…'), (el) => el.tooltip(machine.displayName))
+        .child(name),
       renderMachineCaptionRow(
         t,
         machine,
@@ -103,6 +124,7 @@ export function renderMachineCard(
         attentionSummary.allUnavailable,
         attentionTooltip,
         failed,
+        room,
       ),
       galaxyBody(t, {
         diameter: side,
@@ -123,8 +145,9 @@ export function renderMachineCard(
         remoteHelpers.length,
         zoom,
         handlers,
+        room,
       ),
-      renderMachineFooter(t, machine, systems.length, zoom),
+      renderMachineFooter(t, machine, systems.length, zoom, room),
     ],
   });
 }
@@ -136,6 +159,7 @@ function renderMachineCaptionRow(
   allUnavailable: boolean,
   attentionTooltip: string | null,
   failed: number,
+  room: number,
 ): NativeElement {
   return h_flex()
     .w_full()
@@ -151,6 +175,7 @@ function renderMachineCaptionRow(
       el.child(
         requestMark(t, machine.attentionCount, allUnavailable, {
           failed,
+          room,
           ...(attentionTooltip !== null
             ? { id: `machine-req-${machine.id}`, tooltip: attentionTooltip }
             : {}),
@@ -210,16 +235,17 @@ function renderMachinePreviewList(
   remoteHelperCount: number,
   zoom: (cx: Context) => void,
   handlers: UniverseViewHandlers,
+  room: number,
 ): NativeElement {
   return v_flex()
     .w_full()
-    .h(MACHINE_PREVIEW_LIST_H_PX)
+    .min_h(MACHINE_PREVIEW_LIST_H_PX)
     .gap(SPACE.s1)
     .mt(SPACE.s8)
     .children(
       previewSystems.length > 0
         ? previewSystems.map((sys) =>
-            renderSystemPreviewRow(t, sys, handlers, failures.get(sys.id) ?? 0),
+            renderSystemPreviewRow(t, sys, handlers, failures.get(sys.id) ?? 0, room),
           )
         : remoteHelperCount > 0
           ? [renderRemotePreviewRow(t, machine.id, remoteHelperCount, zoom)]
@@ -252,42 +278,62 @@ function renderSystemPreviewRow(
   sys: System,
   handlers: UniverseViewHandlers,
   failed: number,
+  cardRoom: number,
 ): NativeElement {
   const attentionSummary = summarizeSystemAttentionUnavailable(sys);
   const attentionTooltip = formatMachineNeedsYouRow(sys.attentionCount, attentionSummary).tooltip;
-  const attention = attentionWords(sys.attentionCount, attentionSummary.allUnavailable, {
-    compact: true,
-    failed,
-  });
+  const attention = attentionWords(sys.attentionCount, attentionSummary.allUnavailable, { failed });
+  const planets = formatCountNoun(sys.planetIds.length, 'planet', 'planets');
+  const room = cardRoom - 2 * SPACE.s7;
+  const badgeRoom = room - SPACE.s7 - textWidth(planets, TEXT_SIZE.body);
+  const badgeWidth = (text: string) => ICON_SIZE.sm + SPACE.s4 + textWidth(text, TEXT_SIZE.body);
+  const nameWidth = textWidth(sys.name, TEXT_SIZE.lead);
+  const beside = attention === null ? 0 : badgeWidth(attention.text) + SPACE.s7;
+  // Where the row does not hold all of it, the name has the first line to itself.
+  const isStacked = nameWidth + beside > badgeRoom;
   let attentionBadge: NativeElement | null = null;
   if (attention !== null) {
-    attentionBadge = div()
-      .flex_none()
-      .text_size(TEXT_SIZE.body)
-      .child(
-        iconWord({
-          icon: attention.icon,
-          word: attention.text,
-          color: sys.attentionCount ? t.blocked : t.error,
-        }),
-      );
+    const color = sys.attentionCount ? t.blocked : t.error;
+    const words = breakAtDots(
+      attention.text,
+      (line) => !isStacked || badgeWidth(line) <= badgeRoom,
+    );
+    attentionBadge = iconWord({
+      icon: attention.icon,
+      word: div().text_color(color).child(words),
+      color,
+    }).flex_none();
     if (attentionTooltip !== null) {
       attentionBadge.id(`m-sys-req-${sys.id}`).tooltip(attentionTooltip);
     }
   }
+  const name = div().truncate().text_size(TEXT_SIZE.lead).child(sys.name);
+  if (nameWidth > room) name.tooltip(sys.name);
+  const planetCount = div().flex_none().text_color(t.textMuted).child(planets);
 
   return listItem(t, {
     id: `m-sys-${sys.id}`,
     kind: 'strip',
     surface: 'panel',
-    height: CONTROL.rowCompactH,
-    textSize: TEXT_SIZE.lead,
+    height: isStacked ? undefined : CONTROL.rowCompactH,
+    textSize: TEXT_SIZE.body,
     textTone: 'primary',
     hoverTextTone: 'accent',
     onClick: (cx) => handlers.onZoomSystem(sys.id, cx),
-    titleZone: div().flex_1().min_w(SPACE.s0).truncate().child(sys.name),
-    metaZone: attentionBadge,
-    cellZones: [div().flex_none().text_color(t.textMuted).child(String(sys.planetIds.length))],
+    titleZone: isStacked
+      ? v_flex()
+          .flex_1()
+          .min_w(SPACE.s0)
+          .py(SPACE.s5)
+          .child(name)
+          .child(
+            attentionBadge === null
+              ? h_flex().justify_end().child(planetCount)
+              : h_flex().justify_between().child(attentionBadge).child(planetCount),
+          )
+      : name.flex_1().min_w(SPACE.s0),
+    metaZone: isStacked ? null : attentionBadge,
+    cellZones: isStacked ? [] : [planetCount],
   });
 }
 
@@ -296,10 +342,13 @@ function renderMachineFooter(
   machine: Machine,
   systemCount: number,
   zoom: (cx: Context) => void,
+  cardRoom: number,
 ): NativeElement {
+  const what = 'Machine';
+  const room = cardRoom - drillButtonRoom(what);
   return h_flex()
     .w_full()
-    .h(CONTROL.actionButtonIconH)
+    .min_h(CONTROL.actionButtonIconH)
     .justify_between()
     .items_center()
     .border_t(RULE.hairline)
@@ -315,9 +364,15 @@ function renderMachineFooter(
             onToggle: zoom,
           })
         : div()
+            .py(SPACE.s5)
             .text_size(TEXT_SIZE.body)
             .text_color(t.textMuted)
-            .child(machine.gpuUtilization ?? ''),
+            .child(
+              breakAtDots(
+                machine.gpuUtilization ?? '',
+                (line) => textWidth(line, TEXT_SIZE.body) <= room,
+              ),
+            ),
     )
-    .child(drillButton(t, `zoom-${machine.id}`, 'Machine', 'View machine', zoom));
+    .child(drillButton(t, `zoom-${machine.id}`, what, 'View machine', zoom));
 }

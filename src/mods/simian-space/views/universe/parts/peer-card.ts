@@ -19,6 +19,7 @@ import { button } from '../../../ui/button.ts';
 import { type CardTone, card } from '../../../ui/card.ts';
 import { ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import type { UniverseViewHandlers } from '../types.ts';
+import { renderHelperLinks } from './helper-links.ts';
 import { seriesMark } from './series-mark.ts';
 import { renderStateBadge } from './state-badge.ts';
 
@@ -61,7 +62,8 @@ export interface PeerColumnOptions
   reserveModelSlot: boolean;
   blockedMoons: readonly Body[];
   blockedMoonsLastKnown: boolean;
-  reserveAlert?: boolean;
+  /** Lines that the links to its helpers take on the card of the row that needs most. */
+  alertLines?: number;
   alerts?: readonly Body[];
   failed?: readonly Body[];
   hasWaiting: boolean;
@@ -88,6 +90,14 @@ export function planetCenterInCard(
   return top + header + PLATE_REST_H + frameSize / 2;
 }
 
+/** What is left of a card's width for its content. */
+export function peerCardRoom({
+  cardWidth,
+  compactCard,
+}: Pick<PeerColumnOptions, 'cardWidth' | 'compactCard'>): number {
+  return cardWidth - 2 * (compactCard ? SPACE.s10 : SPACE.s12) - 2 * RULE.hairline;
+}
+
 /** Renders one System-scale planet column with header, metrics plate, planet body, task, and footer. */
 export function renderPeerColumn(
   t: UiTokens,
@@ -102,7 +112,7 @@ export function renderPeerColumn(
       : 'transparent';
 
   const cardText = planetCardPresentation(planet);
-  const room = opts.cardWidth - 2 * (opts.compactCard ? SPACE.s10 : SPACE.s12) - 2 * RULE.hairline;
+  const room = peerCardRoom(opts);
 
   return card(t, {
     id: `peer-col-${planet.id}`,
@@ -144,17 +154,8 @@ export function renderPeerColumn(
             selectedMoonId: opts.selectedMoonId,
             onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx),
           }),
-      ...(opts.reserveAlert
-        ? [
-            h_flex()
-              .w_full()
-              .h(32)
-              .justify_center()
-              .items_center()
-              .children(
-                helperLinks(t, planet, opts.alerts ?? [], opts.failed ?? [], opts.handlers),
-              ),
-          ]
+      ...(opts.alertLines
+        ? [renderHelperLinks(t, planet, opts, { room, lines: opts.alertLines }, opts.handlers)]
         : []),
       renderPeerTaskPreview(t, planet, room),
       ...(opts.facts ? [renderPeerFacts(t, planet, opts.facts, room)] : []),
@@ -164,37 +165,6 @@ export function renderPeerColumn(
       ).child(renderZoomButton(t, planet, room >= WORDED_ACTIONS_W, opts.handlers)),
     ],
   });
-}
-
-function helperLinks(
-  t: UiTokens,
-  parent: Body,
-  requests: readonly Body[],
-  failures: readonly Body[],
-  handlers: UniverseViewHandlers,
-) {
-  const items: NativeElement[] = [];
-  for (const group of [requests, failures]) {
-    const first = group[0];
-    if (!first) continue;
-    const asks = group === requests;
-    const label = group.length === 1 ? first.label : `${group.length} helpers`;
-    items.push(
-      button(t, {
-        id: `helper-${parent.id}-${first.id}`,
-        icon: asks ? ICONS.attention : ICONS.failed,
-        label: asks ? `${label} ${group.length === 1 ? 'needs' : 'need'} you` : `${label} failed`,
-        tone: asks ? 'attention' : 'danger',
-        size: 'sm',
-        tooltip: group.map((m) => m.label).join(', '),
-        onClick: (cx) => {
-          cx.stop_propagation();
-          handlers.onSelectPlanet(first.id, cx);
-        },
-      }),
-    );
-  }
-  return items;
 }
 
 function renderPeerMetricsPlate(
