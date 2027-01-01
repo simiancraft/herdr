@@ -380,6 +380,8 @@ describe('Factory canvas behavioral tests', () => {
     expect(collectText(root.childNodes[pauseIdx] as RecordedNode).join(' ')).toContain(
       'Recorded station placements preserved',
     );
+    const icons = findNodes(root.childNodes[pauseIdx] as RecordedNode, (n) => n.kind === 'svg');
+    expect(icons.map((icon) => icon.srcPath)).toEqual(['mods/simian-space/idle.svg']);
     expect(pausedFac.stations.find((s) => s.id === 'A1')?.cardIds).toEqual(['PVTI_p']);
   });
 

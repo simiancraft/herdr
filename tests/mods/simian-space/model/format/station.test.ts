@@ -19,13 +19,13 @@ import {
 
 describe('formatPauseBanner', () => {
   test('returns plain LINE PAUSED with no invented reason when reason is null or blank', () => {
-    expect(formatPauseBanner(null)).toBe('⏸ LINE PAUSED');
-    expect(formatPauseBanner('')).toBe('⏸ LINE PAUSED');
-    expect(formatPauseBanner('   ')).toBe('⏸ LINE PAUSED');
+    expect(formatPauseBanner(null)).toBe('LINE PAUSED');
+    expect(formatPauseBanner('')).toBe('LINE PAUSED');
+    expect(formatPauseBanner('   ')).toBe('LINE PAUSED');
   });
 
   test('appends trimmed reason when supplied', () => {
-    expect(formatPauseBanner('  Deploy freeze  ')).toBe('⏸ LINE PAUSED · Deploy freeze');
+    expect(formatPauseBanner('  Deploy freeze  ')).toBe('LINE PAUSED · Deploy freeze');
   });
 });
 

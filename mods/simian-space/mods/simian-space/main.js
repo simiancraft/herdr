@@ -47683,9 +47683,9 @@ function formatStationMetricCells(metrics) {
   return cells2;
 }
 function formatPauseBanner(reason) {
-  if (reason === null) return "⏸ LINE PAUSED";
+  if (reason === null) return "LINE PAUSED";
   const trimmed = reason.trim();
-  return trimmed.length > 0 ? `⏸ LINE PAUSED · ${trimmed}` : "⏸ LINE PAUSED";
+  return trimmed.length > 0 ? `LINE PAUSED · ${trimmed}` : "LINE PAUSED";
 }
 function formatPresenceNote(presence) {
   switch (presence) {
@@ -55391,7 +55391,11 @@ function renderPauseBanner(t, factory) {
   return alert2(t, {
     tone: "slate",
     variant: "card",
-    titleZone: div66().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.paused).child(formatPauseBanner(factory.pauseReason)),
+    titleZone: iconWord({
+      icon: ICONS.idle,
+      word: formatPauseBanner(factory.pauseReason),
+      color: t.paused
+    }).text_size(TEXT_SIZE.bodyLg).font_semibold(),
     actionZone: div66().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child("Recorded station placements preserved")
   });
 }
@@ -78002,7 +78006,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "5417cc4a2f52b5a0" : "source";
+var BUILD_MARK = true ? "00e61d8d3ebd551b" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

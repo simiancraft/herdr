@@ -274,11 +274,13 @@ function renderPauseBanner(t: UiTokens, factory: Factory): NativeElement | null 
   return alert(t, {
     tone: 'slate',
     variant: 'card',
-    titleZone: div()
+    titleZone: iconWord({
+      icon: ICONS.idle,
+      word: formatPauseBanner(factory.pauseReason),
+      color: t.paused,
+    })
       .text_size(TEXT_SIZE.bodyLg)
-      .font_semibold()
-      .text_color(t.paused)
-      .child(formatPauseBanner(factory.pauseReason)),
+      .font_semibold(),
     actionZone: div()
       .text_size(TEXT_SIZE.compact)
       .text_color(t.textMuted)

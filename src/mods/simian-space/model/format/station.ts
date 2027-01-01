@@ -118,9 +118,9 @@ export function formatStationMetricCells(
 
 /** Formats a factory pause banner without inventing a reason when none is reported. */
 export function formatPauseBanner(reason: string | null): string {
-  if (reason === null) return '⏸ LINE PAUSED';
+  if (reason === null) return 'LINE PAUSED';
   const trimmed = reason.trim();
-  return trimmed.length > 0 ? `⏸ LINE PAUSED · ${trimmed}` : '⏸ LINE PAUSED';
+  return trimmed.length > 0 ? `LINE PAUSED · ${trimmed}` : 'LINE PAUSED';
 }
 
 /**
