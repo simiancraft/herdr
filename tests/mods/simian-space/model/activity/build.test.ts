@@ -358,7 +358,8 @@ describe('activity', () => {
   test('50 agents, 14 days, and 1,500 changes a day take well under 16 ms per call', () => {
     const big = largeInput();
     expect(buildActivity(big).agentLanes).toHaveLength(50);
-    expect(fastestMs(16, () => buildActivity(big))).toBeLessThan(16);
+    // Three suites side by side slow this work down for seconds at a time.
+    expect(fastestMs(16, () => buildActivity(big), 10_000)).toBeLessThan(16);
   }, 30_000);
 });
 

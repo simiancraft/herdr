@@ -41,7 +41,7 @@ import {
   resetHerdrMock,
   scrollMock,
 } from '../../kit-standin.ts';
-import { drawnComponents } from '../../settle.ts';
+import { drawnComponents, until } from '../../settle.ts';
 
 await installKitStandin();
 
@@ -61,6 +61,18 @@ function clickNode(root: RecordedNode, id: string, cx = makeFakeContext()): void
   const node = findById(root, id);
   expect(node, `expected clickable node #${id}`).not.toBeNull();
   node?.onClick?.({ click_count: 1 }, cx);
+}
+
+/** What Settings > Data says about the agents that report, or nothing on another page. */
+function coverageText(view: SimianSpaceInstance): string {
+  const node = findById(view.render(), 'settings-data-coverage');
+  return node === null ? '' : collectText(node).join(' ');
+}
+
+/** Whether the file with the switch for agent usage says `isEnabled`. */
+function isUsageSaved(files: ReadonlyMap<string, string>, isEnabled: boolean): boolean {
+  const text = files.get('/virtual-home/data/simian-space/agent-usage.json') ?? '';
+  return text.includes(`"enabled":${isEnabled}`);
 }
 
 afterEach(() => {
@@ -377,8 +389,11 @@ describe('Settings screen and sections', () => {
     const view = new SimianSpace();
     view.init({}, cx);
     try {
-      // Flush initial config check (off by default).
-      await new Promise((r) => setTimeout(r, 20));
+      // Nothing is saved yet, so the reading is off.
+      await until(
+        () => findById(view.render(), 'agents-usage-off-link') !== null,
+        'the reading is known to be off',
+      );
       let root = view.render();
 
       // 1. Agents tab shows the clickable "Read session records" line above the list,
@@ -419,7 +434,11 @@ describe('Settings screen and sections', () => {
 
       // 3. Click the kit switch to enable live token and context reading.
       clickNode(root, AGENT_USAGE_SWITCH_ID, cx);
-      await new Promise((r) => setTimeout(r, 30));
+      await until(
+        () =>
+          isUsageSaved(files, true) && coverageText(view).includes('1 reporting · 1 not reporting'),
+        'the switch is saved, and one of two agents reports',
+      );
       root = view.render();
       expect(files.get('/virtual-home/data/simian-space/agent-usage.json')).toContain(
         '"enabled":true',
@@ -457,7 +476,12 @@ describe('Settings screen and sections', () => {
       }
       expect(landedOnSwitch).toBe(true);
       root.onKeyDown?.({ key: 'enter', is_held: false }, cx);
-      await new Promise((r) => setTimeout(r, 20));
+      await until(
+        () =>
+          isUsageSaved(files, false) &&
+          coverageText(view).includes('Off · 0 of 2 agents reporting'),
+        'the switch is saved, and the reading is off again',
+      );
       root = view.render();
       expect(files.get('/virtual-home/data/simian-space/agent-usage.json')).toContain(
         '"enabled":false',
@@ -560,13 +584,21 @@ describe('Settings screen and sections', () => {
     const view = new SimianSpace();
     view.init({}, cx);
     try {
-      await new Promise((r) => setTimeout(r, 20));
+      await until(
+        () => coverageText(view).includes('Off · 0 of 1 agent reporting'),
+        'the reading is known to be off',
+      );
       let root = view.render();
       expect(findById(root, 'settings-data-save-error')).toBeNull();
 
       // 1. Switch On while write fails -> shows exact message + Try again, and reading applies in this window.
       clickNode(root, AGENT_USAGE_SWITCH_ID, cx);
-      await new Promise((r) => setTimeout(r, 30));
+      await until(
+        () =>
+          findById(view.render(), 'settings-data-save-error') !== null &&
+          coverageText(view).includes('1 reporting · 0 not reporting'),
+        'the notice is there, and the agent reports',
+      );
       root = view.render();
       const errBanner = findById(root, 'settings-data-save-error');
       expect(errBanner).not.toBeNull();
@@ -581,7 +613,11 @@ describe('Settings screen and sections', () => {
       // 2. Allow write and click Try again -> saves enabled: true and removes the notice.
       failWrites = false;
       clickNode(root, AGENT_USAGE_RETRY_SAVE_ID, cx);
-      await new Promise((r) => setTimeout(r, 30));
+      await until(
+        () =>
+          isUsageSaved(files, true) && findById(view.render(), 'settings-data-save-error') === null,
+        'the switch is saved, and the notice is gone',
+      );
       root = view.render();
       expect(findById(root, 'settings-data-save-error')).toBeNull();
       expect(findById(root, AGENT_USAGE_RETRY_SAVE_ID)).toBeNull();
@@ -592,7 +628,10 @@ describe('Settings screen and sections', () => {
       // 3. Switch Off while write fails -> shows notice + Try again, stays Off in window, and clears when saved.
       failWrites = true;
       clickNode(root, AGENT_USAGE_SWITCH_ID, cx);
-      await new Promise((r) => setTimeout(r, 30));
+      await until(
+        () => findById(view.render(), 'settings-data-save-error') !== null,
+        'the notice is there after a failed save',
+      );
       root = view.render();
       expect(findById(root, 'settings-data-save-error')).not.toBeNull();
       expect(
@@ -601,7 +640,12 @@ describe('Settings screen and sections', () => {
 
       failWrites = false;
       clickNode(root, AGENT_USAGE_RETRY_SAVE_ID, cx);
-      await new Promise((r) => setTimeout(r, 30));
+      await until(
+        () =>
+          isUsageSaved(files, false) &&
+          findById(view.render(), 'settings-data-save-error') === null,
+        'the switch is saved, and the notice is gone',
+      );
       root = view.render();
       expect(findById(root, 'settings-data-save-error')).toBeNull();
       expect(files.get('/virtual-home/data/simian-space/agent-usage.json')).toContain(
