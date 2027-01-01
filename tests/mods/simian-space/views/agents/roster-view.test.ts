@@ -126,12 +126,18 @@ test('tiles and list switch independently of sorting, retain provider marks, and
             : renderAgentStrip(props),
     });
   const compact = () => renderAgentsTab({ ...props, canvasWidth: 420 });
+  let broughtBack = 0;
+  state.onSortPressed = () => {
+    broughtBack += 1;
+  };
   findById(compact(), 'agents-sort-next-trigger')?.onClick?.({ click_count: 1 }, cx);
   expect(state.sortCursor).toBe('priority');
+  expect(broughtBack).toBe(1);
   expect(state.order).toBe('priority');
   findById(compact(), 'agents-sort-next-menu-item-provider')?.onClick?.({ click_count: 1 }, cx);
   expect(state.order as string).toBe('provider');
   expect(state.sortCursor).toBeNull();
+  expect(broughtBack).toBe(2);
   state.sort('priority');
   state.activate('next', null);
   state.sortKey('down', null);

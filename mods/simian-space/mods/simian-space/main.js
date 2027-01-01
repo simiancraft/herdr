@@ -42343,6 +42343,7 @@ function rosterControls(t, view, width, handle, focused, enabled, first, reduced
             open: view.sortCursor !== null,
             onOpenChange: (open) => {
               view.sortCursor = open ? view.order : null;
+              view.onSortPressed?.();
             },
             items: orderKeys(enabled).map((key) => ({
               id: key,
@@ -43412,6 +43413,11 @@ var AgentRosterView = class {
     return data;
   }
   sortCursor = null;
+  /**
+   * Called when a press opened or closed the Sort list. Herdr gives the keyboard to the pressed
+   * button, but this screen reads the keys of its button and its list itself.
+   */
+  onSortPressed = null;
   sortKey(key, handle) {
     if (!this.sortCursor) return false;
     const keys = orderKeys(this.enabled);
@@ -74682,7 +74688,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "c7e49cf34c6a247c" : "source";
+var BUILD_MARK = true ? "035d22dd17eafa1a" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -79663,14 +79669,21 @@ var FocusController = class {
   focusRoot() {
     this.focusHandle?.focus();
   }
+  /**
+   * Brings the keyboard back from a pressed part: the one way back after a press. It counts as the
+   * press itself, so the page does not show the keyboard's mark.
+   */
+  takeKeysFromPress() {
+    this.pointerFocused = true;
+    this.focusHandle?.focus();
+    this.lastRootFocused = this.ownsKeyboardFocus();
+  }
   /** A pressed part of the page gives the keyboard back; false when none holds it. */
   takeFromPagePart() {
     const { pageParts } = this.deps;
     if (pageParts?.hasFocus() !== true) return false;
     pageParts.clearFocus();
-    this.focusRoot();
-    this.lastRootFocused = true;
-    this.pointerFocused = false;
+    this.takeKeysFromPress();
     return true;
   }
   onInputFocus(kind) {
@@ -79802,9 +79815,7 @@ var FocusController = class {
     if (source === "pointer") {
       if (this.deps.canvasFocus?.hasFocus() === true) {
         this.deps.canvasFocus.clearFocus();
-        this.pointerFocused = true;
-        this.focusHandle?.focus();
-        this.lastRootFocused = this.ownsKeyboardFocus();
+        this.takeKeysFromPress();
       }
       if (pointerAdopt !== void 0) {
         this.adoptPointer(pointerAdopt.stopId, pointerAdopt.memberId);
@@ -94906,6 +94917,7 @@ var SimianSpace = class extends View5 {
     this.components.init(cx);
     if (isSection(cameraFields(this.nav.camera), "components")) this.components.enter();
     this.activity.init(cx, () => this.focus.focusRoot());
+    this.agentsView.onSortPressed = () => this.focus.takeKeysFromPress();
     this.handles.init({
       onInputFocus: (kind) => this.focus.onInputFocus(kind),
       onInputBlur: (kind) => this.focus.onInputBlur(kind),

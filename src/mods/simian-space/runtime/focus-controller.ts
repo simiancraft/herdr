@@ -147,14 +147,22 @@ export class FocusController {
     this.focusHandle?.focus();
   }
 
+  /**
+   * Brings the keyboard back from a pressed part: the one way back after a press. It counts as the
+   * press itself, so the page does not show the keyboard's mark.
+   */
+  takeKeysFromPress(): void {
+    this.pointerFocused = true;
+    this.focusHandle?.focus();
+    this.lastRootFocused = this.ownsKeyboardFocus();
+  }
+
   /** A pressed part of the page gives the keyboard back; false when none holds it. */
   takeFromPagePart(): boolean {
     const { pageParts } = this.deps;
     if (pageParts?.hasFocus() !== true) return false;
     pageParts.clearFocus();
-    this.focusRoot();
-    this.lastRootFocused = true;
-    this.pointerFocused = false;
+    this.takeKeysFromPress();
     return true;
   }
 
@@ -319,9 +327,7 @@ export class FocusController {
     if (source === 'pointer') {
       if (this.deps.canvasFocus?.hasFocus() === true) {
         this.deps.canvasFocus.clearFocus();
-        this.pointerFocused = true;
-        this.focusHandle?.focus();
-        this.lastRootFocused = this.ownsKeyboardFocus();
+        this.takeKeysFromPress();
       }
       if (pointerAdopt !== undefined) {
         this.adoptPointer(pointerAdopt.stopId, pointerAdopt.memberId);
