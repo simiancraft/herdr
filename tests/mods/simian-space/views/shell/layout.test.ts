@@ -22,6 +22,7 @@ interface LayoutModule {
     universe?: boolean,
   ) => {
     narrowWindow: boolean;
+    headerRoom: string;
     railWidth: number;
     inspectorWidth: number;
     canvasWidth: number;
@@ -173,6 +174,19 @@ describe('ui/layout budget and sky cover', () => {
       expect(computeCanvasBudget(700, 820, open, INSPECTOR_W, false).railWidth).toBe(RAIL_NARROW_W);
     }
   });
+  test('the header loses names first in a short window, then every spare place', () => {
+    const room = (width: number) => computeCanvasBudget(width, 800, false, INSPECTOR_W).headerRoom;
+    expect([338, 559, 560, 699, 700, 1199, 1200].map(room)).toEqual([
+      'tight',
+      'tight',
+      'short',
+      'short',
+      'middle',
+      'middle',
+      'wide',
+    ]);
+  });
+
   test('computeCanvasBudget reserves inspector width only in wide mode', () => {
     const wide = computeCanvasBudget(1600, 960, true, INSPECTOR_W);
     expect(wide.narrowWindow).toBe(false);

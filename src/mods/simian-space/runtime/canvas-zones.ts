@@ -165,6 +165,7 @@ export function buildShellProps(
     canGoBack: canNavigateBack(frame.nav),
     isOverlay: options.isOverlay,
     narrowWindow: frame.budget.narrowWindow,
+    headerRoom: frame.budget.headerRoom,
     compactMap: frame.budget.railWidth === MAP_RAIL_W,
     inspectorOpen,
     replayEventId: frame.nav.replayEventId,

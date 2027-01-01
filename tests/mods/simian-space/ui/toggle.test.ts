@@ -4,6 +4,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import {
+  collectText,
   findById,
   importMod,
   installKitStandin,
@@ -123,6 +124,30 @@ describe('ui/toggle primitive', () => {
         }
       }
     }
+  });
+
+  test('without its label a chip keeps its name, and a second count stays in sight', () => {
+    const t = uiTokens();
+    const chip = (change: Record<string, unknown>) =>
+      toggleChip(t, {
+        id: 'chip',
+        label: '2',
+        active: true,
+        icon: 'one.svg',
+        second: { icon: 'two.svg', label: '1' },
+        onClick: () => {},
+        ...change,
+      });
+    expect(collectText(chip({}))).toEqual(['2', '1']);
+    expect(lastCallArg(chip({}), 'accessibility_label')).toBeUndefined();
+    const marks = chip({ iconOnly: true });
+    expect(collectText(marks)).toEqual(['1']);
+    expect(lastCallArg(marks, 'accessibility_label')).toBe('2 · 1');
+    expect(lastCallArg(chip({ iconOnly: true, second: undefined }), 'accessibility_label')).toBe(
+      '2',
+    );
+    // Without an icon the label is all there is.
+    expect(collectText(chip({ iconOnly: true, icon: null }))).toEqual(['2', '1']);
   });
 
   test('supports tone, width, and disabled axes cleanly', () => {

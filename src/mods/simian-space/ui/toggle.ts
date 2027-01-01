@@ -30,6 +30,8 @@ export interface ToggleChipOptions {
   width?: number;
   disabled?: boolean;
   icon?: string | null;
+  /** Leaves out the label, which stays in the chip's name for assistive technology. */
+  iconOnly?: boolean;
   tooltip?: string;
   badge?: ToggleChipBadge | null;
   /** A second count with its own icon, in the color of the label. */
@@ -81,11 +83,14 @@ export function toggleChip(t: UiTokens, options: ToggleChipOptions): NativeEleme
   if (icon !== null) {
     pill.child(svg(icon).size(sizeSpec.iconSize).flex_none().text_color(textColor));
   }
-  pill.child(options.label);
-  if (options.second !== undefined) {
+  const { second } = options;
+  if (options.iconOnly === true && icon !== null) {
+    pill.accessibility_label([options.label, ...(second ? [second.label] : [])].join(' · '));
+  } else pill.child(options.label);
+  if (second !== undefined) {
     pill
-      .child(svg(options.second.icon).size(sizeSpec.iconSize).flex_none().text_color(textColor))
-      .child(options.second.label);
+      .child(svg(second.icon).size(sizeSpec.iconSize).flex_none().text_color(textColor))
+      .child(second.label);
   }
 
   if (chipBadge !== null) {

@@ -1350,6 +1350,20 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
           }),
       },
       {
+        label: 'icon alone',
+        render: (tokens) =>
+          toggleChip(tokens, {
+            id: 'gal-tchip-icon',
+            label: 'Activity',
+            active: true,
+            size: 'sm',
+            icon: ICONS.activity,
+            iconOnly: true,
+            tooltip: 'Activity · Live working state',
+            onClick: noop,
+          }),
+      },
+      {
         label: 'keyboard focused',
         render: (tokens) =>
           toggleChip(tokens, {

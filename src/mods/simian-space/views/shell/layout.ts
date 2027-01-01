@@ -11,9 +11,22 @@ export const RAIL_NARROW_W = 196;
 export const TOP_BAR_H = CONTROL.topBarH;
 export const BOTTOM_BAR_H = CONTROL.bottomBarH;
 export const NARROW_BREAKPOINT_W = 960;
+/**
+ * How much the header shows. `wide`: the names of all scans. `middle`: names only for up to two
+ * scans side by side, otherwise marks. `short`: marks for any scans side by side. `tight`: every
+ * scan is a mark, nothing keeps a place for what is not there, and what does not fit is left out.
+ */
+export type HeaderRoom = 'wide' | 'middle' | 'short' | 'tight';
+/** The least window width of each, widest first. */
+const HEADER_ROOMS: readonly (readonly [HeaderRoom, number])[] = [
+  ['wide', 1200],
+  ['middle', 700],
+  ['short', 560],
+];
 
 interface CanvasBudget {
   narrowWindow: boolean;
+  headerRoom: HeaderRoom;
   railWidth: number;
   inspectorWidth: number;
   canvasWidth: number;
@@ -28,12 +41,13 @@ export function computeCanvasBudget(
   universe = false,
 ): CanvasBudget {
   const narrowWindow = viewportWidth < NARROW_BREAKPOINT_W;
+  const headerRoom = HEADER_ROOMS.find(([, least]) => viewportWidth >= least)?.[0] ?? 'tight';
   const railWidth =
     universe && viewportWidth < 900 ? MAP_RAIL_W : narrowWindow ? RAIL_NARROW_W : RAIL_W;
   const inspectorWidth = inspectorOpen && !narrowWindow ? panelInspectorWidth : 0;
   const canvasWidth = Math.max(320, viewportWidth - railWidth - inspectorWidth);
   const canvasHeight = Math.max(240, viewportHeight - TOP_BAR_H - BOTTOM_BAR_H);
-  return { narrowWindow, railWidth, inspectorWidth, canvasWidth, canvasHeight };
+  return { narrowWindow, headerRoom, railWidth, inspectorWidth, canvasWidth, canvasHeight };
 }
 
 interface WorkspaceZones {

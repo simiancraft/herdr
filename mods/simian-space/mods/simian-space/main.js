@@ -40408,9 +40408,12 @@ function toggleChip(t, options) {
   if (icon !== null) {
     pill.child(svg5(icon).size(sizeSpec.iconSize).flex_none().text_color(textColor));
   }
-  pill.child(options.label);
-  if (options.second !== void 0) {
-    pill.child(svg5(options.second.icon).size(sizeSpec.iconSize).flex_none().text_color(textColor)).child(options.second.label);
+  const { second } = options;
+  if (options.iconOnly === true && icon !== null) {
+    pill.accessibility_label([options.label, ...second ? [second.label] : []].join(" · "));
+  } else pill.child(options.label);
+  if (second !== void 0) {
+    pill.child(svg5(second.icon).size(sizeSpec.iconSize).flex_none().text_color(textColor)).child(second.label);
   }
   if (chipBadge !== null) {
     pill.child(
@@ -60126,13 +60129,19 @@ var RAIL_NARROW_W = 196;
 var TOP_BAR_H = CONTROL.topBarH;
 var BOTTOM_BAR_H = CONTROL.bottomBarH;
 var NARROW_BREAKPOINT_W = 960;
+var HEADER_ROOMS = [
+  ["wide", 1200],
+  ["middle", 700],
+  ["short", 560]
+];
 function computeCanvasBudget(viewportWidth, viewportHeight, inspectorOpen, panelInspectorWidth, universe = false) {
   const narrowWindow = viewportWidth < NARROW_BREAKPOINT_W;
+  const headerRoom = HEADER_ROOMS.find(([, least]) => viewportWidth >= least)?.[0] ?? "tight";
   const railWidth = universe && viewportWidth < 900 ? MAP_RAIL_W : narrowWindow ? RAIL_NARROW_W : RAIL_W;
   const inspectorWidth = inspectorOpen && !narrowWindow ? panelInspectorWidth : 0;
   const canvasWidth = Math.max(320, viewportWidth - railWidth - inspectorWidth);
   const canvasHeight = Math.max(240, viewportHeight - TOP_BAR_H - BOTTOM_BAR_H);
-  return { narrowWindow, railWidth, inspectorWidth, canvasWidth, canvasHeight };
+  return { narrowWindow, headerRoom, railWidth, inspectorWidth, canvasWidth, canvasHeight };
 }
 function workspaceLayout(zones) {
   const { t, narrowWindow, inspectorWidth, inspectorZone } = zones;
@@ -74148,6 +74157,7 @@ function buildShellProps(frame3, options) {
     canGoBack: canNavigateBack(frame3.nav),
     isOverlay: options.isOverlay,
     narrowWindow: frame3.budget.narrowWindow,
+    headerRoom: frame3.budget.headerRoom,
     compactMap: frame3.budget.railWidth === MAP_RAIL_W,
     inspectorOpen,
     replayEventId: frame3.nav.replayEventId,
@@ -74623,7 +74633,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "7f918f7c7a17b6e3" : "source";
+var BUILD_MARK = true ? "5e5c522a11cc09c9" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -94430,6 +94440,7 @@ var NEEDS_YOU_NARROW_W = 59;
 var DECISIONS_WIDE_W = 118;
 var DECISIONS_NARROW_W = 62;
 var MODE_TOGGLE_W = 66;
+var MODE_TOGGLE_TIGHT_W = 44;
 function renderTopBar(props2) {
   const { t, index, tab, machineId, systemId, planetId } = props2;
   const focusedId = props2.focusedMemberId ?? null;
@@ -94438,15 +94449,20 @@ function renderTopBar(props2) {
   const planet2 = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
   const openedFactory = tab === "factories" && props2.factoryId !== null && !showsFactoryOverview(props2.snapshot, tab, props2.factoryId) ? props2.index.factoryById.get(props2.factoryId) : void 0;
   const openedLook = openedFactory ? props2.factoryLooks?.get(openedFactory.id) : void 0;
-  return h_flex104().w_full().h(TOP_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(openedLook ? RULE.accent : RULE.hairline).border_color(openedLook ? openedLook.hex : t.hairline).child(renderLeftCluster(props2, machine, sys, planet2, focusedId)).when(tab === "universe", (el) => el.child(renderScanCluster(props2, focusedId))).child(renderUtilityCluster(props2, focusedId));
+  const tight = props2.headerRoom === "tight";
+  return h_flex104().w_full().h(TOP_BAR_H).flex_none().px(tight ? SPACE.s8 : SPACE.s14).gap(tight ? SPACE.s6 : SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(openedLook ? RULE.accent : RULE.hairline).border_color(openedLook ? openedLook.hex : t.hairline).child(renderLeftCluster(props2, machine, sys, planet2, focusedId)).when(tab === "universe", (el) => el.child(renderScanCluster(props2, focusedId))).child(renderUtilityCluster(props2, focusedId));
 }
-function scanIconPath(scanId) {
-  if (scanId === "activity") return ICONS.activity;
-  if (scanId === "attention") return ICONS.attention;
-  return null;
-}
+var SCAN_ICONS = {
+  activity: ICONS.activity,
+  attention: ICONS.attention,
+  communication: ICONS.message,
+  consumption: ICONS.tokens,
+  context: ICONS.context,
+  ownership: ICONS.agents
+};
 function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   const { t, tab, scale } = props2;
+  const tight = props2.headerRoom === "tight";
   const factory = tab === "factories" && props2.factoryId !== null && !showsFactoryOverview(props2.snapshot, tab, props2.factoryId) ? props2.index.factoryById.get(props2.factoryId) : void 0;
   const factoryLook = factory ? props2.factoryLooks?.get(factory.id) : void 0;
   const accentColor = factoryLook?.hex ?? t.cyan;
@@ -94456,7 +94472,8 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   const nextFactory = factory && factories.length > 1 && factoryIndex >= 0 ? factories[(factoryIndex + 1) % factories.length] : void 0;
   const viewTitle = tab === "factories" && (showsFactoryOverview(props2.snapshot, tab, props2.factoryId) || props2.snapshot.factories.length === 0) ? "FACTORIES" : viewTitleFor(tab, scale);
   const narrowUniverseContext = tab === "universe" && props2.narrowWindow ? scale === "galaxy" && machine !== null ? machine.displayName : scale === "system" && sys !== null ? `${sys.machineName} / ${sys.name}` : scale === "planet" && planet2 !== null ? formatNarrowPlanetContext(planet2, sys) : null : null;
-  const cluster = h_flex104().flex_1().items_center().gap(factory ? SPACE.s8 : SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId));
+  const cluster = h_flex104().flex_1().items_center().gap(tight ? SPACE.s4 : factory ? SPACE.s8 : SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId));
+  if (tight) cluster.h(CONTROL.buttonH).flex_wrap();
   const crowded = scale === "system" && tab === "universe" && isCrowded(props2);
   const title2 = (factory ? div158().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title");
   if (!crowded) cluster.child(title2);
@@ -94590,25 +94607,35 @@ function renderScanCluster(props2, focusedId) {
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = props2.modePresentation.cycleScansOnNarrow && props2.narrowWindow;
   const nextScan = visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
-  return h_flex104().id("top-scan-cluster").flex_none().items_center().gap(SPACE.s4).tooltip(activeScan?.legend ?? "").children(
+  const room = props2.headerRoom ?? "wide";
+  const iconOnly = room === "tight" || !cycleScans && (room === "short" || room === "middle" && visibleScans.length > 2);
+  const cluster = h_flex104().id("top-scan-cluster");
+  if (room === "tight") cluster.overflow_hidden();
+  else cluster.flex_none();
+  return cluster.items_center().gap(SPACE.s4).tooltip(activeScan?.legend ?? "").children(
     visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id).map(
       (s) => toggleChip(t, {
         id: `scan-${s.id}`,
         label: cycleScans ? `${s.label} ›` : s.label,
         active: scan === s.id,
-        icon: scanIconPath(s.id),
+        icon: iconOnly || s.id === "activity" || s.id === "attention" ? SCAN_ICONS[s.id] : null,
+        iconOnly,
         size: "sm",
         focused: focusedId === `scan-${s.id}`,
-        tooltip: cycleScans ? `Next scan · ${nextScan?.label ?? ""}` : s.legend,
+        tooltip: scanTooltip(s, cycleScans ? nextScan?.label : void 0, iconOnly),
         onClick: (cx) => handlers.onSelectScan(cycleScans && nextScan ? nextScan.id : s.id, cx)
       })
     )
   );
 }
+function scanTooltip(scan, next, iconOnly) {
+  const action = next === void 0 ? scan.legend : `Next scan · ${next}`;
+  return iconOnly ? `${scan.label} · ${action}` : action;
+}
 function renderUtilityCluster(props2, focusedId) {
-  const cluster = h_flex104().items_center().gap(SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId));
-  if (!showsFactoryOverview(props2.snapshot, props2.tab, props2.factoryId))
-    cluster.child(renderDecisionsSlot(props2, focusedId));
+  const cluster = h_flex104().items_center().gap(props2.headerRoom === "tight" ? SPACE.s4 : SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId));
+  const decisions = showsFactoryOverview(props2.snapshot, props2.tab, props2.factoryId) ? null : renderDecisionsSlot(props2, focusedId);
+  if (decisions !== null) cluster.child(decisions);
   return cluster.child(renderModeToggle(props2, focusedId)).when(props2.isOverlay, (el) => el.child(renderCloseOverlayButton(props2, focusedId)));
 }
 function renderNeedsYouButton(props2, focusedId) {
@@ -94640,10 +94667,11 @@ function renderNeedsYouButton(props2, focusedId) {
 }
 function renderDecisionsSlot(props2, focusedId) {
   const { t, snapshot, narrowWindow, handlers } = props2;
+  const tight = props2.headerRoom === "tight";
   const slotWidth = narrowWindow ? DECISIONS_NARROW_W : DECISIONS_WIDE_W;
   const current = props2.factoryId === null ? null : props2.index.factoryById.get(props2.factoryId) ?? null;
   const badge3 = decisionBadge(snapshot.factories, current);
-  if (!badge3) return div158().w(slotWidth).h(CONTROL.buttonH).flex_none();
+  if (!badge3) return tight ? null : div158().w(slotWidth).h(CONTROL.buttonH).flex_none();
   const { count, unread, hint } = badge3;
   const plus = unread > 0 ? "+" : "";
   return toggleChip(t, {
@@ -94652,7 +94680,7 @@ function renderDecisionsSlot(props2, focusedId) {
     active: count > 0,
     size: "toolbar-compact",
     tone: "amber",
-    width: slotWidth,
+    ...tight ? {} : { width: slotWidth },
     icon: ICONS.factory,
     focused: focusedId === "top-factory-decisions",
     tooltip: hint,
@@ -94667,7 +94695,7 @@ function renderModeToggle(props2, focusedId) {
     active: modePresentation.modeToggleActive,
     size: "toolbar-plain",
     tone: "cyan",
-    width: MODE_TOGGLE_W,
+    width: props2.headerRoom === "tight" ? MODE_TOGGLE_TIGHT_W : MODE_TOGGLE_W,
     focused: focusedId === "top-demo-toggle",
     tooltip: "Switch between live Herdr data and private-free synthetic demo",
     onClick: (cx) => handlers.onToggleDemo(cx)
