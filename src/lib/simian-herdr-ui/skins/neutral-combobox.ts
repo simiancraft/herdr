@@ -8,7 +8,8 @@
  * keyboard-focused controls render a warm inset focus frame.
  */
 
-import type { ComponentSkinParts, SkinEdgeRules, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts, SkinEdgeRules } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { neutralOptionRow } from './neutral-option-row.ts';
 import type { KitTokens } from './tokens.ts';
 
@@ -17,8 +18,8 @@ const SURFACE_MIN_WIDTH_REGULAR = 260;
 
 /** Builds the neutral skin part table for `combobox`. */
 export function buildNeutralComboboxSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildComboboxFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildComboboxFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
+  const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.sm });
   const selectedEdge: SkinEdgeRules = {
     left: { width: t.stroke.strong, color: t.colors.accent },
   };
@@ -396,16 +397,5 @@ export function buildNeutralComboboxSkin(t: KitTokens): ComponentSkinParts {
     optionDescription: row.description,
     optionMeta: row.meta,
     empty: row.empty,
-  };
-}
-
-function buildComboboxFocusRing(t: KitTokens, inset: number): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.sm,
   };
 }

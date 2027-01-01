@@ -8,6 +8,7 @@ import { h_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import { type KitRenderContext, resolveRenderEnvironment } from '../../adapter/render-part.ts';
 import type { KitSize, KitTone } from '../../skins/contract.ts';
+import { capitalizeWord } from '../scene-parts.ts';
 import type { KitCatalogueEntry } from '../scene-types.ts';
 import { renderAvatar } from './avatar.ts';
 
@@ -218,8 +219,4 @@ function renderLabeledSample(
       avatarEl,
       div().text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child(caption),
     ]);
-}
-
-function capitalizeWord(word: string): string {
-  return word.length === 0 ? word : `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
 }

@@ -7,14 +7,15 @@
  * validation message.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { neutralTextField } from './neutral-text-field.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin part table for `input`. */
 export function buildNeutralInputSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildInputFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildInputFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   const text = neutralTextField(t, focusRing, invalidFocusRing);
 
   return {
@@ -96,16 +97,5 @@ export function buildNeutralInputSkin(t: KitTokens): ComponentSkinParts {
       },
     },
     message: text.message,
-  };
-}
-
-function buildInputFocusRing(t: KitTokens, inset: number): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none,
   };
 }

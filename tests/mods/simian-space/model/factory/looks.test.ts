@@ -63,8 +63,14 @@ const CLOSING_SVG = PLAIN_SVG.replace(
   '<filter id="f"><feDisplacementMap in="SourceGraphic" in2="SourceGraphic" scale="9"/></filter><rect filter="url(#f)"',
 );
 
-const { inspectFactoryPictureBytes, MAX_FACTORY_PICTURE_BYTES, MAX_FACTORY_PICTURE_SIDE_PX } =
-  await import('../../../../../src/mods/simian-space/model/factory/picture-header.ts');
+const noRest = () => Promise.resolve();
+
+const {
+  inspectFactoryPictureBytes,
+  MAX_FACTORY_PICTURE_BYTES,
+  MAX_FACTORY_PICTURE_SIDE_PX,
+  MAX_FACTORY_SVG_BYTES,
+} = await import('../../../../../src/mods/simian-space/model/factory/picture-header.ts');
 
 const {
   cleanupUnreferencedOwnedPictures,
@@ -81,6 +87,7 @@ const {
   loadFactoryLooks: () => Promise<FactoryLooksDoc>;
   pickAndCopyFactoryPicture: (
     factoryId: string,
+    rest: () => Promise<void>,
     picker?: () => Promise<string[] | null>,
   ) => Promise<
     | { kind: 'cancelled' }
@@ -460,6 +467,14 @@ describe('picture header validation (<= 8 MiB and <= 4096 px across PNG, JPEG, W
       message: 'Choose a picture up to 8 MB.',
     });
 
+    const padded = (size: number) =>
+      encodeAscii(PLAIN_SVG.replace('<rect', `<!--${'x'.repeat(size)}--><rect`));
+    expect(inspectFactoryPictureBytes(padded(MAX_FACTORY_SVG_BYTES))).toEqual({
+      ok: false,
+      message: 'Choose an SVG picture up to 4 MB, or a PNG up to 8 MB.',
+    });
+    expect(inspectFactoryPictureBytes(padded(MAX_FACTORY_SVG_BYTES - 1000)).ok).toBe(true);
+
     expect(inspectFactoryPictureBytes(new Uint8Array(0))).toEqual({
       ok: false,
       message: 'The chosen picture file is empty.',
@@ -645,7 +660,9 @@ describe('IO persistence, Undo retention, safe file cleanup, and broken-picture 
     writeFileSync(foreignFile, makePngBytes(32, 32));
     expect(isOwnedFactoryPictureFile('user-keep-me.png')).toBe(false);
 
-    const imported = await pickAndCopyFactoryPicture('f-1', () => Promise.resolve([srcImgPath]));
+    const imported = await pickAndCopyFactoryPicture('f-1', noRest, () =>
+      Promise.resolve([srcImgPath]),
+    );
     expect(imported.kind).toBe('imported');
     if (imported.kind !== 'imported') return;
     expect(isOwnedFactoryPictureFile(imported.file)).toBe(true);
@@ -694,13 +711,63 @@ describe('IO persistence, Undo retention, safe file cleanup, and broken-picture 
     controller.close();
   });
 
+  test('a large picture is read in short parts, and copied only after the last one', async () => {
+    const bytes = new Uint8Array(3 * 1024 * 1024 + 7);
+    for (let i = 0; i < bytes.length; i += 1) bytes[i] = i % 251;
+    bytes.set(makePngBytes(64, 36), 0);
+    const source = join(homeDir, 'large.png');
+    writeFileSync(source, bytes);
+    const looksDir = join(homeDir, 'data/simian-space/looks');
+    let rests = 0;
+    const rest = () => {
+      rests += 1;
+      expect(existsSync(looksDir)).toBe(false);
+      return Promise.resolve();
+    };
+    const result = await pickAndCopyFactoryPicture('f-1', rest, () => Promise.resolve([source]));
+    // Once before the picture is looked at, and before each half MB of its digest.
+    expect(rests).toBe(1 + 7);
+    // The name of a file chosen before this change stays the same.
+    let hash = 2166136261;
+    for (const byte of bytes) hash = Math.imul(hash ^ byte, 16777619);
+    const digest = ((hash ^ (hash >>> 16)) >>> 0).toString(16).padStart(8, '0');
+    expect(result).toMatchObject({ kind: 'imported', file: `own-f-1-${digest}.png` });
+    expect(readFileSync(join(looksDir, `own-f-1-${digest}.png`)).equals(bytes)).toBe(true);
+  });
+
+  test('the press on Own picture rests in the task that reads the picture', async () => {
+    const controller = new FactoryLooksController({
+      pickPicture: async (_id, rest) => {
+        await rest();
+        await rest();
+        return { kind: 'cancelled' };
+      },
+    });
+    const tasks = taskTracker();
+    const slept: number[] = [];
+    const cx = {
+      notify: () => {},
+      spawn: (run: (task: unknown) => Promise<void>) => tasks.track(run(cx)),
+      sleep: (ms: number) => {
+        slept.push(ms);
+        return Promise.resolve();
+      },
+    };
+    controller.pickOwnPicture('live', 'f-1', cx as never);
+    await tasks.settled();
+    expect(slept).toEqual([0, 0]);
+    controller.close();
+  });
+
   test('an SVG that can close the app is refused when it is chosen, and nothing is copied', async () => {
     const source = join(homeDir, 'chosen.svg');
     writeFileSync(source, CLOSING_SVG, 'utf8');
-    expect(await pickAndCopyFactoryPicture('f-1', () => Promise.resolve([source]))).toEqual({
-      kind: 'rejected',
-      message: SVG_EFFECT_NOTICE,
-    });
+    expect(await pickAndCopyFactoryPicture('f-1', noRest, () => Promise.resolve([source]))).toEqual(
+      {
+        kind: 'rejected',
+        message: SVG_EFFECT_NOTICE,
+      },
+    );
     expect(existsSync(join(homeDir, 'data/simian-space/looks'))).toBe(false);
     expect(readFileSync(source, 'utf8')).toBe(CLOSING_SVG);
   });

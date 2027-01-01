@@ -146,6 +146,8 @@ export class SystemDayView {
   private readonly bandView = new KeptView(() => this.drawBand());
   private readonly scroll = new VisitScroll();
   private bandProps: BandProps | null = null;
+  /** The part with the keys, as the band was last drawn. */
+  private drawnFocus: string | null = null;
   /** Redraws the whole screen, also when a press inside the band's own view asks for it. */
   private owner: Context | null = null;
 
@@ -262,6 +264,7 @@ export class SystemDayView {
   private drawBand(): NativeElement {
     const drawn = this.bandProps;
     if (drawn === null) return div();
+    this.drawnFocus = this.host.focusedPartAddress();
     const newest = (): BandProps => this.bandProps ?? drawn;
     return renderSystemBand({
       ...drawn,
@@ -296,6 +299,9 @@ export class SystemDayView {
   flush(cx: Context): void {
     this.owner = cx;
     this.scroll.tend();
+    // The band's own view does not hear that the keys went elsewhere, and would keep the frame.
+    const keysMoved = this.shown && this.host.focusedPartAddress() !== this.drawnFocus;
+    if (keysMoved && !(this.bandView.redraw() && this.bandView.placed)) cx.notify();
     this.bandView.flush(cx);
     this.askTrails(this.shown && !this.demo ? this.wanted : []);
     if (!this.shown) {

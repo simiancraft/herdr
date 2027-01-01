@@ -38,7 +38,10 @@ export interface FactoryLooksIoDeps {
     transform: (current: FactoryLooksDoc) => FactoryLooksDoc,
   ) => Promise<FactoryLooksDoc>;
   readonly checkPictures?: (doc: FactoryLooksDoc) => Promise<ReadonlyMap<string, string | null>>;
-  readonly pickPicture?: (factoryId: string) => Promise<PickPictureResult>;
+  readonly pickPicture?: (
+    factoryId: string,
+    rest: () => Promise<void>,
+  ) => Promise<PickPictureResult>;
   readonly cleanupFiles?: (
     doc: FactoryLooksDoc,
     explicitCandidates?: readonly string[],
@@ -71,7 +74,7 @@ export class FactoryLooksController {
       load: deps.load ?? loadFactoryLooks,
       update: deps.update ?? updateFactoryLooks,
       checkPictures: deps.checkPictures ?? checkFactoryPictureFiles,
-      pickPicture: deps.pickPicture ?? ((id) => pickAndCopyFactoryPicture(id)),
+      pickPicture: deps.pickPicture ?? ((id, rest) => pickAndCopyFactoryPicture(id, rest)),
       cleanupFiles: deps.cleanupFiles ?? cleanupUnreferencedOwnedPictures,
     };
   }
@@ -234,7 +237,9 @@ export class FactoryLooksController {
     const host = loaderHost(cx);
     host.spawn(async (task) => {
       try {
-        const result = await this.io.pickPicture(factoryId);
+        const result = await this.io.pickPicture(factoryId, async () => {
+          await task.sleep?.(0);
+        });
         if (this.closed) return;
         if (result.kind === 'cancelled') return;
         if (result.kind === 'rejected') {

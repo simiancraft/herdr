@@ -7,8 +7,9 @@
  * controls.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
 import { neutralAnchoredSurface } from './neutral-anchored-surface.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 const POPOVER_MAX_WIDTH_COMPACT = 260;
@@ -18,14 +19,7 @@ const POPOVER_MAX_WIDTH_REGULAR = 300;
  * Builds the neutral skin part table for `popover`.
  */
 export function buildNeutralPopoverSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing: SkinFocusRingSpec = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none,
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
 
   const anchored = neutralAnchoredSurface(t);
 

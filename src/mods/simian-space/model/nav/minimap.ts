@@ -76,3 +76,9 @@ export function miniSize(w: number, mode: 'atlas' | 'tree' | 'cards') {
     bottom: mode === 'atlas' && compact ? 86 : mode === 'cards' ? 12 : 52,
   };
 }
+
+/** What the small map takes of its corner: its frame, the bar below its picture, and its margins. */
+export function miniCorner(w: number, mode: 'atlas' | 'tree' | 'cards') {
+  const { width, height, bottom } = miniSize(w, mode);
+  return { width: width + 16, height: height + 46 + bottom + 8 };
+}

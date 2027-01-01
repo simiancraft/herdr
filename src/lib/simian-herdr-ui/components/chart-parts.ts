@@ -160,6 +160,19 @@ export interface ChartPlaceLabel {
   readonly color?: Color | undefined;
 }
 
+export interface ChartTick {
+  readonly value: number;
+  readonly label: string;
+}
+
+export interface TickLabelOptions {
+  /** Where a value lies across the surface. */
+  readonly placeOf: (value: number) => number;
+  readonly plotWidth: number;
+  readonly surfaceWidth: number;
+  readonly top: number;
+}
+
 export interface LabelsBelowOptions {
   readonly plotBox: ChartPlotBox;
   readonly surfaceWidth: number;
@@ -247,6 +260,9 @@ export const CHART_EMPTY_SLOT = {
 
 const VERTEX_MARKER_SIZE = 12;
 const LABELS_BELOW_GAP = 6;
+/** A character of a tick label, and the space to the next label. */
+const TICK_CHAR = 6.7;
+const TICK_LABEL_SPACE = 6;
 const READING_DASH: readonly number[] = [3, 3];
 const HATCH_SPACING = 6;
 const GAP_EDGE_DASH: readonly number[] = [3, 3];
@@ -688,6 +704,39 @@ export function renderChartAxisLabel(label: ChartAxisLabel, tokens: KitTokens): 
   else if (label.align === 'end') el.justify_end();
   else el.justify_center();
   return el.child(label.text);
+}
+
+/**
+ * Writes a label below each tick, as many as fit. The last one names the end and always stays; a
+ * label before it that would run into it is left out.
+ */
+export function renderTickLabels(
+  id: string,
+  ticks: readonly ChartTick[],
+  { placeOf, plotWidth, surfaceWidth, top }: TickLabelOptions,
+  tokens: KitTokens,
+): NativeElement[] {
+  const longest = ticks.reduce((most, { label }) => Math.max(most, label.length), 1);
+  const width = Math.ceil(longest * TICK_CHAR) + TICK_LABEL_SPACE;
+  const placed = pickEvenly(ticks, Math.floor(plotWidth / width)).map((tick) => ({
+    ...tick,
+    left: Math.max(0, Math.min(surfaceWidth - width, placeOf(tick.value) - width / 2)),
+  }));
+  const end = placed.at(-1);
+  return placed
+    .filter(
+      (tick) =>
+        end === undefined ||
+        tick === end ||
+        end.left - tick.left >=
+          ((tick.label.length + end.label.length) / 2) * TICK_CHAR + TICK_LABEL_SPACE,
+    )
+    .map(({ value, label, left }) =>
+      renderChartAxisLabel(
+        { id: `${id}-tick-label-${value}`, text: label, left, top, width, align: 'center' },
+        tokens,
+      ),
+    );
 }
 
 /** Writes words in a row below the plot; the first and the last stay inside the surface. */

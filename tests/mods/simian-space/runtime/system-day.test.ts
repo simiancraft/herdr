@@ -436,6 +436,136 @@ describe('runtime/system-day', () => {
     view.close();
   });
 
+  test('the chart is drawn again alone when it gets the keys, and when they go elsewhere', () => {
+    const view = new SystemDayView({ unsaved: () => [], trails });
+    const cx = makeFakeContext() as unknown as Context;
+    let whole = 0;
+    let drawn: RecordedNode | null = null;
+    const drawings = new Set<{ draw(): void }>();
+    const owner = {
+      ...makeFakeContext(),
+      ...context([]),
+      notify: (target?: { draw(): void }) => {
+        if (target === undefined) whole += 1;
+        else drawings.add(target);
+      },
+      new(ViewClass: NestedViewClass, props: unknown) {
+        const band = nestedView(ViewClass, props);
+        const entity = { draw: () => (drawn = band.render() as RecordedNode), release: () => true };
+        entity.draw();
+        return entity;
+      },
+    } as unknown as Context;
+    // As in the host: a view is drawn again only when something asks for it.
+    const watch = (): number => {
+      view.flush(owner);
+      const asked = [...drawings];
+      drawings.clear();
+      for (const entity of asked) entity.draw();
+      return asked.length;
+    };
+    const frame = () => {
+      view.begin();
+      const { band } = view.scene(input(true));
+      const none = () => {};
+      const size = { width: 1280, canvasHeight: 900 };
+      view.placeBand({ t: uiTokens(), band, ...size, onSelect: none, onOpenData: none });
+      return watch();
+    };
+    const plot = (): RecordedNode => {
+      const found = drawn === null ? null : findById(drawn, 'system-band-chart-plotFrame');
+      if (found === null) throw new Error('Expected a chart');
+      return found;
+    };
+    // The frame around a part with the keys is a child of its own.
+    const parts = (): number => plot().childNodes.length;
+    for (let i = 0; i < 3; i += 1) frame();
+    const rest = parts();
+    whole = 0;
+
+    plot().onClick?.({ click_count: 1 }, cx);
+    expect(view.hasFocus()).toBe(true);
+    expect(watch()).toBe(1);
+    expect(parts()).toBe(rest + 1);
+
+    // A press elsewhere takes the keys, and the band hears nothing of it.
+    const elsewhere = cx.focus_handle();
+    elsewhere.focus();
+    expect(view.hasFocus()).toBe(false);
+    expect(watch()).toBe(1);
+    expect(parts()).toBe(rest);
+    expect(watch()).toBe(0);
+    expect(whole).toBe(0);
+
+    // On another page nothing is asked for, wherever the keys are.
+    plot().onClick?.({ click_count: 1 }, cx);
+    watch();
+    view.begin();
+    elsewhere.focus();
+    for (let i = 0; i < 3; i += 1) expect(watch()).toBe(0);
+    expect(whole).toBe(0);
+    elsewhere.release();
+    view.close();
+  });
+
+  test('keys that leave a chart drawn in place ask for one render, and then for nothing', () => {
+    const view = new SystemDayView({ unsaved: () => [], trails });
+    const cx = makeFakeContext() as unknown as Context;
+    let whole = 0;
+    let alone = 0;
+    const owner = {
+      ...makeFakeContext(),
+      ...context([]),
+      notify: (target?: unknown) => {
+        if (target === undefined) whole += 1;
+        else alone += 1;
+      },
+      new: (ViewClass: NestedViewClass, props: unknown) => {
+        const band = nestedView(ViewClass, props);
+        return { draw: () => band.render(), release: () => true };
+      },
+    } as unknown as Context;
+    // As in the host: a new view is drawn by the render that puts it on the screen.
+    const frame = (): RecordedNode => {
+      view.begin();
+      const { band } = view.scene(input(true));
+      const none = () => {};
+      const size = { width: 1280, canvasHeight: 900 };
+      const { node } = view.placeBand({
+        t: uiTokens(),
+        band,
+        ...size,
+        onSelect: none,
+        onOpenData: none,
+      });
+      const placed = node as unknown as RecordedNode;
+      const [child] = placed.childNodes as { draw?: () => RecordedNode }[];
+      return child?.draw?.() ?? placed;
+    };
+    const plot = (node: RecordedNode): RecordedNode => {
+      const found = findById(node, 'system-band-chart-plotFrame');
+      if (found === null) throw new Error('Expected a chart');
+      return found;
+    };
+    const rest = plot(frame()).childNodes.length;
+    plot(frame()).onClick?.({ click_count: 1 }, cx);
+    expect(plot(frame()).childNodes.length).toBe(rest + 1);
+    // The watch makes the view, and the screen still holds the band drawn in place.
+    view.flush(owner);
+    whole = 0;
+
+    const elsewhere = cx.focus_handle();
+    elsewhere.focus();
+    view.flush(owner);
+    expect(whole).toBe(1);
+    expect(plot(frame()).childNodes.length).toBe(rest);
+    alone = 0;
+    for (let i = 0; i < 20; i += 1) view.flush(owner);
+    expect({ whole, alone }).toEqual({ whole: 1, alone: 0 });
+    elsewhere.release();
+    view.close();
+  });
+
   test('a line pressed before still takes a press after the band has changed', () => {
     const view = new SystemDayView({ unsaved: () => [], trails });
     const views: { render(): unknown; cx: Context }[] = [];

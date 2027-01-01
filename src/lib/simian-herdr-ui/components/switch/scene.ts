@@ -8,6 +8,7 @@ import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { type KitRenderContext, resolveRenderEnvironment } from '../../adapter/render-part.ts';
 import type { KitTone } from '../../skins/contract.ts';
+import { capitalizeWord } from '../scene-parts.ts';
 import type { KitCatalogueEntry } from '../scene-types.ts';
 import { renderSwitch } from './switch.ts';
 
@@ -141,7 +142,3 @@ export const SWITCH_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
   ],
 };
-
-function capitalizeWord(word: string): string {
-  return word.length === 0 ? word : `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
-}

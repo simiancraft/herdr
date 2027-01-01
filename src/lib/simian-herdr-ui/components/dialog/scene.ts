@@ -5,7 +5,7 @@
  * dialog.
  */
 
-import { h_flex, v_flex } from 'gpui-base';
+import { v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import { type KitRenderContext, resolveRenderEnvironment } from '../../adapter/render-part.ts';
 import { renderButton } from '../button/button.ts';
@@ -13,6 +13,7 @@ import { renderField } from '../field/field.ts';
 import { renderInput } from '../input/input.ts';
 import { renderPanel } from '../panel/panel.ts';
 import { renderProgress } from '../progress/progress.ts';
+import { buildContextRow } from '../scene-parts.ts';
 import type { KitCatalogueEntry } from '../scene-types.ts';
 import { renderSwitch } from '../switch/switch.ts';
 import { createDialogController, renderDialog } from './dialog.ts';
@@ -239,31 +240,3 @@ export const DIALOG_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
   ],
 };
-
-function buildContextRow(
-  ctx: KitRenderContext,
-  id: string,
-  label: string,
-  value: string,
-): NativeElement {
-  const { tokens } = resolveRenderEnvironment(ctx);
-  return h_flex()
-    .id(id)
-    .w_full()
-    .items_center()
-    .justify_between()
-    .gap(tokens.space.s8)
-    .children([
-      div()
-        .id(`${id}-label`)
-        .text_size(tokens.fontSize.sm)
-        .text_color(tokens.colors.soft)
-        .child(label),
-      div()
-        .id(`${id}-value`)
-        .text_size(tokens.fontSize.sm)
-        .font_weight(tokens.fontWeight.medium)
-        .text_color(tokens.colors.foreground)
-        .child(value),
-    ]);
-}

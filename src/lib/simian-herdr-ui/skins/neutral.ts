@@ -17,7 +17,6 @@ import { buildNeutralAreaChartSkin } from './neutral-area-chart.ts';
 import { buildNeutralAutocompleteSkin } from './neutral-autocomplete.ts';
 import { buildNeutralAvatarSkin } from './neutral-avatar.ts';
 import { buildNeutralBadgeSkin } from './neutral-badge.ts';
-import { buildNeutralBarChartSkin } from './neutral-bar-chart.ts';
 import { buildNeutralBreadcrumbSkin } from './neutral-breadcrumb.ts';
 import { buildNeutralCalendarSkin } from './neutral-calendar.ts';
 import { buildNeutralCardSkin } from './neutral-card.ts';
@@ -44,7 +43,6 @@ import { buildNeutralKeyboardHintSkin } from './neutral-keyboard-hint.ts';
 import { buildNeutralLabelSkin } from './neutral-label.ts';
 import { buildNeutralLabelValueSkin } from './neutral-label-value.ts';
 import { buildNeutralLaneChartSkin } from './neutral-lane-chart.ts';
-import { buildNeutralLineChartSkin } from './neutral-line-chart.ts';
 import { buildNeutralListItemSkin } from './neutral-list-item.ts';
 import { buildNeutralListboxSkin } from './neutral-listbox.ts';
 import { buildNeutralMenuSkin } from './neutral-menu.ts';
@@ -60,7 +58,6 @@ import { buildNeutralPieChartSkin } from './neutral-pie-chart.ts';
 import { buildNeutralPopoverSkin } from './neutral-popover.ts';
 import { buildNeutralPreferencesSkin } from './neutral-preferences.ts';
 import { buildNeutralProgressSkin } from './neutral-progress.ts';
-import { buildNeutralRadarChartSkin } from './neutral-radar-chart.ts';
 import { buildNeutralRadialChartSkin } from './neutral-radial-chart.ts';
 import { buildNeutralRadioSkin } from './neutral-radio.ts';
 import { buildNeutralRangeStripSkin } from './neutral-range-strip.ts';
@@ -71,6 +68,7 @@ import { buildNeutralSearchSkin } from './neutral-search.ts';
 import { buildNeutralSegmentedControlSkin } from './neutral-segmented-control.ts';
 import { buildNeutralSelectSkin } from './neutral-select.ts';
 import { buildNeutralSeparatorSkin } from './neutral-separator.ts';
+import { buildNeutralSeriesChartSkin } from './neutral-series-chart.ts';
 import { buildNeutralSkeletonSkin } from './neutral-skeleton.ts';
 import { buildNeutralSliderSkin } from './neutral-slider.ts';
 import { buildNeutralSparklineSkin } from './neutral-sparkline.ts';
@@ -178,11 +176,11 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     'flow-graph': buildNeutralFlowGraphSkin,
     'image-cropper': buildNeutralImageCropperSkin,
     'lane-chart': buildNeutralLaneChartSkin,
-    'line-chart': buildNeutralLineChartSkin,
+    'line-chart': buildNeutralSeriesChartSkin,
     'area-chart': buildNeutralAreaChartSkin,
-    'bar-chart': buildNeutralBarChartSkin,
+    'bar-chart': buildNeutralSeriesChartSkin,
     'pie-chart': buildNeutralPieChartSkin,
-    'radar-chart': buildNeutralRadarChartSkin,
+    'radar-chart': buildNeutralSeriesChartSkin,
     'radial-chart': buildNeutralRadialChartSkin,
     preferences: buildNeutralPreferencesSkin,
   },

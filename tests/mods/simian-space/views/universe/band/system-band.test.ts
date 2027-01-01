@@ -33,7 +33,7 @@ const t = uiTokens();
 const NOW = Date.UTC(2026, 0, 15, 12);
 const system = crowdedSystem(NOW);
 
-function scene(usage: 'on' | 'off' = 'on', canvasHeight = 1040) {
+function scene(usage: 'on' | 'off' = 'on', canvasHeight = 1040, nowMs = NOW) {
   const view = new SystemDayView({
     unsaved: () => [],
     trails: { agentTrail: () => ({ kind: 'waiting' }), wantTrails: () => {} },
@@ -44,7 +44,7 @@ function scene(usage: 'on' | 'off' = 'on', canvasHeight = 1040) {
     systemId: system.systemId,
     selectedId: null,
     demo: true,
-    nowMs: NOW,
+    nowMs,
     canvasHeight,
     provider: () => '',
     reducedMotion: false,
@@ -140,6 +140,19 @@ describe('views/universe/band', () => {
       add({ measure: 'tokens', usageOff: true, lines: [] });
       expect({ width, heights: heights.size }).toEqual({ width, heights: 1 });
     }
+  });
+
+  test('"Now" stands alone at the end of a narrow chart when midnight was just before', () => {
+    const nowMs = new Date(2026, 0, 15, 1, 37).getTime();
+    const model = scene('on', 1040, nowMs).band;
+    const hours = (width: number) => {
+      const root = band(model, width).node as unknown as RecordedNode;
+      return ids(root)
+        .filter((id) => id.startsWith('system-band-chart-tick-label-'))
+        .flatMap((id) => collectText(findById(root, id) as RecordedNode));
+    };
+    expect(hours(280)).toEqual(['06:00', '12:00', '18:00', 'Now']);
+    expect(hours(1280).slice(-2)).toEqual(['00:00', 'Now']);
   });
 
   test('a chart without a record is one line, and grows only when asked to', () => {

@@ -620,6 +620,7 @@ export function renderColorPicker(
       }),
     ),
   });
+  presetsEl?.flex_wrap();
 
   return (
     partEl(instance.part('root'), {

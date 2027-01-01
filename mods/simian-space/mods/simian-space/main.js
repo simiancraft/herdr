@@ -7159,6 +7159,10 @@ function miniSize(w, mode) {
     bottom: mode === "atlas" && compact ? 86 : mode === "cards" ? 12 : 52
   };
 }
+function miniCorner(w, mode) {
+  const { width, height, bottom } = miniSize(w, mode);
+  return { width: width + 16, height: height + 46 + bottom + 8 };
+}
 
 // src/mods/simian-space/model/next-need.ts
 function needsOf(index) {
@@ -11500,8 +11504,8 @@ var AUTOCOMPLETE_SURFACE_MIN_W_REGULAR = 260;
 var AUTOCOMPLETE_SURFACE_MAX_W_COMPACT = 320;
 var AUTOCOMPLETE_SURFACE_MAX_W_REGULAR = 380;
 function buildNeutralAutocompleteSkin(t) {
-  const focusRing = buildAutocompleteFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildAutocompleteFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   const highlightedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
@@ -11824,16 +11828,6 @@ function buildNeutralAutocompleteSkin(t) {
     }
   };
 }
-function buildAutocompleteFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/simian-space/autocomplete.ts
 function autocomplete(t) {
@@ -11978,10 +11972,10 @@ function badge(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-bar-chart.ts
+// src/lib/simian-herdr-ui/skins/neutral-series-chart.ts
 var EMPTY_MIN_HEIGHT_COMPACT2 = 112;
 var EMPTY_MIN_HEIGHT_REGULAR2 = 152;
-function buildNeutralBarChartSkin(t) {
+function buildNeutralSeriesChartSkin(t) {
   return {
     root: {
       base: {
@@ -12112,7 +12106,7 @@ function buildNeutralBarChartSkin(t) {
 // src/lib/simian-herdr-ui/skins/simian-space/bar-chart.ts
 function barChart(t) {
   const { square, plate, label: label3, caption } = surfacePaint(t);
-  return paintParts(buildNeutralBarChartSkin(t), {
+  return paintParts(buildNeutralSeriesChartSkin(t), {
     root: { ...plate, bg: t.colors.glass },
     plotFrame: { ...square, borderWidth: 0, bg: t.colors.veil },
     legendItem: label3,
@@ -13402,7 +13396,7 @@ function buildNeutralColorPickerSkin(t) {
       },
       densities: {
         compact: {
-          minWidth: t.space.s32 * 7,
+          minWidth: t.space.s32 * 6,
           padding: t.space.s8,
           gap: t.space.s6
         },
@@ -13736,8 +13730,8 @@ function neutralOptionRow(t) {
 var SURFACE_MIN_WIDTH_COMPACT = 220;
 var SURFACE_MIN_WIDTH_REGULAR = 260;
 function buildNeutralComboboxSkin(t) {
-  const focusRing = buildComboboxFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildComboboxFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
+  const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.sm });
   const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
@@ -14115,16 +14109,6 @@ function buildNeutralComboboxSkin(t) {
     empty: row.empty
   };
 }
-function buildComboboxFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.sm
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/simian-space/combobox.ts
 function combobox(t) {
@@ -14255,7 +14239,7 @@ function neutralSearchField(t, focusRing) {
 var COMMAND_MAX_WIDTH_COMPACT = 440;
 var COMMAND_MAX_WIDTH_REGULAR = 520;
 function buildNeutralCommandSkin(t) {
-  const focusRing = buildCommandFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const field = neutralSearchField(t, focusRing);
   const activeEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
@@ -14605,16 +14589,6 @@ function buildNeutralCommandSkin(t) {
         }
       }
     }
-  };
-}
-function buildCommandFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
   };
 }
 
@@ -16132,141 +16106,10 @@ function laneChart(t) {
   });
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-line-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT3 = 112;
-var EMPTY_MIN_HEIGHT_REGULAR3 = 152;
-function buildNeutralLineChartSkin(t) {
-  return {
-    root: {
-      base: {
-        padding: t.space.s12,
-        gap: t.space.s8,
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm
-      },
-      densities: {
-        compact: {
-          padding: t.space.s8,
-          gap: t.space.s6
-        },
-        regular: {
-          padding: t.space.s12,
-          gap: t.space.s8
-        }
-      }
-    },
-    plotFrame: {
-      base: {
-        position: "relative",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        overflowHidden: true,
-        cursor: "pointer",
-        hover: {
-          borderColor: t.colors.edge
-        }
-      },
-      states: {
-        active: {
-          borderColor: t.colors.edge
-        },
-        focused: {
-          focusRing: {
-            frameColor: t.colors.focusRing,
-            frameWidth: t.stroke.focusFrame,
-            separatorColor: t.colors.focusSeparator,
-            separatorWidth: t.stroke.focusSeparator
-          }
-        }
-      }
-    },
-    legend: {
-      base: {
-        width: "full",
-        gap: t.space.s10,
-        alignItems: "center",
-        padding: { y: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          gap: t.space.s8,
-          padding: { y: t.space.s1 }
-        },
-        regular: {
-          gap: t.space.s10,
-          padding: { y: t.space.s2 }
-        }
-      }
-    },
-    legendItem: {
-      base: {
-        gap: t.space.s4,
-        alignItems: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          gap: t.space.s3
-        },
-        regular: {
-          gap: t.space.s4
-        }
-      }
-    },
-    tooltipSlot: {
-      base: {
-        width: "full",
-        padding: { top: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          padding: { top: t.space.s1 }
-        },
-        regular: {
-          padding: { top: t.space.s2 }
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
-        padding: t.space.s16,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT3,
-          padding: t.space.s10
-        },
-        regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
-          padding: t.space.s16
-        }
-      }
-    }
-  };
-}
-
 // src/lib/simian-herdr-ui/skins/simian-space/line-chart.ts
 function lineChart(t) {
   const { square, plate, label: label3, caption } = surfacePaint(t);
-  return paintParts(buildNeutralLineChartSkin(t), {
+  return paintParts(buildNeutralSeriesChartSkin(t), {
     root: { ...plate, bg: t.colors.glass },
     plotFrame: { ...square, bg: t.colors.veil },
     legendItem: label3,
@@ -16396,7 +16239,7 @@ function listItem(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-listbox.ts
 function buildNeutralListboxSkin(t) {
-  const focusRing = buildListboxFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
@@ -16573,16 +16416,6 @@ function buildNeutralListboxSkin(t) {
     description: row.description,
     meta: row.meta,
     empty: row.empty
-  };
-}
-function buildListboxFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
   };
 }
 
@@ -17855,8 +17688,8 @@ function panel(t) {
 }
 
 // src/lib/simian-herdr-ui/skins/neutral-pie-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT4 = 112;
-var EMPTY_MIN_HEIGHT_REGULAR4 = 152;
+var EMPTY_MIN_HEIGHT_COMPACT3 = 112;
+var EMPTY_MIN_HEIGHT_REGULAR3 = 152;
 var LEGEND_MIN_WIDTH_COMPACT = 168;
 var LEGEND_MIN_WIDTH_REGULAR = 200;
 function buildNeutralPieChartSkin(t) {
@@ -17983,7 +17816,7 @@ function buildNeutralPieChartSkin(t) {
     empty: {
       base: {
         width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR4,
+        minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
         padding: t.space.s16,
         alignItems: "center",
         justifyContent: "center",
@@ -17998,11 +17831,11 @@ function buildNeutralPieChartSkin(t) {
       },
       densities: {
         compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT4,
+          minHeight: EMPTY_MIN_HEIGHT_COMPACT3,
           padding: t.space.s10
         },
         regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR4,
+          minHeight: EMPTY_MIN_HEIGHT_REGULAR3,
           padding: t.space.s16
         }
       }
@@ -18082,14 +17915,7 @@ function neutralAnchoredSurface(t) {
 var POPOVER_MAX_WIDTH_COMPACT = 260;
 var POPOVER_MAX_WIDTH_REGULAR = 300;
 function buildNeutralPopoverSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const anchored = neutralAnchoredSurface(t);
   return {
     root: {
@@ -18484,141 +18310,10 @@ function progress(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-radar-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT5 = 112;
-var EMPTY_MIN_HEIGHT_REGULAR5 = 152;
-function buildNeutralRadarChartSkin(t) {
-  return {
-    root: {
-      base: {
-        padding: t.space.s12,
-        gap: t.space.s8,
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm
-      },
-      densities: {
-        compact: {
-          padding: t.space.s8,
-          gap: t.space.s6
-        },
-        regular: {
-          padding: t.space.s12,
-          gap: t.space.s8
-        }
-      }
-    },
-    plotFrame: {
-      base: {
-        position: "relative",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        overflowHidden: true,
-        cursor: "pointer",
-        hover: {
-          borderColor: t.colors.edge
-        }
-      },
-      states: {
-        active: {
-          borderColor: t.colors.edge
-        },
-        focused: {
-          focusRing: {
-            frameColor: t.colors.focusRing,
-            frameWidth: t.stroke.focusFrame,
-            separatorColor: t.colors.focusSeparator,
-            separatorWidth: t.stroke.focusSeparator
-          }
-        }
-      }
-    },
-    legend: {
-      base: {
-        width: "full",
-        gap: t.space.s10,
-        alignItems: "center",
-        padding: { y: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          gap: t.space.s8,
-          padding: { y: t.space.s1 }
-        },
-        regular: {
-          gap: t.space.s10,
-          padding: { y: t.space.s2 }
-        }
-      }
-    },
-    legendItem: {
-      base: {
-        gap: t.space.s4,
-        alignItems: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          gap: t.space.s3
-        },
-        regular: {
-          gap: t.space.s4
-        }
-      }
-    },
-    tooltipSlot: {
-      base: {
-        width: "full",
-        padding: { top: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          padding: { top: t.space.s1 }
-        },
-        regular: {
-          padding: { top: t.space.s2 }
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR5,
-        padding: t.space.s16,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT5,
-          padding: t.space.s10
-        },
-        regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR5,
-          padding: t.space.s16
-        }
-      }
-    }
-  };
-}
-
 // src/lib/simian-herdr-ui/skins/simian-space/radar-chart.ts
 function radarChart(t) {
   const { square, plate, label: label3, caption } = surfacePaint(t);
-  return paintParts(buildNeutralRadarChartSkin(t), {
+  return paintParts(buildNeutralSeriesChartSkin(t), {
     root: { ...plate, bg: t.colors.glass },
     plotFrame: { ...square, bg: t.colors.veil },
     legendItem: label3,
@@ -18628,8 +18323,8 @@ function radarChart(t) {
 }
 
 // src/lib/simian-herdr-ui/skins/neutral-radial-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT6 = 112;
-var EMPTY_MIN_HEIGHT_REGULAR6 = 152;
+var EMPTY_MIN_HEIGHT_COMPACT4 = 112;
+var EMPTY_MIN_HEIGHT_REGULAR4 = 152;
 var LEGEND_MIN_WIDTH_COMPACT2 = 156;
 var LEGEND_MIN_WIDTH_REGULAR2 = 180;
 function buildNeutralRadialChartSkin(t) {
@@ -18754,7 +18449,7 @@ function buildNeutralRadialChartSkin(t) {
     empty: {
       base: {
         width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR6,
+        minHeight: EMPTY_MIN_HEIGHT_REGULAR4,
         padding: t.space.s16,
         alignItems: "center",
         justifyContent: "center",
@@ -18769,11 +18464,11 @@ function buildNeutralRadialChartSkin(t) {
       },
       densities: {
         compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT6,
+          minHeight: EMPTY_MIN_HEIGHT_COMPACT4,
           padding: t.space.s10
         },
         regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR6,
+          minHeight: EMPTY_MIN_HEIGHT_REGULAR4,
           padding: t.space.s16
         }
       }
@@ -21634,7 +21329,7 @@ function tooltip(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-tree.ts
 function buildNeutralTreeSkin(t) {
-  const focusRing = buildTreeFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
@@ -21918,16 +21613,6 @@ function buildNeutralTreeSkin(t) {
     empty: row.empty
   };
 }
-function buildTreeFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/simian-space/tree.ts
 function tree(t) {
@@ -22060,14 +21745,7 @@ function trendChart(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-trigger-menu.ts
 function buildNeutralTriggerMenuSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const anchored = neutralAnchoredSurface(t);
   return {
     root: {
@@ -24455,7 +24133,7 @@ function buildNeutralCollapsibleSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-segment-field.ts
 function neutralSegmentField(t) {
-  const focusRing = standardFocusRing(t);
+  const focusRing = neutralFocusRing(t);
   return {
     root: {
       base: {
@@ -24569,18 +24247,10 @@ function neutralSegmentField(t) {
     }
   };
 }
-function standardFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-date-input.ts
 function buildNeutralDateInputSkin(t) {
-  const focusRing = standardFocusRing2(t);
+  const focusRing = neutralFocusRing(t);
   const { message, ...field } = neutralSegmentField(t);
   return {
     ...field,
@@ -24608,14 +24278,6 @@ function buildNeutralDateInputSkin(t) {
       }
     },
     status: message
-  };
-}
-function standardFocusRing2(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
   };
 }
 
@@ -25354,8 +25016,8 @@ function neutralTextField(t, focusRing, invalidFocusRing) {
 
 // src/lib/simian-herdr-ui/skins/neutral-input.ts
 function buildNeutralInputSkin(t) {
-  const focusRing = buildInputFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildInputFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   const text3 = neutralTextField(t, focusRing, invalidFocusRing);
   return {
     root: text3.root,
@@ -25436,16 +25098,6 @@ function buildNeutralInputSkin(t) {
       }
     },
     message: text3.message
-  };
-}
-function buildInputFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none
   };
 }
 
@@ -27073,8 +26725,8 @@ function buildNeutralPanelSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-password-input.ts
 function buildNeutralPasswordInputSkin(t) {
-  const focusRing = buildPasswordFocusRing(t, t.space.s0);
-  const insetFocusRing = buildPasswordFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const insetFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   const text3 = neutralTextField(t, focusRing, insetFocusRing);
   return {
     root: text3.root,
@@ -27176,16 +26828,6 @@ function buildNeutralPasswordInputSkin(t) {
       }
     },
     message: text3.message
-  };
-}
-function buildPasswordFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none
   };
 }
 
@@ -28009,7 +27651,7 @@ function buildNeutralScrollAreaSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-search.ts
 function buildNeutralSearchSkin(t) {
-  const focusRing = buildSearchFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const field = neutralSearchField(t, focusRing);
   return {
     root: {
@@ -28139,16 +27781,6 @@ function buildNeutralSearchSkin(t) {
         justifyContent: "center"
       }
     }
-  };
-}
-function buildSearchFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
   };
 }
 
@@ -30779,17 +30411,17 @@ var NEUTRAL_SKIN = defineSkin({
     "flow-graph": buildNeutralFlowGraphSkin,
     "image-cropper": buildNeutralImageCropperSkin,
     "lane-chart": buildNeutralLaneChartSkin,
-    "line-chart": buildNeutralLineChartSkin,
+    "line-chart": buildNeutralSeriesChartSkin,
     "area-chart": buildNeutralAreaChartSkin,
-    "bar-chart": buildNeutralBarChartSkin,
+    "bar-chart": buildNeutralSeriesChartSkin,
     "pie-chart": buildNeutralPieChartSkin,
-    "radar-chart": buildNeutralRadarChartSkin,
+    "radar-chart": buildNeutralSeriesChartSkin,
     "radial-chart": buildNeutralRadialChartSkin,
     preferences: buildNeutralPreferencesSkin
   },
   fallback: buildNeutralFallbackSkin
 });
-function standardFocusRing3(t) {
+function standardFocusRing(t) {
   return {
     frameColor: t.colors.focusRing,
     frameWidth: t.stroke.focusFrame,
@@ -30798,7 +30430,7 @@ function standardFocusRing3(t) {
   };
 }
 function buildNeutralButtonSkin(t) {
-  const focusRing = standardFocusRing3(t);
+  const focusRing = standardFocusRing(t);
   return {
     root: {
       base: {
@@ -31045,7 +30677,7 @@ function buildNeutralButtonSkin(t) {
   };
 }
 function buildNeutralSwitchSkin(t) {
-  const focusRing = standardFocusRing3(t);
+  const focusRing = standardFocusRing(t);
   return {
     root: {
       base: {
@@ -31262,7 +30894,7 @@ function buildNeutralSwitchSkin(t) {
   };
 }
 function buildNeutralAccordionSkin(t) {
-  const focusRing = standardFocusRing3(t);
+  const focusRing = standardFocusRing(t);
   return {
     root: {
       base: {
@@ -31510,7 +31142,7 @@ function buildNeutralAccordionSkin(t) {
   };
 }
 function buildNeutralFallbackSkin(t) {
-  const focusRing = standardFocusRing3(t);
+  const focusRing = standardFocusRing(t);
   return {
     root: {
       base: {
@@ -48386,6 +48018,8 @@ var CHART_EMPTY_SLOT = {
   })
 };
 var LABELS_BELOW_GAP = 6;
+var TICK_CHAR = 6.7;
+var TICK_LABEL_SPACE = 6;
 var READING_DASH = [3, 3];
 var HATCH_SPACING = 6;
 var GAP_EDGE_DASH = [3, 3];
@@ -48632,6 +48266,23 @@ function renderChartAxisLabel(label3, tokens4) {
   else if (label3.align === "end") el.justify_end();
   else el.justify_center();
   return el.child(label3.text);
+}
+function renderTickLabels(id, ticks2, { placeOf: placeOf3, plotWidth: plotWidth2, surfaceWidth, top }, tokens4) {
+  const longest = ticks2.reduce((most, { label: label3 }) => Math.max(most, label3.length), 1);
+  const width = Math.ceil(longest * TICK_CHAR) + TICK_LABEL_SPACE;
+  const placed = pickEvenly(ticks2, Math.floor(plotWidth2 / width)).map((tick) => ({
+    ...tick,
+    left: Math.max(0, Math.min(surfaceWidth - width, placeOf3(tick.value) - width / 2))
+  }));
+  const end = placed.at(-1);
+  return placed.filter(
+    (tick) => end === void 0 || tick === end || end.left - tick.left >= (tick.label.length + end.label.length) / 2 * TICK_CHAR + TICK_LABEL_SPACE
+  ).map(
+    ({ value, label: label3, left }) => renderChartAxisLabel(
+      { id: `${id}-tick-label-${value}`, text: label3, left, top, width, align: "center" },
+      tokens4
+    )
+  );
 }
 function renderLabelsBelow(labels2, { plotBox, surfaceWidth, width, ends, tokens: tokens4 }) {
   const top = plotBox.y + plotBox.height + LABELS_BELOW_GAP;
@@ -50755,21 +50406,17 @@ function renderAxisLabels(options, plot, tokens4) {
   const named = options.ticks.filter(
     ({ value, label: label3 }) => label3 !== "" && value >= domain.min && value <= domain.max
   );
-  const width = Math.ceil(named.reduce((most, { label: label3 }) => Math.max(most, label3.length), 1) * SMALL_CHAR2) + LABEL_SPACE;
-  const columns = pickEvenly(named, Math.floor(box.width / width)).map((tick) => {
-    const wanted = xToColumn(plot, tick.value) - width / 2;
-    return renderChartAxisLabel(
-      {
-        id: `${options.id}-tick-label-${tick.value}`,
-        text: tick.label,
-        left: Math.max(0, Math.min(plot.width - width, wanted)),
-        top: bottom + LABEL_SPACE,
-        width,
-        align: "center"
-      },
-      tokens4
-    );
-  });
+  const columns = renderTickLabels(
+    options.id,
+    named,
+    {
+      placeOf: (value) => xToColumn(plot, value),
+      plotWidth: box.width,
+      surfaceWidth: plot.width,
+      top: bottom + LABEL_SPACE
+    },
+    tokens4
+  );
   return [...rows3, ...columns];
 }
 function renderGapLabels(shared2, { plot: box, width, gapBands }, tokens4) {
@@ -63563,20 +63210,16 @@ function visibleTicks({ ticks: ticks2, domain }) {
 }
 function renderTicks(options, plot, width, tokens4) {
   const named = visibleTicks(options).filter(({ label: label3 }) => label3 !== "");
-  const longest = named.reduce((most, { label: label3 }) => Math.max(most, label3.length), 1);
-  const room = Math.ceil(longest * SMALL_CHAR3) + TICK_GAP;
-  return pickEvenly(named, Math.floor(plot.length / room)).map(
-    ({ value, label: label3 }) => renderChartAxisLabel(
-      {
-        id: `${options.id}-tick-label-${value}`,
-        text: label3,
-        left: Math.max(0, Math.min(width - room, pixelOf(value, options.domain, plot) - room / 2)),
-        top: plot.height - AXIS_HEIGHT2 + TICK_GAP,
-        width: room,
-        align: "center"
-      },
-      tokens4
-    )
+  return renderTickLabels(
+    options.id,
+    named,
+    {
+      placeOf: (value) => pixelOf(value, options.domain, plot),
+      plotWidth: plot.length,
+      surfaceWidth: width,
+      top: plot.height - AXIS_HEIGHT2 + TICK_GAP
+    },
+    tokens4
   );
 }
 
@@ -67188,6 +66831,7 @@ function renderColorPicker(context, options) {
       })
     )
   });
+  presetsEl?.flex_wrap();
   return partEl(instance.part("root"), {
     container: "column",
     tooltip: tooltip3,
@@ -67528,8 +67172,8 @@ function renderFactoryLooksEditor(params) {
     })
   );
   const pictureHeading = h_flex98().w_full().flex_wrap().items_center().justify_between().gap(SPACE.s8).child(
-    div137().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(
-      look.picture.kind === "file" ? "Picture · Own picture (PNG, JPEG, WebP, or SVG up to 8 MB and 4096 px)" : `Picture · Sky ${look.picture.slot + 1}${look.hasCustomPicture ? "" : " (Default)"}`
+    div137().max_w_full().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(
+      look.picture.kind === "file" ? "Picture · Own picture (up to 8 MB, an SVG up to 4 MB, and 4096 px)" : `Picture · Sky ${look.picture.slot + 1}${look.hasCustomPicture ? "" : " (Default)"}`
     )
   ).child(
     button2(t, {
@@ -67539,7 +67183,7 @@ function renderFactoryLooksEditor(params) {
       size: "sm",
       tone: "default",
       disabled: demoMode || busy,
-      tooltip: demoMode ? "Switch to Live to use your own picture" : "Choose a PNG, JPEG, WebP, or SVG picture up to 8 MB and 4096 px",
+      tooltip: demoMode ? "Switch to Live to use your own picture" : "Choose a PNG, JPEG, or WebP picture up to 8 MB, or an SVG up to 4 MB, at most 4096 px",
       onClick: (cx) => controller.pickOwnPicture(mode, factoryId, cx)
     })
   );
@@ -67617,6 +67261,14 @@ import { div as div139, svg as svg39 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/dialog/dialog.ts
 import { div as div138 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/components/zones.ts
+function normalizeZone(zone) {
+  if (zone === null || zone === void 0) return [];
+  return Array.isArray(zone) ? zone.filter((item) => item !== null && item !== void 0) : [zone];
+}
+
+// src/lib/simian-herdr-ui/components/dialog/dialog.ts
 var dialogPrimitive = definePrimitive({
   name: "dialog",
   options: {
@@ -67923,10 +67575,6 @@ function projectState(s) {
     dismissOnOutsidePress: s.dismissOnOutsidePress,
     showCloseButton: s.showCloseButton
   };
-}
-function normalizeZone(zone) {
-  if (zone === null || zone === void 0) return [];
-  return Array.isArray(zone) ? zone.filter((item) => item !== null && item !== void 0) : [zone];
 }
 
 // src/lib/simian-herdr-ui/components/alert-dialog/alert-dialog.ts
@@ -77825,7 +77473,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "216df1f7a3191f54" : "source";
+var BUILD_MARK = true ? "d1e1cea377d26d1e" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -80575,7 +80223,7 @@ function jumps(canvas, p, forest) {
 }
 function frame2(p, forest, node, cx) {
   const room = p.canvasWidth - (p.overlayWidth ?? 0);
-  const inset = p.camera.fitInset ?? 0;
+  const inset = p.camera.fitInset?.width ?? 0;
   const reserve = room - inset < forest.expandedWidth * TREE_MIN_ZOOM ? 0 : inset;
   const { x, y, zoom } = frameFor(forest, node, Math.max(1, room - reserve), p.canvasHeight);
   p.camera.set(x, y, zoom, p.reducedMotion ? void 0 : cx);
@@ -81112,6 +80760,9 @@ function clampNumber2(value, min, max) {
 }
 
 // src/mods/simian-space/runtime/spatial-camera.ts
+var NARROW_W3 = 860;
+var FIT_PADDING = 54;
+var NARROW_FIT_PADDING = 12;
 var MapCamera = class {
   limits;
   constructor(minZoom = 0.03) {
@@ -81187,20 +80838,21 @@ var MapCamera = class {
     if (!this.initialized || followBounds && this.automatic && changed && !this.start)
       this.reset();
   }
-  fitInset = 0;
+  /** What the small map takes of the lower right corner, with its margins. */
+  fitInset = null;
   fitted() {
-    const portrait2 = this.fitInset > 0 && this.size.width < 860 && this.box.height > this.box.width;
-    return fitBoundsToViewport(
-      this.box,
-      {
-        height: Math.max(1, this.size.height - (portrait2 ? 182 : 0)),
-        width: Math.max(
-          1,
-          this.size.width - (this.fitInset ? (portrait2 ? 0 : this.fitInset) + this.covered : 0)
-        )
-      },
-      { ...this.limits, padding: portrait2 ? 12 : 54, maxZoom: 1.25 }
+    const { limits, box, size: size2, fitInset: corner } = this;
+    const fitInto = (w, h, padding) => fitBoundsToViewport(
+      box,
+      { width: Math.max(1, w), height: Math.max(1, h) },
+      { ...limits, padding, maxZoom: 1.25 }
     );
+    if (corner === null) return fitInto(size2.width, size2.height, FIT_PADDING);
+    const edge = size2.width < NARROW_W3 ? NARROW_FIT_PADDING : FIT_PADDING;
+    const room = size2.width - this.covered;
+    const beside = fitInto(room - corner.width, size2.height, edge);
+    const above = fitInto(room, size2.height - corner.height, edge);
+    return above.zoom > beside.zoom ? above : beside;
   }
   get fitZoom() {
     return this.fitted().zoom;
@@ -81516,7 +81168,7 @@ var Explorer = class {
       props2.overlayWidth
     );
     camera.reduced = props2.reducedMotion;
-    if (mode === "tree") camera.fitInset = mapped ? miniSize(available, mode).width + 16 : 0;
+    if (mode === "tree") camera.fitInset = mapped ? miniCorner(available, mode) : null;
     this.requested = props2.snapshot;
     const change = (next, cx, target) => {
       if (next === mode) return;
@@ -81944,6 +81596,7 @@ function renderCarousel(context, options) {
   const first = Math.max(0, s.index - Math.floor((capacity - 1) / 2));
   const offset = Math.min(first * stride, Math.max(0, trackWidth - viewportWidth));
   const inView2 = (i) => i === s.index || i * stride >= offset && (i + 1) * stride - gap2 <= offset + viewportWidth;
+  const cutByEdge = (i) => (i + 1) * stride - gap2 > offset && i * stride < offset + viewportWidth;
   const available = (i) => inView2(i) && items[i]?.disabled !== true;
   const remembered = items.findIndex((item) => item.id === s.focusedKey);
   const stop = remembered >= 0 && available(remembered) ? remembered : available(s.index) ? s.index : items.findIndex((_, i) => available(i));
@@ -81961,7 +81614,7 @@ function renderCarousel(context, options) {
         role: "presentation",
         attrs: { id: slide.attrs.id, "aria-hidden": "true" },
         focusMode: void 0,
-        hasPress: false,
+        hasPress: slide.hasPress && cutByEdge(i),
         onKeyDown: void 0,
         onFocus: void 0
       },
@@ -82066,16 +81719,16 @@ function slideAttrs(s, ctx) {
 }
 
 // src/mods/simian-space/views/factory/life/row.ts
-var NARROW_W3 = 720;
+var NARROW_W4 = 720;
 var FOLD_W = 28;
 var WIDE_SLIDE = { width: 220, mediaWidth: 56, mediaHeight: 40 };
 var NARROW_SLIDE = { width: 96, mediaWidth: 94, mediaHeight: 40 };
 function lifeRowHeight(width) {
-  return width < NARROW_W3 ? 104 : 58;
+  return width < NARROW_W4 ? 104 : 58;
 }
 function renderLifeRow(props2, pictures, counted2) {
   const { t, subjects, openedId, handlers, folded, width } = props2;
-  const narrow = width < NARROW_W3;
+  const narrow = width < NARROW_W4;
   const opened = subjects.findIndex((subject2) => subject2.id === openedId);
   const carousel2 = renderCarousel(
     { ...props2.kit, canvasWidth: width },
@@ -84786,7 +84439,9 @@ function base64Bytes(text3) {
 
 // src/mods/simian-space/model/factory/picture-header.ts
 var MAX_FACTORY_PICTURE_BYTES = 8 * 1024 * 1024;
+var MAX_FACTORY_SVG_BYTES = 4 * 1024 * 1024;
 var MAX_FACTORY_PICTURE_SIDE_PX = 4096;
+var HASHED_AT_ONCE = 512 * 1024;
 function inspectFactoryPictureBytes(bytes) {
   if (bytes.byteLength === 0) {
     return { ok: false, message: "The chosen picture file is empty." };
@@ -84813,10 +84468,12 @@ function inspectFactoryPictureBytes(bytes) {
   }
   return parsed;
 }
-function hashPictureContentHex(bytes) {
+async function hashPictureContentHex(bytes, rest) {
   let hash2 = 2166136261;
-  for (let i = 0; i < bytes.byteLength; i += 1) {
-    hash2 = Math.imul(hash2 ^ (bytes[i] ?? 0), 16777619);
+  for (let start = 0; start < bytes.byteLength; start += HASHED_AT_ONCE) {
+    await rest();
+    const end = Math.min(bytes.byteLength, start + HASHED_AT_ONCE);
+    for (let i = start; i < end; i += 1) hash2 = Math.imul(hash2 ^ (bytes[i] ?? 0), 16777619);
   }
   return ((hash2 ^ hash2 >>> 16) >>> 0).toString(16).padStart(8, "0");
 }
@@ -84918,6 +84575,9 @@ function inspectSvg(bytes) {
   const stripped = head.replace(/^\uFEFF/, "").replace(/^(?:\s|<!--[\s\S]*?-->|<\?xml[\s\S]*?\?>|<!DOCTYPE[^>]*>)*/i, "");
   if (!/^<svg\b/i.test(stripped)) {
     return null;
+  }
+  if (bytes.byteLength > MAX_FACTORY_SVG_BYTES) {
+    return { ok: false, message: "Choose an SVG picture up to 4 MB, or a PNG up to 8 MB." };
   }
   const fullText = decodeUtf8Strict(bytes);
   if (fullText === null) {
@@ -85075,7 +84735,7 @@ async function checkFactoryPictureFiles(doc) {
   }
   return checks;
 }
-async function pickAndCopyFactoryPicture(factoryId, picker = () => pickFiles({ prompt: "Choose picture" })) {
+async function pickAndCopyFactoryPicture(factoryId, rest, picker = () => pickFiles({ prompt: "Choose picture" })) {
   if (checking8()) return { kind: "cancelled" };
   const chosen = await picker();
   const sourcePath = chosen?.[0];
@@ -85086,12 +84746,13 @@ async function pickAndCopyFactoryPicture(factoryId, picker = () => pickFiles({ p
   } catch {
     return { kind: "rejected", message: "Could not read the chosen picture file." };
   }
+  await rest();
   const inspection = inspectFactoryPictureBytes(bytes);
   if (!inspection.ok) {
     return { kind: "rejected", message: inspection.message };
   }
   const token = sanitizeFactoryPictureToken(factoryId);
-  const digest = hashPictureContentHex(bytes);
+  const digest = await hashPictureContentHex(bytes, rest);
   const file2 = `own-${token}-${digest}.${inspection.ext}`;
   const dir = join5(appHome7(), FACTORY_LOOKS_DIR);
   await mkdir4(dir, { recursive: true });
@@ -85156,7 +84817,7 @@ var FactoryLooksController = class {
       load: deps.load ?? loadFactoryLooks,
       update: deps.update ?? updateFactoryLooks,
       checkPictures: deps.checkPictures ?? checkFactoryPictureFiles,
-      pickPicture: deps.pickPicture ?? ((id) => pickAndCopyFactoryPicture(id)),
+      pickPicture: deps.pickPicture ?? ((id, rest) => pickAndCopyFactoryPicture(id, rest)),
       cleanupFiles: deps.cleanupFiles ?? cleanupUnreferencedOwnedPictures
     };
   }
@@ -85294,7 +84955,9 @@ var FactoryLooksController = class {
     const host = loaderHost(cx);
     host.spawn(async (task) => {
       try {
-        const result = await this.io.pickPicture(factoryId);
+        const result = await this.io.pickPicture(factoryId, async () => {
+          await task.sleep?.(0);
+        });
         if (this.closed) return;
         if (result.kind === "cancelled") return;
         if (result.kind === "rejected") {
@@ -94135,6 +93798,7 @@ var KeptView = class {
   current = false;
   /** The view stays in place, but something new waits for the watch. */
   behind = false;
+  inFrame = false;
   draw;
   constructor(draw) {
     this.draw = draw;
@@ -94142,6 +93806,13 @@ var KeptView = class {
   /** True while the view stands for the part, so that it can redraw without the screen. */
   get shown() {
     return this.current;
+  }
+  /**
+   * True while the last frame holds the view. The watch makes it between two renders, and until the
+   * next one the screen keeps the part drawn in place, which no redraw of the view reaches.
+   */
+  get placed() {
+    return this.inFrame;
   }
   /** True while the view has something new to show that the watch has not asked for yet. */
   get waits() {
@@ -94157,6 +93828,7 @@ var KeptView = class {
     if (this.key !== null && sameKey2(this.key, key)) {
       if (isNew) this.redraw();
       this.settled = true;
+      this.inFrame = this.current;
       return this.current && this.view !== null ? this.view.entity : this.draw();
     }
     this.key = key;
@@ -94173,6 +93845,7 @@ var KeptView = class {
     this.settled = false;
     this.current = false;
     this.behind = false;
+    this.inFrame = false;
   }
   /** The part is not shown for now: nothing it was drawn from is kept. */
   forget() {
@@ -95467,6 +95140,8 @@ var SystemDayView = class {
   bandView = new KeptView(() => this.drawBand());
   scroll = new VisitScroll();
   bandProps = null;
+  /** The part with the keys, as the band was last drawn. */
+  drawnFocus = null;
   /** Redraws the whole screen, also when a press inside the band's own view asks for it. */
   owner = null;
   options;
@@ -95572,6 +95247,7 @@ var SystemDayView = class {
   drawBand() {
     const drawn = this.bandProps;
     if (drawn === null) return div164();
+    this.drawnFocus = this.host.focusedPartAddress();
     const newest2 = () => this.bandProps ?? drawn;
     return renderSystemBand({
       ...drawn,
@@ -95600,6 +95276,8 @@ var SystemDayView = class {
   flush(cx) {
     this.owner = cx;
     this.scroll.tend();
+    const keysMoved = this.shown && this.host.focusedPartAddress() !== this.drawnFocus;
+    if (keysMoved && !(this.bandView.redraw() && this.bandView.placed)) cx.notify();
     this.bandView.flush(cx);
     this.askTrails(this.shown && !this.demo ? this.wanted : []);
     if (!this.shown) {

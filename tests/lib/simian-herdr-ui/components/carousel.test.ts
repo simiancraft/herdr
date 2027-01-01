@@ -456,6 +456,34 @@ describe('components/carousel tiles', () => {
     }
   });
 
+  test('a press on a tile that the edge cuts brings all of it into view; one out of sight takes none', () => {
+    const view = mountKit((ctx) => renderCarousel(ctx, { ...tiles, id: 'tiles-cut' }));
+    try {
+      const slide = (key: string) => requireNode(view.root(), `tiles-cut-slide-${key}`);
+      const offset = () =>
+        requireNode(view.root(), 'tiles-cut-track').calls.find((c) => c.method === 'left')?.args[0];
+      const viewport = requireNode(view.root(), 'tiles-cut-viewport');
+      const measure = 'onSizeChange' in viewport ? viewport.onSizeChange : undefined;
+      if (typeof measure !== 'function') throw new Error('Missing viewport observer');
+      measure({ width: 250, height: 100 }, { notify: () => view.rerender() });
+      expect(offset()).toBe(0);
+      expect(slide('planet-1').onClick).toBeNull();
+      // It stays away from the keyboard, which goes from tile to tile.
+      expect(view.tabStops()).not.toContain(slide('planet-0'));
+      view.click('tiles-cut-slide-planet-0');
+      expect(attrOfNode(slide('planet-0'), 'aria-current')).toBe('true');
+      expect(offset()).toBe(-188);
+      // The last tile ends with the strip, so that the one before it is cut at its left.
+      view.click('tiles-cut-slide-planet-1');
+      view.click('tiles-cut-slide-missing');
+      expect(offset()).toBe(-494);
+      view.click('tiles-cut-slide-planet-1');
+      expect(offset()).toBe(-376);
+    } finally {
+      view.dispose();
+    }
+  });
+
   test('a press on an arrow reports the next index', () => {
     const seen: number[] = [];
     const view = mountKit((ctx) =>

@@ -19,6 +19,7 @@ export class KeptView {
   private current = false;
   /** The view stays in place, but something new waits for the watch. */
   private behind = false;
+  private inFrame = false;
   private readonly draw: () => NativeElement;
 
   constructor(draw: () => NativeElement) {
@@ -28,6 +29,14 @@ export class KeptView {
   /** True while the view stands for the part, so that it can redraw without the screen. */
   get shown(): boolean {
     return this.current;
+  }
+
+  /**
+   * True while the last frame holds the view. The watch makes it between two renders, and until the
+   * next one the screen keeps the part drawn in place, which no redraw of the view reaches.
+   */
+  get placed(): boolean {
+    return this.inFrame;
   }
 
   /** True while the view has something new to show that the watch has not asked for yet. */
@@ -45,6 +54,7 @@ export class KeptView {
     if (this.key !== null && sameKey(this.key, key)) {
       if (isNew) this.redraw();
       this.settled = true;
+      this.inFrame = this.current;
       return this.current && this.view !== null ? this.view.entity : this.draw();
     }
     this.key = key;
@@ -63,6 +73,7 @@ export class KeptView {
     this.settled = false;
     this.current = false;
     this.behind = false;
+    this.inFrame = false;
   }
 
   /** The part is not shown for now: nothing it was drawn from is kept. */

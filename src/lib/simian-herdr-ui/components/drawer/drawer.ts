@@ -42,14 +42,9 @@ import {
 import type { KitDensity, KitTone, SkinPartStyle } from '../../skins/contract.ts';
 import type { KitTokens } from '../../skins/tokens.ts';
 import { type ControllerHandle, createController } from '../../store.ts';
+import { normalizeZone, type ZoneContent } from '../zones.ts';
 
 export type DrawerSide = 'right' | 'left' | 'bottom';
-type DrawerZone =
-  | NativeElement
-  | string
-  | readonly (NativeElement | string | null | undefined)[]
-  | null
-  | undefined;
 
 interface DrawerApi {
   readonly isOpen: PopupBehavior['isOpen'];
@@ -111,13 +106,13 @@ interface DrawerPartState {
 interface DrawerRenderOptions
   extends Omit<DrawerOptions, 'id' | 'hasTrigger' | 'hasTitle' | 'hasDescription' | 'hasFooter'> {
   readonly id: string;
-  readonly contextZone?: DrawerZone;
+  readonly contextZone?: ZoneContent;
   readonly triggerLabel?: string | undefined;
   readonly triggerZone?: NativeElement | string | null | undefined;
   readonly titleZone?: NativeElement | string | null | undefined;
   readonly descriptionZone?: NativeElement | string | null | undefined;
-  readonly bodyZone?: DrawerZone;
-  readonly footerZone?: DrawerZone;
+  readonly bodyZone?: ZoneContent;
+  readonly footerZone?: ZoneContent;
   readonly density?: KitDensity | undefined;
   readonly tone?: KitTone | undefined;
   readonly focused?: boolean | undefined;
@@ -542,11 +537,4 @@ function hasContent(
   zone: NativeElement | string | null | undefined,
 ): boolean {
   return (text !== undefined && text.trim().length > 0) || (zone !== undefined && zone !== null);
-}
-
-function normalizeZone(zone: DrawerZone): Array<NativeElement | string> {
-  if (zone === null || zone === undefined) return [];
-  return Array.isArray(zone)
-    ? zone.filter((item): item is NativeElement | string => item !== null && item !== undefined)
-    : [zone as NativeElement | string];
 }

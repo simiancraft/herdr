@@ -7,7 +7,8 @@
  * and calm status notice when zero suggestions match.
  */
 
-import type { ComponentSkinParts, SkinEdgeRules, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts, SkinEdgeRules } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 const AUTOCOMPLETE_SURFACE_MIN_W_COMPACT = 220;
@@ -17,8 +18,8 @@ const AUTOCOMPLETE_SURFACE_MAX_W_REGULAR = 380;
 
 /** Builds the neutral skin part table for `autocomplete`. */
 export function buildNeutralAutocompleteSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildAutocompleteFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildAutocompleteFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   const highlightedEdge: SkinEdgeRules = {
     left: { width: t.stroke.strong, color: t.colors.accent },
   };
@@ -340,16 +341,5 @@ export function buildNeutralAutocompleteSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
-}
-
-function buildAutocompleteFocusRing(t: KitTokens, inset: number): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none,
   };
 }

@@ -116,12 +116,14 @@ export async function checkFactoryPictureFiles(
 }
 
 /**
- * Prompts for one picture file, validates size (`<= 8 MiB`), format (`PNG`, `JPEG`, `WebP`, `SVG`),
+ * Prompts for one picture file, validates size (`<= 8 MiB`, SVG `<= 4 MiB`), format (`PNG`, `JPEG`, `WebP`, `SVG`),
  * and dimensions (`<= 4096 px` on longer side), and copies it into `data/simian-space/looks/`
  * under a content-hashed owned filename before returning its relative GPUI asset path.
+ * `rest` ends the script's present run, so that a large picture is never cut off without a word.
  */
 export async function pickAndCopyFactoryPicture(
   factoryId: string,
+  rest: () => Promise<void>,
   picker: () => Promise<string[] | null> = () => pickFiles({ prompt: 'Choose picture' }),
 ): Promise<PickPictureResult> {
   if (checking()) return { kind: 'cancelled' };
@@ -136,13 +138,14 @@ export async function pickAndCopyFactoryPicture(
     return { kind: 'rejected', message: 'Could not read the chosen picture file.' };
   }
 
+  await rest();
   const inspection = inspectFactoryPictureBytes(bytes);
   if (!inspection.ok) {
     return { kind: 'rejected', message: inspection.message };
   }
 
   const token = sanitizeFactoryPictureToken(factoryId);
-  const digest = hashPictureContentHex(bytes);
+  const digest = await hashPictureContentHex(bytes, rest);
   const file = `own-${token}-${digest}.${inspection.ext}`;
   const dir = join(appHome(), FACTORY_LOOKS_DIR);
   await mkdir(dir, { recursive: true });
