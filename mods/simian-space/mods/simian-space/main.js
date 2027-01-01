@@ -69086,14 +69086,17 @@ function getSkillDirForMachine(register, machine) {
   const found = register.skillDirs.find((entry) => entry.machine === machine);
   return found?.path ?? null;
 }
+function repositoryNamedBy(raw) {
+  if (!(isRecord(raw) && typeof raw.repository === "string")) return null;
+  return parseRepositoryAddress(raw.repository)?.repository ?? null;
+}
 async function readRepositoryRegister(deps) {
-  const empty = { skillDirs: [], entries: [], revision: null };
+  const empty = { skillDirs: [], entries: [], unreadable: [], revision: null };
   if ((deps?.checking ?? checking7)()) return empty;
   const read = deps?.readTextFile ?? readTextFile6;
   const revision = await read(resolveDataFile(FILE, deps));
   if (revision === null) return empty;
-  const parsed = validateRegister(JSON.parse(revision));
-  return { ...parsed, revision };
+  return { ...parseRegister(JSON.parse(revision)), revision };
 }
 async function changeRepositoryRegister(prior, change, deps) {
   const entries = [...prior.entries];
@@ -69104,6 +69107,11 @@ async function changeRepositoryRegister(prior, change, deps) {
       if (!target) throw new Error("Enter a valid GitHub repository (owner/repo or URL).");
       if (entries.some((e) => e.repository.toLowerCase() === target.repository.toLowerCase())) {
         throw new Error("That repository is already listed.");
+      }
+      if (prior.unreadable.some(
+        ({ raw }) => repositoryNamedBy(raw)?.toLowerCase() === target.repository.toLowerCase()
+      )) {
+        throw new Error("That repository is already listed, but its entry could not be read.");
       }
       entries.push({
         id: `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
@@ -69201,21 +69209,31 @@ async function changeRepositoryRegister(prior, change, deps) {
       break;
     }
   }
-  return await persistRegister(skillDirs, entries, prior.revision, deps);
+  return await persistRegister({ ...prior, skillDirs, entries }, deps);
 }
-async function persistRegister(skillDirs, entries, expected, deps) {
-  const normalized = validateRegister({ version: 1, skillDirs, entries });
+async function persistRegister(next, deps) {
+  const own = parseRegister({ version: 1, skillDirs: next.skillDirs, entries: next.entries });
+  if (own.unreadable[0]) throw new Error(`Cannot save: ${own.unreadable[0].reason}.`);
   const revision = JSON.stringify({
     version: 1,
-    skillDirs: normalized.skillDirs,
-    entries: normalized.entries
+    skillDirs: withUnreadable("skillDirs", own.skillDirs, next.unreadable),
+    entries: withUnreadable("entries", own.entries, next.unreadable)
   });
   if (utf8ByteLength(revision) > (deps?.maxBytes ?? MAX_CACHE_BYTES)) {
     throw new Error("Repository register exceeds the local file limit.");
   }
   if ((deps?.checking ?? checking7)()) throw new Error("Cannot edit repositories during checks.");
-  await (deps?.writeTextFile ?? writeTextFile3)(resolveDataFile(FILE, deps), revision, expected);
-  return { ...normalized, revision };
+  await (deps?.writeTextFile ?? writeTextFile3)(
+    resolveDataFile(FILE, deps),
+    revision,
+    next.revision
+  );
+  return { ...parseRegister(JSON.parse(revision)), revision };
+}
+function withUnreadable(list, readable, unreadable) {
+  const saved = [...readable];
+  for (const part2 of unreadable) if (part2.list === list) saved.splice(part2.index, 0, part2.raw);
+  return saved;
 }
 function requireEntryIndex(entries, id) {
   const idx = entries.findIndex((e) => e.id === id);
@@ -69224,85 +69242,100 @@ function requireEntryIndex(entries, id) {
 }
 function normalizeMachine(raw) {
   if (raw === null || raw === void 0) return null;
-  if (typeof raw !== "string") throw new Error("Invalid machine name.");
+  if (typeof raw !== "string") throw new Error("invalid machine name");
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  if (trimmed.length > 128 || /[\p{Cc}]/u.test(trimmed)) throw new Error("Invalid machine name.");
+  if (trimmed.length > 128 || /[\p{Cc}]/u.test(trimmed)) throw new Error("invalid machine name");
   return trimmed;
 }
 function normalizeFolder(raw) {
   if (raw === null || raw === void 0) return null;
-  if (typeof raw !== "string") throw new Error("Invalid folder path.");
+  if (typeof raw !== "string") throw new Error("invalid folder path");
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  if (trimmed.length > 1024 || /[\p{Cc}]/u.test(trimmed)) throw new Error("Invalid folder path.");
+  if (trimmed.length > 1024 || /[\p{Cc}]/u.test(trimmed)) throw new Error("invalid folder path");
   return trimmed;
 }
-function validateRegister(raw) {
+function parseRegister(raw) {
   if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.entries)) {
     throw new Error("Cannot read the repository register.");
   }
-  const seenMachines = /* @__PURE__ */ new Set();
-  const skillDirs = [];
-  if (raw.skillDirs !== void 0) {
-    if (!Array.isArray(raw.skillDirs)) throw new Error("Invalid skill directory table.");
-    for (const item of raw.skillDirs) {
-      if (!isRecord(item)) throw new Error("Invalid skill directory entry.");
+  const unreadable = [];
+  const readEach = (list, items, read) => items.flatMap((item, index) => {
+    try {
+      if (!isRecord(item)) throw new Error("not an entry");
+      return [read(item)];
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "not valid";
+      unreadable.push({ list, index, raw: item, reason });
+      return [];
+    }
+  });
+  const machines2 = /* @__PURE__ */ new Set();
+  const savedDirs = raw.skillDirs ?? [];
+  const skillDirs = readEach(
+    "skillDirs",
+    Array.isArray(savedDirs) ? savedDirs : [savedDirs],
+    (item) => {
       const machine = normalizeMachine(item.machine);
       const path = normalizeFolder(item.path);
-      const key = machine ?? "";
-      if (!path || seenMachines.has(key)) throw new Error("Invalid skill directory entry.");
-      seenMachines.add(key);
-      skillDirs.push({ machine, path });
+      if (!path) throw new Error("no folder path");
+      if (machines2.has(machine)) throw new Error("machine listed twice");
+      machines2.add(machine);
+      return { machine, path };
     }
-  }
-  const seenIds = /* @__PURE__ */ new Set();
-  const seenRepos = /* @__PURE__ */ new Set();
-  const entries = raw.entries.map((item) => {
-    if (!isRecord(item)) throw new Error("Invalid repository entry.");
-    if (typeof item.id !== "string" || !/^r-[a-z0-9-]{1,64}$/.test(item.id) || seenIds.has(item.id)) {
-      throw new Error("Invalid repository entry.");
-    }
-    seenIds.add(item.id);
-    const target = typeof item.repository === "string" ? parseRepositoryAddress(item.repository) : null;
-    if (!target || seenRepos.has(target.repository.toLowerCase())) {
-      throw new Error("Invalid repository entry.");
-    }
-    seenRepos.add(target.repository.toLowerCase());
-    const phase = item.phase;
-    if (phase !== "added" && phase !== "creating" && phase !== "lanes-missing") {
-      throw new Error("Invalid repository phase.");
-    }
-    const lockedAtMs = item.lockedAtMs === null || item.lockedAtMs === void 0 ? null : typeof item.lockedAtMs === "number" && Number.isFinite(item.lockedAtMs) ? item.lockedAtMs : Number.NaN;
-    if (lockedAtMs !== null && !Number.isFinite(lockedAtMs)) {
-      throw new Error("Invalid lock timestamp.");
-    }
-    const boardUrl = item.boardUrl === null || item.boardUrl === void 0 ? null : typeof item.boardUrl === "string" && parseBoardUrl(item.boardUrl) !== null ? parseBoardUrl(item.boardUrl)?.url ?? null : void 0;
-    if (boardUrl === void 0) throw new Error("Invalid board URL.");
-    const boardTitle = item.boardTitle === null || item.boardTitle === void 0 ? null : typeof item.boardTitle === "string" && item.boardTitle.length <= 128 ? item.boardTitle : void 0;
-    if (boardTitle === void 0) throw new Error("Invalid board title.");
-    const expectedBoardTitle = item.expectedBoardTitle === null || item.expectedBoardTitle === void 0 ? null : typeof item.expectedBoardTitle === "string" && item.expectedBoardTitle.length <= 128 ? item.expectedBoardTitle : void 0;
-    if (expectedBoardTitle === void 0) throw new Error("Invalid expected board title.");
-    const expectedBoardOwner = item.expectedBoardOwner === null || item.expectedBoardOwner === void 0 ? null : typeof item.expectedBoardOwner === "string" && item.expectedBoardOwner.length <= 128 ? item.expectedBoardOwner : void 0;
-    if (expectedBoardOwner === void 0) throw new Error("Invalid expected board owner.");
-    const linkWarning = item.linkWarning === null || item.linkWarning === void 0 ? null : typeof item.linkWarning === "string" && item.linkWarning.length <= 512 ? item.linkWarning : void 0;
-    if (linkWarning === void 0) throw new Error("Invalid link warning.");
-    return {
-      id: item.id,
-      repository: target.repository,
-      machine: normalizeMachine(item.machine),
-      folder: normalizeFolder(item.folder),
-      phase,
-      lockedAtMs,
-      ...boardUrl !== null ? { boardUrl } : {},
-      ...boardTitle !== null ? { boardTitle } : {},
-      ...expectedBoardTitle !== null ? { expectedBoardTitle } : {},
-      ...expectedBoardOwner !== null ? { expectedBoardOwner } : {},
-      ...linkWarning !== null ? { linkWarning } : {},
-      ...item.hasConfigOnDefaultBranch === true ? { hasConfigOnDefaultBranch: true } : {}
-    };
+  );
+  const ids = /* @__PURE__ */ new Set();
+  const repositories = /* @__PURE__ */ new Set();
+  const entries = readEach("entries", raw.entries, (item) => {
+    const entry = parseEntry(item);
+    const repository = entry.repository.toLowerCase();
+    if (repositories.has(repository)) throw new Error("repository listed twice");
+    if (ids.has(entry.id)) throw new Error("id used twice");
+    repositories.add(repository);
+    ids.add(entry.id);
+    return entry;
   });
-  return { skillDirs, entries };
+  return { skillDirs, entries, unreadable };
+}
+function parseEntry(item) {
+  const repository = repositoryNamedBy(item);
+  if (!repository) throw new Error("invalid repository address");
+  const { id, phase, lockedAtMs = null } = item;
+  if (typeof id !== "string" || !/^r-[a-z0-9-]{1,64}$/.test(id)) throw new Error("invalid id");
+  if (phase !== "added" && phase !== "creating" && phase !== "lanes-missing") {
+    const shown = typeof phase === "string" && phase.length <= 32 ? ` ${JSON.stringify(phase)}` : "";
+    throw new Error(`unknown phase${shown}`);
+  }
+  if (lockedAtMs !== null && !(typeof lockedAtMs === "number" && Number.isFinite(lockedAtMs))) {
+    throw new Error("invalid lock time");
+  }
+  const savedUrl = optionalText(item.boardUrl, "board address");
+  const boardUrl = savedUrl === null ? null : parseBoardUrl(savedUrl)?.url;
+  if (boardUrl === void 0) throw new Error("invalid board address");
+  const boardTitle = optionalText(item.boardTitle, "board title", 128);
+  const expectedBoardTitle = optionalText(item.expectedBoardTitle, "expected board title", 128);
+  const expectedBoardOwner = optionalText(item.expectedBoardOwner, "expected board owner", 128);
+  const linkWarning = optionalText(item.linkWarning, "link warning", 512);
+  return {
+    id,
+    repository,
+    machine: normalizeMachine(item.machine),
+    folder: normalizeFolder(item.folder),
+    phase,
+    lockedAtMs,
+    ...boardUrl !== null ? { boardUrl } : {},
+    ...boardTitle !== null ? { boardTitle } : {},
+    ...expectedBoardTitle !== null ? { expectedBoardTitle } : {},
+    ...expectedBoardOwner !== null ? { expectedBoardOwner } : {},
+    ...linkWarning !== null ? { linkWarning } : {},
+    ...item.hasConfigOnDefaultBranch === true ? { hasConfigOnDefaultBranch: true } : {}
+  };
+}
+function optionalText(value, name, maxLength = Number.POSITIVE_INFINITY) {
+  if (value === null || value === void 0) return null;
+  if (typeof value !== "string" || value.length > maxLength) throw new Error(`invalid ${name}`);
+  return value;
 }
 
 // src/mods/simian-space/runtime/registration-parts.ts
@@ -76150,6 +76183,9 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add2
       ).child(form);
     }
     const provisioning = state.provisioning;
+    const fileWarning = provisioning?.fileWarning;
+    if (fileWarning)
+      top.child(notice("registration-unreadable-repositories", "amber", fileWarning));
     const warning = provisioning?.lastWarning;
     if (warning)
       top.child(
@@ -76844,7 +76880,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "d77a204581c1a1ef" : "source";
+var BUILD_MARK = true ? "89cf7b991fe4524a" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -86152,12 +86188,16 @@ async function pointAtBoard(params, tools, urlForCount) {
 // src/mods/simian-space/runtime/repo-provisioning.ts
 var ACTIVE_PROVISIONS = /* @__PURE__ */ new Set();
 var DEFAULT_POINTER_RETRY_DELAYS_MS = [3e3, 3e3, 3e3, 3e3];
+var REGISTER_PATH = "data/simian-space/repositories.json";
+var MAX_NAMED_PARTS = 3;
 var RepoProvisioning = class {
   dialogHost = createKitHost();
   register = null;
   confirm = null;
   copiedKey = "";
   lastWarning = null;
+  /** True when the last read of `repositories.json` gave nothing at all. */
+  isFileUnreadable = false;
   stepByRepo = /* @__PURE__ */ new Map();
   /** Repositories whose card waits for a read of GitHub (Check boards or a board read-back). */
   checkingByRepo = /* @__PURE__ */ new Set();
@@ -86174,6 +86214,23 @@ var RepoProvisioning = class {
   get entries() {
     return this.register?.entries ?? [];
   }
+  /** What `repositories.json` holds that could not be read, in words for the screen. */
+  get fileWarning() {
+    const fix = "Correct the file in this Herdr home, then press Reload list.";
+    if (this.isFileUnreadable) {
+      const shown = this.register ? "The repositories below are from the last time it could be read." : "No repositories are shown.";
+      return `Could not read ${REGISTER_PATH}. ${shown} The file is unchanged. ${fix}`;
+    }
+    const parts = this.register?.unreadable ?? [];
+    if (!parts.length) return null;
+    const names = parts.slice(0, MAX_NAMED_PARTS).map(({ list, index, raw, reason }) => {
+      const name = list === "entries" ? repositoryNamedBy(raw) : null;
+      const place3 = `${list === "entries" ? "repository" : "skill folder"} ${index + 1}`;
+      return `${name ?? place3} (${reason})`;
+    });
+    if (parts.length > names.length) names.push(`${parts.length - names.length} more`);
+    return `Could not read everything in ${REGISTER_PATH}: ${names.join("; ")}. Saving keeps these parts as they are. ${fix}`;
+  }
   isRunningLocally(id) {
     return ACTIVE_PROVISIONS.has(id);
   }
@@ -86185,6 +86242,7 @@ var RepoProvisioning = class {
     this.confirm = null;
     this.copiedKey = "";
     this.lastWarning = null;
+    this.isFileUnreadable = false;
     this.stepByRepo.clear();
     this.stopByRepo.clear();
     this.checkoutChoicesByRepo.clear();
@@ -86194,7 +86252,14 @@ var RepoProvisioning = class {
     this.editingPathByRepo.clear();
   }
   async loadLocal() {
-    const reg = await readRepositoryRegister(this.deps.cache);
+    let reg;
+    try {
+      reg = await readRepositoryRegister(this.deps.cache);
+    } catch (error) {
+      this.isFileUnreadable = true;
+      throw error;
+    }
+    this.isFileUnreadable = false;
     this.register = reg;
     for (const entry of reg.entries) {
       if (entry.folder) {

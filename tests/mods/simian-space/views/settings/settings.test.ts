@@ -742,6 +742,7 @@ test('renders Board of <login>, discovered repos, repository cards with stepper/
           lockedAtMs: number | null;
         }>;
         revision: null;
+        unreadable?: Array<{ list: 'entries'; index: number; raw: unknown; reason: string }>;
       };
       confirm: unknown;
       copiedKey: string;
@@ -913,6 +914,7 @@ test('renders Board of <login>, discovered repos, repository cards with stepper/
   prov.register = {
     skillDirs: [],
     revision: null,
+    unreadable: [{ list: 'entries', index: 0, raw: null, reason: 'not an entry' }],
     entries: [
       {
         id: 'r-remote',
@@ -943,6 +945,10 @@ test('renders Board of <login>, discovered repos, repository cards with stepper/
   expect(findById(remoteRoot, 'registration-remote-checkout-r-remote')).not.toBeNull();
   expect(findById(remoteRoot, 'registration-save-remote-checkout-r-remote')).not.toBeNull();
   expect(collectText(remoteRoot).join(' ')).toContain('Use folder');
+  const unreadable = findById(remoteRoot, 'registration-unreadable-repositories');
+  expect(collectText(unreadable as RecordedNode).join(' ')).toContain(
+    'repository 1 (not an entry)',
+  );
 
   // Windows (no-unix-shell) keeps the entry visible with clear guidance and omits folder pickers.
   prov.stopByRepo.set('r-remote', {

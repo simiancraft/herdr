@@ -772,4 +772,55 @@ describe('RepoProvisioning runs a whole board setup (fakes only)', () => {
     expect(stopSentence).toContain('(HTTP 403: writes disabled in check run)');
     expect(stopSentence).not.toContain('gh project create');
   });
+
+  test('the screen names what it could not read, and nothing is written over an unreadable file', async () => {
+    const { files, deps } = makeMemoryCache();
+    const path = '/app-home/data/simian-space/repositories.json';
+    const entry = {
+      id: 'r-1',
+      repository: 'acme/aurora',
+      machine: null,
+      folder: '/a',
+      phase: 'added',
+    };
+    const odd = (n: number) => ({
+      ...entry,
+      id: `r-${n}`,
+      repository: `acme/odd-${n}`,
+      phase: 'x',
+    });
+    const add = {
+      rawRepository: 'acme/corona',
+      machine: null,
+      machineLabel: 'This machine',
+      spaceFolders: [],
+    };
+    const prov = new RepoProvisioning({ cache: deps, exec: () => Promise.resolve(failed) });
+    files.set(path, JSON.stringify({ version: 1, skillDirs: [3], entries: [entry, odd(2)] }));
+    await prov.loadLocal();
+    expect(prov.entries).toHaveLength(1);
+    expect(prov.fileWarning).toContain('data/simian-space/repositories.json');
+    expect(prov.fileWarning).toContain('skill folder 1 (not an entry)');
+    expect(prov.fileWarning).toContain('acme/odd-2 (unknown phase "x")');
+    await prov.addRepository(add);
+    expect(JSON.parse(files.get(path) ?? '').entries[1]).toEqual(odd(2));
+    expect(prov.fileWarning).toContain('acme/odd-2');
+
+    files.set(path, JSON.stringify({ version: 1, entries: [2, 3, 4, 5, 6].map(odd) }));
+    await prov.loadLocal();
+    expect(prov.fileWarning).toContain('2 more');
+
+    files.set(path, JSON.stringify({ version: 1, entries: [entry] }));
+    await prov.loadLocal();
+    expect(prov.fileWarning).toBeNull();
+
+    files.set(path, '{"version":');
+    await expect(prov.loadLocal()).rejects.toThrow();
+    expect(prov.entries).toHaveLength(1);
+    expect(prov.fileWarning).toContain('from the last time');
+    prov.reset();
+    await expect(prov.addRepository(add)).rejects.toThrow();
+    expect(prov.fileWarning).toContain('No repositories are shown');
+    expect(files.get(path)).toBe('{"version":');
+  });
 });
