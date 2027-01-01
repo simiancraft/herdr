@@ -7812,11 +7812,11 @@ function appendRailStops(stops, input) {
     });
   }
   if ((tab === "universe" || tab === "tree" && input.compactMap) && (snapshot.registered || snapshot.factories.length === 0) && showLowerCards) {
-    const home2 = factoryHome(snapshot, input.nowMs ?? snapshot.capturedAtMs);
+    const home = factoryHome(snapshot, input.nowMs ?? snapshot.capturedAtMs);
     railMembers.push({
       id: "rail-board-setup",
-      target: home2.settings ? { kind: "settings-section", section: "factories" } : { kind: "tab", tab: "factories" },
-      hint: home2.hint
+      target: home.settings ? { kind: "settings-section", section: "factories" } : { kind: "tab", tab: "factories" },
+      hint: home.hint
     });
   }
   if (showLowerCards && tab === "universe" && scale === "planet") {
@@ -74461,7 +74461,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "49756e5a72333784" : "source";
+var BUILD_MARK = true ? "1ef5d58be94b68ac" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -74899,8 +74899,8 @@ var DoorAtPlace = class {
 function planetPaths(marks) {
   const paths = [];
   for (const { site, x, y, radius: radius2 } of marks.values()) {
-    const sun = site.parent?.target.kind === "system" ? marks.get(site.parent.key) : void 0;
-    if (!sun) continue;
+    const sun = site.parentKey === null ? void 0 : marks.get(site.parentKey);
+    if (sun?.site.target.kind !== "system") continue;
     const lane = Math.hypot(x - sun.x, y - sun.y);
     const inner = Math.max(0, lane - radius2);
     paths.push({ x: sun.x, y: sun.y, inner, outer: lane + radius2 });
@@ -75081,7 +75081,7 @@ import { h_flex as h_flex94, v_flex as v_flex88 } from "gpui-base";
 import { div as div135 } from "gpui-kit";
 var INSPECT_W = 280;
 var INSPECT_EDGE = SPACE.s10;
-function inspect(p, site, rate, focus2, children, upperLeft) {
+function inspect(p, site, ancestor, rate, center2, children, upperLeft) {
   const { t, camera } = p;
   const w = Math.min(INSPECT_W, Math.max(1, p.canvasWidth - 2 * INSPECT_EDGE));
   const panel3 = v_flex88().absolute().left(INSPECT_EDGE).when(upperLeft, (el) => el.top(SPACE.s12)).when(!upperLeft, (el) => el.bottom(SPACE.s12)).w(w).max_h(Math.max(1, p.canvasHeight - 64)).id("atlas-inspect").bg(t.panelDenseBg).border(RULE.hairline).border_color(t.borderStrong).p(SPACE.s10).gap(SPACE.s6).child(
@@ -75114,8 +75114,7 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
     panel3.child(
       div135().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().tooltip(text3).child(text3)
     );
-  if (site.parent) {
-    const ancestor = site.parent;
+  if (ancestor) {
     panel3.child(
       button2(t, {
         id: "atlas-parent",
@@ -75150,7 +75149,7 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
     }
     panel3.child(list);
   }
-  return panel3.child(actions(p, site, focus2));
+  return panel3.child(actions(p, site, center2));
 }
 function detail(p, site, rate) {
   const { source } = site;
@@ -75216,7 +75215,7 @@ function actions(p, site, center2) {
       icon: ICONS.center,
       label: body ? void 0 : "Center",
       tooltip: "Center the map here",
-      onClick: (cx) => center2(site, cx)
+      onClick: center2
     }).accessibility_label("Center the map here")
   ).child(
     button2(t, {
@@ -75231,6 +75230,15 @@ function actions(p, site, center2) {
 }
 
 // src/mods/simian-space/views/atlas/positions.ts
+function homeOf(site, sites) {
+  let home = site;
+  while (home.target.kind === "body" && home.parentKey !== null) {
+    const parent = sites.get(home.parentKey);
+    if (!parent) break;
+    home = parent;
+  }
+  return home;
+}
 function keyFor(t) {
   switch (t.kind) {
     case "machine":
@@ -75265,9 +75273,9 @@ var AtlasPositions = class _AtlasPositions {
     const sites = /* @__PURE__ */ new Map();
     let changed = false;
     const add2 = (source, parent) => {
-      const site = describe(source, parent);
+      const site = describe(source, parent?.key ?? null);
       const old = previous.get(site.key);
-      if (!old || old.parent?.key !== parent?.key || old.radius !== site.radius) changed = true;
+      if (!old || old.parentKey !== site.parentKey || old.radius !== site.radius) changed = true;
       parent?.children.push(site);
       sites.set(site.key, site);
     };
@@ -75307,7 +75315,7 @@ var AtlasPositions = class _AtlasPositions {
     this.sites = sites;
     const retained = (site) => {
       const old = previous.get(site.key);
-      return old?.parent?.key === site.parent?.key ? old : void 0;
+      return old?.parentKey === site.parentKey ? old : void 0;
     };
     for (const node of nodes2) {
       const old = retained(node);
@@ -75383,8 +75391,8 @@ function activityByMachine(snapshot) {
   }
   return values;
 }
-function describe(source, parent) {
-  const origin = { x: 0, y: 0, parent, lane: 0, children: [] };
+function describe(source, parentKey) {
+  const origin = { x: 0, y: 0, parentKey, lane: 0, children: [] };
   if ("displayName" in source) {
     const radius3 = Math.min(124, 64 + 14 * Math.sqrt(source.totalAgents + source.systemIds.length));
     return {
@@ -75687,8 +75695,7 @@ function project3(site, p, profile, anchor, offset = 0) {
     Math.round(site.radius * zoom),
     "role" in source ? Math.round(base * scale * (source.role === "moon" ? 0.61 : 1) * Math.sqrt(site.radius / 14)) : 0
   );
-  const { parent } = site;
-  if (parent && anchor && "role" in source) {
+  if (anchor && "role" in source) {
     const dx = site.x;
     const dy = site.y;
     const distance2 = Math.max(
@@ -75700,13 +75707,14 @@ function project3(site, p, profile, anchor, offset = 0) {
     const localZoom = distance2 / site.lane;
     return {
       site,
+      home: anchor.home,
       color: color2,
       radius: radius2,
       x: anchor.x + localZoom * (dx * Math.cos(angle) - dy * Math.sin(angle)),
       y: anchor.y + localZoom * (dx * Math.sin(angle) + dy * Math.cos(angle))
     };
   }
-  return { site, x: x + site.x * zoom, y: y + site.y * zoom, radius: radius2, color: color2 };
+  return { site, home: site, x: x + site.x * zoom, y: y + site.y * zoom, radius: radius2, color: color2 };
 }
 function placeAtFit(sites, p, profile, center2) {
   const angles = /* @__PURE__ */ new Map();
@@ -75726,7 +75734,7 @@ function placeAtFit(sites, p, profile, center2) {
   const placed = /* @__PURE__ */ new Map();
   const reserved = [];
   for (const site of sites.values()) {
-    const parent = site.parent ? placed.get(site.parent.key) : void 0;
+    const parent = site.parentKey === null ? void 0 : placed.get(site.parentKey);
     const m = project3(site, scene, fitted, parent);
     if (parent && site.target.kind === "body") {
       const dx = m.x - parent.x, dy = m.y - parent.y;
@@ -75928,7 +75936,7 @@ var AtlasView = class {
       );
     camera.fit(bounds.x, bounds.y, bounds.width, bounds.height, true);
     const reveal = p.reveal && sites.get(keyFor(p.reveal));
-    if (reveal) focus(p, reveal);
+    if (reveal) focus(p, homeOf(reveal, sites));
     const selectedKey = keyFor(p.selection);
     const profile = fitProfile(p);
     const padding = Math.min(profile.padding, this.positions.maxPadding);
@@ -75944,7 +75952,7 @@ var AtlasView = class {
     }
     const marks = /* @__PURE__ */ new Map();
     for (const site of sites.values()) {
-      const parent = site.parent ? marks.get(site.parent.key) : void 0;
+      const parent = site.parentKey === null ? void 0 : marks.get(site.parentKey);
       const mark = project3(site, p, profile, parent, this.angles.get(site.key));
       marks.set(site.key, mark);
     }
@@ -76005,7 +76013,7 @@ var AtlasView = class {
     for (const m of marks.values()) {
       const source = m.site.source;
       if ("role" in source && source.status === "blocked" && !isHostUnavailable(source, p.index)) {
-        for (let node = m.site; node; node = node.parent) {
+        for (let node = m.site; node; node = sites.get(node.parentKey ?? "")) {
           if (node === m.site || node.target.kind !== "body") attention.add(node.key);
         }
       }
@@ -76128,8 +76136,9 @@ var AtlasView = class {
         inspect(
           p,
           site,
+          sites.get(site.parentKey ?? ""),
           activity.get(site.source.id),
-          (node, cx) => focus(p, node, cx),
+          (cx) => focus(p, active.home, cx),
           children,
           upperLeft
         )
@@ -76171,14 +76180,8 @@ function signAt(p, source, size2, urgent, failed) {
 function visible(p, { x, y }, r) {
   return x + r >= 0 && x - r <= p.canvasWidth && y + r >= 0 && y - r <= p.canvasHeight;
 }
-function home(site) {
-  let s = site;
-  while (s.target.kind === "body" && s.parent) s = s.parent;
-  return s;
-}
-function focus(p, site, cx) {
+function focus(p, anchor, cx) {
   const { canvasWidth: w, canvasHeight: h } = p;
-  const anchor = home(site);
   const inset = w >= 720 ? 290 : 0;
   let span2 = anchor.extent * 2 + 72;
   if (anchor.target.kind === "machine") {
@@ -76232,7 +76235,7 @@ function buttonAt(p, mark, side, id, place2 = {}) {
         return;
       }
       p.select(site.target, cx);
-      if (e.click_count > 1) focus(p, site, cx);
+      if (e.click_count > 1) focus(p, suns?.pressed ?? mark.home, cx);
     },
     {
       // The drawing is often replaced before the release, so the choice is made at the press.
@@ -76290,8 +76293,7 @@ function tracks2(p, marks, lanes) {
   let linked2 = false, known = false, unknown = false;
   for (const mark of marks.values()) {
     const { site, x, y } = mark;
-    if (!site.parent) continue;
-    const parent = marks.get(site.parent.key);
+    const parent = site.parentKey === null ? void 0 : marks.get(site.parentKey);
     if (!parent) continue;
     if (site.target.kind === "system") {
       links.move_to(parent.x, parent.y).line_to(x, y);
@@ -77502,7 +77504,7 @@ function drawMinimap({
   const hits = [];
   for (const dot2 of dots) {
     if (open) options.push(dot2);
-    const { x, y, site, host } = dot2;
+    const { x, y, site, parent, host } = dot2;
     const kind = site.target.kind;
     if (focus2 === `mini-${site.key}`) focused = dot2;
     const size2 = kind === "machine" ? 9 : kind === "system" ? 6 : 3;
@@ -77511,7 +77513,7 @@ function drawMinimap({
     );
     const id = `mini-${site.key}`;
     const hit = site.target.kind === "body" ? 7 : 24;
-    const label3 = site.name + (site.parent ? ` · ${site.parent.name}` : "");
+    const label3 = site.name + (parent ? ` · ${parent.name}` : "");
     hits.push(
       onPressClick(
         div143().id(id).absolute().left(x - hit / 2).top(y - hit / 2).size(hit).rounded(hit).cursor_pointer().accessibility_label(label3).opacity(HIDDEN).hover((s) => s.opacity(OPACITY.full).bg(alpha2(ink(host), "60"))).child(
@@ -77557,8 +77559,8 @@ function drawMinimap({
       const distance2 = (dot2) => Math.hypot(pin.x - dot2.x, pin.y - dot2.y);
       options.sort((a, b) => distance2(a) - distance2(b));
     }
-    const rows3 = options.map(({ site }) => {
-      const label3 = site.name + (site.parent ? ` · ${site.parent.name}` : "");
+    const rows3 = options.map(({ site, parent }) => {
+      const label3 = site.name + (parent ? ` · ${parent.name}` : "");
       const id = `choose-${site.key}`;
       const chosen = pin?.site.key === site.key;
       return onPressClick(
@@ -77649,9 +77651,7 @@ var Minimap = class {
         if (!node) return;
         center2 = { x: node.x + node.w / 2, y: node.y };
       } else {
-        let home2 = site;
-        while (home2.target.kind === "body" && home2.parent) home2 = home2.parent;
-        center2 = home2;
+        center2 = homeOf(site, atlas.sites);
       }
       const dest = destination(camera, w, h, center2, mode === "tree" ? TREE_MIN_ZOOM : 0);
       camera.set(dest.x, dest.y, dest.zoom, cx);
@@ -77695,10 +77695,10 @@ function chart2(atlas, width, height) {
   const dots = /* @__PURE__ */ new Map();
   const regions = [];
   for (const site of atlas.sites.values()) {
-    const parent = site.parent ? dots.get(site.parent.key) : void 0;
+    const parent = site.parentKey === null ? void 0 : dots.get(site.parentKey);
     const host = site.target.kind === "machine" ? site.target.machineId : parent?.host ?? "";
     const pos = site.target.kind === "body" && parent ? { x: parent.x + site.x * map.scale, y: parent.y + site.y * map.scale } : map.point(site);
-    dots.set(site.key, { ...pos, site, host });
+    dots.set(site.key, { ...pos, site, parent: parent?.site, host });
     if (site.target.kind !== "machine") continue;
     const shape = PathBuilder10.fill();
     for (const [i, pt] of border(site).entries()) {
@@ -81979,9 +81979,9 @@ async function updateFactoryLooks(transform) {
   if (checking8()) {
     return transform(EMPTY_FACTORY_LOOKS);
   }
-  const home2 = appHome7();
-  const dir = join5(home2, "data/simian-space");
-  const path = join5(home2, LOOKS_FILE);
+  const home = appHome7();
+  const dir = join5(home, "data/simian-space");
+  const path = join5(home, LOOKS_FILE);
   await mkdir4(dir, { recursive: true });
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const raw = await readTextFile8(path);
@@ -81989,7 +81989,7 @@ async function updateFactoryLooks(transform) {
     if (raw !== null) {
       if (!looksReadable(raw)) {
         const preserved = await setAside(
-          join5(home2, UNREADABLE_LOOKS_FILE),
+          join5(home, UNREADABLE_LOOKS_FILE),
           raw,
           readTextFile8,
           writeTextFile6
@@ -86246,8 +86246,8 @@ async function readRecordPage(machine, request, deps = {}) {
   }
 }
 function recordsDir(deps) {
-  const home2 = (deps?.appHome ?? appHome8)().replace(/[\\/]+$/, "");
-  return `${home2}/${RECORDS_DIR}`;
+  const home = (deps?.appHome ?? appHome8)().replace(/[\\/]+$/, "");
+  return `${home}/${RECORDS_DIR}`;
 }
 function checkedId(factoryId) {
   if (!/^f-[a-z0-9-]{1,64}$/.test(factoryId)) throw new Error("Invalid factory ID.");
@@ -93905,11 +93905,11 @@ function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handle
     })
   });
 }
-function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home2) {
+function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home) {
   return card2(t, {
     id: "rail-board-setup",
     fixedHeight: narrowWindow ? 78 : 90,
-    tooltip: home2.hint,
+    tooltip: home.hint,
     fullWidth: false,
     surface: "panel",
     tone: "neutral",
@@ -93917,9 +93917,9 @@ function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home2) {
     gap: "tiny",
     focused: focusedId === "rail-board-setup",
     headerZone: sectionEyebrow(t, "Factories"),
-    contentZone: div155().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home2.line),
-    footerZone: div155().text_size(TEXT_SIZE.caption).text_color(home2.settings ? t.link : t.textDim).truncate().child(home2.detail),
-    onClick: (cx) => home2.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
+    contentZone: div155().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home.line),
+    footerZone: div155().text_size(TEXT_SIZE.caption).text_color(home.settings ? t.link : t.textDim).truncate().child(home.detail),
+    onClick: (cx) => home.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
   });
 }
 function renderUniverseRailCard(t, index, scale, planetId, hasUnknownStatus, focusedId, handlers) {
@@ -94091,16 +94091,16 @@ function renderLeftRail(props2) {
         })
       );
     if (isMap && showLowerCards && (snapshot.registered || snapshot.factories.length === 0)) {
-      const home2 = factoryHome(snapshot, nowMs);
+      const home = factoryHome(snapshot, nowMs);
       items2.push(
         button2(t, {
           id: "rail-board-setup",
-          ...home2.mark,
-          tooltip: home2.hint,
+          ...home.mark,
+          tooltip: home.hint,
           focused: focusedId === "rail-board-setup",
           size: "toolbar",
           layout: "auto",
-          onClick: (cx) => home2.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
+          onClick: (cx) => home.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
         })
       );
     }

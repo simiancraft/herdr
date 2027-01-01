@@ -29,9 +29,9 @@ test('map icons always fit and focused moon and current system have distinct mar
     site: {
       name: 'Beacon',
       key: 'world/helper',
-      parent: { name: 'Pilot' },
       target: { kind: 'body' },
     },
+    parent: { name: 'Pilot' },
   };
   const view = drawMinimap({
     t: uiTokens(),

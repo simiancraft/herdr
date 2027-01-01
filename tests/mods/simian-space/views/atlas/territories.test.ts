@@ -79,7 +79,7 @@ test('padded territories stay separate for seeded crews and are stable across st
       const crew = fleet(groups);
       const map = new AtlasPositions();
       map.prepare(crew);
-      const hosts = Array.from(map.sites.values()).filter((n) => !n.parent);
+      const hosts = Array.from(map.sites.values()).filter((n) => n.parentKey === null);
       for (const [i, host] of hosts.entries()) {
         for (const peer of hosts.slice(i + 1)) {
           expect(intersect(border(host, map.maxPadding), border(peer, map.maxPadding))).toBe(false);

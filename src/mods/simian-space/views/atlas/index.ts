@@ -16,7 +16,7 @@ import { HEADING_FONT, ICON_SIZE, RULE, SPACE, TEXT_SIZE, toneColor } from '../.
 import { type Box, DOOR_SIDE, DoorAtPlace, planetPaths } from './door.ts';
 import { border } from './hulls.ts';
 import { detail, inspect } from './inspection.ts';
-import { AtlasPositions, keyFor, type Point, type Site } from './positions.ts';
+import { AtlasPositions, homeOf, keyFor, type Point, type Site } from './positions.ts';
 import { fitProfile, placeAtFit, project } from './projection.ts';
 import { alpha, Galaxies } from './spiral.ts';
 import { domains, TerritoryPaths } from './territory.ts';
@@ -30,6 +30,8 @@ export interface Mark extends Point {
   endpoint?: boolean;
   hoveredEndpoint?: boolean;
   site: Site;
+  /** The system or machine that the camera frames for this place. */
+  home: Site;
   radius: number;
   color: Color;
 }
@@ -101,7 +103,7 @@ export class AtlasView {
       );
     camera.fit(bounds.x, bounds.y, bounds.width, bounds.height, true);
     const reveal = p.reveal && sites.get(keyFor(p.reveal));
-    if (reveal) focus(p, reveal);
+    if (reveal) focus(p, homeOf(reveal, sites));
     const selectedKey = keyFor(p.selection);
     // Keep small crews recognizable at Fit. Below Fit, shrink with the camera.
     const profile = fitProfile(p);
@@ -120,7 +122,7 @@ export class AtlasView {
     }
     const marks = new Map<string, Mark>();
     for (const site of sites.values()) {
-      const parent = site.parent ? marks.get(site.parent.key) : undefined;
+      const parent = site.parentKey === null ? undefined : marks.get(site.parentKey);
       const mark = project(site, p, profile, parent, this.angles.get(site.key));
       marks.set(site.key, mark);
     }
@@ -191,7 +193,7 @@ export class AtlasView {
     for (const m of marks.values()) {
       const source = m.site.source;
       if ('role' in source && source.status === 'blocked' && !isHostUnavailable(source, p.index)) {
-        for (let node: Site | null = m.site; node; node = node.parent) {
+        for (let node: Site | undefined = m.site; node; node = sites.get(node.parentKey ?? '')) {
           if (node === m.site || node.target.kind !== 'body') attention.add(node.key);
         }
       }
@@ -355,8 +357,9 @@ export class AtlasView {
         inspect(
           p,
           site,
+          sites.get(site.parentKey ?? ''),
           activity.get(site.source.id),
-          (node, cx) => focus(p, node, cx),
+          (cx) => focus(p, active.home, cx),
           children,
           upperLeft,
         ),
@@ -425,15 +428,8 @@ function visible(p: SpatialProps, { x, y }: Point, r: number) {
   return x + r >= 0 && x - r <= p.canvasWidth && y + r >= 0 && y - r <= p.canvasHeight;
 }
 
-function home(site: Site): Site {
-  let s = site;
-  while (s.target.kind === 'body' && s.parent) s = s.parent;
-  return s;
-}
-
-function focus(p: SpatialProps, site: Site, cx?: Context) {
+function focus(p: SpatialProps, anchor: Site, cx?: Context) {
   const { canvasWidth: w, canvasHeight: h } = p;
-  const anchor = home(site);
   // Keep the selected agent visible throughout its orbit by framing the system
   // envelope, including every helper. The camera is independent of orbital phase.
   const inset = w >= 720 ? 290 : 0;
@@ -510,7 +506,7 @@ function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string, place: 
         return;
       }
       p.select(site.target, cx);
-      if (e.click_count > 1) focus(p, site, cx);
+      if (e.click_count > 1) focus(p, suns?.pressed ?? mark.home, cx);
     },
     {
       // The drawing is often replaced before the release, so the choice is made at the press.
@@ -629,8 +625,7 @@ function tracks(p: SpatialProps, marks: Map<string, Mark>, lanes: Map<string, st
     unknown = false;
   for (const mark of marks.values()) {
     const { site, x, y } = mark;
-    if (!site.parent) continue;
-    const parent = marks.get(site.parent.key);
+    const parent = site.parentKey === null ? undefined : marks.get(site.parentKey);
     if (!parent) continue;
     if (site.target.kind === 'system') {
       links.move_to(parent.x, parent.y).line_to(x, y);
