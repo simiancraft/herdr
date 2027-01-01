@@ -69,8 +69,11 @@ export function buildFrameContext(params: {
   viewportWidth: number;
   viewportHeight: number;
   nowMs: number;
+  /** The Universe draws its map, not its cards. */
+  onMap: boolean;
 }): FrameContext {
-  const { nav, snapshot, index, factoryState, viewportWidth, viewportHeight, nowMs } = params;
+  const { nav, snapshot, index, factoryState, viewportWidth, viewportHeight, nowMs, onMap } =
+    params;
   const cam = cameraFields(nav.camera);
   const budget = computeCanvasBudget(
     viewportWidth,
@@ -89,7 +92,7 @@ export function buildFrameContext(params: {
     currentFactory: activeFactory(snapshot, index, cam.factoryId),
     factoryState,
     expandedSet: new Set(nav.expandedLists),
-    modePresentation: shellModePresentation(snapshot.mode),
+    modePresentation: shellModePresentation(snapshot.mode, onMap),
     eventsPresentation: eventsModePresentation(snapshot.mode, {
       hasUnknownStatus: index.hasUnknownStatus,
     }),

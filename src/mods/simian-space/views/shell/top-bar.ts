@@ -57,7 +57,9 @@ export function renderTopBar(props: ShellProps): NativeElement {
     .border_b(openedLook ? RULE.accent : RULE.hairline)
     .border_color(openedLook ? (openedLook.hex as Color) : t.hairline)
     .child(renderLeftCluster(props, machine, sys, planet, focusedId))
-    .when(tab === 'universe', (el) => el.child(renderScanCluster(props, focusedId)))
+    .when(tab === 'universe' && props.modePresentation.allowedScanIds.size > 0, (el) =>
+      el.child(renderScanCluster(props, focusedId)),
+    )
     .child(renderUtilityCluster(props, focusedId));
 }
 

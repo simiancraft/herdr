@@ -643,6 +643,118 @@ describe('SimianSpace main.ts integration behavior', () => {
     });
   });
 
+  describe('the scans above the Universe', () => {
+    const SCANS = ['activity', 'attention', 'communication', 'consumption', 'context', 'ownership'];
+    const COLORS = ['bg', 'text_color', 'border_color', 'opacity'];
+    const open = (demo: boolean, width: number) => {
+      herdrMock.props = () => ({ demo });
+      const timers: ((cx: unknown) => void)[] = [];
+      const cx = {
+        ...makeFakeContext(),
+        timer: {
+          every(ms: number, fn: (cx: unknown) => void) {
+            if (ms === 100) timers.push(fn);
+            return { cancel: () => {} };
+          },
+        },
+      };
+      const view = new SimianSpace();
+      view.init({}, cx);
+      view.render().onSizeChange?.({ width, height: 1180 }, cx);
+      view.render();
+      for (const fn of timers) fn(cx);
+      const click = (id: string) => {
+        const press = findById(view.render(), id)?.onClick;
+        if (!press) throw new Error(`Expected a clickable ${id}`);
+        press({ click_count: 1 }, cx);
+      };
+      const scans = () => SCANS.filter((id) => findById(view.render(), `scan-${id}`) !== null);
+      const look = (node: RecordedNode): unknown[] => [
+        node.texts,
+        node.calls.filter(({ method }) => COLORS.includes(method)).map(({ args }) => args),
+        node.childNodes.map(look),
+      ];
+      const lookOf = (id: string) => {
+        const node = findById(view.render(), id);
+        if (!node) throw new Error(`Expected ${id}`);
+        return JSON.stringify(look(node));
+      };
+      /** What the hint says at every stop that the keyboard reaches. */
+      const hints = () => {
+        const said = new Set<string>();
+        for (let step = 0; step < 40; step++) {
+          const next = view.render().onActions.get('simian-space:focus-next');
+          if (!next) throw new Error('Expected the keyboard to step');
+          next({}, cx);
+          const hint = findById(view.render(), 'keyboard-focus-hint');
+          if (hint) said.add(collectText(hint).join(' '));
+        }
+        return said;
+      };
+      return { click, scans, lookOf, hints, view, close: () => view.close(cx) };
+    };
+
+    test.each([
+      ['Live', 1440],
+      ['Live', 360],
+      ['Demo', 1440],
+      ['Demo', 360],
+    ])(
+      'in %s at %p px only the cards have them, for the pointer and the keyboard',
+      (mode, width) => {
+        for (const [way, shown] of [
+          [[], false],
+          [['spatial-cards'], true],
+          [['spatial-cards', 'spatial-atlas'], false],
+        ] as const) {
+          const h = open(mode === 'Demo', width);
+          try {
+            for (const id of way) h.click(id);
+            const where = way.join(' ');
+            expect(h.scans().length > 0, where).toBe(shown);
+            expect(findById(h.view.render(), 'top-scan-cluster') !== null, where).toBe(shown);
+            const stops = [...h.hints()];
+            expect(stops.length, where).toBeGreaterThan(3);
+            expect(
+              stops.some((hint) => /^(Next scan|Live working state)/.test(hint)),
+              where,
+            ).toBe(shown);
+          } finally {
+            h.close();
+          }
+        }
+      },
+    );
+
+    test('one chosen on the cards changes nothing on the map, and is still chosen on the way back', () => {
+      const h = open(true, 1440);
+      try {
+        const map = [
+          'atlas-point-world/planet-arch',
+          'atlas-label-star/sys-nav',
+          'universe-legend',
+        ];
+        const shown = map.filter((id) => findById(h.view.render(), id) !== null);
+        expect(shown.length).toBeGreaterThan(1);
+        const plain = shown.map(h.lookOf);
+        for (const id of SCANS) {
+          h.click('spatial-cards');
+          h.click(`scan-${id}`);
+          const chosen = h.lookOf(`scan-${id}`);
+          h.click('spatial-atlas');
+          expect(shown.map(h.lookOf), id).toEqual(plain);
+          h.click('spatial-cards');
+          expect(h.lookOf(`scan-${id}`), id).toBe(chosen);
+          const other = id === 'context' ? 'ownership' : 'context';
+          expect(h.lookOf(`scan-${other}`), id).not.toBe(chosen.replace(id, other));
+          h.click('spatial-atlas');
+        }
+      } finally {
+        h.close();
+      }
+    });
+  });
+
   test('a name in the ranking selects its planet and brings its card into view', () => {
     herdrMock.props = () => ({ demo: true });
     const cx = makeFakeContext();

@@ -64,6 +64,8 @@ const DEMO_SCAN_IDS: ReadonlySet<ScanMode> = new Set<ScanMode>([
   'context',
   'ownership',
 ]);
+/** A scan is shown only where it answers on the drawing: on the map none does. */
+const MAP_SCAN_IDS: ReadonlySet<ScanMode> = new Set<ScanMode>();
 
 const AGENT_STATUS_LABELS: Record<AgentStatus, string> = {
   working: 'Working',
@@ -215,6 +217,18 @@ const DEMO_SHELL_PRESENTATION: ShellModePresentation = {
   footerTimePrefix: DEMO_EVENTS_PRESENTATION.timePrefix,
 };
 
-export function shellModePresentation(mode: SnapshotMode): ShellModePresentation {
+const LIVE_MAP_PRESENTATION: ShellModePresentation = {
+  ...LIVE_SHELL_PRESENTATION,
+  allowedScanIds: MAP_SCAN_IDS,
+};
+
+const DEMO_MAP_PRESENTATION: ShellModePresentation = {
+  ...DEMO_SHELL_PRESENTATION,
+  allowedScanIds: MAP_SCAN_IDS,
+};
+
+/** `onMap`: the Universe draws its map, not its cards. */
+export function shellModePresentation(mode: SnapshotMode, onMap = false): ShellModePresentation {
+  if (onMap) return mode === 'demo' ? DEMO_MAP_PRESENTATION : LIVE_MAP_PRESENTATION;
   return mode === 'demo' ? DEMO_SHELL_PRESENTATION : LIVE_SHELL_PRESENTATION;
 }

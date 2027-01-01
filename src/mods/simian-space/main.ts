@@ -141,6 +141,7 @@ export default class SimianSpace extends View {
 
   private readonly focus = new FocusController({
     agentsView: this.agentsView,
+    onMap: () => this.explorer.onMap,
     getNav: () => this.nav,
     setNav: (next) => {
       this.nav = next;
@@ -512,6 +513,7 @@ export default class SimianSpace extends View {
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
       nowMs: this.live.nowMs,
+      onMap: this.explorer.onMap,
     });
     const activeTab = cameraFields(this.nav.camera).tab;
     this.explorer.begin(this.nav.reducedMotion);

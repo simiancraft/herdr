@@ -69,6 +69,8 @@ interface PagePartFocus {
 
 export interface FocusControllerDeps {
   agentsView?: AgentRosterView;
+  /** The Universe draws its map, not its cards. */
+  onMap?: () => boolean;
   getNav: () => NavState;
   setNav: (next: NavState) => void;
   getOverlayId: () => string | null;
@@ -279,7 +281,9 @@ export class FocusController {
         INSPECTOR_W,
         cam.tab === 'universe' || (cam.tab === 'tree' && inspectorOpen),
       );
-    const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode);
+    const modePresentation =
+      precomputed?.modePresentation ??
+      shellModePresentation(snapshot.mode, this.deps.onMap?.() ?? false);
     return buildFocusPath({
       agentsView: this.deps.agentsView,
       nowMs: Date.now(),

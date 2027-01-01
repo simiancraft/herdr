@@ -36,6 +36,14 @@ describe('model/mode shellModePresentation', () => {
     expect(demo.cycleScansOnNarrow).toBe(true);
     expect(demo.preferDirectoriesWhenEmpty).toBe(false);
   });
+
+  test('on the map no scan is offered, and all else stays', () => {
+    for (const mode of ['live', 'demo'] as const) {
+      const { allowedScanIds, ...rest } = shellModePresentation(mode, true);
+      expect(allowedScanIds.size).toBe(0);
+      expect(shellModePresentation(mode)).toMatchObject(rest);
+    }
+  });
 });
 
 describe('model/mode eventsModePresentation', () => {

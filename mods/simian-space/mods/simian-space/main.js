@@ -6544,6 +6544,7 @@ var DEMO_SCAN_IDS = /* @__PURE__ */ new Set([
   "context",
   "ownership"
 ]);
+var MAP_SCAN_IDS = /* @__PURE__ */ new Set();
 var AGENT_STATUS_LABELS = {
   working: "Working",
   idle: "Idle",
@@ -6662,7 +6663,16 @@ var DEMO_SHELL_PRESENTATION = {
   footerEmptyText: DEMO_EVENTS_PRESENTATION.footerEmptyText,
   footerTimePrefix: DEMO_EVENTS_PRESENTATION.timePrefix
 };
-function shellModePresentation(mode) {
+var LIVE_MAP_PRESENTATION = {
+  ...LIVE_SHELL_PRESENTATION,
+  allowedScanIds: MAP_SCAN_IDS
+};
+var DEMO_MAP_PRESENTATION = {
+  ...DEMO_SHELL_PRESENTATION,
+  allowedScanIds: MAP_SCAN_IDS
+};
+function shellModePresentation(mode, onMap = false) {
+  if (onMap) return mode === "demo" ? DEMO_MAP_PRESENTATION : LIVE_MAP_PRESENTATION;
   return mode === "demo" ? DEMO_SHELL_PRESENTATION : LIVE_SHELL_PRESENTATION;
 }
 
@@ -39756,7 +39766,7 @@ function workspaceLayout(zones) {
 
 // src/mods/simian-space/runtime/canvas-frame.ts
 function buildFrameContext(params) {
-  const { nav, snapshot, index, factoryState, viewportWidth, viewportHeight, nowMs } = params;
+  const { nav, snapshot, index, factoryState, viewportWidth, viewportHeight, nowMs, onMap } = params;
   const cam = cameraFields(nav.camera);
   const budget = computeCanvasBudget(
     viewportWidth,
@@ -39775,7 +39785,7 @@ function buildFrameContext(params) {
     currentFactory: activeFactory(snapshot, index, cam.factoryId),
     factoryState,
     expandedSet: new Set(nav.expandedLists),
-    modePresentation: shellModePresentation(snapshot.mode),
+    modePresentation: shellModePresentation(snapshot.mode, onMap),
     eventsPresentation: eventsModePresentation(snapshot.mode, {
       hasUnknownStatus: index.hasUnknownStatus
     }),
@@ -77400,7 +77410,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "890c42d8b0901220" : "source";
+var BUILD_MARK = true ? "28c214c56d82ae3e" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -80924,6 +80934,9 @@ var Explorer = class {
   wayIn(index) {
     return this.mode === "atlas" ? wayInto(this.chosen, index) : null;
   }
+  get onMap() {
+    return this.mode === "atlas";
+  }
   get movingMap() {
     return this.mode === "atlas" && this.tick !== null && !this.frozen;
   }
@@ -82628,7 +82641,7 @@ var FocusController = class {
       INSPECTOR_W,
       cam.tab === "universe" || cam.tab === "tree" && inspectorOpen
     );
-    const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode);
+    const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode, this.deps.onMap?.() ?? false);
     return buildFocusPath({
       agentsView: this.deps.agentsView,
       nowMs: Date.now(),
@@ -97326,7 +97339,10 @@ function renderTopBar(props2) {
   const openedFactory = tab === "factories" && props2.factoryId !== null && !showsFactoryOverview(props2.snapshot, tab, props2.factoryId) ? props2.index.factoryById.get(props2.factoryId) : void 0;
   const openedLook = openedFactory ? props2.factoryLooks?.get(openedFactory.id) : void 0;
   const tight = props2.headerRoom === "tight";
-  return h_flex116().w_full().h(TOP_BAR_H).flex_none().px(tight ? SPACE.s8 : SPACE.s14).gap(tight ? SPACE.s6 : SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(openedLook ? RULE.accent : RULE.hairline).border_color(openedLook ? openedLook.hex : t.hairline).child(renderLeftCluster(props2, machine, sys, planet2, focusedId)).when(tab === "universe", (el) => el.child(renderScanCluster(props2, focusedId))).child(renderUtilityCluster(props2, focusedId));
+  return h_flex116().w_full().h(TOP_BAR_H).flex_none().px(tight ? SPACE.s8 : SPACE.s14).gap(tight ? SPACE.s6 : SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(openedLook ? RULE.accent : RULE.hairline).border_color(openedLook ? openedLook.hex : t.hairline).child(renderLeftCluster(props2, machine, sys, planet2, focusedId)).when(
+    tab === "universe" && props2.modePresentation.allowedScanIds.size > 0,
+    (el) => el.child(renderScanCluster(props2, focusedId))
+  ).child(renderUtilityCluster(props2, focusedId));
 }
 var SCAN_ICONS = {
   activity: ICONS.activity,
@@ -97820,6 +97836,7 @@ var SimianSpace = class extends View2 {
   }
   focus = new FocusController({
     agentsView: this.agentsView,
+    onMap: () => this.explorer.onMap,
     getNav: () => this.nav,
     setNav: (next) => {
       this.nav = next;
@@ -98130,7 +98147,8 @@ var SimianSpace = class extends View2 {
       factoryState: this.live.factoryViewState(this.nav.demoMode),
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
-      nowMs: this.live.nowMs
+      nowMs: this.live.nowMs,
+      onMap: this.explorer.onMap
     });
     const activeTab = cameraFields(this.nav.camera).tab;
     this.explorer.begin(this.nav.reducedMotion);

@@ -183,7 +183,7 @@ The planets stand in one row that scrolls sideways. The order is set when the sy
 
 ### Scans | Ask a different question in the same place
 
-Live starts with **Activity**. **Attention** dims other work. Demo also offers Communication, Consumption, Context, and Ownership. Keep the camera still when switching scans.
+Live starts with **Activity**. **Attention** dims other work. Demo also offers Communication, Consumption, Context, and Ownership. Keep the camera still when switching scans. The map shows no scans, since none changes it; the cards keep the one chosen.
 
 ## 4 · Planet and Moon | Inspect and assist
 

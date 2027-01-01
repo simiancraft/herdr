@@ -94,6 +94,9 @@ export class Explorer {
   wayIn(index: SnapshotIndex): WayIn | null {
     return this.mode === 'atlas' ? wayInto(this.chosen, index) : null;
   }
+  get onMap(): boolean {
+    return this.mode === 'atlas';
+  }
   get movingMap() {
     return this.mode === 'atlas' && this.tick !== null && !this.frozen;
   }
