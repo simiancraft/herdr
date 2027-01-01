@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "c23be91ef8f7c383" : "source";
+var BUILD_MARK = true ? "8ca2b45f0632443d" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -28548,7 +28548,7 @@ import { div as div26 } from "gpui-kit";
 // src/lib/simian-herdr-ui/components/calendar/calendar.ts
 import { div as div25 } from "gpui-kit";
 
-// src/lib/simian-herdr-ui/behaviors/virtualizer.ts
+// src/lib/simian-herdr-ui/behaviors/calendar-month.ts
 var CALENDAR_MONTH_NAMES = [
   "January",
   "February",
@@ -28564,66 +28564,6 @@ var CALENDAR_MONTH_NAMES = [
   "December"
 ];
 var CALENDAR_WEEKDAY_SHORT = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-function computeVirtualWindow(input) {
-  const count = Math.max(0, Math.trunc(input.count));
-  const overscan = Math.max(0, Math.trunc(input.overscan ?? 2));
-  const scrollTop = Math.max(0, input.scrollTop);
-  const viewportH = Math.max(1, input.viewportHeight);
-  const resolvedSizes = [];
-  const itemOffsets = [];
-  let running = 0;
-  for (let i = 0; i < count; i += 1) {
-    itemOffsets.push(running);
-    const raw = typeof input.itemSizes === "number" ? input.itemSizes : input.itemSizes[i] ?? 32;
-    const size2 = Math.max(1, raw);
-    resolvedSizes.push(size2);
-    running += size2;
-  }
-  if (count === 0) {
-    return {
-      start: 0,
-      end: 0,
-      totalSize: 0,
-      offsetStart: 0,
-      itemOffsets,
-      resolvedSizes
-    };
-  }
-  let firstVisible = 0;
-  while (firstVisible < count - 1 && (itemOffsets[firstVisible] ?? 0) + (resolvedSizes[firstVisible] ?? 0) <= scrollTop) {
-    firstVisible += 1;
-  }
-  const maxBottom = scrollTop + viewportH;
-  let lastVisible = firstVisible;
-  while (lastVisible < count && (itemOffsets[lastVisible] ?? 0) < maxBottom) {
-    lastVisible += 1;
-  }
-  const start = Math.max(0, firstVisible - overscan);
-  const end = Math.min(count, Math.max(start + 1, lastVisible + overscan));
-  return {
-    start,
-    end,
-    totalSize: running,
-    offsetStart: itemOffsets[start] ?? 0,
-    itemOffsets,
-    resolvedSizes
-  };
-}
-function scrollOffsetForIndex(metrics, index, currentScrollTop, viewportHeight) {
-  const count = metrics.itemOffsets.length;
-  if (count === 0) return 0;
-  const clamped = Math.max(0, Math.min(count - 1, Math.trunc(index)));
-  const top = metrics.itemOffsets[clamped] ?? 0;
-  const bottom = top + (metrics.resolvedSizes[clamped] ?? 0);
-  const maxScroll = Math.max(0, metrics.totalSize - Math.max(1, viewportHeight));
-  if (top < currentScrollTop) {
-    return Math.min(maxScroll, top);
-  }
-  if (bottom > currentScrollTop + viewportHeight) {
-    return Math.min(maxScroll, Math.max(0, bottom - viewportHeight));
-  }
-  return Math.min(maxScroll, Math.max(0, currentScrollTop));
-}
 var CALENDAR_GRID_CACHE = /* @__PURE__ */ new Map();
 var MAX_CALENDAR_GRID_CACHE = 64;
 function buildCalendarMonthGrid(year, month) {
@@ -70382,6 +70322,68 @@ var VIEWPORT_CATALOGUE_ENTRY = {
 // src/lib/simian-herdr-ui/components/virtual-list/virtual-list.ts
 import { Scrollbar, v_flex as v_flex83, v_virtual_list } from "gpui-base";
 import { div as div121 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/behaviors/virtualizer.ts
+function computeVirtualWindow(input) {
+  const count = Math.max(0, Math.trunc(input.count));
+  const overscan = Math.max(0, Math.trunc(input.overscan ?? 2));
+  const scrollTop = Math.max(0, input.scrollTop);
+  const viewportH = Math.max(1, input.viewportHeight);
+  const resolvedSizes = [];
+  const itemOffsets = [];
+  let running = 0;
+  for (let i = 0; i < count; i += 1) {
+    itemOffsets.push(running);
+    const raw = typeof input.itemSizes === "number" ? input.itemSizes : input.itemSizes[i] ?? 32;
+    const size2 = Math.max(1, raw);
+    resolvedSizes.push(size2);
+    running += size2;
+  }
+  if (count === 0) {
+    return {
+      start: 0,
+      end: 0,
+      totalSize: 0,
+      offsetStart: 0,
+      itemOffsets,
+      resolvedSizes
+    };
+  }
+  let firstVisible = 0;
+  while (firstVisible < count - 1 && (itemOffsets[firstVisible] ?? 0) + (resolvedSizes[firstVisible] ?? 0) <= scrollTop) {
+    firstVisible += 1;
+  }
+  const maxBottom = scrollTop + viewportH;
+  let lastVisible = firstVisible;
+  while (lastVisible < count && (itemOffsets[lastVisible] ?? 0) < maxBottom) {
+    lastVisible += 1;
+  }
+  const start = Math.max(0, firstVisible - overscan);
+  const end = Math.min(count, Math.max(start + 1, lastVisible + overscan));
+  return {
+    start,
+    end,
+    totalSize: running,
+    offsetStart: itemOffsets[start] ?? 0,
+    itemOffsets,
+    resolvedSizes
+  };
+}
+function scrollOffsetForIndex(metrics, index, currentScrollTop, viewportHeight) {
+  const count = metrics.itemOffsets.length;
+  if (count === 0) return 0;
+  const clamped = Math.max(0, Math.min(count - 1, Math.trunc(index)));
+  const top = metrics.itemOffsets[clamped] ?? 0;
+  const bottom = top + (metrics.resolvedSizes[clamped] ?? 0);
+  const maxScroll = Math.max(0, metrics.totalSize - Math.max(1, viewportHeight));
+  if (top < currentScrollTop) {
+    return Math.min(maxScroll, top);
+  }
+  if (bottom > currentScrollTop + viewportHeight) {
+    return Math.min(maxScroll, Math.max(0, bottom - viewportHeight));
+  }
+  return Math.min(maxScroll, Math.max(0, currentScrollTop));
+}
 
 // src/lib/simian-herdr-ui/components/virtual-list/item-keys.ts
 var ITEM_META_CACHE = /* @__PURE__ */ new WeakMap();

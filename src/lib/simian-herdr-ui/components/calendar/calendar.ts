@@ -1,7 +1,7 @@
 /**
  * Headless `calendar` primitive and GPUI adapter renderer.
  *
- * Uses pure UTC helpers from `behaviors/virtualizer.ts` to render a 6x7 month
+ * Uses pure UTC helpers from `behaviors/calendar-month.ts` to render a 6x7 month
  * grid with month browsing, roving day focus across ArrowLeft, ArrowRight,
  * ArrowUp, ArrowDown, PageUp, PageDown, Home, and End, plus distinct today,
  * selected, outside-month, and unavailable day states.
@@ -21,7 +21,7 @@ import {
   type CalendarDisableRules,
   isCalendarDateDisabled,
   stepCalendarMonth,
-} from '../../behaviors/virtualizer.ts';
+} from '../../behaviors/calendar-month.ts';
 import {
   type BaseSlotProps,
   definePrimitive,

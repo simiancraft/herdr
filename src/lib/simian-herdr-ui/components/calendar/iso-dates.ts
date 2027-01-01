@@ -4,7 +4,7 @@ import {
   CALENDAR_MONTH_NAMES,
   stepCalendarIsoDate,
   stepCalendarMonth,
-} from '../../behaviors/virtualizer.ts';
+} from '../../behaviors/calendar-month.ts';
 
 export function resolveNavTarget(fromIso: string, key: string, shift: boolean): string | null {
   switch (key) {
