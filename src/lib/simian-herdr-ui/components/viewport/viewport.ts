@@ -17,13 +17,13 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { resolvePositive } from '../../behaviors/bounded-number.ts';
 import {
   applyWheelZoom,
   clampViewportZoom,
   DEFAULT_VIEWPORT_TRANSFORM,
   fitBoundsToViewport,
   panViewport,
-  resolvePositive,
   stepViewportZoom,
   type ViewportBounds,
   type ViewportLimits,

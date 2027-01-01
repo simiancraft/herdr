@@ -46061,6 +46061,9 @@ function clamp(value, min, max) {
 function finiteOr(candidate, fallback) {
   return typeof candidate === "number" && Number.isFinite(candidate) ? candidate : fallback;
 }
+function resolvePositive(value, fallback) {
+  return value !== void 0 && Number.isFinite(value) && value > 0 ? value : fallback;
+}
 
 // src/lib/simian-herdr-ui/behaviors/trend-geometry.ts
 var TREND_DASH_PATTERNS = {
@@ -77440,7 +77443,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "58c40aece133e60a" : "source";
+var BUILD_MARK = true ? "c23be91ef8f7c383" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -80719,9 +80722,6 @@ function fitBoundsToViewport(contentBounds, viewportSize, options) {
     panY: viewportSize.height / 2 - centerY * zoom,
     zoom
   };
-}
-function resolvePositive(value, fallback) {
-  return value !== void 0 && Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 // src/mods/simian-space/runtime/spatial-camera.ts

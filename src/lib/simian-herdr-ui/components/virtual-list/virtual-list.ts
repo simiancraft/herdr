@@ -20,6 +20,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { resolvePositive } from '../../behaviors/bounded-number.ts';
 import {
   createSelection,
   initialSelectionState,
@@ -227,7 +228,7 @@ export const virtualListPrimitive = definePrimitive({
       keyToIndex,
       disabledKeySet,
       itemSizes: o.itemSizes,
-      viewportHeight: posOr(o.viewportHeight, 280),
+      viewportHeight: resolvePositive(o.viewportHeight, 280),
       overscan: Math.max(0, Math.trunc(o.overscan ?? 3)),
       scrollTop: Math.max(0, Math.round(o.scrollTop ?? o.defaultScrollTop ?? 0)),
       showHeader: o.showHeader === true,
@@ -255,7 +256,7 @@ export const virtualListPrimitive = definePrimitive({
       ...(sameKeys ? {} : { itemKeys: o.itemKeys, keyToIndex }),
       ...(sameDisabled ? {} : { disabledKeys, disabledKeySet }),
       itemSizes: o.itemSizes,
-      viewportHeight: posOr(o.viewportHeight, 280),
+      viewportHeight: resolvePositive(o.viewportHeight, 280),
       overscan: Math.max(0, Math.trunc(o.overscan ?? 3)),
       ...(o.scrollTop !== undefined ? { scrollTop: Math.max(0, Math.round(o.scrollTop)) } : {}),
       showHeader: o.showHeader === true,
@@ -506,7 +507,7 @@ export function renderVirtualList<T = VirtualListItem>(
   const gpuiItemSizes: number | number[] =
     options.itemSizes !== undefined
       ? normalizeSizes(options.itemSizes, items.length, defaultExtent)
-      : posOr(options.itemExtent, defaultExtent);
+      : resolvePositive(options.itemExtent, defaultExtent);
 
   const instance = mountPrimitive(
     virtualListPrimitive,
@@ -713,10 +714,6 @@ function toSelOpts(
   };
 }
 
-function posOr(n: number | undefined, fallback: number): number {
-  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : fallback;
-}
-
 function projectRoot(s: VirtualListState): RootPS {
   return {
     count: s.itemKeys.length,
@@ -744,7 +741,7 @@ function emptyRowPS(s: VirtualListState): RowPS {
 
 function normalizeSizes(sizes: readonly number[], count: number, fallback: number): number[] {
   const last = sizes[sizes.length - 1] ?? fallback;
-  return Array.from({ length: count }, (_unused, i) => posOr(sizes[i] ?? last, fallback));
+  return Array.from({ length: count }, (_unused, i) => resolvePositive(sizes[i] ?? last, fallback));
 }
 
 function collectRowStates(

@@ -9,3 +9,8 @@ export function clamp(value: number, min: number, max: number): number {
 export function finiteOr(candidate: number | undefined, fallback: number): number {
   return typeof candidate === 'number' && Number.isFinite(candidate) ? candidate : fallback;
 }
+
+/** `value` when it is a finite number above zero, otherwise `fallback`. */
+export function resolvePositive(value: number | undefined, fallback: number): number {
+  return value !== undefined && Number.isFinite(value) && value > 0 ? value : fallback;
+}

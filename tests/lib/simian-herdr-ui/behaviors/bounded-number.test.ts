@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { clamp, finiteOr } from '../../../../src/lib/simian-herdr-ui/behaviors/bounded-number.ts';
+import {
+  clamp,
+  finiteOr,
+  resolvePositive,
+} from '../../../../src/lib/simian-herdr-ui/behaviors/bounded-number.ts';
 
 describe('bounded-number', () => {
   test('clamp holds a number between its limits, and the upper limit wins', () => {
@@ -16,5 +20,14 @@ describe('bounded-number', () => {
     expect(finiteOr(undefined, 7)).toBe(7);
     expect(finiteOr(Number.NaN, 7)).toBe(7);
     expect(finiteOr(Number.POSITIVE_INFINITY, 7)).toBe(7);
+  });
+
+  test('resolvePositive takes the other number when one is missing, not finite, or not above zero', () => {
+    expect(resolvePositive(0.5, 7)).toBe(0.5);
+    expect(resolvePositive(0, 7)).toBe(7);
+    expect(resolvePositive(-3, 7)).toBe(7);
+    expect(resolvePositive(undefined, 7)).toBe(7);
+    expect(resolvePositive(Number.NaN, 7)).toBe(7);
+    expect(resolvePositive(Number.POSITIVE_INFINITY, 7)).toBe(7);
   });
 });

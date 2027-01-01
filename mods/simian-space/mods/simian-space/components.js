@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "58c40aece133e60a" : "source";
+var BUILD_MARK = true ? "c23be91ef8f7c383" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -23872,6 +23872,9 @@ function clamp(value, min, max) {
 function finiteOr(candidate, fallback) {
   return typeof candidate === "number" && Number.isFinite(candidate) ? candidate : fallback;
 }
+function resolvePositive(value, fallback) {
+  return value !== void 0 && Number.isFinite(value) && value > 0 ? value : fallback;
+}
 
 // src/lib/simian-herdr-ui/behaviors/trend-geometry.ts
 var TREND_DASH_PATTERNS = {
@@ -38945,9 +38948,6 @@ function nudgeCropRect(rect, deltaX, deltaY, imageSize, options) {
     x: Math.round(nextX),
     y: Math.round(nextY)
   };
-}
-function resolvePositive(value, fallback) {
-  return value !== void 0 && Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 // src/lib/simian-herdr-ui/components/flow-graph/graph-state.ts
@@ -70509,7 +70509,7 @@ var virtualListPrimitive = definePrimitive({
       keyToIndex,
       disabledKeySet,
       itemSizes: o.itemSizes,
-      viewportHeight: posOr(o.viewportHeight, 280),
+      viewportHeight: resolvePositive(o.viewportHeight, 280),
       overscan: Math.max(0, Math.trunc(o.overscan ?? 3)),
       scrollTop: Math.max(0, Math.round(o.scrollTop ?? o.defaultScrollTop ?? 0)),
       showHeader: o.showHeader === true,
@@ -70532,7 +70532,7 @@ var virtualListPrimitive = definePrimitive({
       ...sameKeys ? {} : { itemKeys: o.itemKeys, keyToIndex },
       ...sameDisabled ? {} : { disabledKeys, disabledKeySet },
       itemSizes: o.itemSizes,
-      viewportHeight: posOr(o.viewportHeight, 280),
+      viewportHeight: resolvePositive(o.viewportHeight, 280),
       overscan: Math.max(0, Math.trunc(o.overscan ?? 3)),
       ...o.scrollTop !== void 0 ? { scrollTop: Math.max(0, Math.round(o.scrollTop)) } : {},
       showHeader: o.showHeader === true,
@@ -70745,7 +70745,7 @@ function renderVirtualList(context, options) {
   const defaultExtent = env.tokens.density[density].rowH;
   const { items } = options;
   const { itemKeys, disabledKeys } = extractItemMeta(items, options.getKey, options.isItemDisabled);
-  const gpuiItemSizes = options.itemSizes !== void 0 ? normalizeSizes(options.itemSizes, items.length, defaultExtent) : posOr(options.itemExtent, defaultExtent);
+  const gpuiItemSizes = options.itemSizes !== void 0 ? normalizeSizes(options.itemSizes, items.length, defaultExtent) : resolvePositive(options.itemExtent, defaultExtent);
   const instance = mountPrimitive(
     virtualListPrimitive,
     {
@@ -70914,9 +70914,6 @@ function toSelOpts2(o, mode) {
     onSelectedKeysChange: o.onSelectedKeysChange
   };
 }
-function posOr(n, fallback) {
-  return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : fallback;
-}
 function projectRoot(s) {
   return {
     count: s.itemKeys.length,
@@ -70941,7 +70938,7 @@ function emptyRowPS(s) {
 }
 function normalizeSizes(sizes, count, fallback) {
   const last = sizes[sizes.length - 1] ?? fallback;
-  return Array.from({ length: count }, (_unused, i) => posOr(sizes[i] ?? last, fallback));
+  return Array.from({ length: count }, (_unused, i) => resolvePositive(sizes[i] ?? last, fallback));
 }
 function collectRowStates(selected, highlighted, disabled) {
   const out = [];

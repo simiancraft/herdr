@@ -5,7 +5,7 @@
  * Pure TypeScript with zero host or UI-layer imports.
  */
 
-import { clamp } from './bounded-number.ts';
+import { clamp, resolvePositive } from './bounded-number.ts';
 
 export interface ViewportPoint {
   readonly x: number;
@@ -264,9 +264,4 @@ export function nudgeCropRect(
     x: Math.round(nextX),
     y: Math.round(nextY),
   };
-}
-
-/** `value` when it is a finite number above zero, otherwise `fallback`. */
-export function resolvePositive(value: number | undefined, fallback: number): number {
-  return value !== undefined && Number.isFinite(value) && value > 0 ? value : fallback;
 }
