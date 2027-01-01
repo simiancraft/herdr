@@ -111915,7 +111915,7 @@ function formatReadout(s, bounds) {
 }
 
 // src/lib/simian-herdr-ui/components/virtual-list/scene.ts
-var TELEMETRY_COUNT = 1e4;
+var TELEMETRY_COUNT = 2e3;
 var SINGLE_LINE_ROW_H = 36;
 var TWO_LINE_ROW_H = 56;
 var TELEMETRY_PROFILES = [
@@ -111936,8 +111936,8 @@ var VIRTUAL_LIST_CATALOGUE_ENTRY = {
   scenes: [
     {
       id: "virtual-list-telemetry-log",
-      title: "Telemetry log (10,000 rows)",
-      description: "Bounded virtual window over 10,000 rows with a committed cyan selection, a distinct active keyboard highlight, and a live position readout.",
+      title: "Telemetry log (2,000 rows)",
+      description: "Bounded virtual window over 2,000 rows with a committed cyan selection, a distinct active keyboard highlight, and a live position readout.",
       render: (ctx) => renderVirtualList(ctx, {
         id: "sink-virtual-list-telemetry",
         ariaLabel: "Telemetry log",
@@ -112040,8 +112040,6 @@ function buildVariableEventRows() {
   cachedVariableRows = { items, sizes };
   return cachedVariableRows;
 }
-getTelemetryLogItems();
-buildVariableEventRows();
 
 // src/lib/simian-herdr-ui/catalogue.ts
 var KIT_CATALOGUE = [

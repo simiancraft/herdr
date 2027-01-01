@@ -1,5 +1,5 @@
 /**
- * Kitchen-sink catalogue scenes for `virtual-list`, demonstrating a 10,000-row
+ * Kitchen-sink catalogue scenes for `virtual-list`, demonstrating a 2,000-row
  * telemetry log with bounded windowing, variable-height single-line and
  * two-line event rows, and an empty state.
  */
@@ -10,7 +10,7 @@ import type { KitTone } from '../../skins/contract.ts';
 import type { KitCatalogueEntry } from '../scene-types.ts';
 import { renderVirtualList, type VirtualListItem } from './virtual-list.ts';
 
-const TELEMETRY_COUNT = 10_000;
+const TELEMETRY_COUNT = 2_000;
 const SINGLE_LINE_ROW_H = 36;
 const TWO_LINE_ROW_H = 56;
 
@@ -41,9 +41,9 @@ export const VIRTUAL_LIST_CATALOGUE_ENTRY: KitCatalogueEntry = {
   scenes: [
     {
       id: 'virtual-list-telemetry-log',
-      title: 'Telemetry log (10,000 rows)',
+      title: 'Telemetry log (2,000 rows)',
       description:
-        'Bounded virtual window over 10,000 rows with a committed cyan selection, a distinct active keyboard highlight, and a live position readout.',
+        'Bounded virtual window over 2,000 rows with a committed cyan selection, a distinct active keyboard highlight, and a live position readout.',
       render: (ctx: KitRenderContext): NativeElement =>
         renderVirtualList(ctx, {
           id: 'sink-virtual-list-telemetry',
@@ -158,7 +158,3 @@ function buildVariableEventRows(): {
   cachedVariableRows = { items, sizes };
   return cachedVariableRows;
 }
-
-// Warm static catalogue fixture once at module evaluation so first-paint render stays O(visible rows).
-getTelemetryLogItems();
-buildVariableEventRows();
