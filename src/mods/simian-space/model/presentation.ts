@@ -4,9 +4,11 @@
  * glyphs, display labels, diameters, and semantic tone keys resolved by `ui/tokens.ts`.
  */
 
+import { ICONS } from './assets.ts';
 import { destinationTitle } from './nav/destinations.ts';
 import type {
   AgentStatus,
+  BodyRole,
   Card,
   Factory,
   IssueKind,
@@ -52,6 +54,8 @@ export function planetDiameter(band: SizeBand): number {
 }
 
 interface StatusPresentation {
+  /** `null`: nothing is known, so the word stands alone. */
+  readonly icon: string | null;
   readonly glyph: string;
   readonly label: string;
   readonly tone: SemanticTone;
@@ -59,12 +63,33 @@ interface StatusPresentation {
 }
 
 export const STATUS_PRESENTATION: Record<AgentStatus, StatusPresentation> = {
-  working: { glyph: '◈', label: 'Working', tone: 'working', fillTone: 'working' },
-  blocked: { glyph: '!', label: 'Needs you', tone: 'blocked', fillTone: 'blocked' },
-  done: { glyph: '●', label: 'Finished', tone: 'done', fillTone: 'done' },
-  idle: { glyph: '○', label: 'Idle', tone: 'idle', fillTone: 'card' },
-  error: { glyph: '×', label: 'Error', tone: 'error', fillTone: 'error' },
-  unknown: { glyph: '?', label: 'Unknown', tone: 'dim', fillTone: 'card' },
+  working: {
+    icon: ICONS.working,
+    glyph: '◈',
+    label: 'Working',
+    tone: 'working',
+    fillTone: 'working',
+  },
+  blocked: {
+    icon: ICONS.attention,
+    glyph: '!',
+    label: 'Needs you',
+    tone: 'blocked',
+    fillTone: 'blocked',
+  },
+  done: { icon: ICONS.finished, glyph: '●', label: 'Finished', tone: 'done', fillTone: 'done' },
+  idle: { icon: ICONS.idle, glyph: '○', label: 'Idle', tone: 'idle', fillTone: 'card' },
+  error: { icon: ICONS.failed, glyph: '×', label: 'Error', tone: 'error', fillTone: 'error' },
+  unknown: { icon: null, glyph: '?', label: 'Unknown', tone: 'dim', fillTone: 'card' },
+};
+
+/** What stands before a name. A planet is drawn beside its name, so the name stands alone. */
+export const ROLE_ICON: Record<
+  BodyRole,
+  { readonly icon: string | null; readonly spoken?: string }
+> = {
+  planet: { icon: null },
+  moon: { icon: ICONS.moon, spoken: 'Moon' },
 };
 
 export const FACTORY_KIND_ORDER: readonly IssueKind[] = [

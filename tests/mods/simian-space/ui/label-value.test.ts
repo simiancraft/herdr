@@ -103,5 +103,17 @@ describe('ui/label-value primitive', () => {
     expect(lastCallArg(flat.childNodes[0] as RecordedNode, 'text_color')).toBe(t.working);
     expect(lastCallArg(flat.childNodes[1] as RecordedNode, 'text_color')).toBe(t.working);
     expect(lastCallArg(flat.childNodes[2] as RecordedNode, 'text_size')).toBe(11);
+
+    const withIcon = labelValue(t, {
+      variant: 'metric',
+      icon: 'working.svg',
+      value: '4',
+      label: 'working',
+      accent: t.working,
+    });
+    expect(withIcon.childNodes[0]?.kind).toBe('svg');
+    expect(lastCallArg(withIcon.childNodes[0] as RecordedNode, 'size')).toBe(14);
+    expect(lastCallArg(withIcon.childNodes[0] as RecordedNode, 'text_color')).toBe(t.working);
+    expect(collectText(withIcon)).toEqual(['4', 'working']);
   });
 });

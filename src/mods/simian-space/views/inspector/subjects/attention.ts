@@ -5,20 +5,22 @@ import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts
 import { requestKindBadge } from '../../../marks/request-kind-badge.ts';
 import { actionTooltip } from '../../../model/actions.ts';
 import { ICONS } from '../../../model/assets.ts';
-import { bodyLabel, describeBodyLocation } from '../../../model/format/agent.ts';
+import { describeBodyLocation } from '../../../model/format/agent.ts';
 import { UNAVAILABLE_LAST_KNOWN_LABEL } from '../../../model/format/fleet.ts';
 import { formatRequestDirectory } from '../../../model/format/path.ts';
 import { formatReportedRequest } from '../../../model/format/request.ts';
 import { formatAgeLabel } from '../../../model/format/time.ts';
 import { MAX_ATTENTION_ITEMS } from '../../../model/nav/state.ts';
+import { ROLE_ICON } from '../../../model/presentation.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { AttentionItem } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
 import { emptyState } from '../../../ui/empty.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import { tailLine } from '../../../ui/text.ts';
-import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { ICON_SIZE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { inspectorFrame } from '../parts/inspector-header.ts';
 import type { InspectorProps } from '../types.ts';
 
@@ -73,7 +75,7 @@ export function renderAttentionInspector(
           gap: 'snug',
           fullWidth: false,
           itemZones: [
-            div().text_color(t.text).child(bodyLabel(agent)),
+            iconWord({ ...ROLE_ICON[agent.role], word: agent.label, color: t.text }),
             div()
               .text_color(t.textMuted)
               .text_size(TEXT_SIZE.compact)
@@ -185,13 +187,15 @@ function renderAttentionCardHeader(props: InspectorProps, item: AttentionItem): 
         .gap(SPACE.s6)
         .min_w(SPACE.s0)
         .child(
-          div()
+          iconWord({
+            ...ROLE_ICON[item.role],
+            word: item.name,
+            color: t.text,
+            size: ICON_SIZE.lg,
+          })
             .font_family(HEADING_FONT)
             .text_size(TEXT_SIZE.subhead)
-            .font_semibold()
-            .text_color(t.text)
-            .truncate()
-            .child(bodyLabel({ label: item.name, role: item.role })),
+            .font_semibold(),
         )
         .when(item.blockedKind !== null, (badgeEl) =>
           item.blockedKind !== null

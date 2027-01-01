@@ -2,6 +2,7 @@
 
 import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
+import { ICONS } from '../../../model/assets.ts';
 import { WORKING_TOTAL_TOOLTIP } from '../../../model/format/fleet.ts';
 import { railNavLayout } from '../../../model/geometry.ts';
 import type { TopTab } from '../../../model/types.ts';
@@ -51,7 +52,7 @@ export function renderFleetSummaryCard(
       labelValue(t, {
         variant: 'metric',
         alignMetric: true,
-        glyph: '◎',
+        icon: ICONS.machine,
         value: String(connectedMachines.length),
         label: machineCountLabel,
         accent: connectedMachines.length > 0 ? t.text : t.textMuted,
@@ -61,7 +62,7 @@ export function renderFleetSummaryCard(
       labelValue(t, {
         variant: 'metric',
         alignMetric: true,
-        glyph: '◈',
+        icon: ICONS.working,
         value: String(workingTotal),
         label: workingTotal === 1 ? 'working agent' : 'working agents',
         accent: t.working,
@@ -73,7 +74,7 @@ export function renderFleetSummaryCard(
       labelValue(t, {
         variant: 'metric',
         alignMetric: true,
-        glyph: '!',
+        icon: ICONS.attention,
         value: String(attentionTotal),
         label: failed.length
           ? `waiting · ${failed.length} failed`

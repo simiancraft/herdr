@@ -58,6 +58,7 @@ describe('model/presentation', () => {
     for (const [status, glyph, label, expectedColor, expectedFill] of cases) {
       const meta = STATUS_PRESENTATION[status];
       expect(meta.glyph).toBe(glyph);
+      expect(meta.icon === null).toBe(status === 'unknown');
       expect(meta.label).toBe(label);
       expect(toneColor(t, meta.tone)).toBe(expectedColor ?? '');
       expect(toneFillColor(t, meta.fillTone)).toBe(expectedFill ?? '');

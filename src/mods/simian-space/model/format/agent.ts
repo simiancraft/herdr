@@ -37,6 +37,11 @@ export function formatTokens(count: number): string {
   return String(clamped);
 }
 
+/** The name in text that cannot hold an icon: a tooltip, a screen reader's label, or a log. */
+export function bodyWords(body: Pick<Body, 'label' | 'role'>): string {
+  return body.role === 'moon' ? `Moon ${body.label}` : body.label;
+}
+
 /** Prefixes moon labels with `☾ ` and leaves planet labels bare. */
 export function bodyLabel(body: Pick<Body, 'label' | 'role'>): string {
   switch (body.role) {
