@@ -10,11 +10,10 @@
  */
 
 import { h_flex } from 'gpui-base';
-import { div, type NativeElement } from 'gpui-kit';
+import type { NativeElement } from 'gpui-kit';
 import {
   type KitRenderContext,
   mountPrimitive,
-  renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
 import { renderVectorSurface, type VectorShapeSpec } from '../../adapter/vector-canvas.ts';
@@ -39,21 +38,33 @@ import {
   type ChangeDetails,
   type ChangeDispatchOptions,
   type ControllerHandle,
-  createChangeDetails,
   createController,
 } from '../../store.ts';
 import {
   buildSeriesRows,
+  CHART_EMPTY_SLOT,
+  CHART_LEGEND_SLOT,
   CHART_READING_KEYS,
+  type ChartDatumReason,
+  type ChartFrame,
+  type ChartFrameOptions,
+  type ChartFrameState,
   type ChartNumberFormat,
   chartDimension,
+  chartFrameState,
   chartIndex,
+  chartTooltipSlot,
+  createChartDatum,
   describeActiveDatum,
   describeChart,
   formatChartNumber,
   handleChartDatumKey,
+  renderChartEmpty,
   renderChartHeader,
   renderChartLegend,
+  renderChartPlot,
+  renderChartReading,
+  renderChartRoot,
   renderLegendKey,
   SIDEWAYS_STEPS,
 } from '../chart-parts.ts';
@@ -66,15 +77,7 @@ import {
 
 export type AreaChartMode = 'layered' | 'stacked';
 
-export type AreaChartChangeReason =
-  | 'arrow-key'
-  | 'home-key'
-  | 'end-key'
-  | 'escape-key'
-  | 'pointer-move'
-  | 'pointer-press'
-  | 'reset'
-  | 'imperative';
+export type AreaChartChangeReason = ChartDatumReason;
 
 export interface AreaChartApi {
   readonly getActiveCategoryIndex: () => number | null;
@@ -101,22 +104,15 @@ export interface AreaChartApi {
 
 export type AreaChartController = ControllerHandle<AreaChartApi>;
 
-export interface AreaChartOptions extends PrimitiveBaseOptions {
+export interface AreaChartOptions extends PrimitiveBaseOptions, ChartFrameOptions {
   readonly categories: readonly string[];
   readonly series: readonly CartesianSeriesInput[];
   readonly mode?: AreaChartMode | undefined;
-  readonly title?: string | undefined;
-  readonly subtitle?: string | undefined;
-  readonly unit?: string | undefined;
   readonly width?: number | undefined;
   readonly height?: number | undefined;
   readonly showMarkers?: boolean | undefined;
-  readonly showLegend?: boolean | undefined;
-  readonly showTooltip?: boolean | undefined;
   readonly activeCategoryIndex?: number | null | undefined;
   readonly defaultActiveCategoryIndex?: number | null | undefined;
-  readonly emptyLabel?: string | undefined;
-  readonly formatValue?: ((value: number) => string) | undefined;
   readonly onActiveCategoryChange?:
     | ((index: number | null, details: ChangeDetails<AreaChartChangeReason>) => void)
     | undefined;
@@ -130,19 +126,14 @@ export interface AreaChartRenderOptions extends AreaChartOptions {
   readonly instance?: AreaChartPrimitiveInstance | undefined;
 }
 
-interface AreaChartStoreState {
+interface AreaChartStoreState extends ChartFrameState {
   readonly activeCategoryIndex: number | null;
   readonly initialActiveCategoryIndex: number | null;
   readonly categoryCount: number;
   readonly seriesCount: number;
-  readonly hasData: boolean;
   readonly mode: AreaChartMode;
-  readonly showLegend: boolean;
-  readonly showTooltip: boolean;
-  readonly title: string;
   readonly width: number;
   readonly height: number;
-  readonly emptyLabel: string;
 }
 
 const DEFAULT_CHART_WIDTH = 500;
@@ -178,62 +169,41 @@ export const areaChartPrimitive = definePrimitive({
   },
   state: (options: AreaChartOptions): AreaChartStoreState => {
     const slice = buildAreaChartSlice(options);
-    const initialActive = slice.hasData
-      ? chartIndex(
-          options.activeCategoryIndex ?? options.defaultActiveCategoryIndex ?? null,
-          slice.categoryCount,
-        )
-      : null;
-    const resetTarget = slice.hasData
-      ? chartIndex(options.defaultActiveCategoryIndex ?? null, slice.categoryCount)
-      : null;
+    const count = slice.hasData ? slice.categoryCount : 0;
+    const { activeCategoryIndex: active, defaultActiveCategoryIndex: initial } = options;
     return {
       ...slice,
-      activeCategoryIndex: initialActive,
-      initialActiveCategoryIndex: resetTarget,
+      activeCategoryIndex: chartIndex(active ?? initial, count),
+      initialActiveCategoryIndex: chartIndex(initial, count),
     };
   },
   sync: (options: AreaChartOptions, current: AreaChartStoreState): Partial<AreaChartStoreState> => {
     const slice = buildAreaChartSlice(options);
-    const rawActive =
-      options.activeCategoryIndex !== undefined
-        ? options.activeCategoryIndex
-        : current.activeCategoryIndex;
-    const nextActive = slice.hasData ? chartIndex(rawActive, slice.categoryCount) : null;
+    const count = slice.hasData ? slice.categoryCount : 0;
+    const {
+      activeCategoryIndex: active = current.activeCategoryIndex,
+      defaultActiveCategoryIndex: initial,
+    } = options;
     return {
       ...slice,
-      activeCategoryIndex: nextActive,
-      ...(options.defaultActiveCategoryIndex !== undefined
-        ? {
-            initialActiveCategoryIndex: slice.hasData
-              ? chartIndex(options.defaultActiveCategoryIndex, slice.categoryCount)
-              : null,
-          }
-        : {}),
+      activeCategoryIndex: chartIndex(active, count),
+      ...(initial === undefined ? {} : { initialActiveCategoryIndex: chartIndex(initial, count) }),
     };
   },
   api: (context): AreaChartApi => {
-    const commitActiveIndex = (
-      rawNext: number | null,
-      dispatchOpts?: ChangeDispatchOptions<AreaChartChangeReason>,
-      fallbackReason: AreaChartChangeReason = 'imperative',
-    ): boolean => {
-      const s = context.store.get();
-      const clamped = s.hasData ? chartIndex(rawNext, s.categoryCount) : null;
-      if (clamped === s.activeCategoryIndex) {
-        return false;
-      }
-      const reason = dispatchOpts?.reason ?? fallbackReason;
-      const details = createChangeDetails(reason, dispatchOpts?.source);
-      context.options().onActiveCategoryChange?.(clamped, details);
-      if (details.canceled) {
-        return false;
-      }
-      if (!context.isControlled('activeCategoryIndex')) {
-        context.store.set({ activeCategoryIndex: clamped });
-      }
-      return true;
-    };
+    const datum = createChartDatum({
+      read: () => {
+        const s = context.store.get();
+        return {
+          active: s.activeCategoryIndex,
+          initial: s.initialActiveCategoryIndex,
+          count: s.hasData ? s.categoryCount : 0,
+        };
+      },
+      isControlled: () => context.isControlled('activeCategoryIndex'),
+      report: (index, details) => context.options().onActiveCategoryChange?.(index, details),
+      keep: (index) => context.store.set({ activeCategoryIndex: index }),
+    });
 
     return {
       getActiveCategoryIndex: () => context.store.get().activeCategoryIndex,
@@ -249,31 +219,11 @@ export const areaChartPrimitive = definePrimitive({
           s.activeCategoryIndex,
         );
       },
-      setActiveCategoryIndex: (next, details) => commitActiveIndex(next, details, 'imperative'),
-      stepActiveCategory: (delta, details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.categoryCount <= 0) return false;
-        const step = Math.trunc(delta);
-        if (step === 0) return false;
-        let next: number;
-        if (s.activeCategoryIndex === null) {
-          next = step > 0 ? 0 : s.categoryCount - 1;
-        } else {
-          next = Math.min(s.categoryCount - 1, Math.max(0, s.activeCategoryIndex + step));
-        }
-        return commitActiveIndex(next, details, 'arrow-key');
-      },
-      selectFirstCategory: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.categoryCount <= 0) return false;
-        return commitActiveIndex(0, details, 'home-key');
-      },
-      selectLastCategory: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.categoryCount <= 0) return false;
-        return commitActiveIndex(s.categoryCount - 1, details, 'end-key');
-      },
-      clearActiveCategory: (details) => commitActiveIndex(null, details, 'escape-key'),
+      setActiveCategoryIndex: datum.set,
+      stepActiveCategory: datum.step,
+      selectFirstCategory: datum.first,
+      selectLastCategory: datum.last,
+      clearActiveCategory: datum.clear,
       selectCategoryFromPointer: (localX, reason = 'pointer-move') => {
         const s = context.store.get();
         if (!s.hasData || s.categoryCount <= 0 || !Number.isFinite(localX)) return false;
@@ -283,17 +233,9 @@ export const areaChartPrimitive = definePrimitive({
         });
         const nearest = findNearestCategoryIndex(geom.xAnchors, localX);
         if (nearest < 0) return false;
-        return commitActiveIndex(nearest, { reason, source: 'pointer' }, reason);
+        return datum.point(nearest, reason);
       },
-      reset: () => {
-        if (context.isControlled('activeCategoryIndex')) return false;
-        const s = context.store.get();
-        return commitActiveIndex(
-          s.initialActiveCategoryIndex,
-          { reason: 'reset', source: 'programmatic' },
-          'reset',
-        );
-      },
+      reset: datum.reset,
     };
   },
   slots: (slot) => ({
@@ -344,22 +286,11 @@ export const areaChartPrimitive = definePrimitive({
         },
       },
     }),
-    legend: slot<BaseSlotProps, Record<string, never>>({
-      role: 'list',
-      present: (s) => s.hasData && s.showLegend,
-    }),
-    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>({
-      present: (s) => s.hasData && s.showTooltip && s.activeCategoryIndex !== null,
-      state: (s) => ({ open: s.activeCategoryIndex !== null }),
-    }),
-    empty: slot<BaseSlotProps, Record<string, never>>({
-      role: 'status',
-      present: (s) => !s.hasData,
-      attrs: (s) => ({
-        'aria-live': 'polite',
-        'aria-label': s.emptyLabel,
-      }),
-    }),
+    legend: slot<BaseSlotProps, Record<string, never>>(CHART_LEGEND_SLOT),
+    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>(
+      chartTooltipSlot<AreaChartStoreState>((s) => s.activeCategoryIndex),
+    ),
+    empty: slot<BaseSlotProps, Record<string, never>>(CHART_EMPTY_SLOT),
   }),
   agent: {
     actions: [
@@ -392,29 +323,11 @@ export function renderAreaChart(
   const tokens = env.tokens;
   const effectiveDensity = density ?? env.density;
 
-  const shared = {
-    instance,
-    context,
-    density,
-  };
-
+  const frame: ChartFrame = { id: options.id, instance, context, density };
   const headerNode = renderChartHeader(options.id, options.title, options.subtitle, tokens);
 
   if (!state.hasData) {
-    const emptyNode = renderPart({
-      ...shared,
-      part: instance.part('empty'),
-      container: 'column',
-      children: [state.emptyLabel],
-    });
-    return (
-      renderPart({
-        ...shared,
-        part: instance.part('root'),
-        container: 'column',
-        children: [headerNode, emptyNode],
-      }) ?? div().id(options.id)
-    );
+    return renderChartRoot(frame, [headerNode, renderChartEmpty(frame, state.emptyLabel)]);
   }
 
   const plotBox = pointChartPlotBox(state.width, state.height);
@@ -444,16 +357,9 @@ export function renderAreaChart(
     overlayNodes,
   });
 
-  const plotFrameNode = renderPart({
-    ...shared,
-    part: instance.part('plotFrame'),
-    container: 'div',
-    focused,
-    styleOverride: {
-      width: state.width,
-      height: state.height,
-    },
-    children: [surfaceNode],
+  const plotFrameNode = renderChartPlot(frame, surfaceNode, focused, {
+    width: state.width,
+    height: state.height,
   });
 
   const legendNode = state.showLegend
@@ -462,59 +368,41 @@ export function renderAreaChart(
 
   const tooltipNode =
     state.showTooltip && activeIndex !== null
-      ? renderPart({
-          ...shared,
-          part: instance.part('tooltipSlot'),
-          container: 'column',
-          children: [
-            renderChartTooltip(context, {
-              id: `${options.id}-tooltip`,
-              density,
-              title: options.categories[activeIndex] ?? '',
-              subtitle:
-                state.mode === 'stacked'
-                  ? buildStackedTotalSubtitle(options.series, activeIndex, options.unit, format)
-                  : undefined,
-              rows: buildSeriesRows(
-                geom.series,
-                (index) => options.series[index]?.values[activeIndex],
-                options.unit,
-                (value) => format(Math.max(0, value)),
-              ),
-            }),
-          ],
-        })
+      ? renderChartReading(
+          frame,
+          renderChartTooltip(context, {
+            id: `${options.id}-tooltip`,
+            density,
+            title: options.categories[activeIndex] ?? '',
+            subtitle:
+              state.mode === 'stacked'
+                ? buildStackedTotalSubtitle(options.series, activeIndex, options.unit, format)
+                : undefined,
+            rows: buildSeriesRows(
+              geom.series,
+              (index) => options.series[index]?.values[activeIndex],
+              options.unit,
+              (value) => format(Math.max(0, value)),
+            ),
+          }),
+        )
       : null;
 
-  return (
-    renderPart({
-      ...shared,
-      part: instance.part('root'),
-      container: 'column',
-      children: [headerNode, legendNode, plotFrameNode, tooltipNode],
-    }) ?? div().id(options.id)
-  );
+  return renderChartRoot(frame, [headerNode, legendNode, plotFrameNode, tooltipNode]);
 }
 
 function buildAreaChartSlice(options: AreaChartOptions) {
   const width = chartDimension(options.width, DEFAULT_CHART_WIDTH, MIN_CHART_WIDTH);
   const height = chartDimension(options.height, DEFAULT_CHART_HEIGHT, MIN_CHART_HEIGHT);
-  const hasData = hasCartesianData(options.categories, options.series);
   const mode: AreaChartMode = options.mode === 'layered' ? 'layered' : 'stacked';
+  const hasData = hasCartesianData(options.categories, options.series);
   return {
+    ...chartFrameState(options, hasData, DEFAULT_EMPTY_LABEL),
     categoryCount: options.categories.length,
     seriesCount: options.series.length,
-    hasData,
     mode,
-    showLegend: options.showLegend !== false,
-    showTooltip: options.showTooltip !== false,
-    title: options.title ?? '',
     width,
     height,
-    emptyLabel:
-      options.emptyLabel !== undefined && options.emptyLabel.length > 0
-        ? options.emptyLabel
-        : DEFAULT_EMPTY_LABEL,
   };
 }
 

@@ -47981,6 +47981,27 @@ var ALL_ARROW_STEPS = new Map([
   ["ArrowDown", 1],
   ["ArrowUp", -1]
 ]);
+var CHART_LEGEND_SLOT = {
+  role: "list",
+  present: (s) => s.hasData && s.showLegend
+};
+var CHART_LEGEND_ITEM_SLOT = {
+  role: "listitem",
+  props: { id: "string", colorKey: "string" },
+  attrs: (_s, { props: props2 }) => ({
+    ...props2.colorKey ? { "data-series-color": props2.colorKey } : {}
+  })
+};
+var CHART_EMPTY_SLOT = {
+  role: "status",
+  present: (s) => !s.hasData,
+  attrs: (s) => ({
+    "aria-live": "polite",
+    "aria-label": s.emptyLabel
+  })
+};
+var LABELS_BELOW_GAP = 6;
+var READING_DASH = [3, 3];
 var HATCH_SPACING = 6;
 var GAP_EDGE_DASH = [3, 3];
 function chartDimension(raw, fallback, min, max = Number.POSITIVE_INFINITY) {
@@ -47990,6 +48011,21 @@ function chartDimension(raw, fallback, min, max = Number.POSITIVE_INFINITY) {
 function chartIndex(index, count) {
   if (index === null || index === void 0 || !Number.isFinite(index) || count <= 0) return null;
   return Math.min(count - 1, Math.max(0, Math.trunc(index)));
+}
+function chartFrameState(options, hasData, noDataLabel) {
+  return {
+    hasData,
+    showLegend: options.showLegend !== false,
+    showTooltip: options.showTooltip !== false,
+    title: options.title ?? "",
+    emptyLabel: options.emptyLabel || noDataLabel
+  };
+}
+function chartTooltipSlot(active) {
+  return {
+    present: (s) => s.hasData && s.showTooltip && active(s) !== null,
+    state: (s) => ({ open: active(s) !== null })
+  };
 }
 function chartPlotBox(width, height, margins) {
   return {
@@ -48014,6 +48050,37 @@ function handleChartReadingKey(event, reading, moves) {
   else if (event.key === "Escape" && reading) moves.clear();
   else return;
   event.stopPropagation();
+}
+function createChartDatum(place2) {
+  const commit = (wanted, usual, { reason = usual, source } = {}) => {
+    const { active, count } = place2.read();
+    const next = chartIndex(wanted, count);
+    if (next === active) return false;
+    const details = createChangeDetails(reason, source);
+    place2.report(next, details);
+    if (details.canceled) return false;
+    if (!place2.isControlled()) place2.keep(next);
+    return true;
+  };
+  return {
+    set: (index, details) => commit(index, "imperative", details),
+    step: (delta, details) => {
+      const { active, count } = place2.read();
+      const step = Math.trunc(delta);
+      if (count <= 0 || step === 0) return false;
+      let next = step > 0 ? 0 : count - 1;
+      if (active !== null) {
+        next = active + step;
+        next = place2.around ? (next % count + count) % count : Math.min(count - 1, Math.max(0, next));
+      }
+      return commit(next, "arrow-key", details);
+    },
+    first: (details) => commit(0, "home-key", details),
+    last: (details) => commit(place2.read().count - 1, "end-key", details),
+    clear: (details) => commit(null, "escape-key", details),
+    point: (index, reason) => commit(index, reason, { source: "pointer" }),
+    reset: () => !place2.isControlled() && commit(place2.read().initial, "reset", { source: "programmatic" })
+  };
 }
 function handleChartDatumKey(event, active, steps, moves) {
   const step = steps.get(event.key);
@@ -48082,6 +48149,38 @@ function polylineShapes(id, polylines, look) {
   const [points, ...moreLines] = polylines;
   return points === void 0 ? [] : [{ id, points, moreLines, ...look }];
 }
+function chartGuides(options) {
+  const { id, plotBox, valueAxis, ticks: ticks2, readingAt, readingId, tokens: tokens4 } = options;
+  const { x, y } = plotBox;
+  const right = x + plotBox.width;
+  const bottom = y + plotBox.height;
+  const level = (at) => [
+    [x, at],
+    [right, at]
+  ];
+  const upright = (at) => [
+    [at, y],
+    [at, bottom]
+  ];
+  const [rule, reading] = valueAxis === "y" ? [level, upright] : [upright, level];
+  const strokeWidth = tokens4.stroke.hairline;
+  const shapes = ticks2.map((at, index) => ({
+    id: `${id}-grid-${index}`,
+    points: rule(at),
+    strokeColor: tokens4.colors.rule,
+    strokeWidth
+  }));
+  if (readingAt !== void 0) {
+    shapes.push({
+      id: `${id}-${readingId}`,
+      points: reading(readingAt),
+      strokeColor: tokens4.colors.accent,
+      strokeWidth,
+      dashArray: READING_DASH
+    });
+  }
+  return shapes;
+}
 function gapShapes(id, bands, top, bottom, tokens4) {
   const strokeWidth = tokens4.stroke.hairline;
   return [
@@ -48103,6 +48202,29 @@ function gapShapes(id, bands, top, bottom, tokens4) {
       { strokeColor: tokens4.colors.muted, strokeWidth, dashArray: GAP_EDGE_DASH }
     )
   ];
+}
+function renderChartRoot(frame3, children, styleOverride) {
+  const part2 = frame3.instance.part("root");
+  return renderPart({ ...frame3, part: part2, container: "column", styleOverride, children }) ?? div44().id(frame3.id);
+}
+function renderChartEmpty(frame3, label3, styleOverride) {
+  const part2 = frame3.instance.part("empty");
+  return renderPart({ ...frame3, part: part2, container: "column", styleOverride, children: [label3] });
+}
+function renderChartPlot(frame3, surface2, focused, size2) {
+  const part2 = frame3.instance.part("plotFrame");
+  return renderPart({
+    ...frame3,
+    part: part2,
+    container: "div",
+    focused,
+    styleOverride: size2,
+    children: [surface2]
+  });
+}
+function renderChartReading(frame3, tooltip3) {
+  const part2 = frame3.instance.part("tooltipSlot");
+  return renderPart({ ...frame3, part: part2, container: "column", children: [tooltip3] });
 }
 function renderChartHeader(id, title2, subtitle, tokens4) {
   if (!(title2 || subtitle)) return null;
@@ -48126,9 +48248,31 @@ function renderChartAxisLabel(label3, tokens4) {
   else el.justify_center();
   return el.child(label3.text);
 }
-function renderChartSideLabel(label3, tokens4) {
-  const top = Math.round(label3.center - CHART_AXIS_LABEL_HEIGHT / 2);
-  return h_flex28().id(label3.id).absolute().left(tokens4.space.s0).top(Math.max(tokens4.space.s0, top)).w(label3.width).h(CHART_AXIS_LABEL_HEIGHT).items_center().justify_end().font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(`${tokens4.lineHeight.tight}px`).text_color(label3.color ?? tokens4.colors.muted).child(label3.text);
+function renderLabelsBelow(labels2, { plotBox, surfaceWidth, width, ends, tokens: tokens4 }) {
+  const top = plotBox.y + plotBox.height + LABELS_BELOW_GAP;
+  const maxLeft = Math.max(plotBox.x, surfaceWidth - width);
+  const byPlot = ends === "plot";
+  const last = labels2.length - 1;
+  return labels2.map(({ id, text: text3, at, color: color2 }, index) => {
+    let align = "center";
+    let left = at - width / 2;
+    if (!(byPlot && last === 0)) {
+      if (index === 0) {
+        align = "start";
+        left = byPlot ? plotBox.x : at;
+      } else if (index === last) {
+        align = "end";
+        left = (byPlot ? plotBox.x + plotBox.width : at) - width;
+      }
+    }
+    const inside = Math.max(plotBox.x, Math.min(maxLeft, Math.round(left)));
+    return renderChartAxisLabel({ id, text: text3, left: inside, top, width, align, color: color2 }, tokens4);
+  });
+}
+function renderSideLabels(labels2, width, tokens4) {
+  return labels2.map(
+    ({ id, text: text3, at, color: color2 }) => h_flex28().id(id).absolute().left(tokens4.space.s0).top(Math.max(tokens4.space.s0, Math.round(at - CHART_AXIS_LABEL_HEIGHT / 2))).w(width).h(CHART_AXIS_LABEL_HEIGHT).items_center().justify_end().font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(`${tokens4.lineHeight.tight}px`).text_color(color2 ?? tokens4.colors.muted).child(text3)
+  );
 }
 function renderLegendKey(id, series, swatch, tokens4) {
   const color2 = tokens4.colors[series.colorKey];
@@ -50109,11 +50253,7 @@ var trendChartPrimitive = definePrimitive({
       props: { id: "string", name: "string" },
       attrs: (_s, { props: props2 }) => ({ "aria-label": props2.name })
     }),
-    empty: slot({
-      role: "status",
-      present: (s) => !s.hasData,
-      attrs: (s) => ({ "aria-live": "polite", "aria-label": s.emptyLabel })
-    })
+    empty: slot(CHART_EMPTY_SLOT)
   }),
   agent: {
     actions: ["setActiveX", "stepReading", "readFirst", "readLast", "clearReading", "pressLine"]
@@ -50126,23 +50266,10 @@ function renderTrendChart(context, options) {
   const { hasData, width, height, emptyLabel: emptyLabel2, nearLine } = instance.getState();
   const { tokens: tokens4 } = env;
   const shared2 = { instance, context, density };
-  const wrap = (children) => renderPart({
-    ...shared2,
-    part: instance.part("root"),
-    container: "column",
-    styleOverride: { width },
-    children
-  }) ?? div47().id(options.id);
+  const frame3 = { ...shared2, id: options.id };
   if (!hasData) {
-    return wrap([
-      renderPart({
-        ...shared2,
-        part: instance.part("empty"),
-        container: "column",
-        styleOverride: { minHeight: height },
-        children: [emptyLabel2]
-      })
-    ]);
+    const sentence2 = renderChartEmpty(frame3, emptyLabel2, { minHeight: height });
+    return renderChartRoot(frame3, [sentence2], { width });
   }
   const plot = instance.api.getPlot();
   const shapes = instance.api.getShapes(tokens4);
@@ -50171,7 +50298,8 @@ function renderTrendChart(context, options) {
     styleOverride: { width, height, cursor: nearLine === null ? "default" : "pointer" },
     children: [surface2]
   });
-  return wrap([plotFrame, plot.legend ? renderLegend2(shared2, options, plot, shapes) : null]);
+  const legend = plot.legend ? renderLegend2(shared2, options, plot, shapes) : null;
+  return renderChartRoot(frame3, [plotFrame, legend], { width });
 }
 function buildTrendSlice(options) {
   return {
@@ -51132,11 +51260,7 @@ import { div as div51 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/bar-chart/bar-chart.ts
 import { h_flex as h_flex30 } from "gpui-base";
-import {
-  Background as Background4,
-  div as div49,
-  PathBuilder as PathBuilder3
-} from "gpui-kit";
+import { div as div49 } from "gpui-kit";
 var PRESSED_BAR_BY_SURFACE = /* @__PURE__ */ new Map();
 var DEFAULT_CHART_WIDTH = 500;
 var DEFAULT_CHART_HEIGHT = 220;
@@ -51152,15 +51276,12 @@ var Y_TICK_LABEL_WIDTH = 38;
 var H_TICK_LABEL_WIDTH = 44;
 var X_CAT_LABEL_WIDTH = 56;
 var H_CAT_LABEL_WIDTH = 70;
-var AXIS_LABEL_GAP = 6;
 var VALUE_LABEL_WIDTH = 42;
 var VALUE_LABEL_HEIGHT = 12;
-var VALUE_LABEL_HALF_HEIGHT = 6;
 var VALUE_LABEL_GAP = 3;
 var DIRECT_VALUE_CATEGORY_LIMIT = 10;
 var MAX_CATEGORY_LABELS = 8;
 var INACTIVE_BAR_FILL_OPACITY = 0.84;
-var HIGHLIGHT_DASH_PATTERN = [3, 3];
 var barChartPrimitive = definePrimitive({
   name: "bar-chart",
   controlled: ["activeCategoryIndex"],
@@ -51187,47 +51308,41 @@ var barChartPrimitive = definePrimitive({
   },
   state: (options) => {
     const slice = buildBarChartSlice(options);
-    const initialActive = slice.hasData ? chartIndex(
-      options.activeCategoryIndex ?? options.defaultActiveCategoryIndex ?? null,
-      slice.categoryCount
-    ) : null;
-    const resetTarget = slice.hasData ? chartIndex(options.defaultActiveCategoryIndex ?? null, slice.categoryCount) : null;
+    const count = slice.hasData ? slice.categoryCount : 0;
+    const { activeCategoryIndex: active, defaultActiveCategoryIndex: initial } = options;
     return {
       ...slice,
-      activeCategoryIndex: initialActive,
-      initialActiveCategoryIndex: resetTarget
+      activeCategoryIndex: chartIndex(active ?? initial, count),
+      initialActiveCategoryIndex: chartIndex(initial, count)
     };
   },
   sync: (options, current) => {
     const slice = buildBarChartSlice(options);
-    const rawActive = options.activeCategoryIndex !== void 0 ? options.activeCategoryIndex : current.activeCategoryIndex;
-    const nextActive = slice.hasData ? chartIndex(rawActive, slice.categoryCount) : null;
+    const count = slice.hasData ? slice.categoryCount : 0;
+    const {
+      activeCategoryIndex: active = current.activeCategoryIndex,
+      defaultActiveCategoryIndex: initial
+    } = options;
     return {
       ...slice,
-      activeCategoryIndex: nextActive,
-      ...options.defaultActiveCategoryIndex !== void 0 ? {
-        initialActiveCategoryIndex: slice.hasData ? chartIndex(options.defaultActiveCategoryIndex, slice.categoryCount) : null
-      } : {}
+      activeCategoryIndex: chartIndex(active, count),
+      ...initial === void 0 ? {} : { initialActiveCategoryIndex: chartIndex(initial, count) }
     };
   },
   api: (context) => {
-    const commitActiveIndex = (rawNext, dispatchOpts, fallbackReason = "imperative") => {
-      const s = context.store.get();
-      const clamped = s.hasData ? chartIndex(rawNext, s.categoryCount) : null;
-      if (clamped === s.activeCategoryIndex) {
-        return false;
-      }
-      const reason = dispatchOpts?.reason ?? fallbackReason;
-      const details = createChangeDetails(reason, dispatchOpts?.source);
-      context.options().onActiveCategoryChange?.(clamped, details);
-      if (details.canceled) {
-        return false;
-      }
-      if (!context.isControlled("activeCategoryIndex")) {
-        context.store.set({ activeCategoryIndex: clamped });
-      }
-      return true;
-    };
+    const datum = createChartDatum({
+      read: () => {
+        const s = context.store.get();
+        return {
+          active: s.activeCategoryIndex,
+          initial: s.initialActiveCategoryIndex,
+          count: s.hasData ? s.categoryCount : 0
+        };
+      },
+      isControlled: () => context.isControlled("activeCategoryIndex"),
+      report: (index, details) => context.options().onActiveCategoryChange?.(index, details),
+      keep: (index) => context.store.set({ activeCategoryIndex: index })
+    });
     return {
       getActiveCategoryIndex: () => context.store.get().activeCategoryIndex,
       getCategoryCount: () => context.store.get().categoryCount,
@@ -51244,31 +51359,11 @@ var barChartPrimitive = definePrimitive({
           s.activeCategoryIndex
         );
       },
-      setActiveCategoryIndex: (next, details) => commitActiveIndex(next, details, "imperative"),
-      stepActiveCategory: (delta, details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.categoryCount <= 0) return false;
-        const step = Math.trunc(delta);
-        if (step === 0) return false;
-        let next;
-        if (s.activeCategoryIndex === null) {
-          next = step > 0 ? 0 : s.categoryCount - 1;
-        } else {
-          next = Math.min(s.categoryCount - 1, Math.max(0, s.activeCategoryIndex + step));
-        }
-        return commitActiveIndex(next, details, "arrow-key");
-      },
-      selectFirstCategory: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.categoryCount <= 0) return false;
-        return commitActiveIndex(0, details, "home-key");
-      },
-      selectLastCategory: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.categoryCount <= 0) return false;
-        return commitActiveIndex(s.categoryCount - 1, details, "end-key");
-      },
-      clearActiveCategory: (details) => commitActiveIndex(null, details, "escape-key"),
+      setActiveCategoryIndex: datum.set,
+      stepActiveCategory: datum.step,
+      selectFirstCategory: datum.first,
+      selectLastCategory: datum.last,
+      clearActiveCategory: datum.clear,
       selectCategoryFromPointer: (localCoord, reason = "pointer-move") => {
         if (reason === "pointer-move" && context.options().inspectOnHover === false) return false;
         const s = context.store.get();
@@ -51281,17 +51376,9 @@ var barChartPrimitive = definePrimitive({
         const anchors = geom.categoryAnchors.map((a) => ({ index: a.index, x: a.center }));
         const nearest = findNearestCategoryIndex(anchors, localCoord);
         if (nearest < 0) return false;
-        return commitActiveIndex(nearest, { reason, source: "pointer" }, reason);
+        return datum.point(nearest, reason);
       },
-      reset: () => {
-        if (context.isControlled("activeCategoryIndex")) return false;
-        const s = context.store.get();
-        return commitActiveIndex(
-          s.initialActiveCategoryIndex,
-          { reason: "reset", source: "programmatic" },
-          "reset"
-        );
-      }
+      reset: datum.reset
     };
   },
   slots: (slot) => ({
@@ -51349,32 +51436,12 @@ var barChartPrimitive = definePrimitive({
         }
       }
     }),
-    legend: slot({
-      role: "list",
-      present: (s) => s.hasData && s.showLegend
-    }),
-    legendItem: slot({
-      role: "listitem",
-      props: {
-        id: "string",
-        colorKey: "string"
-      },
-      attrs: (_s, { props: props2 }) => ({
-        ...props2.colorKey ? { "data-series-color": props2.colorKey } : {}
-      })
-    }),
-    tooltipSlot: slot({
-      present: (s) => s.hasData && s.showTooltip && s.activeCategoryIndex !== null,
-      state: (s) => ({ open: s.activeCategoryIndex !== null })
-    }),
-    empty: slot({
-      role: "status",
-      present: (s) => !s.hasData,
-      attrs: (s) => ({
-        "aria-live": "polite",
-        "aria-label": s.emptyLabel
-      })
-    })
+    legend: slot(CHART_LEGEND_SLOT),
+    legendItem: slot(CHART_LEGEND_ITEM_SLOT),
+    tooltipSlot: slot(
+      chartTooltipSlot((s) => s.activeCategoryIndex)
+    ),
+    empty: slot(CHART_EMPTY_SLOT)
   }),
   agent: {
     actions: [
@@ -51406,25 +51473,10 @@ function renderBarChart(context, options) {
   const instance = mountPrimitive(barChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens4 = env.tokens;
-  const shared2 = {
-    instance,
-    context,
-    density
-  };
+  const frame3 = { id: options.id, instance, context, density };
   const headerNode = renderChartHeader(options.id, options.title, options.subtitle, tokens4);
   if (!state.hasData) {
-    const emptyNode = renderPart({
-      ...shared2,
-      part: instance.part("empty"),
-      container: "column",
-      children: [state.emptyLabel]
-    });
-    return renderPart({
-      ...shared2,
-      part: instance.part("root"),
-      container: "column",
-      children: [headerNode, emptyNode]
-    }) ?? div49().id(options.id);
+    return renderChartRoot(frame3, [headerNode, renderChartEmpty(frame3, state.emptyLabel)]);
   }
   const plotBox = chartPlotBox(state.width, state.height, PLOT_MARGINS[state.orientation]);
   const geom = computeBarChartGeometry(options.categories, options.series, plotBox, {
@@ -51437,40 +51489,35 @@ function renderBarChart(context, options) {
   const seriesMeta = buildSeriesMeta(options.series);
   const activeIndex = state.activeCategoryIndex;
   const { formatValue: format = formatChartNumber } = options;
-  const guideShapes = buildGuideVectorShapes(
-    options.id,
+  const guideShapes = chartGuides({
+    id: options.id,
+    plotBox,
+    ticks: geom.ticks.map(({ pos }) => pos),
+    valueAxis: state.orientation === "vertical" ? "y" : "x",
+    readingId: "highlight",
+    readingAt: activeIndex === null ? void 0 : geom.categoryAnchors[activeIndex]?.center,
+    tokens: tokens4
+  });
+  const barShapes = buildBarShapes(options.id, seriesMeta, geom.bars, activeIndex, tokens4);
+  const labels2 = {
+    id: options.id,
     geom,
     plotBox,
-    state.orientation,
-    activeIndex,
-    tokens4
-  );
-  const barVectorLayers = buildBatchedBarLayers(
-    options.id,
-    seriesMeta,
-    geom.bars,
-    activeIndex,
-    tokens4
-  );
-  const textOverlays = buildChartOverlayNodes(
-    options.id,
-    geom,
-    plotBox,
-    state.width,
-    state.mode,
-    state.orientation,
-    activeIndex,
-    state.showValues && options.categories.length <= DIRECT_VALUE_CATEGORY_LIMIT,
+    surfaceWidth: state.width,
+    mode: state.mode,
+    orientation: state.orientation,
+    activeCategoryIndex: activeIndex,
     format,
-    tokens4
-  );
+    tokens: tokens4
+  };
+  const showValues = state.showValues && options.categories.length <= DIRECT_VALUE_CATEGORY_LIMIT;
   const surfaceId = `${options.id}-surface`;
   const surfaceNode = renderVectorSurface({
     id: surfaceId,
     width: state.width,
     height: state.height,
-    shapes: guideShapes,
-    overlayNodes: [...barVectorLayers, ...textOverlays]
+    shapes: [...guideShapes, ...barShapes],
+    overlayNodes: [...renderAxisLabels2(labels2), ...showValues ? renderValueLabels(labels2) : []]
   });
   if (categoryTooltip || onCategoryClick) {
     const vertical = state.orientation === "vertical";
@@ -51515,50 +51562,34 @@ function renderBarChart(context, options) {
       }
     );
   }
-  const plotFrameNode = renderPart({
-    ...shared2,
-    part: instance.part("plotFrame"),
-    container: "div",
-    focused,
-    styleOverride: {
-      width: state.width,
-      height: state.height
-    },
-    children: [surfaceNode]
+  const plotFrameNode = renderChartPlot(frame3, surfaceNode, focused, {
+    width: state.width,
+    height: state.height
   });
   const legendNode = state.showLegend ? renderSeriesLegend({
-    ...shared2,
-    id: options.id,
+    ...frame3,
+    instance,
     series: seriesMeta,
     swatch: LEGEND_SWATCH,
     tokens: tokens4
   }) : null;
   const tooltipSubtitle = state.mode === "stacked" && activeIndex !== null ? buildStackedTooltipSubtitle(options.series, activeIndex, options.unit, format) : void 0;
-  const tooltipNode = state.showTooltip && activeIndex !== null ? renderPart({
-    ...shared2,
-    part: instance.part("tooltipSlot"),
-    container: "column",
-    children: [
-      renderChartTooltip(context, {
-        id: `${options.id}-tooltip`,
-        density,
-        title: options.categories[activeIndex] ?? "",
-        subtitle: tooltipSubtitle,
-        rows: buildSeriesRows(
-          seriesMeta,
-          (index) => options.series[index]?.values[activeIndex],
-          options.unit,
-          format
-        )
-      })
-    ]
-  }) : null;
-  return renderPart({
-    ...shared2,
-    part: instance.part("root"),
-    container: "column",
-    children: [headerNode, legendNode, plotFrameNode, tooltipNode]
-  }) ?? div49().id(options.id);
+  const tooltipNode = state.showTooltip && activeIndex !== null ? renderChartReading(
+    frame3,
+    renderChartTooltip(context, {
+      id: `${options.id}-tooltip`,
+      density,
+      title: options.categories[activeIndex] ?? "",
+      subtitle: tooltipSubtitle,
+      rows: buildSeriesRows(
+        seriesMeta,
+        (index) => options.series[index]?.values[activeIndex],
+        options.unit,
+        format
+      )
+    })
+  ) : null;
+  return renderChartRoot(frame3, [headerNode, legendNode, plotFrameNode, tooltipNode]);
 }
 function buildBarChartSlice(options) {
   const width = chartDimension(options.width, DEFAULT_CHART_WIDTH, MIN_CHART_WIDTH);
@@ -51567,18 +51598,14 @@ function buildBarChartSlice(options) {
   const orientation = options.orientation === "horizontal" ? "horizontal" : "vertical";
   const hasData = hasCartesianData(options.categories, options.series);
   return {
+    ...chartFrameState(options, hasData, DEFAULT_EMPTY_LABEL),
     categoryCount: options.categories.length,
     seriesCount: options.series.length,
     mode,
     orientation,
-    hasData,
     showValues: options.showValues === true,
-    showLegend: options.showLegend !== false,
-    showTooltip: options.showTooltip !== false,
-    title: options.title ?? "",
     width,
-    height,
-    emptyLabel: options.emptyLabel !== void 0 && options.emptyLabel.length > 0 ? options.emptyLabel : DEFAULT_EMPTY_LABEL
+    height
   };
 }
 function buildPlotFrameAriaLabel(title2, mode, orientation, seriesCount, categories, activeCategoryIndex) {
@@ -51599,295 +51626,118 @@ function buildSeriesMeta(series) {
     marker: resolveSeriesMarker(seriesIndex)
   }));
 }
-function buildGuideVectorShapes(id, geom, plotBox, orientation, activeCategoryIndex, tokens4) {
-  const shapes = [];
-  const plotRight = plotBox.x + plotBox.width;
-  const plotBottom = plotBox.y + plotBox.height;
-  const isVertical = orientation === "vertical";
-  for (let i = 0; i < geom.ticks.length; i += 1) {
-    const tick = geom.ticks[i];
-    if (tick === void 0) continue;
-    shapes.push({
-      id: `${id}-grid-${i}`,
-      points: isVertical ? [
-        [plotBox.x, tick.pos],
-        [plotRight, tick.pos]
-      ] : [
-        [tick.pos, plotBox.y],
-        [tick.pos, plotBottom]
-      ],
-      strokeColor: tokens4.colors.rule,
-      strokeWidth: tokens4.stroke.hairline
-    });
-  }
-  if (activeCategoryIndex !== null) {
-    const activeAnchor = geom.categoryAnchors[activeCategoryIndex];
-    if (activeAnchor !== void 0) {
-      shapes.push({
-        id: `${id}-highlight`,
-        points: isVertical ? [
-          [activeAnchor.center, plotBox.y],
-          [activeAnchor.center, plotBottom]
-        ] : [
-          [plotBox.x, activeAnchor.center],
-          [plotRight, activeAnchor.center]
-        ],
-        strokeColor: tokens4.colors.accent,
-        strokeWidth: tokens4.stroke.hairline,
-        dashArray: HIGHLIGHT_DASH_PATTERN
-      });
-    }
-  }
-  return shapes;
+function buildBarShapes(id, series, bars, activeCategoryIndex, tokens4) {
+  const drawn = bars.filter(hasBody);
+  return [false, true].flatMap(
+    (active) => series.flatMap((item) => {
+      const [points, ...moreLines] = drawn.filter(
+        (bar) => bar.seriesId === item.id && bar.categoryIndex === activeCategoryIndex === active
+      ).map(outlineOfBar);
+      if (points === void 0) return [];
+      return [
+        {
+          id: `${id}-bars-${active ? "active-" : ""}${item.id}`,
+          points,
+          moreLines,
+          closed: true,
+          fill: tokens4.colors[item.colorKey],
+          fillOpacity: active ? tokens4.opacity.full : INACTIVE_BAR_FILL_OPACITY,
+          strokeColor: active ? tokens4.colors.foreground : tokens4.colors.rule,
+          strokeWidth: tokens4.stroke.hairline
+        }
+      ];
+    })
+  );
 }
-function buildBatchedBarLayers(id, seriesMeta, bars, activeCategoryIndex, tokens4) {
-  if (!hasVectorCanvasSupport() || bars.length === 0) {
-    return [];
-  }
-  const inactiveBySeries = /* @__PURE__ */ new Map();
-  const activeBySeries = /* @__PURE__ */ new Map();
-  for (const bar of bars) {
-    if (bar.width <= 0 || bar.height <= 0) continue;
-    const bucket2 = bar.categoryIndex === activeCategoryIndex ? activeBySeries : inactiveBySeries;
-    const existing = bucket2.get(bar.seriesId);
-    if (existing !== void 0) {
-      existing.push(bar);
-    } else {
-      bucket2.set(bar.seriesId, [bar]);
-    }
-  }
-  const layers = [];
-  for (const series of seriesMeta) {
-    const group2 = inactiveBySeries.get(series.id);
-    if (group2 === void 0 || group2.length === 0) continue;
-    const layer2 = paintBarBatchLayer(
-      `${id}-bars-${series.id}`,
-      group2,
-      tokens4.colors[series.colorKey],
-      INACTIVE_BAR_FILL_OPACITY,
-      tokens4.colors.rule,
-      tokens4.stroke.hairline
-    );
-    if (layer2 !== null) {
-      layers.push(layer2);
-    }
-  }
-  for (const series of seriesMeta) {
-    const group2 = activeBySeries.get(series.id);
-    if (group2 === void 0 || group2.length === 0) continue;
-    const layer2 = paintBarBatchLayer(
-      `${id}-bars-active-${series.id}`,
-      group2,
-      tokens4.colors[series.colorKey],
-      tokens4.opacity.full,
-      tokens4.colors.foreground,
-      tokens4.stroke.hairline
-    );
-    if (layer2 !== null) {
-      layers.push(layer2);
-    }
-  }
-  return layers;
-}
-function paintBarBatchLayer(layerId, bars, fillColor, fillOpacity, strokeColor, strokeWidth) {
-  const fillBuilder = PathBuilder3.fill();
-  const strokeBuilder = PathBuilder3.stroke(strokeWidth);
-  for (const bar of bars) {
-    traceBarRect(fillBuilder, bar);
-    traceBarRect(strokeBuilder, bar);
-  }
-  const fillBg = resolveFillBackground2(fillColor, fillOpacity);
-  const fillNode = invokeHostPaintPath2(fillBuilder.build(), fillBg);
-  const strokeNode = invokeHostPaintPath2(strokeBuilder.build(), strokeColor);
-  if (fillNode === null && strokeNode === null) {
-    return null;
-  }
-  const layer2 = div49().id(layerId).absolute().inset_0();
-  if (fillNode !== null) layer2.child(fillNode);
-  if (strokeNode !== null) layer2.child(strokeNode);
-  return layer2;
-}
-function traceBarRect(builder, bar) {
+function outlineOfBar(bar) {
   const right = bar.x + bar.width;
   const bottom = bar.y + bar.height;
   if (bar.diamond) {
     const x = bar.x + bar.width / 2;
     const y = bar.y + bar.height / 2;
     const r = Math.min(2, bar.width / 2);
-    builder.move_to(x, bar.y).line_to(x + r, y).line_to(x, bottom).line_to(x - r, y).close();
-    return;
+    return [
+      [x, bar.y],
+      [x + r, y],
+      [x, bottom],
+      [x - r, y]
+    ];
   }
-  builder.move_to(bar.x, bar.y).line_to(right, bar.y).line_to(right, bottom).line_to(bar.x, bottom).close();
+  return [
+    [bar.x, bar.y],
+    [right, bar.y],
+    [right, bottom],
+    [bar.x, bottom]
+  ];
 }
-function resolveFillBackground2(color2, opacity) {
-  if (opacity < 1 && typeof Background4?.solid === "function") {
-    const safeOpacity = Math.max(0, opacity);
-    return Background4.solid(color2).opacity(safeOpacity);
-  }
-  return color2;
+function renderAxisLabels2(options) {
+  const { id, geom, plotBox, surfaceWidth, activeCategoryIndex, format, tokens: tokens4 } = options;
+  const ticks2 = geom.ticks.map(({ value, pos }, index) => ({
+    id: `${id}-tick-${index}`,
+    text: format(value),
+    at: pos
+  }));
+  const vertical = options.orientation === "vertical";
+  const capacity = vertical ? Math.floor((surfaceWidth - plotBox.x) / X_CAT_LABEL_WIDTH) : MAX_CATEGORY_LABELS;
+  const categories = pickSpread(geom.categoryAnchors, Math.min(MAX_CATEGORY_LABELS, capacity)).map(
+    ({ index, label: label3, center: center2 }) => ({
+      id: `${id}-catlabel-${index}`,
+      text: label3,
+      at: center2,
+      color: index === activeCategoryIndex ? tokens4.colors.accent : void 0
+    })
+  );
+  const below = { plotBox, surfaceWidth, tokens: tokens4 };
+  return vertical ? [
+    ...renderSideLabels(ticks2, Y_TICK_LABEL_WIDTH, tokens4),
+    ...renderLabelsBelow(categories, { ...below, width: X_CAT_LABEL_WIDTH, ends: "plot" })
+  ] : [
+    ...renderLabelsBelow(ticks2, { ...below, width: H_TICK_LABEL_WIDTH, ends: "place" }),
+    ...renderSideLabels(categories, H_CAT_LABEL_WIDTH, tokens4)
+  ];
 }
-function invokeHostPaintPath2(path, paint) {
-  const win = globalThis.window;
-  if (typeof win?.paint_path !== "function") return null;
-  return win.paint_path(path, paint);
-}
-function buildChartOverlayNodes(id, geom, plotBox, surfaceWidth, mode, orientation, activeCategoryIndex, showDirectValues, format, tokens4) {
-  const overlays = [];
-  const tickLineHeight = `${tokens4.lineHeight.tight}px`;
-  const isVertical = orientation === "vertical";
-  if (isVertical) {
-    appendVerticalTickOverlays(overlays, id, geom, format, tokens4);
-    appendVerticalCategoryOverlays(
-      overlays,
-      id,
-      geom.categoryAnchors,
-      plotBox,
-      surfaceWidth,
-      activeCategoryIndex,
-      tokens4
-    );
-  } else {
-    appendHorizontalTickOverlays(overlays, id, geom, plotBox, surfaceWidth, format, tokens4);
-    appendHorizontalCategoryOverlays(
-      overlays,
-      id,
-      geom.categoryAnchors,
-      activeCategoryIndex,
-      tokens4
-    );
-  }
-  if (showDirectValues) {
-    appendDirectValueOverlays(
-      overlays,
-      id,
-      geom,
-      surfaceWidth,
-      mode,
-      orientation,
-      activeCategoryIndex,
-      format,
-      tickLineHeight,
-      tokens4
-    );
-  }
-  return overlays;
-}
-function appendVerticalTickOverlays(overlays, id, geom, format, tokens4) {
-  geom.ticks.forEach(({ value, pos }, index) => {
-    const label3 = { id: `${id}-tick-${index}`, text: format(value), center: pos };
-    overlays.push(renderChartSideLabel({ ...label3, width: Y_TICK_LABEL_WIDTH }, tokens4));
-  });
-}
-function appendHorizontalTickOverlays(overlays, id, geom, plotBox, surfaceWidth, format, tokens4) {
-  const top = plotBox.y + plotBox.height + AXIS_LABEL_GAP;
-  const width = H_TICK_LABEL_WIDTH;
-  const maxLeft = Math.max(plotBox.x, surfaceWidth - width);
-  geom.ticks.forEach(({ value, pos }, index) => {
-    const align = index === 0 ? "start" : index === geom.ticks.length - 1 ? "end" : "center";
-    const rawLeft = align === "start" ? pos : align === "end" ? pos - width : pos - width / 2;
-    const left = Math.max(plotBox.x, Math.min(maxLeft, Math.round(rawLeft)));
-    overlays.push(
-      renderChartAxisLabel(
-        { id: `${id}-tick-${index}`, text: format(value), left, top, width, align },
-        tokens4
-      )
-    );
-  });
-}
-function appendVerticalCategoryOverlays(overlays, id, anchors, plotBox, surfaceWidth, activeCategoryIndex, tokens4) {
-  const width = X_CAT_LABEL_WIDTH;
-  const capacity = Math.floor((surfaceWidth - plotBox.x) / width);
-  const top = plotBox.y + plotBox.height + AXIS_LABEL_GAP;
-  const right = plotBox.x + plotBox.width;
-  const edges = anchors.length > 1;
-  for (const { index, label: label3, center: center2 } of pickSpread(
-    anchors,
-    Math.min(MAX_CATEGORY_LABELS, capacity)
-  )) {
-    const first = edges && index === 0;
-    const last = edges && index === anchors.length - 1;
-    overlays.push(
-      renderChartAxisLabel(
-        {
-          id: `${id}-catlabel-${index}`,
-          text: label3,
-          left: first ? plotBox.x : last ? right - width : center2 - width / 2,
-          top,
-          width,
-          align: first ? "start" : last ? "end" : "center",
-          color: index === activeCategoryIndex ? tokens4.colors.accent : void 0
-        },
-        tokens4
-      )
-    );
-  }
-}
-function appendHorizontalCategoryOverlays(overlays, id, anchors, activeCategoryIndex, tokens4) {
-  for (const { index, label: label3, center: center2 } of pickSpread(anchors, MAX_CATEGORY_LABELS)) {
-    const color2 = index === activeCategoryIndex ? tokens4.colors.accent : void 0;
-    overlays.push(
-      renderChartSideLabel(
-        { id: `${id}-catlabel-${index}`, text: label3, center: center2, width: H_CAT_LABEL_WIDTH, color: color2 },
-        tokens4
-      )
-    );
-  }
-}
-function appendDirectValueOverlays(overlays, id, geom, surfaceWidth, mode, orientation, activeCategoryIndex, format, tickLineHeight, tokens4) {
-  const isVertical = orientation === "vertical";
+function renderValueLabels(options) {
+  const { id, orientation, surfaceWidth, activeCategoryIndex, format, tokens: tokens4 } = options;
+  const vertical = orientation === "vertical";
   const maxLeft = Math.max(tokens4.space.s0, surfaceWidth - VALUE_LABEL_WIDTH);
-  if (mode === "stacked") {
-    for (const anchor of geom.categoryAnchors) {
-      let total = 0;
-      let minY = Number.POSITIVE_INFINITY;
-      let maxRight = 0;
-      let hasBar = false;
-      for (const bar of geom.bars) {
-        if (bar.categoryIndex !== anchor.index) continue;
-        total += bar.value;
-        if (bar.y < minY) minY = bar.y;
-        const barRight = bar.x + bar.width;
-        if (barRight > maxRight) maxRight = barRight;
-        hasBar = true;
-      }
-      if (!hasBar) continue;
-      const labelText = format(total);
-      const isActive = anchor.index === activeCategoryIndex;
-      const leftPos = isVertical ? Math.max(
-        tokens4.space.s0,
-        Math.min(maxLeft, Math.round(anchor.center - VALUE_LABEL_WIDTH / 2))
-      ) : Math.max(tokens4.space.s0, Math.min(maxLeft, Math.round(maxRight + VALUE_LABEL_GAP)));
-      const topPos = isVertical ? Math.max(tokens4.space.s0, Math.round(minY - VALUE_LABEL_HEIGHT - VALUE_LABEL_GAP)) : Math.max(tokens4.space.s0, Math.round(anchor.center - VALUE_LABEL_HALF_HEIGHT));
-      const labelEl = h_flex30().id(`${id}-val-total-${anchor.index}`).absolute().left(leftPos).top(topPos).w(VALUE_LABEL_WIDTH).h(VALUE_LABEL_HEIGHT).items_center().font_family(READOUT_FONT).text_size(tokens4.fontSize.nano).line_height(tickLineHeight).text_color(isActive ? tokens4.colors.foreground : tokens4.colors.soft);
-      if (isVertical) {
-        labelEl.justify_center();
-      } else {
-        labelEl.justify_start();
-      }
-      overlays.push(labelEl.child(labelText));
-    }
-    return;
-  }
-  for (const bar of geom.bars) {
-    if (bar.width <= 0 || bar.height <= 0) continue;
-    const labelText = format(bar.value);
-    const isActive = bar.categoryIndex === activeCategoryIndex;
-    const leftPos = isVertical ? Math.max(
-      tokens4.space.s0,
-      Math.min(maxLeft, Math.round(bar.x + bar.width / 2 - VALUE_LABEL_WIDTH / 2))
-    ) : Math.max(
-      tokens4.space.s0,
-      Math.min(maxLeft, Math.round(bar.x + bar.width + VALUE_LABEL_GAP))
+  return valuesAtBars(options).map(({ id: valueId, value, categoryIndex, middle, end }) => {
+    const left = vertical ? middle - VALUE_LABEL_WIDTH / 2 : end + VALUE_LABEL_GAP;
+    const top = vertical ? end - VALUE_LABEL_HEIGHT - VALUE_LABEL_GAP : middle - VALUE_LABEL_HEIGHT / 2;
+    const label3 = h_flex30().id(`${id}-val-${valueId}`).absolute().left(Math.max(tokens4.space.s0, Math.min(maxLeft, Math.round(left)))).top(Math.max(tokens4.space.s0, Math.round(top))).w(VALUE_LABEL_WIDTH).h(VALUE_LABEL_HEIGHT).items_center().font_family(READOUT_FONT).text_size(tokens4.fontSize.nano).line_height(`${tokens4.lineHeight.tight}px`).text_color(
+      categoryIndex === activeCategoryIndex ? tokens4.colors.foreground : tokens4.colors.soft
     );
-    const topPos = isVertical ? Math.max(tokens4.space.s0, Math.round(bar.y - VALUE_LABEL_HEIGHT - VALUE_LABEL_GAP)) : Math.max(tokens4.space.s0, Math.round(bar.y + bar.height / 2 - VALUE_LABEL_HALF_HEIGHT));
-    const labelEl = h_flex30().id(`${id}-val-${bar.seriesId}-${bar.categoryIndex}`).absolute().left(leftPos).top(topPos).w(VALUE_LABEL_WIDTH).h(VALUE_LABEL_HEIGHT).items_center().font_family(READOUT_FONT).text_size(tokens4.fontSize.nano).line_height(tickLineHeight).text_color(isActive ? tokens4.colors.foreground : tokens4.colors.soft);
-    if (isVertical) {
-      labelEl.justify_center();
-    } else {
-      labelEl.justify_start();
-    }
-    overlays.push(labelEl.child(labelText));
-  }
+    if (vertical) label3.justify_center();
+    else label3.justify_start();
+    return label3.child(format(value));
+  });
+}
+function valuesAtBars({ geom, mode, orientation }) {
+  const vertical = orientation === "vertical";
+  const valueAt2 = (bar) => ({
+    id: `${bar.seriesId}-${bar.categoryIndex}`,
+    value: bar.value,
+    categoryIndex: bar.categoryIndex,
+    middle: vertical ? bar.x + bar.width / 2 : bar.y + bar.height / 2,
+    end: vertical ? bar.y : bar.x + bar.width
+  });
+  if (mode === "grouped") return geom.bars.filter(hasBody).map(valueAt2);
+  return geom.categoryAnchors.flatMap(({ index, center: center2 }) => {
+    const stack = geom.bars.filter((bar) => bar.categoryIndex === index).map(valueAt2);
+    if (stack.length === 0) return [];
+    const ends = stack.map(({ end }) => end);
+    return [
+      {
+        id: `total-${index}`,
+        value: stack.reduce((total, { value }) => total + value, 0),
+        categoryIndex: index,
+        middle: center2,
+        end: vertical ? Math.min(...ends) : Math.max(...ends)
+      }
+    ];
+  });
+}
+function hasBody({ width, height }) {
+  return width > 0 && height > 0;
 }
 function buildStackedTooltipSubtitle(rawSeries, activeIndex, unit, format) {
   const total = format(computeCategoryTotal(rawSeries, activeIndex));
@@ -54407,7 +54257,7 @@ function renderBranchTabs(t, factory, family, narrowBranch, onSelectBranch) {
 }
 
 // src/mods/simian-space/views/factory/parts/connectors.ts
-import { PathBuilder as PathBuilder4 } from "gpui-kit";
+import { PathBuilder as PathBuilder3 } from "gpui-kit";
 var CONNECTOR_STROKE_W = 1.5;
 var ARROW_LEN = 6;
 var ARROW_HALF_W = 4;
@@ -54444,7 +54294,7 @@ function routeColor(t, route, edge, focused) {
 function paintSolidGroups(solidByColor) {
   const layers = [];
   for (const [color2, group2] of solidByColor.entries()) {
-    const path = PathBuilder4.stroke(CONNECTOR_STROKE_W);
+    const path = PathBuilder3.stroke(CONNECTOR_STROKE_W);
     let hasSegment = false;
     for (const route of group2) {
       if (appendRouteSegment(path, path, route)) {
@@ -54460,8 +54310,8 @@ function paintSolidGroups(solidByColor) {
 function paintDashedGroups(dashedByColor) {
   const layers = [];
   for (const [color2, group2] of dashedByColor.entries()) {
-    const dashedPath = PathBuilder4.stroke(CONNECTOR_STROKE_W).dash_array([...REWORK_DASH_PATTERN]);
-    const arrowPath = PathBuilder4.stroke(CONNECTOR_STROKE_W);
+    const dashedPath = PathBuilder3.stroke(CONNECTOR_STROKE_W).dash_array([...REWORK_DASH_PATTERN]);
+    const arrowPath = PathBuilder3.stroke(CONNECTOR_STROKE_W);
     let hasSegment = false;
     for (const route of group2) {
       if (appendRouteSegment(dashedPath, arrowPath, route)) {
@@ -56701,7 +56551,7 @@ import { v_flex as v_flex46 } from "gpui-base";
 
 // src/mods/simian-space/bodies/close-orbit.ts
 import { h_flex as h_flex55 } from "gpui-base";
-import { div as div79, PathBuilder as PathBuilder5, svg as svg21 } from "gpui-kit";
+import { div as div79, PathBuilder as PathBuilder4, svg as svg21 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/moon-line.ts
 import { h_flex as h_flex54, v_flex as v_flex45 } from "gpui-base";
@@ -56794,7 +56644,7 @@ function closeOrbit(t, body, moons, frame3, worlds, select2, zone, zoom, selecte
   for (const ring of rings) {
     if (mapTokensPerMinute(ring.moon) === null) {
       const r = ring.radius;
-      unknown ??= PathBuilder5.stroke(1).dash_array([3, 6]);
+      unknown ??= PathBuilder4.stroke(1).dash_array([3, 6]);
       unknown.move_to(center2 - r, center2).arc_to(r, r, 0, false, true, center2 + r, center2).arc_to(r, r, 0, false, true, center2 - r, center2);
       continue;
     }
@@ -65227,7 +65077,7 @@ function renderAlertDialog(context, options) {
   const hasTrigger = options.triggerLabel !== void 0 || Boolean(options.triggerZone);
   const hasTitle = Boolean(options.titleZone) || (options.title?.trim().length ?? 0) > 0;
   const hasDescription = Boolean(options.descriptionZone) || (options.description?.trim().length ?? 0) > 0;
-  const hasBody = options.bodyZone !== void 0 && options.bodyZone !== null && (!Array.isArray(options.bodyZone) || options.bodyZone.some(Boolean));
+  const hasBody2 = options.bodyZone !== void 0 && options.bodyZone !== null && (!Array.isArray(options.bodyZone) || options.bodyZone.some(Boolean));
   const instance = mountPrimitive(
     alertDialogPrimitive,
     {
@@ -65235,7 +65085,7 @@ function renderAlertDialog(context, options) {
       hasTrigger,
       hasTitle,
       hasDescription,
-      hasBody,
+      hasBody: hasBody2,
       onReturnFocus: (targetId) => {
         restoreTriggerFocus(env.host, targetId);
         onReturnFocus?.(targetId);
@@ -74687,7 +74537,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "f21c67837ac92276" : "source";
+var BUILD_MARK = true ? "10c14433e762d8ff" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -75014,7 +74864,7 @@ function miniSize(w, mode) {
 }
 
 // src/mods/simian-space/views/atlas/index.ts
-import { div as div140, PathBuilder as PathBuilder9, svg as svg32 } from "gpui-kit";
+import { div as div140, PathBuilder as PathBuilder8, svg as svg32 } from "gpui-kit";
 
 // src/mods/simian-space/views/atlas/door.ts
 var DOOR_SIDE = CONTROL.buttonH;
@@ -75688,7 +75538,7 @@ function allocateOrbits(sites) {
 // src/mods/simian-space/views/atlas/spiral.ts
 import {
   div as div138,
-  PathBuilder as PathBuilder6,
+  PathBuilder as PathBuilder5,
   View as View2
 } from "gpui-kit";
 function machineColor(id, slot) {
@@ -75790,10 +75640,10 @@ function spiral(id, density) {
   const phase = seed2 * Math.PI * 2;
   const arms = 2 + Math.floor(seed2 * 2);
   const direction = seed2 < 0.5 ? 1 : -1;
-  const haze = PathBuilder6.stroke(4.5);
-  const filaments = PathBuilder6.stroke(1.5);
-  const stars = PathBuilder6.stroke(1.1);
-  const dust = PathBuilder6.stroke(1.85);
+  const haze = PathBuilder5.stroke(4.5);
+  const filaments = PathBuilder5.stroke(1.5);
+  const stars = PathBuilder5.stroke(1.1);
+  const dust = PathBuilder5.stroke(1.85);
   let entropy = seed2 * 4294967296;
   const random2 = () => {
     entropy = Math.imul(entropy, 1664525) + 1013904223 >>> 0;
@@ -75931,14 +75781,14 @@ function placeAtFit(sites, p, profile, center2) {
 }
 
 // src/mods/simian-space/views/atlas/territory.ts
-import { PathBuilder as PathBuilder7 } from "gpui-kit";
+import { PathBuilder as PathBuilder6 } from "gpui-kit";
 var TerritoryPaths = class {
   entries = /* @__PURE__ */ new WeakMap();
   get(points, p) {
     const { x, y, zoom } = p.camera;
     const cached = this.entries.get(points);
     if (cached && cached.x === x && cached.y === y && cached.zoom === zoom) return cached.paths;
-    const paths = [PathBuilder7.fill(), PathBuilder7.stroke(1)].map((builder) => {
+    const paths = [PathBuilder6.fill(), PathBuilder6.stroke(1)].map((builder) => {
       for (const [i, point] of points.entries()) {
         const left = x + point.x * zoom, top = y + point.y * zoom;
         if (!i) builder.move_to(left, top);
@@ -75970,7 +75820,7 @@ function domains(marks, p, borders, cache) {
 }
 
 // src/mods/simian-space/views/atlas/traffic.ts
-import { div as div139, PathBuilder as PathBuilder8 } from "gpui-kit";
+import { div as div139, PathBuilder as PathBuilder7 } from "gpui-kit";
 function traffic(p, marks) {
   const layer2 = div139().absolute().inset_0();
   const routes = recentRoutes(p.snapshot.exchanges, p.nowMs);
@@ -75992,7 +75842,7 @@ function traffic(p, marks) {
       b.hoveredEndpoint = true;
     }
     const opacity = Math.min(1, strength * 5);
-    const path = PathBuilder8.stroke((active ? 3 : 1) + strength * 4).move_to(a.x, a.y).line_to(b.x, b.y);
+    const path = PathBuilder7.stroke((active ? 3 : 1) + strength * 4).move_to(a.x, a.y).line_to(b.x, b.y);
     layer2.child(
       globalThis.window.paint_path(path.build(), alpha(p.t.cyan, active ? "ff" : "ab")).absolute().inset_0().opacity(opacity)
     );
@@ -76445,14 +76295,14 @@ function label2(p, mark, selected, w, top, left, urgent, failed) {
   return target;
 }
 function tracks2(p, marks, lanes) {
-  const backbone = PathBuilder9.stroke(0.8);
+  const backbone = PathBuilder8.stroke(0.8);
   for (const [from, to] of lanes) {
     const a = marks.get(from), b = marks.get(to);
     if (a && b) backbone.move_to(a.x, a.y).line_to(b.x, b.y);
   }
-  const links = PathBuilder9.stroke(1);
-  const orbits = PathBuilder9.stroke(1);
-  const unreported = PathBuilder9.stroke(1).dash_array([3, 6]);
+  const links = PathBuilder8.stroke(1);
+  const orbits = PathBuilder8.stroke(1);
+  const unreported = PathBuilder8.stroke(1).dash_array([3, 6]);
   let linked = false, known = false, unknown = false;
   for (const mark of marks.values()) {
     const { site, x, y } = mark;
@@ -76494,7 +76344,7 @@ function tracks2(p, marks, lanes) {
 
 // src/mods/simian-space/views/tree/index.ts
 import { h_flex as h_flex97 } from "gpui-base";
-import { div as div143, PathBuilder as PathBuilder10 } from "gpui-kit";
+import { div as div143, PathBuilder as PathBuilder9 } from "gpui-kit";
 
 // src/mods/simian-space/model/tree-layout.ts
 var MACHINE = { w: 200, h: 64 };
@@ -77430,7 +77280,7 @@ function spokes(canvas, p, forest, path) {
   const { camera } = p;
   const cards = forest.roots.flatMap((r) => [r, ...r.children.flatMap((s) => [s, ...s.children])]);
   for (const active of [false, true]) {
-    const lines = PathBuilder10.stroke(active ? 1.6 : 1);
+    const lines = PathBuilder9.stroke(active ? 1.6 : 1);
     let count = 0;
     const x = (n) => camera.x + (n.x + n.w / 2) * camera.zoom;
     const y = (n) => camera.y + n.y * camera.zoom;
@@ -77628,7 +77478,7 @@ function spatialStage(p, controls, mode, change, scene, layout) {
 }
 
 // src/mods/simian-space/runtime/minimap.ts
-import { PathBuilder as PathBuilder11 } from "gpui-kit";
+import { PathBuilder as PathBuilder10 } from "gpui-kit";
 
 // src/mods/simian-space/views/minimap/index.ts
 import { h_flex as h_flex99, v_flex as v_flex90 } from "gpui-base";
@@ -77864,7 +77714,7 @@ function chart2(atlas, width, height) {
     const pos = site.target.kind === "body" && parent ? { x: parent.x + site.x * map.scale, y: parent.y + site.y * map.scale } : map.point(site);
     dots.set(site.key, { ...pos, site, host });
     if (site.target.kind !== "machine") continue;
-    const shape = PathBuilder11.fill();
+    const shape = PathBuilder10.fill();
     for (const [i, pt] of border(site).entries()) {
       const { x, y } = map.point(pt);
       if (i === 0) shape.move_to(x, y);

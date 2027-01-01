@@ -10,7 +10,7 @@
  * pointer radial-distance inspection.
  */
 
-import { h_flex, v_flex } from 'gpui-base';
+import { v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import {
   type KitRenderContext,
@@ -35,34 +35,38 @@ import {
   type ChangeDetails,
   type ChangeDispatchOptions,
   type ControllerHandle,
-  createChangeDetails,
   createController,
 } from '../../store.ts';
 import {
   ALL_ARROW_STEPS,
+  CHART_EMPTY_SLOT,
+  CHART_LEGEND_SLOT,
+  type ChartDatumReason,
+  type ChartFrame,
+  type ChartFrameOptions,
+  type ChartFrameState,
   chartDimension,
+  chartFrameState,
   chartIndex,
+  chartTooltipSlot,
+  createChartDatum,
   describeActiveDatum,
   describeChart,
   formatChartNumber,
   handleChartDatumKey,
+  renderChartEmpty,
   renderChartHeader,
+  renderChartPlot,
+  renderChartReading,
+  renderChartRoot,
   renderLegendKey,
+  renderPlotBesideLegend,
 } from '../chart-parts.ts';
 import { type ChartTooltipSeriesRow, renderChartTooltip } from '../chart-tooltip/chart-tooltip.ts';
 
 export type RadialChartSweep = 'full' | 'gauge';
 
-export type RadialChartChangeReason =
-  | 'arrow-key'
-  | 'home-key'
-  | 'end-key'
-  | 'escape-key'
-  | 'pointer-move'
-  | 'pointer-press'
-  | 'legend-click'
-  | 'reset'
-  | 'imperative';
+export type RadialChartChangeReason = ChartDatumReason | 'legend-click';
 
 export interface RadialChartApi {
   readonly getActiveRingIndex: () => number | null;
@@ -89,22 +93,15 @@ export interface RadialChartApi {
 
 export type RadialChartController = ControllerHandle<RadialChartApi>;
 
-export interface RadialChartOptions extends PrimitiveBaseOptions {
+export interface RadialChartOptions extends PrimitiveBaseOptions, ChartFrameOptions {
   readonly rings: readonly RadialRingInput[];
   readonly sweep?: RadialChartSweep | undefined;
-  readonly title?: string | undefined;
-  readonly subtitle?: string | undefined;
   readonly centerLabel?: string | undefined;
-  readonly unit?: string | undefined;
   readonly size?: number | undefined;
   readonly ringThickness?: number | undefined;
   readonly ringGap?: number | undefined;
-  readonly showLegend?: boolean | undefined;
-  readonly showTooltip?: boolean | undefined;
   readonly activeRingIndex?: number | null | undefined;
   readonly defaultActiveRingIndex?: number | null | undefined;
-  readonly emptyLabel?: string | undefined;
-  readonly formatValue?: ((value: number) => string) | undefined;
   readonly onActiveRingChange?:
     | ((index: number | null, details: ChangeDetails<RadialChartChangeReason>) => void)
     | undefined;
@@ -118,19 +115,14 @@ export interface RadialChartRenderOptions extends RadialChartOptions {
   readonly instance?: RadialChartPrimitiveInstance | undefined;
 }
 
-interface RadialChartStoreState {
+interface RadialChartStoreState extends ChartFrameState {
   readonly activeRingIndex: number | null;
   readonly initialActiveRingIndex: number | null;
   readonly ringCount: number;
-  readonly hasData: boolean;
   readonly sweep: RadialChartSweep;
-  readonly showLegend: boolean;
-  readonly showTooltip: boolean;
-  readonly title: string;
   readonly size: number;
   readonly ringThickness: number;
   readonly ringGap: number;
-  readonly emptyLabel: string;
 }
 
 type LegendItemSlotProps = BaseSlotProps & {
@@ -179,19 +171,12 @@ export const radialChartPrimitive = definePrimitive({
   },
   state: (options: RadialChartOptions): RadialChartStoreState => {
     const slice = buildRadialChartSlice(options);
-    const initialActive = slice.hasData
-      ? chartIndex(
-          options.activeRingIndex ?? options.defaultActiveRingIndex ?? null,
-          slice.ringCount,
-        )
-      : null;
-    const resetTarget = slice.hasData
-      ? chartIndex(options.defaultActiveRingIndex ?? null, slice.ringCount)
-      : null;
+    const count = slice.hasData ? slice.ringCount : 0;
+    const { activeRingIndex: active, defaultActiveRingIndex: initial } = options;
     return {
       ...slice,
-      activeRingIndex: initialActive,
-      initialActiveRingIndex: resetTarget,
+      activeRingIndex: chartIndex(active ?? initial, count),
+      initialActiveRingIndex: chartIndex(initial, count),
     };
   },
   sync: (
@@ -199,43 +184,29 @@ export const radialChartPrimitive = definePrimitive({
     current: RadialChartStoreState,
   ): Partial<RadialChartStoreState> => {
     const slice = buildRadialChartSlice(options);
-    const rawActive =
-      options.activeRingIndex !== undefined ? options.activeRingIndex : current.activeRingIndex;
-    const nextActive = slice.hasData ? chartIndex(rawActive, slice.ringCount) : null;
+    const count = slice.hasData ? slice.ringCount : 0;
+    const { activeRingIndex: active = current.activeRingIndex, defaultActiveRingIndex: initial } =
+      options;
     return {
       ...slice,
-      activeRingIndex: nextActive,
-      ...(options.defaultActiveRingIndex !== undefined
-        ? {
-            initialActiveRingIndex: slice.hasData
-              ? chartIndex(options.defaultActiveRingIndex, slice.ringCount)
-              : null,
-          }
-        : {}),
+      activeRingIndex: chartIndex(active, count),
+      ...(initial === undefined ? {} : { initialActiveRingIndex: chartIndex(initial, count) }),
     };
   },
   api: (context): RadialChartApi => {
-    const commitActiveIndex = (
-      rawNext: number | null,
-      dispatchOpts?: ChangeDispatchOptions<RadialChartChangeReason>,
-      fallbackReason: RadialChartChangeReason = 'imperative',
-    ): boolean => {
-      const s = context.store.get();
-      const clamped = s.hasData ? chartIndex(rawNext, s.ringCount) : null;
-      if (clamped === s.activeRingIndex) {
-        return false;
-      }
-      const reason = dispatchOpts?.reason ?? fallbackReason;
-      const details = createChangeDetails(reason, dispatchOpts?.source);
-      context.options().onActiveRingChange?.(clamped, details);
-      if (details.canceled) {
-        return false;
-      }
-      if (!context.isControlled('activeRingIndex')) {
-        context.store.set({ activeRingIndex: clamped });
-      }
-      return true;
-    };
+    const datum = createChartDatum<'legend-click'>({
+      read: () => {
+        const s = context.store.get();
+        return {
+          active: s.activeRingIndex,
+          initial: s.initialActiveRingIndex,
+          count: s.hasData ? s.ringCount : 0,
+        };
+      },
+      isControlled: () => context.isControlled('activeRingIndex'),
+      report: (index, details) => context.options().onActiveRingChange?.(index, details),
+      keep: (index) => context.store.set({ activeRingIndex: index }),
+    });
 
     return {
       getActiveRingIndex: () => context.store.get().activeRingIndex,
@@ -249,31 +220,11 @@ export const radialChartPrimitive = definePrimitive({
           s.activeRingIndex,
         );
       },
-      setActiveRingIndex: (next, details) => commitActiveIndex(next, details, 'imperative'),
-      stepActiveRing: (delta, details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.ringCount <= 0) return false;
-        const step = Math.trunc(delta);
-        if (step === 0) return false;
-        let next: number;
-        if (s.activeRingIndex === null) {
-          next = step > 0 ? 0 : s.ringCount - 1;
-        } else {
-          next = Math.min(s.ringCount - 1, Math.max(0, s.activeRingIndex + step));
-        }
-        return commitActiveIndex(next, details, 'arrow-key');
-      },
-      selectFirstRing: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.ringCount <= 0) return false;
-        return commitActiveIndex(0, details, 'home-key');
-      },
-      selectLastRing: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.ringCount <= 0) return false;
-        return commitActiveIndex(s.ringCount - 1, details, 'end-key');
-      },
-      clearActiveRing: (details) => commitActiveIndex(null, details, 'escape-key'),
+      setActiveRingIndex: datum.set,
+      stepActiveRing: datum.step,
+      selectFirstRing: datum.first,
+      selectLastRing: datum.last,
+      clearActiveRing: datum.clear,
       selectRingFromPointer: (localX, localY, reason = 'pointer-move') => {
         const s = context.store.get();
         if (!s.hasData || s.ringCount <= 0) return false;
@@ -282,17 +233,9 @@ export const radialChartPrimitive = definePrimitive({
         const cy = s.size / 2;
         const hitIndex = findRingIndexAtPoint(geom, cx, cy, localX, localY);
         if (hitIndex < 0) return false;
-        return commitActiveIndex(hitIndex, { reason, source: 'pointer' }, reason);
+        return datum.point(hitIndex, reason);
       },
-      reset: () => {
-        if (context.isControlled('activeRingIndex')) return false;
-        const s = context.store.get();
-        return commitActiveIndex(
-          s.initialActiveRingIndex,
-          { reason: 'reset', source: 'programmatic' },
-          'reset',
-        );
-      },
+      reset: datum.reset,
     };
   },
   slots: (slot) => ({
@@ -339,10 +282,7 @@ export const radialChartPrimitive = definePrimitive({
         },
       },
     }),
-    legend: slot<BaseSlotProps, Record<string, never>>({
-      role: 'list',
-      present: (s) => s.hasData && s.showLegend,
-    }),
+    legend: slot<BaseSlotProps, Record<string, never>>(CHART_LEGEND_SLOT),
     legendItem: slot<LegendItemSlotProps, { readonly active: boolean }>({
       role: 'listitem',
       props: {
@@ -365,18 +305,10 @@ export const radialChartPrimitive = definePrimitive({
         });
       },
     }),
-    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>({
-      present: (s) => s.hasData && s.showTooltip && s.activeRingIndex !== null,
-      state: (s) => ({ open: s.activeRingIndex !== null }),
-    }),
-    empty: slot<BaseSlotProps, Record<string, never>>({
-      role: 'status',
-      present: (s) => !s.hasData,
-      attrs: (s) => ({
-        'aria-live': 'polite',
-        'aria-label': s.emptyLabel,
-      }),
-    }),
+    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>(
+      chartTooltipSlot<RadialChartStoreState>((s) => s.activeRingIndex),
+    ),
+    empty: slot<BaseSlotProps, Record<string, never>>(CHART_EMPTY_SLOT),
   }),
   agent: {
     actions: [
@@ -412,29 +344,11 @@ export function renderRadialChart(
   const state = instance.getState();
   const tokens = env.tokens;
 
-  const shared = {
-    instance,
-    context,
-    density,
-  };
-
+  const frame: ChartFrame = { id: options.id, instance, context, density };
   const headerNode = renderChartHeader(options.id, options.title, options.subtitle, tokens);
 
   if (!state.hasData) {
-    const emptyNode = renderPart({
-      ...shared,
-      part: instance.part('empty'),
-      container: 'column',
-      children: [state.emptyLabel],
-    });
-    return (
-      renderPart({
-        ...shared,
-        part: instance.part('root'),
-        container: 'column',
-        children: [headerNode, emptyNode],
-      }) ?? div().id(options.id)
-    );
+    return renderChartRoot(frame, [headerNode, renderChartEmpty(frame, state.emptyLabel)]);
   }
 
   const activeIndex = state.activeRingIndex;
@@ -466,16 +380,9 @@ export function renderRadialChart(
     overlayNodes,
   });
 
-  const plotFrameNode = renderPart({
-    ...shared,
-    part: instance.part('plotFrame'),
-    container: 'div',
-    focused,
-    styleOverride: {
-      width: state.size,
-      height: state.size,
-    },
-    children: [surfaceNode],
+  const plotFrameNode = renderChartPlot(frame, surfaceNode, focused, {
+    width: state.size,
+    height: state.size,
   });
 
   const legendNode = state.showLegend
@@ -492,42 +399,23 @@ export function renderRadialChart(
       )
     : null;
 
-  const bodyChildren: NativeElement[] = [];
-  if (plotFrameNode !== null) bodyChildren.push(plotFrameNode);
-  if (legendNode !== null) bodyChildren.push(legendNode);
-  const bodyNode = h_flex()
-    .id(`${options.id}-body`)
-    .gap(tokens.space.s12)
-    .items_center()
-    .flex_wrap()
-    .children(bodyChildren);
+  const bodyNode = renderPlotBesideLegend(options.id, plotFrameNode, legendNode, tokens);
 
   const tooltipNode =
     state.showTooltip && activeRing !== undefined
-      ? renderPart({
-          ...shared,
-          part: instance.part('tooltipSlot'),
-          container: 'column',
-          children: [
-            renderChartTooltip(context, {
-              id: `${options.id}-tooltip`,
-              density,
-              title: activeRing.label,
-              subtitle: buildTooltipSubtitle(activeRing, options.unit, options.formatValue),
-              rows: buildTooltipRows(activeRing, options.unit, options.formatValue),
-            }),
-          ],
-        })
+      ? renderChartReading(
+          frame,
+          renderChartTooltip(context, {
+            id: `${options.id}-tooltip`,
+            density,
+            title: activeRing.label,
+            subtitle: buildTooltipSubtitle(activeRing, options.unit, options.formatValue),
+            rows: buildTooltipRows(activeRing, options.unit, options.formatValue),
+          }),
+        )
       : null;
 
-  return (
-    renderPart({
-      ...shared,
-      part: instance.part('root'),
-      container: 'column',
-      children: [headerNode, bodyNode, tooltipNode],
-    }) ?? div().id(options.id)
-  );
+  return renderChartRoot(frame, [headerNode, bodyNode, tooltipNode]);
 }
 
 function buildRadialChartSlice(options: RadialChartOptions) {
@@ -539,22 +427,15 @@ function buildRadialChartSlice(options: RadialChartOptions) {
   );
   const ringGap = chartDimension(options.ringGap, DEFAULT_RING_GAP, 0);
   const sweep: RadialChartSweep = options.sweep === 'gauge' ? 'gauge' : 'full';
-  const hasData = hasRadialRingData(options.rings);
 
+  const hasData = hasRadialRingData(options.rings);
   return {
+    ...chartFrameState(options, hasData, DEFAULT_EMPTY_LABEL),
     ringCount: options.rings.length,
-    hasData,
     sweep,
-    showLegend: options.showLegend !== false,
-    showTooltip: options.showTooltip !== false,
-    title: options.title ?? '',
     size,
     ringThickness,
     ringGap,
-    emptyLabel:
-      options.emptyLabel !== undefined && options.emptyLabel.length > 0
-        ? options.emptyLabel
-        : DEFAULT_EMPTY_LABEL,
   };
 }
 

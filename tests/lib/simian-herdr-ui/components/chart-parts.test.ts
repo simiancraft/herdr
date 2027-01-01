@@ -8,8 +8,10 @@ const {
   ALL_ARROW_STEPS,
   buildSeriesRows,
   chartDimension,
+  chartGuides,
   chartIndex,
   chartPlotBox,
+  createChartDatum,
   createChartMemo,
   describeActiveDatum,
   describeChart,
@@ -42,6 +44,122 @@ describe('components/chart-parts', () => {
     const margins = { left: 40, right: 30, top: 10, bottom: 20 };
     expect(chartPlotBox(200, 100, margins)).toEqual({ x: 40, y: 10, width: 130, height: 70 });
     expect(chartPlotBox(20, 10, margins)).toEqual({ x: 40, y: 10, width: 1, height: 1 });
+  });
+
+  test('rules cross the axis of values, and the dashed line crosses them where the reader is', () => {
+    const tokens = resolveKitTokens();
+    const plotBox = { x: 40, y: 10, width: 100, height: 50 };
+    const base = { id: 'c', plotBox, ticks: [20, 60], readingId: 'here', tokens };
+    const drawn = (valueAxis: 'x' | 'y', readingAt: number | undefined) =>
+      chartGuides({ ...base, valueAxis, readingAt }).map(({ id, points }) => [id, points]);
+    expect(drawn('y', 70)).toEqual([
+      [
+        'c-grid-0',
+        [
+          [40, 20],
+          [140, 20],
+        ],
+      ],
+      [
+        'c-grid-1',
+        [
+          [40, 60],
+          [140, 60],
+        ],
+      ],
+      [
+        'c-here',
+        [
+          [70, 10],
+          [70, 60],
+        ],
+      ],
+    ]);
+    expect(drawn('x', 30)).toEqual([
+      [
+        'c-grid-0',
+        [
+          [20, 10],
+          [20, 60],
+        ],
+      ],
+      [
+        'c-grid-1',
+        [
+          [60, 10],
+          [60, 60],
+        ],
+      ],
+      [
+        'c-here',
+        [
+          [40, 30],
+          [140, 30],
+        ],
+      ],
+    ]);
+    expect(drawn('x', undefined)).toHaveLength(2);
+  });
+
+  test('moves the active datum, unless it is canceled or belongs to the caller', () => {
+    const place = {
+      active: null as number | null,
+      count: 3,
+      controlled: false,
+      cancel: false,
+      around: false,
+    };
+    const reports: unknown[] = [];
+    const datumOf = () =>
+      createChartDatum({
+        read: () => ({ active: place.active, initial: 1, count: place.count }),
+        isControlled: () => place.controlled,
+        report: (index, details) => {
+          reports.push([index, details.reason, details.source]);
+          if (place.cancel) details.cancel();
+        },
+        keep: (index) => {
+          place.active = index;
+        },
+        around: place.around,
+      });
+    const datum = datumOf();
+    expect([datum.step(-1), place.active]).toEqual([true, 2]);
+    expect([datum.step(1), datum.step(0), place.active]).toEqual([false, false, 2]);
+    expect([datum.step(Number.NEGATIVE_INFINITY), place.active]).toEqual([true, 0]);
+    expect([datum.last(), datum.first(), datum.point(1, 'pointer-move'), place.active]).toEqual([
+      true,
+      true,
+      true,
+      1,
+    ]);
+    expect([datum.clear(), datum.clear(), place.active]).toEqual([true, false, null]);
+    expect([datum.reset(), place.active]).toEqual([true, 1]);
+    expect(reports).toEqual([
+      [2, 'arrow-key', 'pointer'],
+      [0, 'arrow-key', 'pointer'],
+      [2, 'end-key', 'pointer'],
+      [0, 'home-key', 'pointer'],
+      [1, 'pointer-move', 'pointer'],
+      [null, 'escape-key', 'pointer'],
+      [1, 'reset', 'programmatic'],
+    ]);
+
+    place.around = true;
+    expect([datumOf().step(2), place.active, datumOf().step(-1), place.active]).toEqual([
+      true,
+      0,
+      true,
+      2,
+    ]);
+    place.cancel = true;
+    expect([datum.first(), place.active]).toEqual([false, 2]);
+    place.cancel = false;
+    place.controlled = true;
+    expect([datum.set(0), datum.reset(), place.active]).toEqual([true, false, 2]);
+    place.controlled = false;
+    place.count = 0;
+    expect([datum.step(1), datum.last(), place.active]).toEqual([false, true, null]);
   });
 
   test('thins labels evenly and keeps both ends', () => {

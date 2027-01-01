@@ -11,28 +11,14 @@
  */
 
 import { h_flex } from 'gpui-base';
-import {
-  Background,
-  type Color,
-  type Context,
-  div,
-  type MouseButtonEvent,
-  type NativeElement,
-  type Path,
-  PathBuilder,
-} from 'gpui-kit';
+import { type Context, div, type MouseButtonEvent, type NativeElement } from 'gpui-kit';
 import { onPressClick } from '../../adapter/click-gesture.ts';
 import {
   type KitRenderContext,
   mountPrimitive,
-  renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
-import {
-  hasVectorCanvasSupport,
-  renderVectorSurface,
-  type VectorShapeSpec,
-} from '../../adapter/vector-canvas.ts';
+import { renderVectorSurface, type VectorShapeSpec } from '../../adapter/vector-canvas.ts';
 import {
   type BarChartGeometry,
   type BarRectGeometry,
@@ -56,27 +42,42 @@ import {
   type ChangeDetails,
   type ChangeDispatchOptions,
   type ControllerHandle,
-  createChangeDetails,
   createController,
 } from '../../store.ts';
 import {
   ALL_ARROW_STEPS,
   buildSeriesRows,
+  CHART_EMPTY_SLOT,
+  CHART_LEGEND_ITEM_SLOT,
+  CHART_LEGEND_SLOT,
+  type ChartDatumReason,
+  type ChartFrame,
+  type ChartFrameOptions,
+  type ChartFrameState,
+  type ChartLegendItemProps,
   type ChartMargins,
   type ChartNumberFormat,
   type ChartSeriesIdentity,
   chartDimension,
+  chartFrameState,
+  chartGuides,
   chartIndex,
   chartPlotBox,
+  chartTooltipSlot,
+  createChartDatum,
   describeActiveDatum,
   describeChart,
   formatChartNumber,
   handleChartDatumKey,
   pickSpread,
-  renderChartAxisLabel,
+  renderChartEmpty,
   renderChartHeader,
-  renderChartSideLabel,
+  renderChartPlot,
+  renderChartReading,
+  renderChartRoot,
+  renderLabelsBelow,
   renderSeriesLegend,
+  renderSideLabels,
   SIDEWAYS_STEPS,
 } from '../chart-parts.ts';
 import { renderChartTooltip } from '../chart-tooltip/chart-tooltip.ts';
@@ -87,15 +88,7 @@ export type BarChartMode = 'grouped' | 'stacked';
 
 export type BarChartOrientation = 'vertical' | 'horizontal';
 
-export type BarChartChangeReason =
-  | 'arrow-key'
-  | 'home-key'
-  | 'end-key'
-  | 'escape-key'
-  | 'pointer-move'
-  | 'pointer-press'
-  | 'reset'
-  | 'imperative';
+export type BarChartChangeReason = ChartDatumReason;
 
 export interface BarChartApi {
   readonly getActiveCategoryIndex: () => number | null;
@@ -123,24 +116,17 @@ export interface BarChartApi {
 
 export type BarChartController = ControllerHandle<BarChartApi>;
 
-export interface BarChartOptions extends PrimitiveBaseOptions {
+export interface BarChartOptions extends PrimitiveBaseOptions, ChartFrameOptions {
   readonly categories: readonly string[];
   readonly series: readonly CartesianSeriesInput[];
   readonly mode?: BarChartMode | undefined;
   readonly orientation?: BarChartOrientation | undefined;
-  readonly title?: string | undefined;
-  readonly subtitle?: string | undefined;
-  readonly unit?: string | undefined;
   readonly width?: number | undefined;
   readonly height?: number | undefined;
   readonly inspectOnHover?: boolean | undefined;
   readonly showValues?: boolean | undefined;
-  readonly showLegend?: boolean | undefined;
-  readonly showTooltip?: boolean | undefined;
   readonly activeCategoryIndex?: number | null | undefined;
   readonly defaultActiveCategoryIndex?: number | null | undefined;
-  readonly emptyLabel?: string | undefined;
-  readonly formatValue?: ((value: number) => string) | undefined;
   readonly onActiveCategoryChange?:
     | ((index: number | null, details: ChangeDetails<BarChartChangeReason>) => void)
     | undefined;
@@ -166,37 +152,40 @@ export interface BarChartRenderOptions extends BarChartOptions {
   readonly instance?: BarChartPrimitiveInstance | undefined;
 }
 
-interface BarChartStoreState {
+interface BarChartStoreState extends ChartFrameState {
   readonly activeCategoryIndex: number | null;
   readonly initialActiveCategoryIndex: number | null;
   readonly categoryCount: number;
   readonly seriesCount: number;
   readonly mode: BarChartMode;
   readonly orientation: BarChartOrientation;
-  readonly hasData: boolean;
   readonly showValues: boolean;
-  readonly showLegend: boolean;
-  readonly showTooltip: boolean;
-  readonly title: string;
   readonly width: number;
   readonly height: number;
-  readonly emptyLabel: string;
 }
 
-interface CategoryAnchor {
-  readonly index: number;
-  readonly label: string;
-  readonly center: number;
-}
-
-interface AmbientVectorPaintWindow {
-  paint_path?: (path: Path, background: Background | Color) => NativeElement;
-}
-
-type LegendItemSlotProps = BaseSlotProps & {
+interface BarLabelOptions {
   readonly id: string;
-  readonly colorKey?: string | undefined;
-};
+  readonly geom: BarChartGeometry;
+  readonly plotBox: ChartPlotBox;
+  readonly surfaceWidth: number;
+  readonly mode: BarChartMode;
+  readonly orientation: BarChartOrientation;
+  readonly activeCategoryIndex: number | null;
+  readonly format: ChartNumberFormat;
+  readonly tokens: KitTokens;
+}
+
+/** A value written at the end of a bar or of a whole stack. */
+interface BarValue {
+  readonly id: string;
+  readonly value: number;
+  readonly categoryIndex: number;
+  /** The middle of the bar across its length. */
+  readonly middle: number;
+  /** Where the bar ends, on the axis of values. */
+  readonly end: number;
+}
 
 const DEFAULT_CHART_WIDTH = 500;
 const DEFAULT_CHART_HEIGHT = 220;
@@ -212,15 +201,12 @@ const Y_TICK_LABEL_WIDTH = 38;
 const H_TICK_LABEL_WIDTH = 44;
 const X_CAT_LABEL_WIDTH = 56;
 const H_CAT_LABEL_WIDTH = 70;
-const AXIS_LABEL_GAP = 6;
 const VALUE_LABEL_WIDTH = 42;
 const VALUE_LABEL_HEIGHT = 12;
-const VALUE_LABEL_HALF_HEIGHT = 6;
 const VALUE_LABEL_GAP = 3;
 const DIRECT_VALUE_CATEGORY_LIMIT = 10;
 const MAX_CATEGORY_LABELS = 8;
 const INACTIVE_BAR_FILL_OPACITY = 0.84;
-const HIGHLIGHT_DASH_PATTERN: readonly number[] = [3, 3];
 
 export const barChartPrimitive = definePrimitive({
   name: 'bar-chart',
@@ -248,62 +234,41 @@ export const barChartPrimitive = definePrimitive({
   },
   state: (options: BarChartOptions): BarChartStoreState => {
     const slice = buildBarChartSlice(options);
-    const initialActive = slice.hasData
-      ? chartIndex(
-          options.activeCategoryIndex ?? options.defaultActiveCategoryIndex ?? null,
-          slice.categoryCount,
-        )
-      : null;
-    const resetTarget = slice.hasData
-      ? chartIndex(options.defaultActiveCategoryIndex ?? null, slice.categoryCount)
-      : null;
+    const count = slice.hasData ? slice.categoryCount : 0;
+    const { activeCategoryIndex: active, defaultActiveCategoryIndex: initial } = options;
     return {
       ...slice,
-      activeCategoryIndex: initialActive,
-      initialActiveCategoryIndex: resetTarget,
+      activeCategoryIndex: chartIndex(active ?? initial, count),
+      initialActiveCategoryIndex: chartIndex(initial, count),
     };
   },
   sync: (options: BarChartOptions, current: BarChartStoreState): Partial<BarChartStoreState> => {
     const slice = buildBarChartSlice(options);
-    const rawActive =
-      options.activeCategoryIndex !== undefined
-        ? options.activeCategoryIndex
-        : current.activeCategoryIndex;
-    const nextActive = slice.hasData ? chartIndex(rawActive, slice.categoryCount) : null;
+    const count = slice.hasData ? slice.categoryCount : 0;
+    const {
+      activeCategoryIndex: active = current.activeCategoryIndex,
+      defaultActiveCategoryIndex: initial,
+    } = options;
     return {
       ...slice,
-      activeCategoryIndex: nextActive,
-      ...(options.defaultActiveCategoryIndex !== undefined
-        ? {
-            initialActiveCategoryIndex: slice.hasData
-              ? chartIndex(options.defaultActiveCategoryIndex, slice.categoryCount)
-              : null,
-          }
-        : {}),
+      activeCategoryIndex: chartIndex(active, count),
+      ...(initial === undefined ? {} : { initialActiveCategoryIndex: chartIndex(initial, count) }),
     };
   },
   api: (context): BarChartApi => {
-    const commitActiveIndex = (
-      rawNext: number | null,
-      dispatchOpts?: ChangeDispatchOptions<BarChartChangeReason>,
-      fallbackReason: BarChartChangeReason = 'imperative',
-    ): boolean => {
-      const s = context.store.get();
-      const clamped = s.hasData ? chartIndex(rawNext, s.categoryCount) : null;
-      if (clamped === s.activeCategoryIndex) {
-        return false;
-      }
-      const reason = dispatchOpts?.reason ?? fallbackReason;
-      const details = createChangeDetails(reason, dispatchOpts?.source);
-      context.options().onActiveCategoryChange?.(clamped, details);
-      if (details.canceled) {
-        return false;
-      }
-      if (!context.isControlled('activeCategoryIndex')) {
-        context.store.set({ activeCategoryIndex: clamped });
-      }
-      return true;
-    };
+    const datum = createChartDatum({
+      read: () => {
+        const s = context.store.get();
+        return {
+          active: s.activeCategoryIndex,
+          initial: s.initialActiveCategoryIndex,
+          count: s.hasData ? s.categoryCount : 0,
+        };
+      },
+      isControlled: () => context.isControlled('activeCategoryIndex'),
+      report: (index, details) => context.options().onActiveCategoryChange?.(index, details),
+      keep: (index) => context.store.set({ activeCategoryIndex: index }),
+    });
 
     return {
       getActiveCategoryIndex: () => context.store.get().activeCategoryIndex,
@@ -321,31 +286,11 @@ export const barChartPrimitive = definePrimitive({
           s.activeCategoryIndex,
         );
       },
-      setActiveCategoryIndex: (next, details) => commitActiveIndex(next, details, 'imperative'),
-      stepActiveCategory: (delta, details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.categoryCount <= 0) return false;
-        const step = Math.trunc(delta);
-        if (step === 0) return false;
-        let next: number;
-        if (s.activeCategoryIndex === null) {
-          next = step > 0 ? 0 : s.categoryCount - 1;
-        } else {
-          next = Math.min(s.categoryCount - 1, Math.max(0, s.activeCategoryIndex + step));
-        }
-        return commitActiveIndex(next, details, 'arrow-key');
-      },
-      selectFirstCategory: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.categoryCount <= 0) return false;
-        return commitActiveIndex(0, details, 'home-key');
-      },
-      selectLastCategory: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.categoryCount <= 0) return false;
-        return commitActiveIndex(s.categoryCount - 1, details, 'end-key');
-      },
-      clearActiveCategory: (details) => commitActiveIndex(null, details, 'escape-key'),
+      setActiveCategoryIndex: datum.set,
+      stepActiveCategory: datum.step,
+      selectFirstCategory: datum.first,
+      selectLastCategory: datum.last,
+      clearActiveCategory: datum.clear,
       selectCategoryFromPointer: (localCoord, reason = 'pointer-move') => {
         if (reason === 'pointer-move' && context.options().inspectOnHover === false) return false;
         const s = context.store.get();
@@ -358,17 +303,9 @@ export const barChartPrimitive = definePrimitive({
         const anchors = geom.categoryAnchors.map((a) => ({ index: a.index, x: a.center }));
         const nearest = findNearestCategoryIndex(anchors, localCoord);
         if (nearest < 0) return false;
-        return commitActiveIndex(nearest, { reason, source: 'pointer' }, reason);
+        return datum.point(nearest, reason);
       },
-      reset: () => {
-        if (context.isControlled('activeCategoryIndex')) return false;
-        const s = context.store.get();
-        return commitActiveIndex(
-          s.initialActiveCategoryIndex,
-          { reason: 'reset', source: 'programmatic' },
-          'reset',
-        );
-      },
+      reset: datum.reset,
     };
   },
   slots: (slot) => ({
@@ -428,32 +365,12 @@ export const barChartPrimitive = definePrimitive({
         },
       },
     }),
-    legend: slot<BaseSlotProps, Record<string, never>>({
-      role: 'list',
-      present: (s) => s.hasData && s.showLegend,
-    }),
-    legendItem: slot<LegendItemSlotProps, Record<string, never>>({
-      role: 'listitem',
-      props: {
-        id: 'string',
-        colorKey: 'string',
-      },
-      attrs: (_s, { props }) => ({
-        ...(props.colorKey ? { 'data-series-color': props.colorKey } : {}),
-      }),
-    }),
-    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>({
-      present: (s) => s.hasData && s.showTooltip && s.activeCategoryIndex !== null,
-      state: (s) => ({ open: s.activeCategoryIndex !== null }),
-    }),
-    empty: slot<BaseSlotProps, Record<string, never>>({
-      role: 'status',
-      present: (s) => !s.hasData,
-      attrs: (s) => ({
-        'aria-live': 'polite',
-        'aria-label': s.emptyLabel,
-      }),
-    }),
+    legend: slot<BaseSlotProps, Record<string, never>>(CHART_LEGEND_SLOT),
+    legendItem: slot<ChartLegendItemProps, Record<string, never>>(CHART_LEGEND_ITEM_SLOT),
+    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>(
+      chartTooltipSlot<BarChartStoreState>((s) => s.activeCategoryIndex),
+    ),
+    empty: slot<BaseSlotProps, Record<string, never>>(CHART_EMPTY_SLOT),
   }),
   agent: {
     actions: [
@@ -498,29 +415,11 @@ export function renderBarChart(
   const state = instance.getState();
   const tokens = env.tokens;
 
-  const shared = {
-    instance,
-    context,
-    density,
-  };
-
+  const frame: ChartFrame = { id: options.id, instance, context, density };
   const headerNode = renderChartHeader(options.id, options.title, options.subtitle, tokens);
 
   if (!state.hasData) {
-    const emptyNode = renderPart({
-      ...shared,
-      part: instance.part('empty'),
-      container: 'column',
-      children: [state.emptyLabel],
-    });
-    return (
-      renderPart({
-        ...shared,
-        part: instance.part('root'),
-        container: 'column',
-        children: [headerNode, emptyNode],
-      }) ?? div().id(options.id)
-    );
+    return renderChartRoot(frame, [headerNode, renderChartEmpty(frame, state.emptyLabel)]);
   }
 
   const plotBox = chartPlotBox(state.width, state.height, PLOT_MARGINS[state.orientation]);
@@ -535,41 +434,36 @@ export function renderBarChart(
   const activeIndex = state.activeCategoryIndex;
   const { formatValue: format = formatChartNumber } = options;
 
-  const guideShapes = buildGuideVectorShapes(
-    options.id,
+  const guideShapes = chartGuides({
+    id: options.id,
+    plotBox,
+    ticks: geom.ticks.map(({ pos }) => pos),
+    valueAxis: state.orientation === 'vertical' ? 'y' : 'x',
+    readingId: 'highlight',
+    readingAt: activeIndex === null ? undefined : geom.categoryAnchors[activeIndex]?.center,
+    tokens,
+  });
+  const barShapes = buildBarShapes(options.id, seriesMeta, geom.bars, activeIndex, tokens);
+  const labels: BarLabelOptions = {
+    id: options.id,
     geom,
     plotBox,
-    state.orientation,
-    activeIndex,
-    tokens,
-  );
-  const barVectorLayers = buildBatchedBarLayers(
-    options.id,
-    seriesMeta,
-    geom.bars,
-    activeIndex,
-    tokens,
-  );
-  const textOverlays = buildChartOverlayNodes(
-    options.id,
-    geom,
-    plotBox,
-    state.width,
-    state.mode,
-    state.orientation,
-    activeIndex,
-    state.showValues && options.categories.length <= DIRECT_VALUE_CATEGORY_LIMIT,
+    surfaceWidth: state.width,
+    mode: state.mode,
+    orientation: state.orientation,
+    activeCategoryIndex: activeIndex,
     format,
     tokens,
-  );
+  };
+  const showValues = state.showValues && options.categories.length <= DIRECT_VALUE_CATEGORY_LIMIT;
 
   const surfaceId = `${options.id}-surface`;
   const surfaceNode = renderVectorSurface({
     id: surfaceId,
     width: state.width,
     height: state.height,
-    shapes: guideShapes,
-    overlayNodes: [...barVectorLayers, ...textOverlays],
+    shapes: [...guideShapes, ...barShapes],
+    overlayNodes: [...renderAxisLabels(labels), ...(showValues ? renderValueLabels(labels) : [])],
   });
 
   if (categoryTooltip || onCategoryClick) {
@@ -631,22 +525,15 @@ export function renderBarChart(
     );
   }
 
-  const plotFrameNode = renderPart({
-    ...shared,
-    part: instance.part('plotFrame'),
-    container: 'div',
-    focused,
-    styleOverride: {
-      width: state.width,
-      height: state.height,
-    },
-    children: [surfaceNode],
+  const plotFrameNode = renderChartPlot(frame, surfaceNode, focused, {
+    width: state.width,
+    height: state.height,
   });
 
   const legendNode = state.showLegend
     ? renderSeriesLegend({
-        ...shared,
-        id: options.id,
+        ...frame,
+        instance,
         series: seriesMeta,
         swatch: LEGEND_SWATCH,
         tokens,
@@ -660,35 +547,24 @@ export function renderBarChart(
 
   const tooltipNode =
     state.showTooltip && activeIndex !== null
-      ? renderPart({
-          ...shared,
-          part: instance.part('tooltipSlot'),
-          container: 'column',
-          children: [
-            renderChartTooltip(context, {
-              id: `${options.id}-tooltip`,
-              density,
-              title: options.categories[activeIndex] ?? '',
-              subtitle: tooltipSubtitle,
-              rows: buildSeriesRows(
-                seriesMeta,
-                (index) => options.series[index]?.values[activeIndex],
-                options.unit,
-                format,
-              ),
-            }),
-          ],
-        })
+      ? renderChartReading(
+          frame,
+          renderChartTooltip(context, {
+            id: `${options.id}-tooltip`,
+            density,
+            title: options.categories[activeIndex] ?? '',
+            subtitle: tooltipSubtitle,
+            rows: buildSeriesRows(
+              seriesMeta,
+              (index) => options.series[index]?.values[activeIndex],
+              options.unit,
+              format,
+            ),
+          }),
+        )
       : null;
 
-  return (
-    renderPart({
-      ...shared,
-      part: instance.part('root'),
-      container: 'column',
-      children: [headerNode, legendNode, plotFrameNode, tooltipNode],
-    }) ?? div().id(options.id)
-  );
+  return renderChartRoot(frame, [headerNode, legendNode, plotFrameNode, tooltipNode]);
 }
 
 function buildBarChartSlice(options: BarChartOptions) {
@@ -699,21 +575,14 @@ function buildBarChartSlice(options: BarChartOptions) {
     options.orientation === 'horizontal' ? 'horizontal' : 'vertical';
   const hasData = hasCartesianData(options.categories, options.series);
   return {
+    ...chartFrameState(options, hasData, DEFAULT_EMPTY_LABEL),
     categoryCount: options.categories.length,
     seriesCount: options.series.length,
     mode,
     orientation,
-    hasData,
     showValues: options.showValues === true,
-    showLegend: options.showLegend !== false,
-    showTooltip: options.showTooltip !== false,
-    title: options.title ?? '',
     width,
     height,
-    emptyLabel:
-      options.emptyLabel !== undefined && options.emptyLabel.length > 0
-        ? options.emptyLabel
-        : DEFAULT_EMPTY_LABEL,
   };
 }
 
@@ -744,438 +613,153 @@ function buildSeriesMeta(series: readonly CartesianSeriesInput[]): readonly Char
   }));
 }
 
-function buildGuideVectorShapes(
+/** Makes one path of each series, and one over them for its bar in the active category. */
+function buildBarShapes(
   id: string,
-  geom: BarChartGeometry,
-  plotBox: ChartPlotBox,
-  orientation: BarChartOrientation,
+  series: readonly ChartSeriesIdentity[],
+  bars: readonly BarRectGeometry[],
   activeCategoryIndex: number | null,
   tokens: KitTokens,
 ): VectorShapeSpec[] {
-  const shapes: VectorShapeSpec[] = [];
-  const plotRight = plotBox.x + plotBox.width;
-  const plotBottom = plotBox.y + plotBox.height;
-  const isVertical = orientation === 'vertical';
-
-  for (let i = 0; i < geom.ticks.length; i += 1) {
-    const tick = geom.ticks[i];
-    if (tick === undefined) continue;
-    shapes.push({
-      id: `${id}-grid-${i}`,
-      points: isVertical
-        ? [
-            [plotBox.x, tick.pos],
-            [plotRight, tick.pos],
-          ]
-        : [
-            [tick.pos, plotBox.y],
-            [tick.pos, plotBottom],
-          ],
-      strokeColor: tokens.colors.rule,
-      strokeWidth: tokens.stroke.hairline,
-    });
-  }
-
-  if (activeCategoryIndex !== null) {
-    const activeAnchor = geom.categoryAnchors[activeCategoryIndex];
-    if (activeAnchor !== undefined) {
-      shapes.push({
-        id: `${id}-highlight`,
-        points: isVertical
-          ? [
-              [activeAnchor.center, plotBox.y],
-              [activeAnchor.center, plotBottom],
-            ]
-          : [
-              [plotBox.x, activeAnchor.center],
-              [plotRight, activeAnchor.center],
-            ],
-        strokeColor: tokens.colors.accent,
-        strokeWidth: tokens.stroke.hairline,
-        dashArray: HIGHLIGHT_DASH_PATTERN,
-      });
-    }
-  }
-
-  return shapes;
+  const drawn = bars.filter(hasBody);
+  return [false, true].flatMap((active) =>
+    series.flatMap((item): VectorShapeSpec[] => {
+      const [points, ...moreLines] = drawn
+        .filter(
+          (bar) =>
+            bar.seriesId === item.id && (bar.categoryIndex === activeCategoryIndex) === active,
+        )
+        .map(outlineOfBar);
+      if (points === undefined) return [];
+      return [
+        {
+          id: `${id}-bars-${active ? 'active-' : ''}${item.id}`,
+          points,
+          moreLines,
+          closed: true,
+          fill: tokens.colors[item.colorKey],
+          fillOpacity: active ? tokens.opacity.full : INACTIVE_BAR_FILL_OPACITY,
+          strokeColor: active ? tokens.colors.foreground : tokens.colors.rule,
+          strokeWidth: tokens.stroke.hairline,
+        },
+      ];
+    }),
+  );
 }
 
-function buildBatchedBarLayers(
-  id: string,
-  seriesMeta: readonly ChartSeriesIdentity[],
-  bars: readonly BarRectGeometry[],
-  activeCategoryIndex: number | null,
-  tokens: KitTokens,
-): NativeElement[] {
-  if (!hasVectorCanvasSupport() || bars.length === 0) {
-    return [];
-  }
-
-  const inactiveBySeries = new Map<string, BarRectGeometry[]>();
-  const activeBySeries = new Map<string, BarRectGeometry[]>();
-
-  for (const bar of bars) {
-    if (bar.width <= 0 || bar.height <= 0) continue;
-    const bucket = bar.categoryIndex === activeCategoryIndex ? activeBySeries : inactiveBySeries;
-    const existing = bucket.get(bar.seriesId);
-    if (existing !== undefined) {
-      existing.push(bar);
-    } else {
-      bucket.set(bar.seriesId, [bar]);
-    }
-  }
-
-  const layers: NativeElement[] = [];
-
-  for (const series of seriesMeta) {
-    const group = inactiveBySeries.get(series.id);
-    if (group === undefined || group.length === 0) continue;
-    const layer = paintBarBatchLayer(
-      `${id}-bars-${series.id}`,
-      group,
-      tokens.colors[series.colorKey],
-      INACTIVE_BAR_FILL_OPACITY,
-      tokens.colors.rule,
-      tokens.stroke.hairline,
-    );
-    if (layer !== null) {
-      layers.push(layer);
-    }
-  }
-
-  for (const series of seriesMeta) {
-    const group = activeBySeries.get(series.id);
-    if (group === undefined || group.length === 0) continue;
-    const layer = paintBarBatchLayer(
-      `${id}-bars-active-${series.id}`,
-      group,
-      tokens.colors[series.colorKey],
-      tokens.opacity.full,
-      tokens.colors.foreground,
-      tokens.stroke.hairline,
-    );
-    if (layer !== null) {
-      layers.push(layer);
-    }
-  }
-
-  return layers;
-}
-
-function paintBarBatchLayer(
-  layerId: string,
-  bars: readonly BarRectGeometry[],
-  fillColor: Color,
-  fillOpacity: number,
-  strokeColor: Color,
-  strokeWidth: number,
-): NativeElement | null {
-  const fillBuilder = PathBuilder.fill();
-  const strokeBuilder = PathBuilder.stroke(strokeWidth);
-  for (const bar of bars) {
-    traceBarRect(fillBuilder, bar);
-    traceBarRect(strokeBuilder, bar);
-  }
-  const fillBg = resolveFillBackground(fillColor, fillOpacity);
-  const fillNode = invokeHostPaintPath(fillBuilder.build(), fillBg);
-  const strokeNode = invokeHostPaintPath(strokeBuilder.build(), strokeColor);
-  if (fillNode === null && strokeNode === null) {
-    return null;
-  }
-  const layer = div().id(layerId).absolute().inset_0();
-  if (fillNode !== null) layer.child(fillNode);
-  if (strokeNode !== null) layer.child(strokeNode);
-  return layer;
-}
-
-function traceBarRect(builder: PathBuilder, bar: BarRectGeometry): void {
+function outlineOfBar(bar: BarRectGeometry): ReadonlyArray<readonly [number, number]> {
   const right = bar.x + bar.width;
   const bottom = bar.y + bar.height;
   if (bar.diamond) {
     const x = bar.x + bar.width / 2;
     const y = bar.y + bar.height / 2;
     const r = Math.min(2, bar.width / 2);
-    builder
-      .move_to(x, bar.y)
-      .line_to(x + r, y)
-      .line_to(x, bottom)
-      .line_to(x - r, y)
-      .close();
-    return;
+    return [
+      [x, bar.y],
+      [x + r, y],
+      [x, bottom],
+      [x - r, y],
+    ];
   }
-  builder
-    .move_to(bar.x, bar.y)
-    .line_to(right, bar.y)
-    .line_to(right, bottom)
-    .line_to(bar.x, bottom)
-    .close();
+  return [
+    [bar.x, bar.y],
+    [right, bar.y],
+    [right, bottom],
+    [bar.x, bottom],
+  ];
 }
 
-function resolveFillBackground(color: Color, opacity: number): Background | Color {
-  if (opacity < 1 && typeof Background?.solid === 'function') {
-    const safeOpacity = Math.max(0, opacity);
-    return Background.solid(color).opacity(safeOpacity);
-  }
-  return color;
+/** Writes the ticks beside or below the plot, and the categories on the other side. */
+function renderAxisLabels(options: BarLabelOptions): NativeElement[] {
+  const { id, geom, plotBox, surfaceWidth, activeCategoryIndex, format, tokens } = options;
+  const ticks = geom.ticks.map(({ value, pos }, index) => ({
+    id: `${id}-tick-${index}`,
+    text: format(value),
+    at: pos,
+  }));
+  const vertical = options.orientation === 'vertical';
+  const capacity = vertical
+    ? Math.floor((surfaceWidth - plotBox.x) / X_CAT_LABEL_WIDTH)
+    : MAX_CATEGORY_LABELS;
+  const categories = pickSpread(geom.categoryAnchors, Math.min(MAX_CATEGORY_LABELS, capacity)).map(
+    ({ index, label, center }) => ({
+      id: `${id}-catlabel-${index}`,
+      text: label,
+      at: center,
+      color: index === activeCategoryIndex ? tokens.colors.accent : undefined,
+    }),
+  );
+  const below = { plotBox, surfaceWidth, tokens };
+  return vertical
+    ? [
+        ...renderSideLabels(ticks, Y_TICK_LABEL_WIDTH, tokens),
+        ...renderLabelsBelow(categories, { ...below, width: X_CAT_LABEL_WIDTH, ends: 'plot' }),
+      ]
+    : [
+        ...renderLabelsBelow(ticks, { ...below, width: H_TICK_LABEL_WIDTH, ends: 'place' }),
+        ...renderSideLabels(categories, H_CAT_LABEL_WIDTH, tokens),
+      ];
 }
 
-function invokeHostPaintPath(path: Path, paint: Background | Color): NativeElement | null {
-  const win = (globalThis as { window?: AmbientVectorPaintWindow }).window;
-  if (typeof win?.paint_path !== 'function') return null;
-  return win.paint_path(path, paint);
-}
-
-function buildChartOverlayNodes(
-  id: string,
-  geom: BarChartGeometry,
-  plotBox: ChartPlotBox,
-  surfaceWidth: number,
-  mode: BarChartMode,
-  orientation: BarChartOrientation,
-  activeCategoryIndex: number | null,
-  showDirectValues: boolean,
-  format: ChartNumberFormat,
-  tokens: KitTokens,
-): NativeElement[] {
-  const overlays: NativeElement[] = [];
-  const tickLineHeight: `${number}px` = `${tokens.lineHeight.tight}px`;
-  const isVertical = orientation === 'vertical';
-
-  if (isVertical) {
-    appendVerticalTickOverlays(overlays, id, geom, format, tokens);
-    appendVerticalCategoryOverlays(
-      overlays,
-      id,
-      geom.categoryAnchors,
-      plotBox,
-      surfaceWidth,
-      activeCategoryIndex,
-      tokens,
-    );
-  } else {
-    appendHorizontalTickOverlays(overlays, id, geom, plotBox, surfaceWidth, format, tokens);
-    appendHorizontalCategoryOverlays(
-      overlays,
-      id,
-      geom.categoryAnchors,
-      activeCategoryIndex,
-      tokens,
-    );
-  }
-
-  if (showDirectValues) {
-    appendDirectValueOverlays(
-      overlays,
-      id,
-      geom,
-      surfaceWidth,
-      mode,
-      orientation,
-      activeCategoryIndex,
-      format,
-      tickLineHeight,
-      tokens,
-    );
-  }
-
-  return overlays;
-}
-
-function appendVerticalTickOverlays(
-  overlays: NativeElement[],
-  id: string,
-  geom: BarChartGeometry,
-  format: ChartNumberFormat,
-  tokens: KitTokens,
-): void {
-  geom.ticks.forEach(({ value, pos }, index) => {
-    const label = { id: `${id}-tick-${index}`, text: format(value), center: pos };
-    overlays.push(renderChartSideLabel({ ...label, width: Y_TICK_LABEL_WIDTH }, tokens));
-  });
-}
-
-function appendHorizontalTickOverlays(
-  overlays: NativeElement[],
-  id: string,
-  geom: BarChartGeometry,
-  plotBox: ChartPlotBox,
-  surfaceWidth: number,
-  format: ChartNumberFormat,
-  tokens: KitTokens,
-): void {
-  const top = plotBox.y + plotBox.height + AXIS_LABEL_GAP;
-  const width = H_TICK_LABEL_WIDTH;
-  const maxLeft = Math.max(plotBox.x, surfaceWidth - width);
-  geom.ticks.forEach(({ value, pos }, index) => {
-    const align = index === 0 ? 'start' : index === geom.ticks.length - 1 ? 'end' : 'center';
-    const rawLeft = align === 'start' ? pos : align === 'end' ? pos - width : pos - width / 2;
-    const left = Math.max(plotBox.x, Math.min(maxLeft, Math.round(rawLeft)));
-    overlays.push(
-      renderChartAxisLabel(
-        { id: `${id}-tick-${index}`, text: format(value), left, top, width, align },
-        tokens,
-      ),
-    );
-  });
-}
-
-function appendVerticalCategoryOverlays(
-  overlays: NativeElement[],
-  id: string,
-  anchors: readonly CategoryAnchor[],
-  plotBox: ChartPlotBox,
-  surfaceWidth: number,
-  activeCategoryIndex: number | null,
-  tokens: KitTokens,
-): void {
-  const width = X_CAT_LABEL_WIDTH;
-  const capacity = Math.floor((surfaceWidth - plotBox.x) / width);
-  const top = plotBox.y + plotBox.height + AXIS_LABEL_GAP;
-  const right = plotBox.x + plotBox.width;
-  const edges = anchors.length > 1;
-  for (const { index, label, center } of pickSpread(
-    anchors,
-    Math.min(MAX_CATEGORY_LABELS, capacity),
-  )) {
-    const first = edges && index === 0;
-    const last = edges && index === anchors.length - 1;
-    overlays.push(
-      renderChartAxisLabel(
-        {
-          id: `${id}-catlabel-${index}`,
-          text: label,
-          left: first ? plotBox.x : last ? right - width : center - width / 2,
-          top,
-          width,
-          align: first ? 'start' : last ? 'end' : 'center',
-          color: index === activeCategoryIndex ? tokens.colors.accent : undefined,
-        },
-        tokens,
-      ),
-    );
-  }
-}
-
-function appendHorizontalCategoryOverlays(
-  overlays: NativeElement[],
-  id: string,
-  anchors: readonly CategoryAnchor[],
-  activeCategoryIndex: number | null,
-  tokens: KitTokens,
-): void {
-  for (const { index, label, center } of pickSpread(anchors, MAX_CATEGORY_LABELS)) {
-    const color = index === activeCategoryIndex ? tokens.colors.accent : undefined;
-    overlays.push(
-      renderChartSideLabel(
-        { id: `${id}-catlabel-${index}`, text: label, center, width: H_CAT_LABEL_WIDTH, color },
-        tokens,
-      ),
-    );
-  }
-}
-
-function appendDirectValueOverlays(
-  overlays: NativeElement[],
-  id: string,
-  geom: BarChartGeometry,
-  surfaceWidth: number,
-  mode: BarChartMode,
-  orientation: BarChartOrientation,
-  activeCategoryIndex: number | null,
-  format: ChartNumberFormat,
-  tickLineHeight: `${number}px`,
-  tokens: KitTokens,
-): void {
-  const isVertical = orientation === 'vertical';
+/** Writes each value at the end of its bar, or the total at the end of a stack. */
+function renderValueLabels(options: BarLabelOptions): NativeElement[] {
+  const { id, orientation, surfaceWidth, activeCategoryIndex, format, tokens } = options;
+  const vertical = orientation === 'vertical';
   const maxLeft = Math.max(tokens.space.s0, surfaceWidth - VALUE_LABEL_WIDTH);
-
-  if (mode === 'stacked') {
-    for (const anchor of geom.categoryAnchors) {
-      let total = 0;
-      let minY = Number.POSITIVE_INFINITY;
-      let maxRight = 0;
-      let hasBar = false;
-      for (const bar of geom.bars) {
-        if (bar.categoryIndex !== anchor.index) continue;
-        total += bar.value;
-        if (bar.y < minY) minY = bar.y;
-        const barRight = bar.x + bar.width;
-        if (barRight > maxRight) maxRight = barRight;
-        hasBar = true;
-      }
-      if (!hasBar) continue;
-      const labelText = format(total);
-      const isActive = anchor.index === activeCategoryIndex;
-      const leftPos = isVertical
-        ? Math.max(
-            tokens.space.s0,
-            Math.min(maxLeft, Math.round(anchor.center - VALUE_LABEL_WIDTH / 2)),
-          )
-        : Math.max(tokens.space.s0, Math.min(maxLeft, Math.round(maxRight + VALUE_LABEL_GAP)));
-      const topPos = isVertical
-        ? Math.max(tokens.space.s0, Math.round(minY - VALUE_LABEL_HEIGHT - VALUE_LABEL_GAP))
-        : Math.max(tokens.space.s0, Math.round(anchor.center - VALUE_LABEL_HALF_HEIGHT));
-
-      const labelEl = h_flex()
-        .id(`${id}-val-total-${anchor.index}`)
-        .absolute()
-        .left(leftPos)
-        .top(topPos)
-        .w(VALUE_LABEL_WIDTH)
-        .h(VALUE_LABEL_HEIGHT)
-        .items_center()
-        .font_family(READOUT_FONT)
-        .text_size(tokens.fontSize.nano)
-        .line_height(tickLineHeight)
-        .text_color(isActive ? tokens.colors.foreground : tokens.colors.soft);
-
-      if (isVertical) {
-        labelEl.justify_center();
-      } else {
-        labelEl.justify_start();
-      }
-      overlays.push(labelEl.child(labelText));
-    }
-    return;
-  }
-
-  for (const bar of geom.bars) {
-    if (bar.width <= 0 || bar.height <= 0) continue;
-    const labelText = format(bar.value);
-    const isActive = bar.categoryIndex === activeCategoryIndex;
-    const leftPos = isVertical
-      ? Math.max(
-          tokens.space.s0,
-          Math.min(maxLeft, Math.round(bar.x + bar.width / 2 - VALUE_LABEL_WIDTH / 2)),
-        )
-      : Math.max(
-          tokens.space.s0,
-          Math.min(maxLeft, Math.round(bar.x + bar.width + VALUE_LABEL_GAP)),
-        );
-    const topPos = isVertical
-      ? Math.max(tokens.space.s0, Math.round(bar.y - VALUE_LABEL_HEIGHT - VALUE_LABEL_GAP))
-      : Math.max(tokens.space.s0, Math.round(bar.y + bar.height / 2 - VALUE_LABEL_HALF_HEIGHT));
-
-    const labelEl = h_flex()
-      .id(`${id}-val-${bar.seriesId}-${bar.categoryIndex}`)
+  return valuesAtBars(options).map(({ id: valueId, value, categoryIndex, middle, end }) => {
+    const left = vertical ? middle - VALUE_LABEL_WIDTH / 2 : end + VALUE_LABEL_GAP;
+    const top = vertical
+      ? end - VALUE_LABEL_HEIGHT - VALUE_LABEL_GAP
+      : middle - VALUE_LABEL_HEIGHT / 2;
+    const label = h_flex()
+      .id(`${id}-val-${valueId}`)
       .absolute()
-      .left(leftPos)
-      .top(topPos)
+      .left(Math.max(tokens.space.s0, Math.min(maxLeft, Math.round(left))))
+      .top(Math.max(tokens.space.s0, Math.round(top)))
       .w(VALUE_LABEL_WIDTH)
       .h(VALUE_LABEL_HEIGHT)
       .items_center()
       .font_family(READOUT_FONT)
       .text_size(tokens.fontSize.nano)
-      .line_height(tickLineHeight)
-      .text_color(isActive ? tokens.colors.foreground : tokens.colors.soft);
+      .line_height(`${tokens.lineHeight.tight}px`)
+      .text_color(
+        categoryIndex === activeCategoryIndex ? tokens.colors.foreground : tokens.colors.soft,
+      );
+    if (vertical) label.justify_center();
+    else label.justify_start();
+    return label.child(format(value));
+  });
+}
 
-    if (isVertical) {
-      labelEl.justify_center();
-    } else {
-      labelEl.justify_start();
-    }
-    overlays.push(labelEl.child(labelText));
-  }
+function valuesAtBars({ geom, mode, orientation }: BarLabelOptions): BarValue[] {
+  const vertical = orientation === 'vertical';
+  const valueAt = (bar: BarRectGeometry): BarValue => ({
+    id: `${bar.seriesId}-${bar.categoryIndex}`,
+    value: bar.value,
+    categoryIndex: bar.categoryIndex,
+    middle: vertical ? bar.x + bar.width / 2 : bar.y + bar.height / 2,
+    end: vertical ? bar.y : bar.x + bar.width,
+  });
+  if (mode === 'grouped') return geom.bars.filter(hasBody).map(valueAt);
+  return geom.categoryAnchors.flatMap(({ index, center }) => {
+    const stack = geom.bars.filter((bar) => bar.categoryIndex === index).map(valueAt);
+    if (stack.length === 0) return [];
+    const ends = stack.map(({ end }) => end);
+    return [
+      {
+        id: `total-${index}`,
+        value: stack.reduce((total, { value }) => total + value, 0),
+        categoryIndex: index,
+        middle: center,
+        end: vertical ? Math.min(...ends) : Math.max(...ends),
+      },
+    ];
+  });
+}
+
+/** A bar of zero has no body: there is nothing to draw and no place for its value. */
+function hasBody({ width, height }: BarRectGeometry): boolean {
+  return width > 0 && height > 0;
 }
 
 function buildStackedTooltipSubtitle(

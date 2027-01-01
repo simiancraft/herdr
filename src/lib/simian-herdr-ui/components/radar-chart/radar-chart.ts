@@ -10,11 +10,10 @@
  * ArrowUp, Home, and End, plus Escape) and pointer spoke inspection.
  */
 
-import { div, type NativeElement } from 'gpui-kit';
+import type { NativeElement } from 'gpui-kit';
 import {
   type KitRenderContext,
   mountPrimitive,
-  renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
 import { renderVectorSurface, type VectorShapeSpec } from '../../adapter/vector-canvas.ts';
@@ -35,35 +34,41 @@ import {
   type ChangeDetails,
   type ChangeDispatchOptions,
   type ControllerHandle,
-  createChangeDetails,
   createController,
 } from '../../store.ts';
 import {
   ALL_ARROW_STEPS,
   buildSeriesRows,
   CHART_AXIS_LABEL_HEIGHT,
+  CHART_EMPTY_SLOT,
+  CHART_LEGEND_ITEM_SLOT,
+  CHART_LEGEND_SLOT,
+  type ChartDatumReason,
+  type ChartFrame,
+  type ChartFrameOptions,
+  type ChartFrameState,
+  type ChartLegendItemProps,
   chartDimension,
+  chartFrameState,
   chartIndex,
+  chartTooltipSlot,
+  createChartDatum,
   describeActiveDatum,
   describeChart,
   formatChartNumber,
   handleChartDatumKey,
   renderChartAxisLabel,
+  renderChartEmpty,
   renderChartHeader,
+  renderChartPlot,
+  renderChartReading,
+  renderChartRoot,
   renderSeriesLegend,
   renderVertexMarker,
 } from '../chart-parts.ts';
 import { renderChartTooltip } from '../chart-tooltip/chart-tooltip.ts';
 
-export type RadarChartChangeReason =
-  | 'arrow-key'
-  | 'home-key'
-  | 'end-key'
-  | 'escape-key'
-  | 'pointer-move'
-  | 'pointer-press'
-  | 'reset'
-  | 'imperative';
+export type RadarChartChangeReason = ChartDatumReason;
 
 export interface RadarChartApi {
   readonly getActiveAxisIndex: () => number | null;
@@ -90,21 +95,14 @@ export interface RadarChartApi {
 
 export type RadarChartController = ControllerHandle<RadarChartApi>;
 
-export interface RadarChartOptions extends PrimitiveBaseOptions {
+export interface RadarChartOptions extends PrimitiveBaseOptions, ChartFrameOptions {
   readonly axes: readonly string[];
   readonly series: readonly RadarSeriesInput[];
   readonly maxValue?: number | undefined;
   readonly levels?: number | undefined;
-  readonly title?: string | undefined;
-  readonly subtitle?: string | undefined;
-  readonly unit?: string | undefined;
   readonly size?: number | undefined;
-  readonly showLegend?: boolean | undefined;
-  readonly showTooltip?: boolean | undefined;
   readonly activeAxisIndex?: number | null | undefined;
   readonly defaultActiveAxisIndex?: number | null | undefined;
-  readonly emptyLabel?: string | undefined;
-  readonly formatValue?: ((value: number) => string) | undefined;
   readonly onActiveAxisChange?:
     | ((index: number | null, details: ChangeDetails<RadarChartChangeReason>) => void)
     | undefined;
@@ -118,24 +116,14 @@ export interface RadarChartRenderOptions extends RadarChartOptions {
   readonly instance?: RadarChartPrimitiveInstance | undefined;
 }
 
-interface RadarChartStoreState {
+interface RadarChartStoreState extends ChartFrameState {
   readonly activeAxisIndex: number | null;
   readonly initialActiveAxisIndex: number | null;
   readonly axisCount: number;
   readonly seriesCount: number;
-  readonly hasData: boolean;
-  readonly showLegend: boolean;
-  readonly showTooltip: boolean;
-  readonly title: string;
   readonly size: number;
   readonly levels: number;
-  readonly emptyLabel: string;
 }
-
-type LegendItemSlotProps = BaseSlotProps & {
-  readonly id: string;
-  readonly colorKey?: string | undefined;
-};
 
 const MIN_RADAR_AXES = 3;
 const DEFAULT_RADAR_SIZE = 240;
@@ -176,19 +164,12 @@ export const radarChartPrimitive = definePrimitive({
   },
   state: (options: RadarChartOptions): RadarChartStoreState => {
     const slice = buildRadarChartSlice(options);
-    const initialActive = slice.hasData
-      ? chartIndex(
-          options.activeAxisIndex ?? options.defaultActiveAxisIndex ?? null,
-          slice.axisCount,
-        )
-      : null;
-    const resetTarget = slice.hasData
-      ? chartIndex(options.defaultActiveAxisIndex ?? null, slice.axisCount)
-      : null;
+    const count = slice.hasData ? slice.axisCount : 0;
+    const { activeAxisIndex: active, defaultActiveAxisIndex: initial } = options;
     return {
       ...slice,
-      activeAxisIndex: initialActive,
-      initialActiveAxisIndex: resetTarget,
+      activeAxisIndex: chartIndex(active ?? initial, count),
+      initialActiveAxisIndex: chartIndex(initial, count),
     };
   },
   sync: (
@@ -196,43 +177,30 @@ export const radarChartPrimitive = definePrimitive({
     current: RadarChartStoreState,
   ): Partial<RadarChartStoreState> => {
     const slice = buildRadarChartSlice(options);
-    const rawActive =
-      options.activeAxisIndex !== undefined ? options.activeAxisIndex : current.activeAxisIndex;
-    const nextActive = slice.hasData ? chartIndex(rawActive, slice.axisCount) : null;
+    const count = slice.hasData ? slice.axisCount : 0;
+    const { activeAxisIndex: active = current.activeAxisIndex, defaultActiveAxisIndex: initial } =
+      options;
     return {
       ...slice,
-      activeAxisIndex: nextActive,
-      ...(options.defaultActiveAxisIndex !== undefined
-        ? {
-            initialActiveAxisIndex: slice.hasData
-              ? chartIndex(options.defaultActiveAxisIndex, slice.axisCount)
-              : null,
-          }
-        : {}),
+      activeAxisIndex: chartIndex(active, count),
+      ...(initial === undefined ? {} : { initialActiveAxisIndex: chartIndex(initial, count) }),
     };
   },
   api: (context): RadarChartApi => {
-    const commitActiveIndex = (
-      rawNext: number | null,
-      dispatchOpts?: ChangeDispatchOptions<RadarChartChangeReason>,
-      fallbackReason: RadarChartChangeReason = 'imperative',
-    ): boolean => {
-      const s = context.store.get();
-      const clamped = s.hasData ? chartIndex(rawNext, s.axisCount) : null;
-      if (clamped === s.activeAxisIndex) {
-        return false;
-      }
-      const reason = dispatchOpts?.reason ?? fallbackReason;
-      const details = createChangeDetails(reason, dispatchOpts?.source);
-      context.options().onActiveAxisChange?.(clamped, details);
-      if (details.canceled) {
-        return false;
-      }
-      if (!context.isControlled('activeAxisIndex')) {
-        context.store.set({ activeAxisIndex: clamped });
-      }
-      return true;
-    };
+    const datum = createChartDatum({
+      read: () => {
+        const s = context.store.get();
+        return {
+          active: s.activeAxisIndex,
+          initial: s.initialActiveAxisIndex,
+          count: s.hasData ? s.axisCount : 0,
+        };
+      },
+      isControlled: () => context.isControlled('activeAxisIndex'),
+      report: (index, details) => context.options().onActiveAxisChange?.(index, details),
+      keep: (index) => context.store.set({ activeAxisIndex: index }),
+      around: true,
+    });
 
     return {
       getActiveAxisIndex: () => context.store.get().activeAxisIndex,
@@ -246,31 +214,11 @@ export const radarChartPrimitive = definePrimitive({
           s.activeAxisIndex,
         );
       },
-      setActiveAxisIndex: (next, details) => commitActiveIndex(next, details, 'imperative'),
-      stepActiveAxis: (delta, details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.axisCount <= 0) return false;
-        const step = Math.trunc(delta);
-        if (step === 0) return false;
-        let next: number;
-        if (s.activeAxisIndex === null) {
-          next = step > 0 ? 0 : s.axisCount - 1;
-        } else {
-          next = (((s.activeAxisIndex + step) % s.axisCount) + s.axisCount) % s.axisCount;
-        }
-        return commitActiveIndex(next, details, 'arrow-key');
-      },
-      selectFirstAxis: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.axisCount <= 0) return false;
-        return commitActiveIndex(0, details, 'home-key');
-      },
-      selectLastAxis: (details) => {
-        const s = context.store.get();
-        if (!s.hasData || s.axisCount <= 0) return false;
-        return commitActiveIndex(s.axisCount - 1, details, 'end-key');
-      },
-      clearActiveAxis: (details) => commitActiveIndex(null, details, 'escape-key'),
+      setActiveAxisIndex: datum.set,
+      stepActiveAxis: datum.step,
+      selectFirstAxis: datum.first,
+      selectLastAxis: datum.last,
+      clearActiveAxis: datum.clear,
       selectAxisFromPointer: (localX, localY, reason = 'pointer-move') => {
         const s = context.store.get();
         if (
@@ -284,17 +232,9 @@ export const radarChartPrimitive = definePrimitive({
         const half = s.size / 2;
         const nearest = findNearestSpokeIndex(localX - half, localY - half, s.axisCount);
         if (nearest < 0) return false;
-        return commitActiveIndex(nearest, { reason, source: 'pointer' }, reason);
+        return datum.point(nearest, reason);
       },
-      reset: () => {
-        if (context.isControlled('activeAxisIndex')) return false;
-        const s = context.store.get();
-        return commitActiveIndex(
-          s.initialActiveAxisIndex,
-          { reason: 'reset', source: 'programmatic' },
-          'reset',
-        );
-      },
+      reset: datum.reset,
     };
   },
   slots: (slot) => ({
@@ -341,32 +281,12 @@ export const radarChartPrimitive = definePrimitive({
         },
       },
     }),
-    legend: slot<BaseSlotProps, Record<string, never>>({
-      role: 'list',
-      present: (s) => s.hasData && s.showLegend,
-    }),
-    legendItem: slot<LegendItemSlotProps, Record<string, never>>({
-      role: 'listitem',
-      props: {
-        id: 'string',
-        colorKey: 'string',
-      },
-      attrs: (_s, { props }) => ({
-        ...(props.colorKey ? { 'data-series-color': props.colorKey } : {}),
-      }),
-    }),
-    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>({
-      present: (s) => s.hasData && s.showTooltip && s.activeAxisIndex !== null,
-      state: (s) => ({ open: s.activeAxisIndex !== null }),
-    }),
-    empty: slot<BaseSlotProps, Record<string, never>>({
-      role: 'status',
-      present: (s) => !s.hasData,
-      attrs: (s) => ({
-        'aria-live': 'polite',
-        'aria-label': s.emptyLabel,
-      }),
-    }),
+    legend: slot<BaseSlotProps, Record<string, never>>(CHART_LEGEND_SLOT),
+    legendItem: slot<ChartLegendItemProps, Record<string, never>>(CHART_LEGEND_ITEM_SLOT),
+    tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>(
+      chartTooltipSlot<RadarChartStoreState>((s) => s.activeAxisIndex),
+    ),
+    empty: slot<BaseSlotProps, Record<string, never>>(CHART_EMPTY_SLOT),
   }),
   agent: {
     actions: [
@@ -398,29 +318,11 @@ export function renderRadarChart(
   const state = instance.getState();
   const tokens = env.tokens;
 
-  const shared = {
-    instance,
-    context,
-    density,
-  };
-
+  const frame: ChartFrame = { id: options.id, instance, context, density };
   const headerNode = renderChartHeader(options.id, options.title, options.subtitle, tokens);
 
   if (!state.hasData) {
-    const emptyNode = renderPart({
-      ...shared,
-      part: instance.part('empty'),
-      container: 'column',
-      children: [state.emptyLabel],
-    });
-    return (
-      renderPart({
-        ...shared,
-        part: instance.part('root'),
-        container: 'column',
-        children: [headerNode, emptyNode],
-      }) ?? div().id(options.id)
-    );
+    return renderChartRoot(frame, [headerNode, renderChartEmpty(frame, state.emptyLabel)]);
   }
 
   const cx = state.size / 2;
@@ -463,22 +365,15 @@ export function renderRadarChart(
     overlayNodes,
   });
 
-  const plotFrameNode = renderPart({
-    ...shared,
-    part: instance.part('plotFrame'),
-    container: 'div',
-    focused,
-    styleOverride: {
-      width: state.size,
-      height: state.size,
-    },
-    children: [surfaceNode],
+  const plotFrameNode = renderChartPlot(frame, surfaceNode, focused, {
+    width: state.size,
+    height: state.size,
   });
 
   const legendNode = state.showLegend
     ? renderSeriesLegend({
-        ...shared,
-        id: options.id,
+        ...frame,
+        instance,
         series: geom.series,
         swatch: LEGEND_SWATCH,
         tokens,
@@ -487,34 +382,23 @@ export function renderRadarChart(
 
   const tooltipNode =
     state.showTooltip && activeIndex !== null
-      ? renderPart({
-          ...shared,
-          part: instance.part('tooltipSlot'),
-          container: 'column',
-          children: [
-            renderChartTooltip(context, {
-              id: `${options.id}-tooltip`,
-              density,
-              title: options.axes[activeIndex] ?? '',
-              rows: buildSeriesRows(
-                geom.series,
-                (index) => geom.series[index]?.vertices[activeIndex]?.value,
-                options.unit,
-                format,
-              ),
-            }),
-          ],
-        })
+      ? renderChartReading(
+          frame,
+          renderChartTooltip(context, {
+            id: `${options.id}-tooltip`,
+            density,
+            title: options.axes[activeIndex] ?? '',
+            rows: buildSeriesRows(
+              geom.series,
+              (index) => geom.series[index]?.vertices[activeIndex]?.value,
+              options.unit,
+              format,
+            ),
+          }),
+        )
       : null;
 
-  return (
-    renderPart({
-      ...shared,
-      part: instance.part('root'),
-      container: 'column',
-      children: [headerNode, legendNode, plotFrameNode, tooltipNode],
-    }) ?? div().id(options.id)
-  );
+  return renderChartRoot(frame, [headerNode, legendNode, plotFrameNode, tooltipNode]);
 }
 
 function buildRadarChartSlice(options: RadarChartOptions) {
@@ -522,18 +406,11 @@ function buildRadarChartSlice(options: RadarChartOptions) {
   const levels = chartDimension(options.levels, DEFAULT_RADAR_LEVELS, MIN_RADAR_LEVELS);
   const hasData = options.axes.length >= MIN_RADAR_AXES && options.series.length > 0;
   return {
+    ...chartFrameState(options, hasData, DEFAULT_EMPTY_LABEL),
     axisCount: options.axes.length,
     seriesCount: options.series.length,
-    hasData,
-    showLegend: options.showLegend !== false,
-    showTooltip: options.showTooltip !== false,
-    title: options.title ?? '',
     size,
     levels,
-    emptyLabel:
-      options.emptyLabel !== undefined && options.emptyLabel.length > 0
-        ? options.emptyLabel
-        : DEFAULT_EMPTY_LABEL,
   };
 }
 

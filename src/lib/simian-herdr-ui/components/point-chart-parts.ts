@@ -17,10 +17,11 @@ import type { KitTokens } from '../skins/tokens.ts';
 import {
   type ChartNumberFormat,
   type ChartSeriesIdentity,
+  chartGuides,
   chartPlotBox,
   pickSpread,
-  renderChartAxisLabel,
-  renderChartSideLabel,
+  renderLabelsBelow,
+  renderSideLabels,
   renderVertexMarker,
 } from './chart-parts.ts';
 
@@ -46,10 +47,8 @@ export interface PointChartOverlayOptions {
 const PLOT_MARGINS = { left: 44, right: 12, top: 12, bottom: 24 } as const;
 const Y_LABEL_WIDTH = 38;
 const X_LABEL_WIDTH = 56;
-const X_LABEL_GAP = 6;
 const MAX_X_LABELS = 7;
 const FULL_MARKER_CATEGORY_LIMIT = 16;
-const CROSSHAIR_DASH: readonly number[] = [3, 3];
 
 export function pointChartPlotBox(width: number, height: number): ChartPlotBox {
   return chartPlotBox(width, height, PLOT_MARGINS);
@@ -63,43 +62,42 @@ export function pointChartGuides(
   activeCategoryIndex: number | null,
   tokens: KitTokens,
 ): VectorShapeSpec[] {
-  const right = plotBox.x + plotBox.width;
-  const strokeWidth = tokens.stroke.hairline;
-  const shapes: VectorShapeSpec[] = yTicks.map(({ y }, index) => ({
-    id: `${id}-grid-${index}`,
-    points: [
-      [plotBox.x, y],
-      [right, y],
-    ],
-    strokeColor: tokens.colors.rule,
-    strokeWidth,
-  }));
-  const active = activeCategoryIndex === null ? undefined : xAnchors[activeCategoryIndex];
-  if (active !== undefined) {
-    shapes.push({
-      id: `${id}-crosshair`,
-      points: [
-        [active.x, plotBox.y],
-        [active.x, plotBox.y + plotBox.height],
-      ],
-      strokeColor: tokens.colors.accent,
-      strokeWidth,
-      dashArray: CROSSHAIR_DASH,
-    });
-  }
-  return shapes;
+  return chartGuides({
+    id,
+    plotBox,
+    valueAxis: 'y',
+    ticks: yTicks.map(({ y }) => y),
+    readingAt: activeCategoryIndex === null ? undefined : xAnchors[activeCategoryIndex]?.x,
+    readingId: 'crosshair',
+    tokens,
+  });
 }
 
 /** Draws the labels of both axes and the markers on the vertices. */
 export function renderPointChartOverlay(options: PointChartOverlayOptions): NativeElement[] {
-  const { id, geometry, activeCategoryIndex, showMarkers, format, tokens } = options;
-  const overlay = geometry.yTicks.map(({ value, y }, index) =>
-    renderChartSideLabel(
-      { id: `${id}-ytick-${index}`, text: format(value), center: y, width: Y_LABEL_WIDTH },
+  const { id, geometry, plotBox, surfaceWidth, activeCategoryIndex, showMarkers, format, tokens } =
+    options;
+  const ticks = geometry.yTicks.map(({ value, y }, index) => ({
+    id: `${id}-ytick-${index}`,
+    text: format(value),
+    at: y,
+  }));
+  const categories = pickSpread(geometry.xAnchors, MAX_X_LABELS).map(({ index, label, x }) => ({
+    id: `${id}-xlabel-${index}`,
+    text: label,
+    at: x,
+    color: index === activeCategoryIndex ? tokens.colors.accent : undefined,
+  }));
+  const overlay = [
+    ...renderSideLabels(ticks, Y_LABEL_WIDTH, tokens),
+    ...renderLabelsBelow(categories, {
+      plotBox,
+      surfaceWidth,
+      width: X_LABEL_WIDTH,
+      ends: 'place',
       tokens,
-    ),
-  );
-  overlay.push(...renderCategoryLabels(options));
+    }),
+  ];
   if (!showMarkers) return overlay;
   const showAll = geometry.xAnchors.length <= FULL_MARKER_CATEGORY_LIMIT;
   for (const series of geometry.series) {
@@ -111,31 +109,6 @@ export function renderPointChartOverlay(options: PointChartOverlayOptions): Nati
     }
   }
   return overlay;
-}
-
-/** Labels categories at the bottom; the first and the last stay inside the surface. */
-function renderCategoryLabels(options: PointChartOverlayOptions): NativeElement[] {
-  const { id, geometry, plotBox, surfaceWidth, activeCategoryIndex, tokens } = options;
-  const anchors = pickSpread(geometry.xAnchors, MAX_X_LABELS);
-  const top = plotBox.y + plotBox.height + X_LABEL_GAP;
-  const maxLeft = Math.max(plotBox.x, surfaceWidth - X_LABEL_WIDTH);
-  return anchors.map(({ index, label, x }, place) => {
-    const align = place === 0 ? 'start' : place === anchors.length - 1 ? 'end' : 'center';
-    const left =
-      align === 'start' ? x : align === 'end' ? x - X_LABEL_WIDTH : x - X_LABEL_WIDTH / 2;
-    return renderChartAxisLabel(
-      {
-        id: `${id}-xlabel-${index}`,
-        text: label,
-        left: Math.max(plotBox.x, Math.min(maxLeft, Math.round(left))),
-        top,
-        width: X_LABEL_WIDTH,
-        align,
-        color: index === activeCategoryIndex ? tokens.colors.accent : undefined,
-      },
-      tokens,
-    );
-  });
 }
 
 /** Marks every vertex of a short series, and only the ends and the active one of a long series. */
