@@ -38,7 +38,7 @@ export class ViewHandles {
       const saved = this.savedScroll.get(next.camera);
       this.savedScroll.delete(next.camera);
       this.settingsScroll = saved ?? this.settingsScroll ?? ScrollHandle.new();
-      this.guideFocus = null;
+      this.revealedFocus = null;
     }
     for (const [camera, handle] of this.savedScroll) {
       if (!next.history.some((entry) => entry.camera === camera)) {
@@ -47,10 +47,10 @@ export class ViewHandles {
       }
     }
   }
-  private guideFocus: string | null = null;
-  revealGuide(focus: string | null, row: number) {
-    if (focus !== this.guideFocus && row >= 0) this.settingsScroll?.scroll_to_item(row);
-    this.guideFocus = focus;
+  private revealedFocus: string | null = null;
+  revealInSettings(focus: string | null, row: number) {
+    if (focus !== this.revealedFocus && row >= 0) this.settingsScroll?.scroll_to_item(row);
+    this.revealedFocus = focus;
   }
   factoryScroll: ScrollHandle | null = null;
   bandScroll: ScrollHandle | null = null;

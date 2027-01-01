@@ -7,6 +7,7 @@ import {
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import { keyToIntent } from '../../../../../src/mods/simian-space/model/focus/keys.ts';
 import { buildFocusPath } from '../../../../../src/mods/simian-space/model/focus/path.ts';
+import { MEASURE_MEMORY_ID } from '../../../../../src/mods/simian-space/model/format/loads.ts';
 import {
   AGENT_USAGE_RETRY_SAVE_ID,
   AGENT_USAGE_SAVE_ERROR_MESSAGE,
@@ -38,6 +39,7 @@ import {
   makeFakeInputState,
   type RecordedNode,
   resetHerdrMock,
+  scrollMock,
 } from '../../kit-standin.ts';
 import { drawnComponents } from '../../settle.ts';
 
@@ -473,6 +475,41 @@ describe('Settings screen and sections', () => {
       ).toContain('Off · 0 of 2 agents reporting');
     } finally {
       view.close(cx);
+    }
+  });
+
+  test('the loads card measures the script memory only on a press, by pointer and by keyboard, in Demo too', () => {
+    for (const demo of [true, false]) {
+      herdrMock.props = () => ({ demo, overlay: 'ov-loads', tab: 'settings', section: 'data' });
+      const cx = makeFakeContext();
+      const view = new SimianSpace();
+      view.init({}, cx);
+      const text = (id: string) =>
+        collectText(findById(view.render(), id) as RecordedNode).join(' ');
+      try {
+        expect(text('settings-data-load-count')).toMatch(/^Loaded once since Herdr started/);
+        expect(text('settings-data-last-load')).toMatch(/^Last loaded .* ago$/);
+        expect(text('settings-data-memory-left')).toBe('Script memory left: not measured');
+        scrollMock.inspectorScrollToCalls.length = 0;
+        if (demo) clickNode(view.render(), MEASURE_MEMORY_ID, cx);
+        else {
+          const hinted = () =>
+            collectText(view.render()).some((s) => s.includes('Measure the script memory left'));
+          for (let i = 0; i < 20 && !hinted(); i += 1)
+            view.render().onActions.get('simian-space:focus-next')?.(
+              { action: 'simian-space:focus-next' },
+              cx,
+            );
+          expect(hinted()).toBe(true);
+          scrollMock.inspectorScrollToCalls.length = 0;
+          view.render().onKeyDown?.({ key: 'enter', is_held: false }, cx);
+        }
+        // The reading is longer than the words before it: the card comes back into view.
+        expect(scrollMock.inspectorScrollToCalls).toEqual([1]);
+        expect(text('settings-data-memory-left')).toMatch(/MB for all mods of this window/);
+      } finally {
+        view.close(cx);
+      }
     }
   });
 
