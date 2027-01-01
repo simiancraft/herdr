@@ -57,7 +57,7 @@ export class LiveData {
   readonly snapshots = new SnapshotStore();
   readonly factorySettings: FactorySettings;
   readonly factoryLooks = new FactoryLooksController();
-  private readonly history = new HistoryRecorder();
+  private readonly history = new HistoryRecorder({ engine: globalThis });
   private readonly onObserved: ((nowMs: number) => void) | undefined;
   /** Live has been looked at since the opening or since Demo; the clock carries it on. */
   private isRecording = false;
@@ -246,7 +246,7 @@ export class LiveData {
     this.flow.reset();
     this.activityRecord.close();
     this.lastVisit.close(cx);
-    this.history.close(cx, Date.now());
+    this.history.close();
     this.factorySettings.close();
     this.factorySettings.visit(false, loaderHost(cx));
     this.factorySettings.visitGuide(false, loaderHost(cx));

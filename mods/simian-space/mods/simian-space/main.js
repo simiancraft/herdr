@@ -74540,7 +74540,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "9bdb2416ed7499c5" : "source";
+var BUILD_MARK = true ? "2494621ca474a168" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -85388,6 +85388,33 @@ function agentKey(address, since2) {
   return isValidEpochMs(since2) && since2 > 0 ? parseHistoryAgentAddress(address, since2) : null;
 }
 
+// src/mods/simian-space/runtime/history-handover.ts
+var KEY = `simianSpaceUnsavedHistory${HISTORY_SCHEMA_VERSION}`;
+var HistoryHandover = class {
+  /** What an earlier recorder left. */
+  taken;
+  engine;
+  mine = [];
+  constructor(engine) {
+    this.engine = engine;
+    this.taken = readDays(Reflect.get(engine, KEY));
+    Reflect.set(engine, KEY, this.mine);
+  }
+  /** Replaces what this recorder leaves, unless a later one has taken over. */
+  leave(days) {
+    if (Reflect.get(this.engine, KEY) !== this.mine) return;
+    this.mine = days.map((day) => serializeDayRecordBounded(day).text);
+    Reflect.set(this.engine, KEY, this.mine);
+  }
+};
+function readDays(left) {
+  if (!Array.isArray(left)) return [];
+  return left.flatMap((text3) => {
+    const day = typeof text3 === "string" ? parseDayJsonText(text3) : null;
+    return day === null ? [] : [day];
+  });
+}
+
 // src/mods/simian-space/runtime/history-recorder.ts
 var HistoryRecorder = class {
   ioDeps;
@@ -85395,6 +85422,7 @@ var HistoryRecorder = class {
   maxContinuousGapMs;
   retentionDays;
   checkGuard;
+  handover;
   pendingByDate = /* @__PURE__ */ new Map();
   /** Taken for the running flush and not in the file yet. */
   inFlight = [];
@@ -85406,7 +85434,6 @@ var HistoryRecorder = class {
   lastFlushAtMs = null;
   lastPrunedDate = null;
   activeFlush = null;
-  closeFlush = null;
   closed = false;
   /** Counts the agent changes recorded so far, so a reader knows when to look again. */
   recordedChanges = 0;
@@ -85416,6 +85443,10 @@ var HistoryRecorder = class {
     this.maxContinuousGapMs = options?.maxContinuousGapMs ?? HISTORY_MAX_CONTINUOUS_GAP_MS;
     this.retentionDays = options?.retentionDays ?? HISTORY_RETENTION_DAYS;
     this.checkGuard = options?.isChecking ?? isChecking;
+    const engine = this.checkGuard() ? void 0 : options?.engine;
+    this.handover = engine === void 0 ? null : new HistoryHandover(engine);
+    for (const day of this.handover?.taken ?? []) this.keepForLater(day);
+    this.leaveUnsaved();
   }
   /**
    * Records one live observation point in memory without touching disk.
@@ -85448,12 +85479,13 @@ var HistoryRecorder = class {
   tick(input, factories, nowMs, cx) {
     if (this.closed || this.checkGuard()) return;
     this.observe(input, factories, nowMs);
+    this.leaveUnsaved();
     if (!this.shouldFlush(nowMs)) return;
     this.lastFlushAtMs = nowMs;
     this.spawnFlush(nowMs, cx);
   }
   /**
-   * Flushes all pending day deltas immediately (for tests or controlled shutdown).
+   * Flushes all pending day deltas immediately (for tests).
    * If a write is already running, waits for it to finish and then writes any newer deltas once.
    */
   async flushNow(nowMs) {
@@ -85466,11 +85498,7 @@ var HistoryRecorder = class {
         return;
       }
     }
-    await this.startSingleFlush(nowMs, !this.closed);
-  }
-  /** Resolves once any in-flight or close-triggered flush has finished. */
-  waitForFlush() {
-    return this.closeFlush ?? this.activeFlush ?? Promise.resolve();
+    await this.startSingleFlush(nowMs);
   }
   /** Returns a read-only view of buffered un-flushed day records (useful for unit tests). */
   pendingRecords() {
@@ -85488,55 +85516,12 @@ var HistoryRecorder = class {
   unsavedRecords() {
     return [...this.inFlight, ...this.pendingRecords()];
   }
-  /**
-   * Marks the recorder closed, waits for any in-flight write to finish, and writes
-   * remaining buffered entries once before dropping in-memory tracking.
-   */
-  close(cx, nowMs = Date.now()) {
-    if (this.closed) return;
+  /** Ends the recording. What is not in the files yet stays with the handover. */
+  close() {
     this.closed = true;
     this.lastAgents.clear();
     this.knownKeyByAddress.clear();
     this.lastBoardHourSig.clear();
-    if (this.checkGuard() || this.activeFlush === null && this.pendingByDate.size === 0) {
-      return;
-    }
-    const drainOnClose = async () => {
-      if (this.activeFlush !== null) {
-        await this.activeFlush;
-      }
-      if (!this.checkGuard() && this.pendingByDate.size > 0) {
-        await this.startSingleFlush(nowMs, false);
-      }
-    };
-    if (cx !== void 0) {
-      let spawnedPromise = null;
-      cx.spawn(() => {
-        const p2 = drainOnClose().finally(() => {
-          if (this.closeFlush === p2) {
-            this.closeFlush = null;
-          }
-        });
-        spawnedPromise = p2;
-        this.closeFlush = p2;
-        return p2;
-      });
-      if (spawnedPromise === null) {
-        const p2 = drainOnClose().finally(() => {
-          if (this.closeFlush === p2) {
-            this.closeFlush = null;
-          }
-        });
-        this.closeFlush = p2;
-      }
-      return;
-    }
-    const p = drainOnClose().finally(() => {
-      if (this.closeFlush === p) {
-        this.closeFlush = null;
-      }
-    });
-    this.closeFlush = p;
   }
   shouldFlush(nowMs) {
     if (this.activeFlush !== null || this.pendingByDate.size === 0) return false;
@@ -85544,11 +85529,9 @@ var HistoryRecorder = class {
     return nowMs - this.lastFlushAtMs >= this.flushIntervalMs;
   }
   spawnFlush(nowMs, cx) {
-    cx.spawn(async () => {
-      await this.startSingleFlush(nowMs, !this.closed);
-    });
+    cx.spawn(() => this.startSingleFlush(nowMs));
   }
-  startSingleFlush(nowMs, requeueOnFailure) {
+  startSingleFlush(nowMs) {
     if (this.activeFlush !== null) return this.activeFlush;
     const snapshots = this.takePendingSnapshots();
     if (snapshots.length === 0) return Promise.resolve();
@@ -85558,9 +85541,8 @@ var HistoryRecorder = class {
       for (const delta of snapshots) {
         const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
         this.inFlight = this.inFlight.filter((record) => record !== delta);
-        if (!res.saved && res.reason !== "checking" && requeueOnFailure && !this.closed) {
-          this.requeueFailedDelta(delta);
-        }
+        if (!res.saved && res.reason !== "checking") this.keepForLater(delta);
+        this.leaveUnsaved();
       }
       const todayKey = formatLocalDateKey(nowMs);
       if (this.lastPrunedDate !== todayKey) {
@@ -85661,7 +85643,10 @@ var HistoryRecorder = class {
     this.pendingByDate.clear();
     return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   }
-  requeueFailedDelta(delta) {
+  leaveUnsaved() {
+    this.handover?.leave(this.unsavedRecords());
+  }
+  keepForLater(delta) {
     const bucket2 = this.ensureBucket(delta.date);
     const merged = mergeDayRecords(delta, bucketToDayRecord(delta.date, bucket2));
     bucket2.spans.length = 0;
@@ -87816,7 +87801,7 @@ var LiveData = class {
   snapshots = new SnapshotStore();
   factorySettings;
   factoryLooks = new FactoryLooksController();
-  history = new HistoryRecorder();
+  history = new HistoryRecorder({ engine: globalThis });
   onObserved;
   /** Live has been looked at since the opening or since Demo; the clock carries it on. */
   isRecording = false;
@@ -87980,7 +87965,7 @@ var LiveData = class {
     this.flow.reset();
     this.activityRecord.close();
     this.lastVisit.close(cx);
-    this.history.close(cx, Date.now());
+    this.history.close();
     this.factorySettings.close();
     this.factorySettings.visit(false, loaderHost(cx));
     this.factorySettings.visitGuide(false, loaderHost(cx));
