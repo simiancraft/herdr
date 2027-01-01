@@ -83,6 +83,7 @@ export default class SimianSpace extends View {
       if (submitted) this.blurBoardUrl();
     },
     prepareActivity: (view) => this.activity.prepare(view),
+    onObserved: (nowMs) => this.agentsView.recordingStarted(nowMs),
   });
   private readonly systemDay = new SystemDayView({
     unsaved: () => this.live.unsavedHistory(),
@@ -246,7 +247,7 @@ export default class SimianSpace extends View {
       )
         this.explorer.cards();
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
-        this.live.tick(this.nav, tickCx, (nowMs) => this.agentsView.recordingStarted(nowMs));
+        this.live.tick(this.nav, tickCx);
       });
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
         if (!isWindowVisible()) {
