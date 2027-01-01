@@ -20903,8 +20903,8 @@ function buildCollapsibleFocusRing(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-date-input.ts
-function buildNeutralDateInputSkin(t) {
+// src/lib/simian-herdr-ui/skins/neutral-segment-field.ts
+function neutralSegmentField(t) {
   const focusRing = standardFocusRing3(t);
   return {
     root: {
@@ -21011,6 +21011,29 @@ function buildNeutralDateInputSkin(t) {
         }
       }
     },
+    message: {
+      base: {
+        textColor: t.colors.danger,
+        textSize: t.fontSize.xs
+      }
+    }
+  };
+}
+function standardFocusRing3(t) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-date-input.ts
+function buildNeutralDateInputSkin(t) {
+  const focusRing = standardFocusRing4(t);
+  const { message, ...field } = neutralSegmentField(t);
+  return {
+    ...field,
     clear: {
       base: {
         width: t.space.s20,
@@ -21034,15 +21057,10 @@ function buildNeutralDateInputSkin(t) {
         }
       }
     },
-    status: {
-      base: {
-        textColor: t.colors.danger,
-        textSize: t.fontSize.xs
-      }
-    }
+    status: message
   };
 }
-function standardFocusRing3(t) {
+function standardFocusRing4(t) {
   return {
     frameColor: t.colors.focusRing,
     frameWidth: t.stroke.focusFrame,
@@ -22946,7 +22964,7 @@ function buildNeutralMeterSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-number-input.ts
 function buildNeutralNumberInputSkin(t) {
-  const focusRing = standardFocusRing4(t);
+  const focusRing = standardFocusRing5(t);
   const stepButtonRule = {
     base: {
       width: t.control.smH,
@@ -23146,7 +23164,7 @@ function buildNeutralNumberInputSkin(t) {
     }
   };
 }
-function standardFocusRing4(t) {
+function standardFocusRing5(t) {
   return {
     frameColor: t.colors.focusRing,
     frameWidth: t.stroke.focusFrame,
@@ -23157,7 +23175,7 @@ function standardFocusRing4(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-pagination.ts
 function buildNeutralPaginationSkin(t) {
-  const focusRing = standardFocusRing5(t);
+  const focusRing = standardFocusRing6(t);
   const navControlRule = {
     base: {
       width: t.density.regular.hitH,
@@ -23378,7 +23396,7 @@ function buildNeutralPaginationSkin(t) {
     }
   };
 }
-function standardFocusRing5(t) {
+function standardFocusRing6(t) {
   return {
     frameColor: t.colors.focusRing,
     frameWidth: t.stroke.focusFrame,
@@ -24103,7 +24121,7 @@ function radioFocusRing(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-rating.ts
 function buildNeutralRatingSkin(t) {
-  const focusRing = standardFocusRing6(t);
+  const focusRing = standardFocusRing7(t);
   return {
     root: {
       base: {
@@ -24287,7 +24305,7 @@ function buildNeutralRatingSkin(t) {
     }
   };
 }
-function standardFocusRing6(t) {
+function standardFocusRing7(t) {
   return {
     frameColor: t.colors.focusRing,
     frameWidth: t.stroke.focusFrame,
@@ -24462,7 +24480,7 @@ function buildNeutralResizableSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-scroll-area.ts
 function buildNeutralScrollAreaSkin(t) {
-  const focusRing = standardFocusRing7(t);
+  const focusRing = standardFocusRing8(t);
   return {
     root: {
       base: {
@@ -24611,7 +24629,7 @@ function buildNeutralScrollAreaSkin(t) {
     }
   };
 }
-function standardFocusRing7(t) {
+function standardFocusRing8(t) {
   return {
     frameColor: t.colors.focusRing,
     frameWidth: t.stroke.focusFrame,
@@ -25520,7 +25538,7 @@ function buildNeutralSpinnerSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-stepper.ts
 function buildNeutralStepperSkin(t) {
-  const focusRing = standardFocusRing8(t);
+  const focusRing = standardFocusRing9(t);
   return {
     root: {
       base: {
@@ -25759,7 +25777,7 @@ function buildNeutralStepperSkin(t) {
     }
   };
 }
-function standardFocusRing8(t) {
+function standardFocusRing9(t) {
   return {
     frameColor: t.colors.focusRing,
     frameWidth: t.stroke.focusFrame,
@@ -26214,7 +26232,7 @@ function buildTagFocusRing(t, inset) {
 
 // src/lib/simian-herdr-ui/skins/neutral-textarea.ts
 function buildNeutralTextareaSkin(t) {
-  const focusRing = standardFocusRing9(t);
+  const focusRing = standardFocusRing10(t);
   return {
     root: {
       base: {
@@ -26402,7 +26420,7 @@ function buildNeutralTextareaSkin(t) {
     }
   };
 }
-function standardFocusRing9(t) {
+function standardFocusRing10(t) {
   return {
     frameColor: t.colors.focusRing,
     frameWidth: t.stroke.focusFrame,
@@ -26414,112 +26432,9 @@ function standardFocusRing9(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-time-input.ts
 function buildNeutralTimeInputSkin(t) {
-  const focusRing = standardFocusRing10(t);
+  const { message, ...field } = neutralSegmentField(t);
   return {
-    root: {
-      base: {
-        gap: t.space.s4,
-        alignItems: "start"
-      },
-      states: {
-        disabled: {
-          opacity: t.opacity.disabled
-        }
-      }
-    },
-    field: {
-      base: {
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.space.s8, y: t.space.s2 },
-        gap: t.space.s2,
-        alignItems: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.space.s6, y: t.space.s1 }
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.space.s8, y: t.space.s2 }
-        }
-      },
-      states: {
-        invalid: {
-          borderColor: t.colors.danger
-        },
-        readonly: {
-          bg: t.colors.plate
-        },
-        disabled: {
-          borderColor: t.colors.rule
-        }
-      }
-    },
-    segment: {
-      base: {
-        minHeight: t.density.regular.discSize,
-        padding: { x: t.space.s4, y: t.space.s1 },
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.transparent,
-        radius: t.radius.xs,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.discSize,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          minHeight: t.density.regular.discSize,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        invalid: {
-          bg: t.colors.dangerSubtle,
-          borderColor: t.colors.danger,
-          textColor: t.colors.danger
-        },
-        focused: {
-          bg: t.colors.selected,
-          focusRing
-        },
-        readonly: {
-          cursor: "default",
-          hover: null
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null
-        }
-      }
-    },
-    literal: {
-      base: {
-        textColor: t.colors.dim,
-        textSize: t.fontSize.sm
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    ...field,
     unit: {
       base: {
         margin: { left: t.space.s6 },
@@ -26540,20 +26455,7 @@ function buildNeutralTimeInputSkin(t) {
         }
       }
     },
-    error: {
-      base: {
-        textColor: t.colors.danger,
-        textSize: t.fontSize.xs
-      }
-    }
-  };
-}
-function standardFocusRing10(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
+    error: message
   };
 }
 
@@ -74537,7 +74439,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "1e922204b3b7d5f6" : "source";
+var BUILD_MARK = true ? "d9f4630c67205bfb" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
