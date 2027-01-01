@@ -362,7 +362,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       expect(findById(root, 'agent-tile-planet:t4')).toBeNull();
       expect(collectText(findById(root, 'agent-ended-planet:t4') as RecordedNode)).toEqual([
         'Agent t4',
-        '○ Ended',
+        'Ended',
       ]);
       expect(findById(root, 'agent-ended-planet:t4')?.onClick).toBeNull();
       expect(findById(root, 'agent-strip-previous')?.onClick).toBeNull();

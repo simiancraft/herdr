@@ -68,7 +68,7 @@ export interface SpatialProps {
 import { div, image, svg } from 'gpui-kit';
 import { ART } from '../model/assets.ts';
 import { mapOrbitPeriod } from '../model/body/orbit-rate.ts';
-import { bodyLabel } from '../model/format/agent.ts';
+import { bodyWords } from '../model/format/agent.ts';
 import { STATUS_PRESENTATION } from '../model/presentation.ts';
 import { RULE, toneColor } from '../ui/tokens.ts';
 
@@ -108,7 +108,7 @@ export function drawWorld(
   const picture = worlds.lookup(body, animated, tier, selected, size);
   const motion = picture.motion;
   const path = motion?.path ?? picture.path;
-  const disk = div().relative().size(size).flex_none().accessibility_label(bodyLabel(body));
+  const disk = div().relative().size(size).flex_none().accessibility_label(bodyWords(body));
   if (body.moonIds.length > 0 && zone !== 'cards' && zone !== 'detail')
     disk.child(orbitLayer(ART.orbit, size).text_color(t.cyanMuted));
   if (path) disk.child(image(path).size(size));

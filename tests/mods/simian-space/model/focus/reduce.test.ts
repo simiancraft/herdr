@@ -332,7 +332,11 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
   test('Escape dismisses visible focus hint first, and moving restores hint; pointer-adopt hides mark', () => {
     const path = makeAgentsPath(['a1', 'a2']);
     let state = createInitialFocusState({ isOverlay: true, initialTab: 'agents' });
-    expect(resolveVisibleFocusHint(state, path)).toBe('Agents');
+    // The mark is ready on open, and no hint speaks before somebody moves by keyboard.
+    expect(state.visible).toBe(true);
+    expect(resolveVisibleFocusHint(state, path)).toBeNull();
+    state = reduceFocus(state, { type: 'tab-next' }, path).state;
+    expect(resolveVisibleFocusHint(state, path)).not.toBeNull();
 
     // Escape dismisses hint for current member
     state = reduceFocus(state, { type: 'escape-hint' }, path).state;
@@ -341,7 +345,7 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
 
     // Moving to next stop restores hint
     state = reduceFocus(state, { type: 'tab-next' }, path).state;
-    expect(resolveVisibleFocusHint(state, path)).toBe('Needs you');
+    expect(resolveVisibleFocusHint(state, path)).toBe('Back · Already at top level');
 
     // Pointer adoption hides keyboard mark and hint while remembering member
     state = reduceFocus(

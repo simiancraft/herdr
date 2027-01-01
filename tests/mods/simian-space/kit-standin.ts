@@ -864,6 +864,14 @@ export const collectText = (root: RecordedNode): string[] => [
   ...root.childNodes.flatMap(collectText),
 ];
 
+/** Like `collectText`, with each icon as its name: `[moon] Relay`. Icons stand before own text. */
+export const signsOf = (root: RecordedNode): string => {
+  if (root.kind === 'svg') return `[${root.srcPath?.split('/').pop()?.replace('.svg', '')}]`;
+  const icons = root.childNodes.filter((node) => node.kind === 'svg');
+  const others = root.childNodes.filter((node) => node.kind !== 'svg');
+  return [...icons.map(signsOf), ...root.texts, ...others.map(signsOf)].filter(Boolean).join(' ');
+};
+
 export const collectTooltips = (root: RecordedNode): string[] => [
   ...(root.tooltipText !== null ? [root.tooltipText] : []),
   ...root.childNodes.flatMap(collectTooltips),

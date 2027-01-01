@@ -2,7 +2,7 @@ import { h_flex } from 'gpui-base';
 import { type Context, div, type NativeElement, PathBuilder } from 'gpui-kit';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { ICONS } from '../../model/assets.ts';
-import { formatAttentionBadge } from '../../model/format/fleet.ts';
+import { attentionWords } from '../../model/format/fleet.ts';
 
 import type { TreeLayout } from '../../model/tree-layout.ts';
 import { DOUBLE_WIDTH } from '../../model/tree-layout.ts';
@@ -164,11 +164,11 @@ function jumps(canvas: NativeElement, p: SpatialProps, forest: Forest) {
     const next = down ? below : above;
     if (next?.kind !== 'system') continue;
     const failed = index.attention.bySystem.get(next.value.id) ?? 0;
-    const warning = formatAttentionBadge(next.value.attentionCount, false, {
+    const warning = attentionWords(next.value.attentionCount, false, {
       compact: true,
       failed,
     });
-    const text = title(next).slice(0, failed ? 9 : 14) + (warning ? ` ${warning}` : '');
+    const text = title(next).slice(0, failed ? 9 : 14) + (warning ? ` · ${warning.text}` : '');
     const jump = div().bg(p.t.canvasBg).absolute().right(SPACE.s8);
     if (down) jump.bottom(SPACE.s8);
     else jump.top(SPACE.s8);
@@ -176,6 +176,7 @@ function jumps(canvas: NativeElement, p: SpatialProps, forest: Forest) {
       jump.child(
         button(p.t, {
           id: down ? 'tree-more-down' : 'tree-more-up',
+          ...(warning ? { icon: warning.icon } : {}),
           label: `${text} ${down ? '↓' : '↑'}`,
           size: 'sm',
           tooltip: title(next),

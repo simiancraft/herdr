@@ -116,7 +116,7 @@ describe('model/format/activity: times', () => {
 describe('model/format/activity: tiles', () => {
   test('what nobody watched is a reason in words, never a zero', () => {
     expect(tiles(view())).toEqual({
-      'needs-you': '0 agents | Nobody waits | Now',
+      'needs-you': '0 agents | Nobody needs you | Now',
       'finished-turns': 'Not observed | Simian Space was not open | Since 07:30',
       merged: 'No factories | Add one in Settings | Since 07:30',
       closed: 'No factories | Add one in Settings | Since 07:30',
@@ -190,8 +190,8 @@ describe('model/format/activity: lanes and entries', () => {
     const blocked = (sinceMs: number | null) => [
       agentNow(AGENT, 'Builder', { status: 'blocked', sinceMs }),
     ];
-    expect(tail({ agents: blocked(now - HOUR) })).toBe('1 h | waiting');
-    expect(tail({ agents: blocked(null) })).toBe('waiting | start not reported | waiting');
+    expect(tail({ agents: blocked(now - HOUR) })).toBe('1 h | needs you');
+    expect(tail({ agents: blocked(null) })).toBe('needs you | start not reported | needs you');
     expect(tail({ agents: [agentNow(AGENT, 'Builder')] })).toBe(
       'not observed | idle | not observed',
     );

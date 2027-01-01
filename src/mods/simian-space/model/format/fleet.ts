@@ -4,6 +4,7 @@
  * (zero `herdr` or `gpui-kit` dependencies).
  */
 
+import { ICONS } from '../assets.ts';
 import type { ConnectionState, Machine } from '../types.ts';
 import { formatCountNoun } from './grammar.ts';
 import { formatAgeAgo } from './time.ts';
@@ -67,6 +68,24 @@ export function formatAttentionBadge(
     return `! ${count} · Last known`;
   }
   return options?.compact === true ? `! ${count}` : `! ${formatNeedsYouCount(count)}`;
+}
+
+/**
+ * The count of agents that need the person, and of those that failed, with the icon that stands
+ * before it; `null` when there is neither. `compact` leaves the words of the first count to the
+ * icon. Counts that come only from unavailable hosts say `Last known`.
+ */
+export function attentionWords(
+  count: number,
+  unavailable = false,
+  options?: { compact?: boolean; failed?: number },
+): { readonly icon: string; readonly text: string } | null {
+  const failed = options?.failed ?? 0;
+  if (count <= 0) return failed > 0 ? { icon: ICONS.failed, text: `${failed} failed` } : null;
+  const parts = [options?.compact === true ? String(count) : formatNeedsYouCount(count)];
+  if (failed > 0) parts.push(`${failed} failed`);
+  if (unavailable) parts.push('Last known');
+  return { icon: ICONS.attention, text: parts.join(' · ') };
 }
 
 /**

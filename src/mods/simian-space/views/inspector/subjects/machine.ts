@@ -3,7 +3,6 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
-import { bodyLabel } from '../../../model/format/agent.ts';
 import {
   formatConnection,
   formatMachineNeedsYouRow,
@@ -13,6 +12,7 @@ import {
 } from '../../../model/format/fleet.ts';
 import { formatUnavailableLine } from '../../../model/format/grammar.ts';
 import { DOORS } from '../../../model/nav/way-in.ts';
+import { ROLE_ICON } from '../../../model/presentation.ts';
 import {
   isHostUnavailable,
   isSystemAttentionLastKnown,
@@ -24,6 +24,7 @@ import type { Body, Machine, System } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
 import { emptyState } from '../../../ui/empty.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import { labelValue } from '../../../ui/label-value.ts';
 import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
@@ -237,7 +238,7 @@ function renderMachineRemoteHelperRow(
           .font_semibold()
           .text_color(t.text)
           .truncate()
-          .child(bodyLabel(helper)),
+          .child(iconWord({ ...ROLE_ICON[helper.role], word: helper.label, color: t.text })),
       )
       .child(
         statusBadge(t, helper.status, {

@@ -857,7 +857,7 @@ describe('Shell and Agents views', () => {
       tab: 'universe',
       scale: 'system',
     });
-    expect(collectText(noUnknownRoot)).not.toContain('? Unknown status');
+    expect(collectText(noUnknownRoot)).not.toContain('No sign · status unknown');
 
     const withUnknownRoot = renderLeftRail({
       ...baseProps,
@@ -865,7 +865,7 @@ describe('Shell and Agents views', () => {
       tab: 'universe',
       scale: 'system',
     });
-    expect(collectText(withUnknownRoot)).toContain('? Unknown status');
+    expect(collectText(withUnknownRoot)).toContain('No sign · status unknown');
   });
 
   test('left rail uses "cards" not "work orders" and "Board updated" not "Changed"', async () => {

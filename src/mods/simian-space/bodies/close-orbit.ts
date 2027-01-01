@@ -4,7 +4,7 @@ import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture
 import { ART } from '../model/assets.ts';
 import type { MoonRings } from '../model/body/moon-rings.ts';
 import { mapTokensPerMinute, modelScale } from '../model/body/orbit-rate.ts';
-import { bodyLabel } from '../model/format/agent.ts';
+import { bodyWords } from '../model/format/agent.ts';
 import { usageText } from '../model/format/usage.ts';
 import type { Body } from '../model/types.ts';
 import type { UiTokens } from '../ui/tokens.ts';
@@ -85,7 +85,7 @@ export function closeOrbit(
           .size(size)
           .rounded_full()
           .cursor_pointer()
-          .tooltip(`${bodyLabel(moon)} · ${usageText(moon).compact}`),
+          .tooltip(`${bodyWords(moon)} · ${usageText(moon).compact}`),
         `${zone}-moon-${moon.id}`,
         (e, cx) => ((e.click_count ?? 1) >= 2 ? zoom(moon.id, cx) : select(moon.id, cx)),
       ).child(worlds.planet(moon, size)),

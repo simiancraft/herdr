@@ -1,15 +1,18 @@
-import { type Color, type Context, div, type NativeElement, PathBuilder } from 'gpui-kit';
+import { type Color, type Context, div, type NativeElement, PathBuilder, svg } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
+import { ICONS } from '../../model/assets.ts';
 import { mapTokensPerMinute } from '../../model/body/orbit-rate.ts';
-import { formatAttentionBadge } from '../../model/format/fleet.ts';
+import { attentionWords, formatNeedsYouCount } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { miniSize } from '../../model/nav/minimap.ts';
 import { wayInto } from '../../model/nav/way-in.ts';
-import { STATUS_PRESENTATION } from '../../model/presentation.ts';
+import { callsPerson, STATUS_PRESENTATION } from '../../model/presentation.ts';
 import { isHostUnavailable } from '../../model/select/availability.ts';
 import type { SimianSpaceSnapshot } from '../../model/types.ts';
-import { HEADING_FONT, RULE, SPACE, TEXT_SIZE, toneColor } from '../../ui/tokens.ts';
+import { iconDisc } from '../../ui/icon-disc.ts';
+import { iconWord } from '../../ui/icon-word.ts';
+import { HEADING_FONT, ICON_SIZE, RULE, SPACE, TEXT_SIZE, toneColor } from '../../ui/tokens.ts';
 import { type Box, DOOR_SIDE, DoorAtPlace, planetPaths } from './door.ts';
 import { border } from './hulls.ts';
 import { detail, inspect } from './inspection.ts';
@@ -202,6 +205,8 @@ export class AtlasView {
       });
     }
     const worlds: NativeElement[] = [];
+    // No name may cover a disc that calls; the button finds its place without them.
+    const discs: Box[] = [];
     for (const mark of marks.values()) {
       const { site, radius, color } = mark;
       if (!visible(p, mark, radius)) continue;
@@ -237,30 +242,17 @@ export class AtlasView {
         );
       const urgent = attention.has(site.key);
       const failed = failures.has(site.key);
-      if (urgent || failed || ('role' in source && size >= 14)) {
-        const status =
-          'role' in source
-            ? STATUS_PRESENTATION[isHostUnavailable(source, p.index) ? 'unknown' : source.status]
-            : STATUS_PRESENTATION.blocked;
-        const side = Math.min(urgent ? 18 : 14, Math.max(5, Math.floor(size / 3)));
-        const offset = Math.round((hit - size) / 2 + size * 0.146 - side * 0.9);
-        box.child(
-          div()
-            .absolute()
-            .right(offset)
-            .top(offset)
-            .size(side)
-            .rounded_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(urgent ? t.attentionBeacon : failed ? t.cardFlag : t.scrimPlate)
-            .text_color(urgent || failed ? t.onAccent : toneColor(t, status.tone))
-            .text_size(Math.min(TEXT_SIZE.body, side))
-            .font_semibold()
-            .accessibility_label(status.label)
-            .child(status.glyph),
-        );
+      const sign = signAt(p, source, size, urgent, failed);
+      if (sign) {
+        const offset = Math.round((hit - size) / 2 + size * 0.146 - sign.side * 0.9);
+        box.child(sign.mark.absolute().right(offset).top(offset));
+        if (sign.calls)
+          discs.push({
+            x: mark.x + size * 0.354 + sign.side * 0.4,
+            y: mark.y - size * 0.354 - sign.side * 0.9,
+            w: sign.side,
+            h: sign.side,
+          });
       }
       if ('role' in source) worlds.push(glide(box));
       else canvas.child(glide(box));
@@ -294,7 +286,7 @@ export class AtlasView {
         });
         occupied.push(doorAt);
       } else this.door.leave();
-      occupied.push(...moving);
+      occupied.push(...moving, ...discs);
     };
     let settled = false;
     for (const mark of candidates) {
@@ -317,8 +309,8 @@ export class AtlasView {
       const w = Math.min(
         p.canvasWidth - 8,
         machine
-          ? 164
-          : Math.min(210, Math.max(64, site.name.length * 8 + (urgent || failed ? 34 : 18))),
+          ? MACHINE_NAME_W
+          : Math.min(210, Math.max(64, site.name.length * 8 + (urgent || failed ? 36 : 18))),
       );
       const h = machine ? 43 : 22;
       if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
@@ -369,6 +361,61 @@ export class AtlasView {
     }
     return canvas;
   }
+}
+
+/** Room for `12 systems · 10 need you` under the name of a machine. */
+const MACHINE_NAME_W = 172;
+
+/** Below this much room beside a planet or a sun, a sign is its color alone. */
+const LEAST_SIGN_ROOM = 9;
+
+/**
+ * The state at the corner of a place. A filled disc means that there is something for the person,
+ * a line that the agent runs by itself. Where nothing is known there is no sign.
+ */
+function signAt(
+  p: SpatialProps,
+  source: Site['source'],
+  size: number,
+  urgent: boolean,
+  failed: boolean,
+): { readonly mark: NativeElement; readonly side: number; readonly calls: boolean } | null {
+  const { t } = p;
+  const body = 'role' in source ? source : null;
+  if (!(urgent || failed || (body && size >= 14))) return null;
+  const known = body && !isHostUnavailable(body, p.index) ? body : null;
+  const status = urgent
+    ? STATUS_PRESENTATION.blocked
+    : failed
+      ? STATUS_PRESENTATION.error
+      : STATUS_PRESENTATION[known?.status ?? 'unknown'];
+  const { icon, label: spoken } = status;
+  if (icon === null) return null;
+  const color = urgent ? t.attentionBeacon : failed ? t.cardFlag : toneColor(t, status.tone);
+  const calls = urgent || failed || (known !== null && callsPerson(known));
+  const room = Math.max(5, Math.floor(size / 3));
+  if (room < LEAST_SIGN_ROOM)
+    return {
+      mark: div().size(room).rounded_full().bg(color).accessibility_label(spoken),
+      side: room,
+      calls: false,
+    };
+  if (calls) {
+    const side =
+      urgent || failed ? Math.min(20, Math.max(16, room)) : Math.min(16, Math.max(14, room));
+    return { mark: iconDisc({ icon, side, fill: color, ink: t.onAccent, spoken }), side, calls };
+  }
+  const side = Math.min(14, Math.max(12, room));
+  return {
+    mark: svg(icon)
+      .size(side)
+      .rounded_full()
+      .bg(t.scrimPlate)
+      .text_color(color)
+      .accessibility_label(spoken),
+    side,
+    calls,
+  };
 }
 
 function visible(p: SpatialProps, { x, y }: Point, r: number) {
@@ -531,8 +578,19 @@ function label(
     .text_center()
     .truncate()
     .text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body)
-    .text_color(urgent ? t.attentionBeacon : failed ? t.cardFlag : selected ? t.cyan : t.text)
-    .child(urgent ? `! ${site.name}` : failed ? `× ${site.name}` : site.name);
+    .child(
+      urgent || failed
+        ? iconWord({
+            icon: urgent ? ICONS.attention : ICONS.failed,
+            word: site.name,
+            color: urgent ? t.attentionBeacon : t.cardFlag,
+            size: isMachine ? ICON_SIZE.md : ICON_SIZE.sm,
+          }).justify_center()
+        : div()
+            .truncate()
+            .text_color(selected ? t.cyan : t.text)
+            .child(site.name),
+    );
   const m = site.source;
   if ('displayName' in m) {
     const failedHere = p.index.attention.byMachine.get(m.id) ?? 0;
@@ -544,8 +602,8 @@ function label(
         .child(
           m.connection === 'connected'
             ? failedHere
-              ? (formatAttentionBadge(m.attentionCount, false, { failed: failedHere }) ?? '')
-              : `${formatCountNoun(m.systemIds.length, 'system', 'systems')} · ${m.attentionCount ? `${m.attentionCount} waiting` : formatCountNoun(m.totalAgents, 'agent', 'agents')}`
+              ? (attentionWords(m.attentionCount, false, { failed: failedHere })?.text ?? '')
+              : `${formatCountNoun(m.systemIds.length, 'system', 'systems')} · ${m.attentionCount ? formatNeedsYouCount(m.attentionCount) : formatCountNoun(m.totalAgents, 'agent', 'agents')}`
             : m.connection,
         ),
     );

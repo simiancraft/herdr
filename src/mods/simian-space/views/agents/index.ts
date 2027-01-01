@@ -15,6 +15,7 @@ import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget } from '../../model/types.ts';
 import { button } from '../../ui/button.ts';
 import { emptyState } from '../../ui/empty.ts';
+import { iconWord } from '../../ui/icon-word.ts';
 import { panel } from '../../ui/panel.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
 import { separator } from '../../ui/separator.ts';
@@ -74,7 +75,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
     'Agents',
     canvasWidth < 400
       ? failures
-        ? `! ${index.attention.questions} · × ${failures}`
+        ? renderNarrowCounts(t, index.attention.questions, failures)
         : `${sorted.length} total`
       : renderAgentsSummary(t, sorted, hasReportedContext(sorted), compact, failures),
   );
@@ -242,4 +243,23 @@ function renderAgentsUsageOffBanner(
     .hover((s) => s.bg(t.hoverBg).border_color(t.cyanMuted))
     .child(AGENTS_USAGE_OFF_BANNER);
   return onPressClick(banner, 'agents-usage-off-link', (_e, cx) => onOpenUsageSettings?.(cx));
+}
+
+/** The two counts a narrow screen keeps, each with its icon in place of its words. */
+function renderNarrowCounts(t: UiTokens, questions: number, failures: number): NativeElement {
+  return h_flex()
+    .flex_none()
+    .gap(SPACE.s8)
+    .text_size(TEXT_SIZE.caption)
+    .child(
+      iconWord({
+        icon: ICONS.attention,
+        word: String(questions),
+        color: t.textDim,
+        spoken: 'Needs you',
+      }),
+    )
+    .child(
+      iconWord({ icon: ICONS.failed, word: String(failures), color: t.textDim, spoken: 'Failed' }),
+    );
 }

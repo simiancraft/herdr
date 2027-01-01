@@ -23,6 +23,7 @@ import {
   lastCallArg,
   makeFakeContext,
   type RecordedNode,
+  signsOf,
 } from '../../kit-standin.ts';
 
 await installKitStandin();
@@ -289,7 +290,7 @@ describe('Tree canvas', () => {
         return;
       }
       if (!preview) throw new Error('Missing preview');
-      expect(collectText(preview).filter((x) => x === '◈')).toHaveLength(Math.min(count, 8));
+      expect(signsOf(preview).match(/\[working\]/g)).toHaveLength(Math.min(count, 8));
       expect(collectText(preview).includes('+3')).toBe(count === 11);
       expect(findById(draw(), 'tree-body-sky0-0-0')).toBeNull();
       click(`${key}-fold`);
@@ -445,10 +446,11 @@ describe('Tree canvas', () => {
       const edge = findById(draw(), 'tree-more-down');
       if (!edge) throw new Error('No edge');
       for (const part of [node, edge]) {
-        const label = collectText(part).join(' ');
-        expect(label.includes('! 1')).toBe(Boolean(questions));
+        const label = signsOf(part);
+        expect(label.includes('[attention]')).toBe(Boolean(questions));
         expect(label.includes('1 failed')).toBe(Boolean(failures));
-        expect(label).not.toContain('! 0');
+        expect(label).not.toContain('0 need');
+        expect(label.includes('[failed]')).toBe(Boolean(failures) && !questions);
       }
       click('tree-more-down');
       const after = draw();
@@ -539,10 +541,12 @@ describe('Tree canvas', () => {
       });
       props.camera.autoFraming = false;
       props.camera.zoom = 0.6;
-      const text = collectText(draw());
+      const text = signsOf(draw());
       expect(text).toContain('Architect');
       expect(text).toContain(
-        status === 'blocked' ? '! Schema Check asks' : '× Schema Check failed',
+        status === 'blocked'
+          ? '[attention] Schema Check needs you'
+          : '[failed] Schema Check failed',
       );
       click('tree-mini-moon-schema');
       expect(props.selection).toEqual({ kind: 'body', bodyId: 'moon-schema' });
@@ -565,7 +569,8 @@ describe('Tree canvas', () => {
     expect(zoom).toBeGreaterThanOrEqual(0.48);
     const jump = findById(draw(), 'tree-more-down');
     if (!jump) throw new Error('No jump below');
-    expect(collectText(jump).join(' ')).toContain('! 2');
+    expect(signsOf(jump)).toContain('[attention]');
+    expect(collectText(jump).join(' ')).toContain(' · 2 ↓');
     click('tree-more-down');
     expect(props.camera.y).toBeLessThan(y);
     expect(props.camera.zoom).toBe(zoom);
@@ -648,7 +653,7 @@ describe('Tree canvas', () => {
     click('tree-moon-moon-schema');
     expect(props.selection).toEqual({ kind: 'body', bodyId: 'moon-schema' });
     const panel = draw();
-    expect(collectText(panel)).toContain('☾ Schema Check');
+    expect(signsOf(panel)).toContain('[moon] Schema Check');
     expect(findById(panel, 'tree-terminal-planet-arch')).toBeNull();
     click('tree-terminal-moon-schema');
     expect(peeked).toEqual(['moon-schema']);

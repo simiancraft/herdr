@@ -8,7 +8,7 @@ import { h_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
-import { bodyLabel, formatNarrowPlanetContext } from '../../model/format/agent.ts';
+import { bodyWords, formatNarrowPlanetContext } from '../../model/format/agent.ts';
 import { needsYouHint } from '../../model/next-need.ts';
 import { SCAN_MODES, viewTitleFor } from '../../model/presentation.ts';
 import type { Body, Machine, ScanMode, System } from '../../model/types.ts';
@@ -287,7 +287,7 @@ function renderBreadcrumbTrail(
   }
   if (planet !== null && scale === 'planet') {
     items.push({
-      label: bodyLabel(planet),
+      label: bodyWords(planet),
       current: true,
     });
   }
@@ -345,12 +345,9 @@ function renderNeedsYouButton(props: ShellProps, focusedId: string | null): Nati
   const n = failed.length;
   const failureOnly = n > 0 && !needsCount;
   const plain = narrowWindow ? String(needsCount) : `Needs you ${needsCount}`;
-  const failures = narrowWindow ? `×${n}` : `${n} failed`;
-  const label = !n
-    ? plain
-    : failureOnly
-      ? failures
-      : `${plain}${narrowWindow ? ' ' : ' · '}${failures}`;
+  const failures = narrowWindow ? String(n) : `${n} failed`;
+  const both = n > 0 && !failureOnly;
+  const label = failureOnly ? failures : both && !narrowWindow ? `${plain} · ${failures}` : plain;
   const width = narrowWindow ? NEEDS_YOU_NARROW_W : NEEDS_YOU_WIDE_W;
 
   return toggleChip(t, {
@@ -359,8 +356,14 @@ function renderNeedsYouButton(props: ShellProps, focusedId: string | null): Nati
     active: needsCount + n > 0,
     size: 'toolbar-wide',
     tone: failureOnly ? 'error' : 'warning',
-    width: n && needsCount ? Math.max(width, (narrowWindow ? 40 : 46) + label.length * 8) : width,
-    icon: ICONS.attention,
+    width: both
+      ? Math.max(
+          width,
+          narrowWindow ? 66 + (label.length + failures.length) * 8 : 46 + label.length * 8,
+        )
+      : width,
+    icon: failureOnly ? ICONS.failed : ICONS.attention,
+    second: both && narrowWindow ? { icon: ICONS.failed, label: failures } : undefined,
     focused: focusedId === 'top-needs-you',
     tooltip: needsYouHint(index, props.tab),
     onClick: (cx) => handlers.onOpenNeedsYou(cx),

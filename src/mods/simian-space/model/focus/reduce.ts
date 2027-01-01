@@ -44,7 +44,8 @@ export function createInitialFocusState(options: {
     rememberedByStop: remembered,
     lastOrderByStop: new Map(),
     invokerStack: [],
-    hintDismissedFor: null,
+    // The mark stands ready for the keys; nobody has asked yet what the destination is.
+    hintDismissedFor: initialId,
   };
 }
 

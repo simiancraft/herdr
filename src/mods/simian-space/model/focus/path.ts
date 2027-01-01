@@ -47,7 +47,7 @@ const SCAN_SPECS: readonly {
   readonly legend: string;
 }[] = [
   { id: 'activity', label: 'Activity', legend: 'Live working state, tasks, and atmosphere' },
-  { id: 'attention', label: 'Needs you', legend: 'Highlight agents waiting on you' },
+  { id: 'attention', label: 'Needs you', legend: 'Highlight agents that need you' },
   { id: 'communication', label: 'Comms', legend: 'Highlight inter-agent exchanges' },
   { id: 'consumption', label: 'Rate', legend: 'Highlight output intensity' },
   { id: 'context', label: 'Context', legend: 'Highlight context pressure' },

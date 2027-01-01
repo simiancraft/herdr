@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { ICONS } from '../../../../src/mods/simian-space/model/assets.ts';
 import {
+  callSign,
+  callsPerson,
   EVENT_KIND_PRESENTATION,
   FACTORY_KIND_ORDER,
   factoryCardTone,
@@ -45,23 +48,42 @@ describe('model/presentation', () => {
     }
   });
 
-  test('STATUS_PRESENTATION covers every AgentStatus with distinct glyph, label, and concrete token colors', () => {
+  test('STATUS_PRESENTATION covers every AgentStatus with its icon, label, and concrete token colors', () => {
     const t = uiTokens();
-    const cases: [AgentStatus, string, string, string | undefined, string | undefined][] = [
-      ['working', '◈', 'Working', t.working, t.workingFill],
-      ['blocked', '!', 'Needs you', t.blocked, t.blockedFill],
-      ['done', '●', 'Finished', t.done, t.doneFill],
-      ['idle', '○', 'Idle', t.idle, t.cardBg],
-      ['error', '×', 'Error', t.error, t.errorFill],
-      ['unknown', '?', 'Unknown', t.textDim, t.cardBg],
+    const cases: [AgentStatus, string | null, string, string | undefined, string | undefined][] = [
+      ['working', ICONS.working, 'Working', t.working, t.workingFill],
+      ['blocked', ICONS.attention, 'Needs you', t.blocked, t.blockedFill],
+      ['done', ICONS.finished, 'Finished', t.done, t.doneFill],
+      ['idle', ICONS.idle, 'Idle', t.idle, t.cardBg],
+      ['error', ICONS.failed, 'Error', t.error, t.errorFill],
+      ['unknown', null, 'Unknown', t.textDim, t.cardBg],
     ];
-    for (const [status, glyph, label, expectedColor, expectedFill] of cases) {
+    for (const [status, icon, label, expectedColor, expectedFill] of cases) {
       const meta = STATUS_PRESENTATION[status];
-      expect(meta.glyph).toBe(glyph);
-      expect(meta.icon === null).toBe(status === 'unknown');
+      expect(meta.icon).toBe(icon);
       expect(meta.label).toBe(label);
       expect(toneColor(t, meta.tone)).toBe(expectedColor ?? '');
       expect(toneFillColor(t, meta.fillTone)).toBe(expectedFill ?? '');
+    }
+  });
+
+  test('a filled disc means there is something for the person; a line runs by itself', () => {
+    const cases: [AgentStatus, boolean | null, string | null, boolean][] = [
+      ['blocked', null, ICONS.attention, false],
+      ['error', null, ICONS.failed, false],
+      ['done', true, ICONS.finished, true],
+    ];
+    for (const [status, unreadCompletion, icon, quiet] of cases)
+      expect(callSign({ status, unreadCompletion })).toEqual({ icon: icon ?? '', quiet });
+    for (const [status, unreadCompletion] of [
+      ['done', false],
+      ['done', null], // nobody reported whether the result was seen, so nothing is claimed
+      ['working', true],
+      ['idle', null],
+      ['unknown', true],
+    ] as const) {
+      expect(callsPerson({ status, unreadCompletion })).toBe(false);
+      expect(callSign({ status, unreadCompletion })).toBeUndefined();
     }
   });
 

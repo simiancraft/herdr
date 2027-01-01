@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { ICONS } from '../../../../src/mods/simian-space/model/assets.ts';
 import {
   agentStatusLabel,
   eventBadgePresentation,
@@ -68,22 +69,32 @@ describe('model/mode eventsModePresentation', () => {
 
     // Live badge uses current body status, never TRANSITION
     expect(eventBadgePresentation({ kind: 'transition' }, 'working', live)).toEqual({
+      icon: ICONS.working,
+      ink: 'working',
       label: 'Working',
       tone: 'working',
     });
     expect(eventBadgePresentation({ kind: 'transition' }, 'idle', live)).toEqual({
+      icon: ICONS.idle,
+      ink: 'idle',
       label: 'Idle',
       tone: 'idle',
     });
     expect(eventBadgePresentation({ kind: 'transition' }, 'error', live)).toEqual({
+      icon: ICONS.failed,
+      ink: 'error',
       label: 'Error',
       tone: 'error',
     });
     expect(eventBadgePresentation({ kind: 'transition' }, 'unknown', live)).toEqual({
+      icon: null,
+      ink: 'dim',
       label: 'Unknown',
       tone: 'unknown',
     });
     expect(eventBadgePresentation({ kind: 'transition' }, null, live)).toEqual({
+      icon: null,
+      ink: 'dim',
       label: 'Unknown',
       tone: 'unknown',
     });
@@ -142,10 +153,14 @@ describe('model/mode eventsModePresentation', () => {
     ]);
 
     expect(eventBadgePresentation({ kind: 'exchange' }, 'working', demo)).toEqual({
+      icon: ICONS.message,
+      ink: 'link',
       label: 'EXCHANGE',
       tone: 'exchange',
     });
     expect(eventBadgePresentation({ kind: 'gap' }, null, demo)).toEqual({
+      icon: null,
+      ink: 'error',
       label: 'GAP',
       tone: 'gap',
     });

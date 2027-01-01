@@ -9,7 +9,6 @@ import { statusBadge } from '../../../marks/status-badge.ts';
 import { actionTooltip } from '../../../model/actions.ts';
 import { ICONS } from '../../../model/assets.ts';
 import {
-  bodyLabel,
   formatBodyLocationRows,
   formatModel,
   formatRoleHeading,
@@ -25,11 +24,13 @@ import {
   formatClock,
 } from '../../../model/format/time.ts';
 import { AGENT_USAGE_OFF_TOOLTIP, usageText } from '../../../model/format/usage.ts';
+import { ROLE_ICON } from '../../../model/presentation.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { Body } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
 import { emptyState } from '../../../ui/empty.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import { labelValue } from '../../../ui/label-value.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
@@ -119,7 +120,15 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
 
   return inspectorFrame(
     props,
-    bodyLabel(planet),
+    iconWord({
+      ...ROLE_ICON[planet.role],
+      word: planet.label,
+      color: props.t.text,
+      size: ICON_SIZE.lg,
+    })
+      .font_family(HEADING_FONT)
+      .text_size(TEXT_SIZE.title)
+      .font_semibold(),
     `${formatRoleHeading(planet.role)} · ${planet.address}`,
     body,
     renderBodyActionFooter(props, planet),

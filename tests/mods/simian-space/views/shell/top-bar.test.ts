@@ -23,6 +23,7 @@ import {
   installKitStandin,
   lastCallArg,
   type RecordedNode,
+  signsOf,
 } from '../../kit-standin.ts';
 
 await installKitStandin();
@@ -94,13 +95,14 @@ test('questions and failed helpers share the header but keep distinct counts', (
   expect(summary.failed).toEqual([agent]);
   expect(summary.byMachine.get(agent.placedMachineId)).toBe(1);
   expect(summary.bySystem.get(agent.systemId)).toBe(1);
-  const label = (narrowWindow = false) =>
-    collectText(renderTopBar(makeProps(snap, { narrowWindow }))).join(' ');
+  const label = (narrowWindow = false) => signsOf(renderTopBar(makeProps(snap, { narrowWindow })));
   expect(label()).toContain(`Needs you ${summary.questions} · 1 failed`);
-  expect(label(true)).toContain(`${summary.questions} ×1`);
+  expect(label(true)).toContain(`[attention] [failed] ${summary.questions} 1`);
   snap.attentionQueue = [];
   expect(label()).toContain('1 failed');
   expect(label()).not.toContain('Needs you 0');
+  expect(label(true)).toContain('[failed]');
+  expect(label(true)).not.toContain('[attention] [failed]');
   agent.status = 'working';
   expect(label()).not.toContain('1 failed');
 });

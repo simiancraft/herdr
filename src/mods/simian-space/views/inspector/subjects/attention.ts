@@ -40,8 +40,8 @@ export function renderAttentionInspector(
       .text_color(t.textMuted)
       .child(
         !items.length && failed.length
-          ? 'No questions waiting. Inspect a failed agent to see its last report.'
-          : 'Distinct agents explicitly requesting input, ordered oldest first. Factory decisions are tracked separately.',
+          ? 'No agent needs you. Inspect a failed agent to see its last report.'
+          : 'Agents that ask for your input, oldest first. Factory decisions are tracked separately.',
       ),
     ...(visibleItems.length > 0
       ? visibleItems.map((item) => renderAttentionCard(props, item))
@@ -52,7 +52,7 @@ export function renderAttentionInspector(
               variant: 'inline',
               tone: 'success',
               size: 'md',
-              description: 'All quiet. No agents are waiting on you right now.',
+              description: 'All quiet. No agent needs you right now.',
             }).py(SPACE.s14),
           ]),
     ...renderAttentionPagination(props, items.length, hiddenCount, showAllAttention),
@@ -261,7 +261,7 @@ function renderAttentionPagination(
         variant: 'action',
         tone: 'primary',
         expanded: false,
-        label: `+${hiddenCount} more waiting · Show all`,
+        label: `+${hiddenCount} more ${hiddenCount === 1 ? 'needs' : 'need'} you · Show all`,
         onToggle: (cx) => handlers.onToggleExpandedList('attention', cx),
       }),
     ];

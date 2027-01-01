@@ -33,7 +33,7 @@ describe('formatTokens', () => {
   });
 });
 
-describe('bodyLabel and formatRoleHeading', () => {
+describe('bodyWords and formatRoleHeading', () => {
   test('prefixes moons with crescent glyph and keeps planets bare', () => {
     expect(bodyLabel({ label: 'Helios', role: 'planet' })).toBe('Helios');
     expect(bodyLabel({ label: 'Relay', role: 'moon' })).toBe('☾ Relay');

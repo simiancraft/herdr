@@ -64,6 +64,7 @@ export function renderEventRow(props: EventRowProps): NativeElement {
             tone: eventBadgeTone(badgeInfo.tone),
             borderTone: 'tone',
             flexNone: true,
+            icon: badgeInfo.icon ?? undefined,
             label: badgeInfo.label,
           }),
         )

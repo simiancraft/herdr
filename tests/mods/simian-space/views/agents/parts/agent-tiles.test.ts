@@ -292,7 +292,7 @@ test('an ended agent keeps a tile of the same size with its name alone', () => {
   for (const method of ['w', 'h'])
     expect(new Set(tiles.map((tile) => lastCallArg(tile, method))).size).toBe(1);
   const gone = tiles[1];
-  expect(gone && collectText(gone)).toEqual(['gone', '○ Ended']);
+  expect(gone && collectText(gone)).toEqual(['gone', 'Ended']);
   expect(gone?.onClick).toBeNull();
   expect(gone && lastCallArg(gone, 'border_color')).toBe(t.hairline);
   const focused = draw({

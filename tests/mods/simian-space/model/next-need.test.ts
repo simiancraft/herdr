@@ -75,13 +75,13 @@ test('the hint says what a press does, and only Agents has a next one', () => {
   );
   expect(needsYouHint(six, 'agents')).toBe('Go to the next of 6 that need you');
   expect(needsYouHint(six, 'universe')).toBe(
-    'Distinct agents waiting on your input (oldest first)',
+    'Needs you: agents that ask for your input, oldest first',
   );
   const mixed = crew(['a', 'blocked', 1], ['b', 'error', 2]);
   expect(needsYouHint(mixed, 'agents')).toBe('Go to the next of 2 that need you (1 failed)');
-  expect(needsYouHint(mixed, 'universe')).toBe('1 question, 1 failed');
+  expect(needsYouHint(mixed, 'universe')).toBe('1 needs you, 1 failed');
   expect(needsYouHint(crew(['a', 'blocked', 1]), 'agents')).toBe('Go to the one that needs you');
   expect(needsYouHint(crew(['a', 'idle', 1]), 'agents')).toBe(
-    'Distinct agents waiting on your input (oldest first)',
+    'Needs you: agents that ask for your input, oldest first',
   );
 });

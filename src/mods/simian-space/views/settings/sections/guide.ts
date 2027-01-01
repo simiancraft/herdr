@@ -10,12 +10,14 @@ import {
   formatFlowTurns,
   formatFlowWaiting,
 } from '../../../model/flow/summary.ts';
-import { bodyLabel } from '../../../model/format/agent.ts';
+import { bodyWords } from '../../../model/format/agent.ts';
+import { formatNeedsYouCount } from '../../../model/format/fleet.ts';
 import { contextShare } from '../../../model/format/usage.ts';
 import { type GuideLink, guideHistory, guideLinks } from '../../../model/guide.ts';
 import type { Body, SimianSpaceSnapshot } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { displayTitle } from '../../../ui/display-title.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
@@ -138,7 +140,7 @@ export function renderSettingsGuideSection(p: SettingsGuideSectionProps): Native
   const usage = art();
   if (full && enabled)
     usage
-      .child(caption(bodyLabel(full)))
+      .child(caption(bodyWords(full)))
       .child(contextMeter(t, full.contextUsed, full.contextCapacity, true));
   else usage.child(icon(ICONS.activity)).child(caption(enabled ? 'Not reported' : 'Off'));
   const last = s?.exchanges.find(
@@ -177,7 +179,7 @@ export function renderSettingsGuideSection(p: SettingsGuideSectionProps): Native
     const example = turns ? examples.turns : examples.wait;
     if (!example) return preview.child(caption('No history'));
     return preview
-      .child(caption(bodyLabel(example.body)))
+      .child(caption(bodyWords(example.body)))
       .child(
         caption(
           turns
@@ -191,7 +193,7 @@ export function renderSettingsGuideSection(p: SettingsGuideSectionProps): Native
       'needs',
       art()
         .child(svg(ICONS.attention).size(32).text_color(t.attentionBeacon))
-        .child(caption(requests === undefined ? 'Needs you' : `${requests} waiting`)),
+        .child(caption(requests === undefined ? 'Needs you' : formatNeedsYouCount(requests))),
       'Needs you lists open requests and failed agents. Select a name to inspect it.',
       'Needs you',
     ),
@@ -248,7 +250,13 @@ export function renderSettingsGuideSection(p: SettingsGuideSectionProps): Native
     .gap(SPACE.s6)
     .child(copy('Color · provider / model'))
     .child(copy('Clouds · context used'))
-    .child(copy('☾ Moon · child agent or helper'))
+    .child(
+      iconWord({
+        icon: ICONS.moon,
+        word: 'Moon · child agent or helper',
+        color: t.textMuted,
+      }).text_size(TEXT_SIZE.bodyLg),
+    )
     .child(copy('Planets and moons orbit faster as token use rises.'))
     .child(copy('Dashed orbit · rate unknown. Working agents move slowly. Idle agents stay still.'))
     .child(

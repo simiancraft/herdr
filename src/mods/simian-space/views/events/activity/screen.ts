@@ -136,7 +136,7 @@ const RANGES: readonly { readonly value: ActivityRange; readonly label: string }
 const LEGEND: readonly LaneChartLegendItem[] = [
   { id: 'working', swatch: { kind: 'stretch', tone: 'solid' }, label: 'Working' },
   { id: 'idle', swatch: { kind: 'stretch', tone: 'thin' }, label: 'Idle' },
-  { id: 'waiting', swatch: { kind: 'stretch', tone: 'alert' }, label: 'Waiting for you' },
+  { id: 'waiting', swatch: { kind: 'stretch', tone: 'alert' }, label: 'Needs you' },
   { id: 'unobserved', swatch: { kind: 'stretch', tone: 'hatched' }, label: 'Not observed' },
   { id: 'absent', swatch: { kind: 'stretch', tone: 'absent' }, label: 'Not there' },
   { id: 'turn', swatch: { kind: 'moment', shape: 'dot' }, label: 'Turn finished' },
