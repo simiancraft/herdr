@@ -60201,10 +60201,10 @@ var PRIVACY_FACTS = [
   }
 ];
 function renderSettingsDataSection(props2) {
-  const { t, narrowWindow, focusedMemberId, kitContext, snapshot, index, usageStatus } = props2;
+  const { t, narrowWindow, focusedMemberId, kitContext: kitContext2, snapshot, index, usageStatus } = props2;
   const coverage = summarizeAgentUsageCoverage(snapshot, index, usageStatus);
   const switchRow = h_flex70().w_full().items_center().justify_between().gap(SPACE.s12).child(
-    renderSwitch(kitContext, {
+    renderSwitch(kitContext2, {
       id: AGENT_USAGE_SWITCH_ID,
       checked: usageStatus.enabled,
       label: AGENT_USAGE_SWITCH_LABEL,
@@ -64130,7 +64130,7 @@ var SETTINGS_CARD_NAME_SIZES = [
   TEXT_SIZE.body
 ];
 function createFactoryLooksRegistrationAdapter(options) {
-  const { mode, controller, looks: looks2, skySlotPaths, kitContext } = options;
+  const { mode, controller, looks: looks2, skySlotPaths, kitContext: kitContext2 } = options;
   const renderEditor = (t, factoryId, width) => {
     if (controller.openEditorId !== factoryId) return null;
     const look = looks2.get(factoryId);
@@ -64143,7 +64143,7 @@ function createFactoryLooksRegistrationAdapter(options) {
       width,
       controller,
       skySlotPaths,
-      kitContext
+      kitContext: kitContext2
     });
   };
   const styleName = (nameNode, factoryId) => {
@@ -64241,7 +64241,7 @@ function isOwnFactoryPictureAsset(assetPath) {
   return typeof assetPath === "string" && assetPath.startsWith("data/simian-space/looks/own-");
 }
 function renderFactoryLooksEditor(params) {
-  const { t, mode, factoryId, look, controller, skySlotPaths, kitContext } = params;
+  const { t, mode, factoryId, look, controller, skySlotPaths, kitContext: kitContext2 } = params;
   const demoMode = mode === "demo";
   const busy = controller.busyFactoryId === factoryId;
   const notice = controller.noticeFor(factoryId);
@@ -64274,7 +64274,7 @@ function renderFactoryLooksEditor(params) {
   const colorSection = v_flex77().w_full().gap(SPACE.s6).child(
     div123().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child("Color (edges, underline, and chart series; selection stays cyan)")
   ).child(
-    renderColorPicker(kitContext, {
+    renderColorPicker(kitContext2, {
       id: `registration-color-${factoryId}`,
       ariaLabel: "Factory color",
       presetsLabel: "Factory color swatches",
@@ -66960,255 +66960,216 @@ function registrationParts(t, busy) {
 }
 
 // src/mods/simian-space/runtime/board-setup/repository-card.ts
+var SETUP_STEPS = [
+  { id: "board", label: "Board" },
+  { id: "lanes", label: "Lanes" },
+  { id: "added", label: "Added" }
+];
 function renderRepositoryCard(params) {
-  const { t, state, snapshot, entry, machineLabel, now } = params;
-  const { label: label3, row: row2, action } = registrationParts(t, state.busy);
-  const kitCtx = {
-    tokens: simianSpaceTokens(),
-    skin: SIMIAN_SPACE_SKIN,
-    density: "compact",
-    reducedMotion: true
-  };
+  const { t, state, entry, machineLabel, now } = params;
+  const { label: label3 } = registrationParts(t, state.busy);
   const prov = state.provisioning;
-  const activeLock = isProvisionLockActive(entry, now);
-  const runningLocally = prov.isRunningLocally(entry.id);
-  const checkingGitHub = prov.isCheckingGitHub(entry.id);
-  const activeStep = prov.stepByRepo.get(entry.id);
-  const quiet = runningLocally || checkingGitHub;
-  const stop = quiet ? void 0 : stopOf(entry, prov.stopByRepo.get(entry.id), now);
-  const choices2 = prov.checkoutChoicesByRepo.get(entry.id) ?? [];
-  const skillChoices = prov.skillChoicesByRepo.get(entry.id) ?? [];
-  const spaceFolders = collectSpaceFolders(snapshot, entry.machine);
-  const stepLine = runningLocally ? activeStep === "lanes" ? "Writing the lanes…" : activeStep === "added" ? "Reading the board back from GitHub…" : "Creating the board…" : entry.phase === "creating" ? "Board state unknown" : activeLock ? "Setting up board…" : entry.phase === "lanes-missing" ? "Board created, lanes not finished" : "Added, board not created yet";
-  const statusLine = checkingGitHub ? "Checking GitHub…" : stepLine;
   const card3 = card2(t, {
     id: `registration-repo-${entry.id}`,
     surface: "card",
     padding: "md",
     gap: "sm",
     minWidth: SPACE.s0
-  }).child(label3(entry.repository, true)).child(label3(`${statusLine} · ${machineLabel}`)).child(label3(`Checkout: ${entry.folder ?? "Not chosen yet"}`));
-  if (runningLocally || activeStep !== void 0 || entry.phase === "lanes-missing") {
-    const stepStatuses = activeStep === "added" ? ["complete", "complete", "current"] : activeStep === "lanes" || activeStep === void 0 && entry.phase === "lanes-missing" ? ["complete", "current", "upcoming"] : ["current", "upcoming", "upcoming"];
+  }).child(label3(entry.repository, true)).child(label3(`${statusOf(params)} · ${machineLabel}`)).child(label3(`Checkout: ${entry.folder ?? "Not chosen yet"}`));
+  appendSteps(card3, params);
+  if (prov.isRunningLocally(entry.id) || prov.isCheckingGitHub(entry.id)) return card3;
+  const stop = stopOf(entry, prov.stopByRepo.get(entry.id), now);
+  appendFoundFolders(card3, params);
+  if (entry.machine !== null && stop?.kind !== "no-unix-shell")
+    appendPathFields(card3, params, stop);
+  if (stop) appendStop(card3, params, stop);
+  return card3.child(renderPresses(params, stop));
+}
+function statusOf({ state, entry, now }) {
+  const prov = state.provisioning;
+  if (prov.isCheckingGitHub(entry.id)) return "Checking GitHub…";
+  if (prov.isRunningLocally(entry.id)) {
+    const step = prov.stepByRepo.get(entry.id);
+    if (step === "lanes") return "Writing the lanes…";
+    return step === "added" ? "Reading the board back from GitHub…" : "Creating the board…";
+  }
+  if (entry.phase === "creating") return "Board state unknown";
+  if (isProvisionLockActive(entry, now)) return "Setting up board…";
+  return entry.phase === "lanes-missing" ? "Board created, lanes not finished" : "Added, board not created yet";
+}
+function appendSteps(card3, { state, entry }) {
+  const active = state.provisioning.stepByRepo.get(entry.id);
+  const lanesMissing = entry.phase === "lanes-missing";
+  if (!(active || lanesMissing || state.provisioning.isRunningLocally(entry.id))) return;
+  const current = SETUP_STEPS.findIndex(
+    ({ id }) => id === (active ?? (lanesMissing ? "lanes" : "board"))
+  );
+  card3.child(
+    renderStepper(kitContext(), {
+      id: `registration-stepper-${entry.id}`,
+      ariaLabel: `Setup steps for ${entry.repository}`,
+      steps: SETUP_STEPS.map(({ id, label: label3 }, idx) => ({
+        id,
+        label: label3,
+        status: idx < current ? "complete" : idx === current ? "current" : "upcoming",
+        pending: active === id
+      }))
+    })
+  );
+}
+function appendFoundFolders(card3, { t, state, entry }) {
+  const { row: row2, action } = registrationParts(t, state.busy);
+  const append = (id, folders, choose) => {
+    if (folders.length < 2) return;
+    const choices2 = row2();
+    for (const [idx, folder] of folders.entries())
+      choices2.child(action(`${id}-${entry.id}-${idx}`, folder, (cx) => choose(folder, cx)));
+    card3.child(choices2);
+  };
+  const { checkoutChoicesByRepo, skillChoicesByRepo } = state.provisioning;
+  append(
+    "checkout",
+    (checkoutChoicesByRepo.get(entry.id) ?? []).map(({ folder }) => folder),
+    (folder, cx) => state.chooseRepositoryFolder(entry.id, folder, cx)
+  );
+  append(
+    "skill-choice",
+    skillChoicesByRepo.get(entry.id) ?? [],
+    (folder, cx) => state.chooseSkillFolder(entry.id, entry.machine, folder, cx)
+  );
+}
+function appendPathFields(card3, params, stop) {
+  const { state, entry, machineLabel } = params;
+  const prov = state.provisioning;
+  const open = prov.editingPathByRepo.get(entry.id);
+  if (open === "checkout" || stop?.kind === "no-checkout" || stop?.kind === "checkout-search-timeout")
     card3.child(
-      renderStepper(kitCtx, {
-        id: `registration-stepper-${entry.id}`,
-        ariaLabel: `Setup steps for ${entry.repository}`,
-        steps: [
-          { id: "board", label: "Board", status: stepStatuses[0], pending: activeStep === "board" },
-          { id: "lanes", label: "Lanes", status: stepStatuses[1], pending: activeStep === "lanes" },
-          { id: "added", label: "Added", status: stepStatuses[2], pending: activeStep === "added" }
-        ]
+      renderPathField(params, {
+        kind: "checkout",
+        name: "Checkout",
+        example: entry.repository.split("/")[1] ?? "repo",
+        value: prov.checkoutDraftByRepo.get(entry.id) ?? entry.folder ?? "",
+        press: "Use folder",
+        save: (cx) => state.saveRemoteCheckoutPath(entry, machineLabel, cx)
       })
     );
-  }
-  if (quiet) {
-    return card3;
-  }
-  if (choices2.length > 1) {
-    const pickRow = row2();
-    for (const [idx, candidate] of choices2.entries()) {
-      pickRow.child(
-        action(
-          `checkout-${entry.id}-${idx}`,
-          candidate.folder,
-          (cx) => state.chooseRepositoryFolder(entry.id, candidate.folder, cx)
-        )
-      );
-    }
-    card3.child(pickRow);
-  }
-  if (skillChoices.length > 1) {
-    const skillPickRow = row2();
-    for (const [idx, skillPath] of skillChoices.entries()) {
-      skillPickRow.child(
-        action(
-          `skill-choice-${entry.id}-${idx}`,
-          skillPath,
-          (cx) => state.chooseSkillFolder(entry.id, entry.machine, skillPath, cx)
-        )
-      );
-    }
-    card3.child(skillPickRow);
-  }
-  const isRemoteMachine = entry.machine !== null;
-  const noUnixShell = stop?.kind === "no-unix-shell";
-  const activeEditor = prov.editingPathByRepo.get(entry.id);
-  const showRemoteCheckoutInput = !noUnixShell && isRemoteMachine && (activeEditor === "checkout" || stop?.kind === "no-checkout" || stop?.kind === "checkout-search-timeout");
-  const showRemoteSkillInput = !noUnixShell && isRemoteMachine && (activeEditor === "skill" || stop?.kind === "no-skill");
-  if (showRemoteCheckoutInput) {
-    const checkoutDraft = prov.checkoutDraftByRepo.get(entry.id) ?? entry.folder ?? "";
+  if (open === "skill" || stop?.kind === "no-skill")
     card3.child(
-      row2().child(
-        div129().flex_1().min_w(160).child(
-          renderInput(
-            { ...kitCtx, host: prov.dialogHost },
-            {
-              id: `registration-remote-checkout-${entry.id}`,
-              ariaLabel: `Checkout path on ${machineLabel}`,
-              placeholder: `/path/to/${entry.repository.split("/")[1] ?? "repo"} on ${machineLabel}`,
-              value: checkoutDraft,
-              density: "compact",
-              onValueChange: (val) => state.setRemotePathDraft(entry.id, "checkout", val)
-            }
-          )
-        )
-      ).child(
-        action(
-          `save-remote-checkout-${entry.id}`,
-          "Use folder",
-          (cx) => state.saveRemoteCheckoutPath(entry, machineLabel, cx),
-          activeLock
-        )
-      )
-    );
-  }
-  if (showRemoteSkillInput) {
-    const savedSkill = getSkillDirForMachine(prov.register, entry.machine) ?? "";
-    const skillDraft = prov.skillDraftByRepo.get(entry.id) ?? savedSkill;
-    card3.child(
-      row2().child(
-        div129().flex_1().min_w(160).child(
-          renderInput(
-            { ...kitCtx, host: prov.dialogHost },
-            {
-              id: `registration-remote-skill-${entry.id}`,
-              ariaLabel: `Skill folder path on ${machineLabel}`,
-              placeholder: `/path/to/burn-down-github-issues on ${machineLabel}`,
-              value: skillDraft,
-              density: "compact",
-              onValueChange: (val) => state.setRemotePathDraft(entry.id, "skill", val)
-            }
-          )
-        )
-      ).child(
-        action(
-          `save-remote-skill-${entry.id}`,
-          "Use skill",
-          (cx) => state.saveRemoteSkillPath(entry, machineLabel, cx),
-          activeLock
-        )
-      )
-    );
-  }
-  if (stop) {
-    card3.child(
-      alert2(t, {
-        id: `registration-repo-stop-${entry.id}`,
-        variant: "strip",
-        tone: stop.kind === "unlinked-warning" ? "amber" : "slate",
-        titleZone: label3(`${stop.sentence} ${stop.nextStep}`).flex_1().min_w(SPACE.s0)
+      renderPathField(params, {
+        kind: "skill",
+        name: "Skill folder",
+        example: "burn-down-github-issues",
+        value: prov.skillDraftByRepo.get(entry.id) ?? savedSkillDir(params),
+        press: "Use skill",
+        save: (cx) => state.saveRemoteSkillPath(entry, machineLabel, cx)
       })
     );
-    if (stop.command) {
-      const cmd = stop.command;
-      const copyKey = `scope-${entry.id}`;
-      card3.child(
-        h_flex89().id(`registration-repo-cmd-${entry.id}`).w_full().items_center().justify_between().gap(SPACE.s8).bg(t.panelDenseBg).border(RULE.hairline).border_color(t.hairline).px(SPACE.s10).py(SPACE.s6).child(
-          div129().flex_1().min_w(SPACE.s0).text_size(TEXT_SIZE.compact).text_color(t.text).whitespace_normal().child(cmd)
-        ).child(
-          action(
-            `copy-scope-${entry.id}`,
-            prov.copiedKey === copyKey ? "Copied" : "Copy",
-            (cx) => prov.copyCommand(copyKey, cmd, cx)
-          )
-        )
-      );
+}
+function renderPathField({ t, state, entry, machineLabel, now }, field) {
+  const { row: row2, action } = registrationParts(t, state.busy);
+  const { kind, name, example, value, press, save } = field;
+  const input = renderInput(
+    { ...kitContext(), host: state.provisioning.dialogHost },
+    {
+      id: `registration-remote-${kind}-${entry.id}`,
+      ariaLabel: `${name} path on ${machineLabel}`,
+      placeholder: `/path/to/${example} on ${machineLabel}`,
+      value,
+      density: "compact",
+      onValueChange: (path) => state.setRemotePathDraft(entry.id, kind, path)
     }
-  }
-  const actions2 = row2();
-  const needsBoardCheck = entry.phase === "creating" || stop?.kind === "timeout" || stop?.kind === "create-uncertain" || stop?.kind === "lock-active";
-  if (needsBoardCheck) {
-    actions2.child(
+  );
+  return row2().child(div129().flex_1().min_w(160).child(input)).child(
+    action(`save-remote-${kind}-${entry.id}`, press, save, isProvisionLockActive(entry, now))
+  );
+}
+function appendStop(card3, { t, state, entry }, { kind, sentence: sentence2, nextStep, command: command2 }) {
+  const { label: label3, action } = registrationParts(t, state.busy);
+  card3.child(
+    alert2(t, {
+      id: `registration-repo-stop-${entry.id}`,
+      variant: "strip",
+      tone: kind === "unlinked-warning" ? "amber" : "slate",
+      titleZone: label3(`${sentence2} ${nextStep}`).flex_1().min_w(SPACE.s0)
+    })
+  );
+  if (!command2) return;
+  const prov = state.provisioning;
+  const copyKey = `scope-${entry.id}`;
+  card3.child(
+    h_flex89().id(`registration-repo-cmd-${entry.id}`).w_full().items_center().justify_between().gap(SPACE.s8).bg(t.panelDenseBg).border(RULE.hairline).border_color(t.hairline).px(SPACE.s10).py(SPACE.s6).child(
+      div129().flex_1().min_w(SPACE.s0).text_size(TEXT_SIZE.compact).text_color(t.text).whitespace_normal().child(command2)
+    ).child(
       action(
-        `check-repo-${entry.id}`,
-        "Check boards",
-        (cx) => state.checkRepositoryAfterTimeout(entry, cx),
-        runningLocally
+        `copy-scope-${entry.id}`,
+        prov.copiedKey === copyKey ? "Copied" : "Copy",
+        (cx) => prov.copyCommand(copyKey, command2, cx)
       )
-    );
-  } else if (entry.phase === "lanes-missing" && stop?.kind === "board-has-cards") {
-    actions2.child(
-      action(
-        `add-existing-${entry.id}`,
-        "Add board",
-        (cx) => state.addExistingRepositoryBoard(entry, cx),
-        activeLock
-      )
-    );
-  } else if (entry.phase === "lanes-missing") {
-    actions2.child(
-      action(
-        `finish-repo-${entry.id}`,
-        "Finish setup",
-        (cx) => state.finishRepositorySetup(entry, machineLabel, spaceFolders, cx),
-        activeLock
-      )
-    );
-  } else if (stop?.kind !== "no-config" && !noUnixShell) {
-    actions2.child(
-      action(
-        `setup-repo-${entry.id}`,
-        "Set up board",
-        (cx) => state.prepareRepositorySetup(entry, machineLabel, spaceFolders, cx),
-        activeLock
-      )
-    );
-  }
-  if (!noUnixShell) {
-    if (entry.machine === null) {
-      actions2.child(
-        action(
-          `folder-repo-${entry.id}`,
-          entry.folder ? "Change folder" : "Choose folder",
-          (cx) => state.pickRepositoryFolder(entry, cx),
-          activeLock
-        )
-      );
-      if (stop?.kind === "no-skill" || stop?.kind === "multiple-skills") {
-        actions2.child(
-          action(
-            `skill-repo-${entry.id}`,
-            "Choose skill",
-            (cx) => state.pickSkillFolder(entry, cx),
-            activeLock
-          )
-        );
-      }
-    } else {
-      actions2.child(
-        action(
-          `folder-repo-${entry.id}`,
-          entry.folder ? "Change folder" : "Enter folder",
-          (cx) => state.openRemotePathEditor(entry.id, "checkout", entry.folder ?? "", cx),
-          activeLock
-        )
-      );
-      actions2.child(
-        action(
-          `skill-repo-${entry.id}`,
-          "Skill path",
-          (cx) => state.openRemotePathEditor(
-            entry.id,
-            "skill",
-            getSkillDirForMachine(prov.register, entry.machine) ?? "",
-            cx
-          ),
-          activeLock
-        )
-      );
-    }
-  }
-  actions2.child(
-    action(
-      `remove-repo-${entry.id}`,
-      "Remove",
-      (cx) => state.removeRepository(entry.id, cx),
-      activeLock
     )
   );
-  card3.child(actions2);
-  return card3;
+}
+function renderPresses(params, stop) {
+  const { t, state, snapshot, entry, machineLabel, now } = params;
+  const { row: row2, action } = registrationParts(t, state.busy);
+  const locked = isProvisionLockActive(entry, now);
+  const spaceFolders = collectSpaceFolders(snapshot, entry.machine);
+  const presses = row2();
+  const press = (id, title2, run2, disabled = locked) => presses.child(action(`${id}-${entry.id}`, title2, run2, disabled));
+  const noUnixShell = stop?.kind === "no-unix-shell";
+  if (entry.phase === "creating" || stop?.kind === "timeout" || stop?.kind === "create-uncertain" || stop?.kind === "lock-active")
+    press(
+      "check-repo",
+      "Check boards",
+      (cx) => state.checkRepositoryAfterTimeout(entry, cx),
+      false
+    );
+  else if (entry.phase === "lanes-missing" && stop?.kind === "board-has-cards")
+    press("add-existing", "Add board", (cx) => state.addExistingRepositoryBoard(entry, cx));
+  else if (entry.phase === "lanes-missing")
+    press(
+      "finish-repo",
+      "Finish setup",
+      (cx) => state.finishRepositorySetup(entry, machineLabel, spaceFolders, cx)
+    );
+  else if (stop?.kind !== "no-config" && !noUnixShell)
+    press(
+      "setup-repo",
+      "Set up board",
+      (cx) => state.prepareRepositorySetup(entry, machineLabel, spaceFolders, cx)
+    );
+  if (!noUnixShell && entry.machine === null) {
+    press(
+      "folder-repo",
+      entry.folder ? "Change folder" : "Choose folder",
+      (cx) => state.pickRepositoryFolder(entry, cx)
+    );
+    if (stop?.kind === "no-skill" || stop?.kind === "multiple-skills")
+      press("skill-repo", "Choose skill", (cx) => state.pickSkillFolder(entry, cx));
+  } else if (!noUnixShell) {
+    press(
+      "folder-repo",
+      entry.folder ? "Change folder" : "Enter folder",
+      (cx) => state.openRemotePathEditor(entry.id, "checkout", entry.folder ?? "", cx)
+    );
+    press(
+      "skill-repo",
+      "Skill path",
+      (cx) => state.openRemotePathEditor(entry.id, "skill", savedSkillDir(params), cx)
+    );
+  }
+  press("remove-repo", "Remove", (cx) => state.removeRepository(entry.id, cx));
+  return presses;
+}
+function savedSkillDir({ state, entry }) {
+  return getSkillDirForMachine(state.provisioning.register, entry.machine) ?? "";
+}
+function kitContext() {
+  return {
+    tokens: simianSpaceTokens(),
+    skin: SIMIAN_SPACE_SKIN,
+    density: "compact",
+    reducedMotion: true
+  };
 }
 function stopOf(entry, recorded, nowMs) {
   const needsCheckout = recorded?.kind === "no-checkout" || recorded?.kind === "checkout-search-timeout" || recorded?.kind === "multiple-checkouts";
