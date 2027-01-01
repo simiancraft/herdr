@@ -75966,6 +75966,171 @@ function sameTask(a, b) {
   return a.id === b.id && a.app === b.app && a.title === b.title && a.state === b.state;
 }
 
+// src/mods/simian-space/model/live/machines.ts
+function resolveMachinesAndConnections(input, spaceById, bodyMap, machineByKey) {
+  const discoveredMachineKeys = /* @__PURE__ */ new Set();
+  for (const m of input.machines) discoveredMachineKeys.add(m.name);
+  for (const s of spaceById.values()) discoveredMachineKeys.add(s.machine);
+  for (const d of bodyMap.values()) discoveredMachineKeys.add(d.machineKey);
+  const orderedMachineKeys = [];
+  if (discoveredMachineKeys.has(null)) {
+    orderedMachineKeys.push(null);
+  }
+  for (const key of discoveredMachineKeys) {
+    if (key !== null) {
+      orderedMachineKeys.push(key);
+    }
+  }
+  const connectionByMachineId = /* @__PURE__ */ new Map();
+  for (const machineKey2 of orderedMachineKeys) {
+    connectionByMachineId.set(
+      machineIdOf(machineKey2),
+      connectionStateOf(machineByKey.get(machineKey2))
+    );
+  }
+  return { orderedMachineKeys, connectionByMachineId };
+}
+function aggregateCounts(allBodies, connectionByMachineId) {
+  const systemCounts = /* @__PURE__ */ new Map();
+  const machineCounts = /* @__PURE__ */ new Map();
+  const ensureSystemCounts = (systemId) => {
+    let sc = systemCounts.get(systemId);
+    if (sc === void 0) {
+      sc = {
+        planetIds: [],
+        moonCount: 0,
+        liveWorkingCount: 0,
+        lastKnownWorkingCount: 0,
+        attentionCount: 0,
+        unavailableAttentionCount: 0
+      };
+      systemCounts.set(systemId, sc);
+    }
+    return sc;
+  };
+  const ensureMachineCounts = (machineId) => {
+    let mc = machineCounts.get(machineId);
+    if (mc === void 0) {
+      mc = { liveWorkingCount: 0, lastKnownWorkingCount: 0, attentionCount: 0, totalAgents: 0 };
+      machineCounts.set(machineId, mc);
+    }
+    return mc;
+  };
+  for (const b of allBodies) {
+    const sc = ensureSystemCounts(b.systemId);
+    if (b.role === "planet") {
+      sc.planetIds.push(b.id);
+    } else {
+      sc.moonCount += 1;
+    }
+    const hostUnavailable = connectionByMachineId.get(b.machineId) === "unavailable";
+    if (b.status === "working") {
+      if (hostUnavailable) sc.lastKnownWorkingCount += 1;
+      else sc.liveWorkingCount += 1;
+    }
+    const ownMachine = ensureMachineCounts(b.machineId);
+    ownMachine.totalAgents += 1;
+    if (b.status === "working") {
+      if (hostUnavailable) ownMachine.lastKnownWorkingCount += 1;
+      else ownMachine.liveWorkingCount += 1;
+    }
+    if (b.status === "blocked") {
+      sc.attentionCount += 1;
+      if (hostUnavailable) {
+        sc.unavailableAttentionCount += 1;
+      }
+      ensureMachineCounts(b.placedMachineId).attentionCount += 1;
+    }
+  }
+  return { systemCounts, machineCounts };
+}
+function buildLiveSystems(spaceById, orderedMachineKeys, unassignedMachines, systemCounts) {
+  const systems = [];
+  for (const space of spaceById.values()) {
+    const sysId = spaceSystemIdOf(space.id);
+    const machineId = machineIdOf(space.machine);
+    const folder = space.folder !== null && space.folder.length > 0 ? space.folder : null;
+    systems.push(
+      makeSystem(
+        {
+          id: sysId,
+          machineId,
+          machineName: machineLabelOf(space.machine),
+          name: space.name,
+          named: space.named,
+          unassigned: false,
+          folder,
+          branch: space.branch,
+          active: space.active
+        },
+        systemCounts.get(sysId)
+      )
+    );
+  }
+  for (const machineKey2 of orderedMachineKeys) {
+    if (!unassignedMachines.has(machineKey2)) continue;
+    const machineId = machineIdOf(machineKey2);
+    const sysId = unassignedSystemIdOf(machineId);
+    systems.push(
+      makeSystem(
+        {
+          id: sysId,
+          machineId,
+          machineName: machineLabelOf(machineKey2),
+          name: "Unassigned",
+          named: false,
+          unassigned: true,
+          folder: null,
+          branch: null,
+          active: false
+        },
+        systemCounts.get(sysId)
+      )
+    );
+  }
+  return systems;
+}
+function buildLiveMachines(orderedMachineKeys, connectionByMachineId, systems, machineCounts) {
+  const systemIdsByMachine = /* @__PURE__ */ new Map();
+  for (const sys of systems) {
+    const list = systemIdsByMachine.get(sys.machineId);
+    if (list !== void 0) {
+      list.push(sys.id);
+    } else {
+      systemIdsByMachine.set(sys.machineId, [sys.id]);
+    }
+  }
+  return orderedMachineKeys.map((machineKey2) => {
+    const machineId = machineIdOf(machineKey2);
+    const connection = connectionByMachineId.get(machineId) ?? "unknown";
+    const counts = machineCounts.get(machineId);
+    return {
+      id: machineId,
+      machineKey: machineKey2,
+      displayName: machineLabelOf(machineKey2),
+      connection,
+      lastSeenMs: null,
+      systemIds: systemIdsByMachine.get(machineId) ?? [],
+      liveWorkingCount: counts?.liveWorkingCount ?? 0,
+      lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
+      attentionCount: counts?.attentionCount ?? 0,
+      totalAgents: counts?.totalAgents ?? 0,
+      gpuUtilization: null
+    };
+  });
+}
+function makeSystem(base, counts) {
+  return {
+    ...base,
+    planetIds: counts?.planetIds ?? [],
+    moonCount: counts?.moonCount ?? 0,
+    liveWorkingCount: counts?.liveWorkingCount ?? 0,
+    lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
+    attentionCount: counts?.attentionCount ?? 0,
+    unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0
+  };
+}
+
 // src/mods/simian-space/model/live/snapshot.ts
 function buildLiveSnapshot(input, nowMs, usageByAddress, usage = "on", talks, talkCoverageByAddress) {
   const indexes = indexLiveInputs(input);
@@ -76264,169 +76429,6 @@ function mapRootPlanets(allBodies, bodyById) {
     body.rootPlanetId = current.id;
   }
   return rootPlanetByBodyId;
-}
-function resolveMachinesAndConnections(input, spaceById, bodyMap, machineByKey) {
-  const discoveredMachineKeys = /* @__PURE__ */ new Set();
-  for (const m of input.machines) discoveredMachineKeys.add(m.name);
-  for (const s of spaceById.values()) discoveredMachineKeys.add(s.machine);
-  for (const d of bodyMap.values()) discoveredMachineKeys.add(d.machineKey);
-  const orderedMachineKeys = [];
-  if (discoveredMachineKeys.has(null)) {
-    orderedMachineKeys.push(null);
-  }
-  for (const key of discoveredMachineKeys) {
-    if (key !== null) {
-      orderedMachineKeys.push(key);
-    }
-  }
-  const connectionByMachineId = /* @__PURE__ */ new Map();
-  for (const machineKey2 of orderedMachineKeys) {
-    connectionByMachineId.set(
-      machineIdOf(machineKey2),
-      connectionStateOf(machineByKey.get(machineKey2))
-    );
-  }
-  return { orderedMachineKeys, connectionByMachineId };
-}
-function aggregateCounts(allBodies, connectionByMachineId) {
-  const systemCounts = /* @__PURE__ */ new Map();
-  const machineCounts = /* @__PURE__ */ new Map();
-  const ensureSystemCounts = (systemId) => {
-    let sc = systemCounts.get(systemId);
-    if (sc === void 0) {
-      sc = {
-        planetIds: [],
-        moonCount: 0,
-        liveWorkingCount: 0,
-        lastKnownWorkingCount: 0,
-        attentionCount: 0,
-        unavailableAttentionCount: 0
-      };
-      systemCounts.set(systemId, sc);
-    }
-    return sc;
-  };
-  const ensureMachineCounts = (machineId) => {
-    let mc = machineCounts.get(machineId);
-    if (mc === void 0) {
-      mc = { liveWorkingCount: 0, lastKnownWorkingCount: 0, attentionCount: 0, totalAgents: 0 };
-      machineCounts.set(machineId, mc);
-    }
-    return mc;
-  };
-  for (const b of allBodies) {
-    const sc = ensureSystemCounts(b.systemId);
-    if (b.role === "planet") {
-      sc.planetIds.push(b.id);
-    } else {
-      sc.moonCount += 1;
-    }
-    const hostUnavailable = connectionByMachineId.get(b.machineId) === "unavailable";
-    if (b.status === "working") {
-      if (hostUnavailable) sc.lastKnownWorkingCount += 1;
-      else sc.liveWorkingCount += 1;
-    }
-    const ownMachine = ensureMachineCounts(b.machineId);
-    ownMachine.totalAgents += 1;
-    if (b.status === "working") {
-      if (hostUnavailable) ownMachine.lastKnownWorkingCount += 1;
-      else ownMachine.liveWorkingCount += 1;
-    }
-    if (b.status === "blocked") {
-      sc.attentionCount += 1;
-      if (hostUnavailable) {
-        sc.unavailableAttentionCount += 1;
-      }
-      ensureMachineCounts(b.placedMachineId).attentionCount += 1;
-    }
-  }
-  return { systemCounts, machineCounts };
-}
-function makeSystem(base, counts) {
-  return {
-    ...base,
-    planetIds: counts?.planetIds ?? [],
-    moonCount: counts?.moonCount ?? 0,
-    liveWorkingCount: counts?.liveWorkingCount ?? 0,
-    lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
-    attentionCount: counts?.attentionCount ?? 0,
-    unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0
-  };
-}
-function buildLiveSystems(spaceById, orderedMachineKeys, unassignedMachines, systemCounts) {
-  const systems = [];
-  for (const space of spaceById.values()) {
-    const sysId = spaceSystemIdOf(space.id);
-    const machineId = machineIdOf(space.machine);
-    const folder = space.folder !== null && space.folder.length > 0 ? space.folder : null;
-    systems.push(
-      makeSystem(
-        {
-          id: sysId,
-          machineId,
-          machineName: machineLabelOf(space.machine),
-          name: space.name,
-          named: space.named,
-          unassigned: false,
-          folder,
-          branch: space.branch,
-          active: space.active
-        },
-        systemCounts.get(sysId)
-      )
-    );
-  }
-  for (const machineKey2 of orderedMachineKeys) {
-    if (!unassignedMachines.has(machineKey2)) continue;
-    const machineId = machineIdOf(machineKey2);
-    const sysId = unassignedSystemIdOf(machineId);
-    systems.push(
-      makeSystem(
-        {
-          id: sysId,
-          machineId,
-          machineName: machineLabelOf(machineKey2),
-          name: "Unassigned",
-          named: false,
-          unassigned: true,
-          folder: null,
-          branch: null,
-          active: false
-        },
-        systemCounts.get(sysId)
-      )
-    );
-  }
-  return systems;
-}
-function buildLiveMachines(orderedMachineKeys, connectionByMachineId, systems, machineCounts) {
-  const systemIdsByMachine = /* @__PURE__ */ new Map();
-  for (const sys of systems) {
-    const list = systemIdsByMachine.get(sys.machineId);
-    if (list !== void 0) {
-      list.push(sys.id);
-    } else {
-      systemIdsByMachine.set(sys.machineId, [sys.id]);
-    }
-  }
-  return orderedMachineKeys.map((machineKey2) => {
-    const machineId = machineIdOf(machineKey2);
-    const connection = connectionByMachineId.get(machineId) ?? "unknown";
-    const counts = machineCounts.get(machineId);
-    return {
-      id: machineId,
-      machineKey: machineKey2,
-      displayName: machineLabelOf(machineKey2),
-      connection,
-      lastSeenMs: null,
-      systemIds: systemIdsByMachine.get(machineId) ?? [],
-      liveWorkingCount: counts?.liveWorkingCount ?? 0,
-      lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
-      attentionCount: counts?.attentionCount ?? 0,
-      totalAgents: counts?.totalAgents ?? 0,
-      gpuUtilization: null
-    };
-  });
 }
 function buildLiveAttentionQueue(allBodies, bodyById) {
   return allBodies.filter((b) => b.status === "blocked").sort((a, b) => {
@@ -77482,7 +77484,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "e904964396dfa251" : "source";
+var BUILD_MARK = true ? "b9cd418903f6d0b4" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
