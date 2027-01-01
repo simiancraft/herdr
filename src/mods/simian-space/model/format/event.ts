@@ -91,6 +91,8 @@ export function formatEventRowSubtitle(eventDetail: string, request: EventReques
 }
 
 export const EVENTS_COMPACT_BREAKPOINT_W = 900;
+/** Below this the time of a row has no room beside its badge and name. */
+export const EVENTS_STACKED_BREAKPOINT_W = 440;
 
 /**
  * Extracts the short terminal id from a Herdr address (`'t9ab'` -> `'t9ab'`, `'ash/t3'` -> `'t3'`,

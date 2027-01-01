@@ -528,7 +528,7 @@ export function renderActiveCanvasZone(
         state: activity.state,
         refresh: activity.refresh,
         canvasHeight: budget.canvasHeight,
-        latest: (canvasHeight) =>
+        latest: () =>
           renderEventsTab({
             t,
             index,
@@ -537,8 +537,7 @@ export function renderActiveCanvasZone(
             presentation: frame.eventsPresentation,
             nowMs,
             handlers: deps.handlers.secondary,
-            canvasWidth: budget.canvasWidth,
-            canvasHeight,
+            canvasWidth: frame.physicalWidth,
           }),
         activity: (height) => renderActivityZone(frame, { ...deps, kit, height }),
       });

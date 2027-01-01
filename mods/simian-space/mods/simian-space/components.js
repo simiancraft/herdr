@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "f223df83564b8297" : "source";
+var BUILD_MARK = true ? "9ff0c3ce747a59ab" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -71561,6 +71561,11 @@ var ICONS = {
   station: "mods/simian-space/station.svg",
   workstation: "mods/simian-space/workstation.svg",
   card: "mods/simian-space/card.svg",
+  kindFeature: "mods/simian-space/kind-feature.svg",
+  kindFix: "mods/simian-space/kind-fix.svg",
+  kindTest: "mods/simian-space/kind-test.svg",
+  kindRefactor: "mods/simian-space/kind-refactor.svg",
+  kindDocs: "mods/simian-space/kind-docs.svg",
   events: "mods/simian-space/events.svg",
   agents: "mods/simian-space/agents.svg",
   message: "mods/simian-space/message.svg",
@@ -71587,6 +71592,8 @@ var ICONS = {
   zoom: "mods/simian-space/zoom.svg",
   refresh: "mods/simian-space/refresh.svg",
   plus: "mods/simian-space/plus.svg",
+  minus: "mods/simian-space/minus.svg",
+  external: "mods/simian-space/external.svg",
   replay: "mods/simian-space/replay.svg",
   live: "mods/simian-space/live.svg",
   info: "mods/simian-space/info.svg",
@@ -71691,6 +71698,14 @@ var STATUS_PRESENTATION = {
 var ROLE_ICON = {
   planet: { icon: null },
   moon: { icon: ICONS.moon, spoken: "Moon" }
+};
+var ISSUE_KIND_PRESENTATION = {
+  feature: { icon: ICONS.kindFeature, label: "Feature", tone: "link" },
+  fix: { icon: ICONS.kindFix, label: "Fix", tone: "working" },
+  test: { icon: ICONS.kindTest, label: "Test", tone: "done" },
+  refactor: { icon: ICONS.kindRefactor, label: "Refactor", tone: "kindRefactor" },
+  docs: { icon: ICONS.kindDocs, label: "Docs", tone: "muted" },
+  unknown: { icon: null, label: "Unknown", tone: "dim" }
 };
 var EVENT_KIND_PRESENTATION = {
   attention: { icon: ICONS.attention, label: "NEEDS YOU", tone: "blocked" },

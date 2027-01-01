@@ -4,7 +4,10 @@ import { div } from 'gpui-kit';
 import type { KitRenderContext } from '../../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import { renderButton } from '../../../../lib/simian-herdr-ui/components/button/button.ts';
 import { ICONS } from '../../model/assets.ts';
-import { EVENTS_COMPACT_BREAKPOINT_W } from '../../model/format/event.ts';
+import {
+  EVENTS_COMPACT_BREAKPOINT_W,
+  EVENTS_STACKED_BREAKPOINT_W,
+} from '../../model/format/event.ts';
 import type { EventsModePresentation } from '../../model/mode.ts';
 import { formatEventsCountLabel, matchesEventFilter } from '../../model/mode.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
@@ -17,9 +20,6 @@ import { virtualList } from '../../ui/virtual-list.ts';
 import type { EventsScreen, EventsScreenState } from './activity/screen-state.ts';
 import { eventsScreenLayout, eventsTabLayout } from './layout.ts';
 import { EVENT_ROW_H, type EventRowLayout, renderEventRow } from './parts/event-row.ts';
-
-const EVENTS_MIN_LIST_H = 160;
-const EVENTS_HEADER_CHROME_H = 178;
 
 interface EventsTabHandlers {
   onSelectEvent: (eventId: string, cx: Context) => void;
@@ -35,7 +35,6 @@ interface EventsTabProps {
   nowMs: number;
   handlers: EventsTabHandlers;
   canvasWidth: number;
-  canvasHeight: number;
 }
 
 const SWITCH_H = 40;
@@ -83,20 +82,10 @@ export function renderEventsScreen(props: EventsScreenProps): NativeElement {
 
 /** Virtualized latest reported states list (or synthetic timeline in demo mode). */
 export function renderEventsTab(props: EventsTabProps): NativeElement {
-  const {
-    t,
-    index,
-    selection,
-    filterKind,
-    presentation,
-    nowMs,
-    handlers,
-    canvasWidth,
-    canvasHeight,
-  } = props;
+  const { t, index, selection, filterKind, presentation, nowMs, handlers, canvasWidth } = props;
 
-  const layout: EventRowLayout = canvasWidth < EVENTS_COMPACT_BREAKPOINT_W ? 'card' : 'row';
-  const compact = layout === 'card';
+  const layout = eventRowLayout(canvasWidth);
+  const compact = layout !== 'row';
   const allEvents = index.eventsDesc;
   const effectiveFilter = resolveEffectiveFilter(filterKind, presentation);
   const items = filterEvents(allEvents, index, effectiveFilter, presentation);
@@ -106,7 +95,6 @@ export function renderEventsTab(props: EventsTabProps): NativeElement {
     effectiveFilter !== 'all',
     presentation,
   );
-  const listHeight = Math.max(EVENTS_MIN_LIST_H, canvasHeight - EVENTS_HEADER_CHROME_H);
 
   const headerZone = sectionEyebrow(t, presentation.heading, countLabel);
   const noteZone = div()
@@ -141,8 +129,8 @@ export function renderEventsTab(props: EventsTabProps): NativeElement {
       : virtualList({
           id: 'events-list',
           items,
-          itemExtent: EVENT_ROW_H,
-          height: listHeight,
+          itemExtent: EVENT_ROW_H[layout],
+          fill: true,
           getKey: (ev) => ev.id,
           onItemClick: (eventId, cx) => handlers.onSelectEvent(eventId, cx),
           renderItem: (ev) =>
@@ -164,7 +152,13 @@ export function renderEventsTab(props: EventsTabProps): NativeElement {
     noteZone,
     filterZone,
     listZone,
+    listFills: items.length > 0,
   });
+}
+
+function eventRowLayout(canvasWidth: number): EventRowLayout {
+  if (canvasWidth < EVENTS_STACKED_BREAKPOINT_W) return 'stacked';
+  return canvasWidth < EVENTS_COMPACT_BREAKPOINT_W ? 'card' : 'row';
 }
 
 function resolveEffectiveFilter(

@@ -6,9 +6,11 @@ import { stationCountLabel } from '../../../model/factory/totals.ts';
 import { h_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { ICONS } from '../../../model/assets.ts';
 import { EMPTY_STRIP_H, STATION_ROW_H } from '../../../model/factory/layout.ts';
 import type { StationViewResult } from '../../../model/factory/station.ts';
 import type { FamilySummary } from '../../../model/family.ts';
+import { formatCountNoun } from '../../../model/format/grammar.ts';
 import { formatOldestPlacement } from '../../../model/format/station.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Factory, SelectionTarget, Station } from '../../../model/types.ts';
@@ -16,8 +18,9 @@ import { badge } from '../../../ui/badge.ts';
 import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
 import { emptyState } from '../../../ui/empty.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { ICON_SIZE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { FactoryViewHandlers } from '../types.ts';
 import { renderInlineCardGlyphs } from './inline-glyphs.ts';
 
@@ -170,11 +173,19 @@ function renderStationMetrics(props: StationRowProps, isUnavailable: boolean): N
         )
         .when(discrepancies > 0, (d) =>
           d.child(
-            div()
+            iconWord({
+              icon: ICONS.info,
+              word: String(discrepancies),
+              color: t.discrepancy,
+              size: ICON_SIZE.xs,
+              gap: SPACE.s2,
+            })
+              .flex_none()
               .text_size(TEXT_SIZE.tag)
               .font_semibold()
-              .text_color(t.discrepancy)
-              .child(`◆${discrepancies}`),
+              .tooltip(
+                `${formatCountNoun(discrepancies, 'board discrepancy', 'board discrepancies')}`,
+              ),
           ),
         )
         .child(

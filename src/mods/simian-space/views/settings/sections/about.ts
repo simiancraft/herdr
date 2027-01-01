@@ -19,7 +19,7 @@ import {
   type AboutTargetId,
   findAboutLinkByMemberId,
 } from '../../../model/about.ts';
-import { ART } from '../../../model/assets.ts';
+import { ART, ICONS } from '../../../model/assets.ts';
 import { alert } from '../../../ui/alert.ts';
 import { displayTitle } from '../../../ui/display-title.ts';
 import { applyKeyboardFocusMark } from '../../../ui/focus.ts';
@@ -31,7 +31,6 @@ import { CONTROL, HEADING_FONT, ICON_SIZE, SPACE, TEXT_SIZE } from '../../../ui/
 
 const ABOUT_PAGE_MAX_W = 620;
 const SHOW_DETAIL_MIN_W = 360;
-const EXTERNAL_ARROW = '↗';
 
 export interface SettingsAboutSectionProps {
   readonly scroll?: import('gpui-base').ScrollHandle | null | undefined;
@@ -167,7 +166,7 @@ function renderSignatureRow(
     .child(div().flex_1().min_w(SPACE.s0).truncate().child(siteText));
 
   if (launchAvailable) {
-    siteLine.child(EXTERNAL_ARROW);
+    siteLine.child(svg(ICONS.external).size(ICON_SIZE.sm).flex_none().text_color(t.textMuted));
   }
 
   const row = h_flex()
@@ -238,7 +237,7 @@ function renderLinkRow(
   }
 
   if (launchAvailable) {
-    row.child(EXTERNAL_ARROW);
+    row.child(svg(ICONS.external).size(ICON_SIZE.sm).flex_none().text_color(t.textMuted));
   }
 
   attachLinkBehavior(row, t, link, launchAvailable, props.onOpenLink);

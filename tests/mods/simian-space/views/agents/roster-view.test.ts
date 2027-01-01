@@ -23,6 +23,7 @@ import {
   lastCallArg,
   makeFakeContext,
   type RecordedNode,
+  signsOf,
 } from '../../kit-standin.ts';
 
 await installKitStandin();
@@ -504,7 +505,8 @@ test('"reverse" orders anew by what is there now', () => {
     collectText(root).filter(
       (text) => text.startsWith('Idle first') || text.startsWith('Working first'),
     ),
-  ).toEqual(['Idle first ↓']);
+  ).toEqual(['Idle first']);
+  expect(signsOf(root)).toContain('[chevron-down] Idle first');
 });
 
 test('the order is out of date until the next one, also when it would fit again', () => {

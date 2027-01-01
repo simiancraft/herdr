@@ -396,7 +396,7 @@ function appendRailStops(stops: FocusStop[], input: BuildFocusPathInput): void {
       );
     }
   }
-  if (showLowerCards && tab === 'factories') {
+  if (showLowerCards && tab === 'factories' && !input.compactMap) {
     const currentFactory = activeFactory(snapshot, index, factoryId);
     if (currentFactory !== null) {
       const hasOverview = showsFactoryOverview(snapshot, tab, null);

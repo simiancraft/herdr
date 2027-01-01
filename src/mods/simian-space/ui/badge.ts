@@ -43,11 +43,10 @@ export interface BadgeOptions {
   variant?: BadgeVariant | undefined;
   size?: BadgeSize | undefined;
   icon?: string | undefined;
-  glyph?: string | undefined;
+  /** A drawn mark before the label, for what `icon` cannot draw. */
+  leadingZone?: NativeElement | undefined;
   label?: string | undefined;
   secondaryLabel?: string | undefined;
-  trailingGlyph?: string | undefined;
-  trailingTone?: BadgeTone | undefined;
   trailingZone?: NativeElement | undefined;
   highlighted?: boolean | undefined;
   borderTone?: 'hairline' | 'tone' | 'strong' | undefined;
@@ -120,7 +119,7 @@ export function badge(t: UiTokens, options: BadgeOptions): NativeElement {
     }
   }
 
-  el = appendBadgeContent(el, t, options, resolved.text, tone, true);
+  el = appendBadgeContent(el, t, options, resolved.text, true);
   return applyKeyboardFocusMark(el, t, focused, 'button');
 }
 
@@ -203,12 +202,8 @@ function isFlatTag(
   const plain =
     spec.h === null &&
     !(opt.disabled === true || opt.dimmed === true || opt.focused === true) &&
-    (opt.icon ??
-      opt.glyph ??
-      opt.secondaryLabel ??
-      opt.trailingGlyph ??
-      opt.trailingZone ??
-      opt.onClick) === undefined;
+    (opt.icon ?? opt.leadingZone ?? opt.secondaryLabel ?? opt.trailingZone ?? opt.onClick) ===
+      undefined;
   return (
     plain &&
     (variant === 'outline' ||
@@ -309,7 +304,7 @@ function renderChipBadge(
     }
   }
 
-  el = appendBadgeContent(el, t, options, color, options.tone ?? 'neutral', false);
+  el = appendBadgeContent(el, t, options, color, false);
   return applyKeyboardFocusMark(el, t, options.focused === true, 'button');
 }
 
@@ -318,14 +313,13 @@ function appendBadgeContent(
   t: UiTokens,
   options: BadgeOptions,
   textColor: Color,
-  fallbackTone: BadgeTone,
   allowSecondary: boolean,
 ): NativeElement {
   let next = el;
   if (options.icon !== undefined) {
     next = next.child(svg(options.icon).size(ICON_SIZE.sm).flex_none().text_color(textColor));
   }
-  if (options.glyph !== undefined) next = next.child(options.glyph);
+  if (options.leadingZone !== undefined) next = next.child(options.leadingZone);
   if (options.label !== undefined) {
     const sec = allowSecondary ? options.secondaryLabel : undefined;
     next = next.child(
@@ -337,14 +331,6 @@ function appendBadgeContent(
             .child(
               div().text_size(TEXT_SIZE.micro).font_medium().text_color(t.textMuted).child(sec),
             ),
-    );
-  }
-  if (options.trailingGlyph !== undefined) {
-    const trailingTone = options.trailingTone ?? fallbackTone;
-    const trailingColor =
-      options.disabled === true ? t.textDim : BADGE_TONE_PALETTE[trailingTone](t).text;
-    next = next.child(
-      div().text_size(TEXT_SIZE.micro).text_color(trailingColor).child(options.trailingGlyph),
     );
   }
   if (options.trailingZone !== undefined) next = next.child(options.trailingZone);

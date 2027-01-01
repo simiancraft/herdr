@@ -31,50 +31,68 @@ describe('card formatters', () => {
         {
           number: 101,
           itemType: 'issue',
+          kind: 'fix',
           title: 'Decision: retention policy for event bodies #1',
         },
         '#101',
       ),
-    ).toBe('#101 · Decision: retention policy for event bodies #1');
+    ).toBe('#101 · Decision: retention policy for event bodies #1 (Fix)');
 
     // Ambiguous repository-qualified reference
     expect(
       formatCardRowTooltip(
-        { number: 42, itemType: 'pull-request', title: 'Clarify token refresh policy' },
+        {
+          number: 42,
+          itemType: 'pull-request',
+          kind: 'fix',
+          title: 'Clarify token refresh policy',
+        },
         'example-org/api#42',
       ),
-    ).toBe('example-org/api#42 · Clarify token refresh policy');
+    ).toBe('example-org/api#42 · Clarify token refresh policy (Fix)');
 
     // Draft without 'Draft' prefix keeps ref; draft/redacted with matching prefix omits duplicate
     expect(
       formatCardRowTooltip(
-        { number: null, itemType: 'draft', title: 'Decide rollout order' },
+        { number: null, itemType: 'draft', kind: 'fix', title: 'Decide rollout order' },
         'Draft',
       ),
-    ).toBe('Draft · Decide rollout order');
+    ).toBe('Draft · Decide rollout order (Fix)');
     expect(
       formatCardRowTooltip(
-        { number: null, itemType: 'draft', title: 'Draft: rollout order' },
+        { number: null, itemType: 'draft', kind: 'fix', title: 'Draft: rollout order' },
         'Draft',
       ),
-    ).toBe('Draft: rollout order');
+    ).toBe('Draft: rollout order (Fix)');
     expect(
       formatCardRowTooltip(
-        { number: null, itemType: 'redacted', title: 'Not visible to this account' },
+        { number: null, itemType: 'redacted', kind: 'fix', title: 'Not visible to this account' },
         'Not visible',
       ),
-    ).toBe('Not visible to this account');
+    ).toBe('Not visible to this account (Fix)');
 
     // Unnumbered issue and blank edges
     expect(
       formatCardRowTooltip(
-        { number: null, itemType: 'issue', title: 'Track migration' },
+        { number: null, itemType: 'issue', kind: 'fix', title: 'Track migration' },
         'Unnumbered',
       ),
-    ).toBe('Unnumbered · Track migration');
-    expect(formatCardRowTooltip({ number: 7, itemType: 'issue', title: '   ' }, '#7')).toBe('#7');
-    expect(formatCardRowTooltip({ number: 7, itemType: 'issue', title: 'Only title' }, '  ')).toBe(
-      'Only title',
+    ).toBe('Unnumbered · Track migration (Fix)');
+    expect(
+      formatCardRowTooltip({ number: 7, itemType: 'issue', kind: 'fix', title: '   ' }, '#7'),
+    ).toBe('#7 (Fix)');
+    expect(
+      formatCardRowTooltip(
+        { number: 7, itemType: 'issue', kind: 'fix', title: 'Only title' },
+        '  ',
+      ),
+    ).toBe('Only title (Fix)');
+
+    // The mark of a card carries no words, so its tooltip names the kind, and then the flag.
+    const unknown = { number: 9, itemType: 'issue', kind: 'unknown', title: 'Old card' } as const;
+    expect(formatCardRowTooltip(unknown, '#9')).toBe('#9 · Old card (Kind unknown)');
+    expect(formatCardRowTooltip(unknown, '#9', 'needs a decision')).toBe(
+      '#9 · Old card (Kind unknown · needs a decision)',
     );
   });
 

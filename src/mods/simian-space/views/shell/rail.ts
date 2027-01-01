@@ -45,7 +45,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   const coldStartSystem =
     tab === 'universe' && scale === 'all' ? resolveColdStartSystem(snapshot) : null;
   const showLowerCards = !(narrowWindow && props.inspectorOpen);
-  if (props.compactMap && (tab === 'universe' || tab === 'tree')) {
+  if (props.compactMap) {
     const items = NAV_ITEMS.map((item) =>
       button(t, {
         id: `nav-${item.id}`,
@@ -58,7 +58,8 @@ export function renderLeftRail(props: ShellProps): NativeElement {
         onClick: (cx) => handlers.onSelectTab(item.id, cx),
       }).accessibility_label(item.label),
     );
-    items.push(separator(t));
+    const isMap = tab === 'universe' || tab === 'tree';
+    if (isMap) items.push(separator(t));
     if (coldStartSystem)
       items.push(
         button(t, {
@@ -71,7 +72,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
           onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx),
         }),
       );
-    if (showLowerCards && (snapshot.registered || snapshot.factories.length === 0)) {
+    if (isMap && showLowerCards && (snapshot.registered || snapshot.factories.length === 0)) {
       const home = factoryHome(snapshot, nowMs);
       items.push(
         button(t, {

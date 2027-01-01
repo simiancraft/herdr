@@ -174,6 +174,13 @@ describe('ui/layout budget and sky cover', () => {
       expect(computeCanvasBudget(700, 820, open, INSPECTOR_W, false).railWidth).toBe(RAIL_NARROW_W);
     }
   });
+  test('the rail folds to its marks on every page where the full one leaves less than 320 px', () => {
+    const budget = (width: number) => computeCanvasBudget(width, 800, false, INSPECTOR_W, false);
+    expect(budget(516)).toMatchObject({ railWidth: RAIL_NARROW_W, canvasWidth: 320 });
+    expect(budget(515)).toMatchObject({ railWidth: 52, canvasWidth: 463 });
+    // The width a page is told is the width it gets.
+    expect(budget(360)).toMatchObject({ railWidth: 52, canvasWidth: 308 });
+  });
   test('the header loses names first in a short window, then every spare place', () => {
     const room = (width: number) => computeCanvasBudget(width, 800, false, INSPECTOR_W).headerRoom;
     expect([338, 559, 560, 699, 700, 1199, 1200].map(room)).toEqual([

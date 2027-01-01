@@ -5,7 +5,7 @@
  * - Unavailable vs Empty station text and faint hairline outline on empty chips
  * - Board-only header total and hover tooltip
  * - Pause banner rendered above the diagram while keeping recorded station placements
- * - All six glyph shapes (`◆●▲⬡▤○`) and flagged/discrepancy card color precedence
+ * - A mark for each of the six kinds, and flagged/discrepancy card color precedence
  * - `"Placed"` wording (never `"waiting since"`) across station queue, card, and decisions views
  */
 
@@ -37,6 +37,7 @@ import {
   lastCallArg,
   makeFakeInputState,
   type RecordedNode,
+  signsOf,
 } from '../../kit-standin.ts';
 
 await installKitStandin();
@@ -44,6 +45,14 @@ await installKitStandin();
 const { div } = await import('gpui-kit');
 
 const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/tokens.ts');
+/** The color of the kind: of its drawing, or of the ring where the kind is unknown. */
+const markColor = (slot: RecordedNode): unknown => {
+  const mark = slot.childNodes[0] as RecordedNode;
+  return mark.kind === 'svg'
+    ? lastCallArg(mark, 'text_color')
+    : lastCallArg(mark.childNodes[0] as RecordedNode, 'border_color');
+};
+
 const { renderFactoryCanvas } = await importMod<{
   renderFactoryCanvas: (props: Record<string, unknown>) => RecordedNode;
 }>('views/factory/index.ts');
@@ -383,6 +392,33 @@ describe('Factory canvas behavioral tests', () => {
     expect(pausedFac.stations.find((s) => s.id === 'A1')?.cardIds).toEqual(['PVTI_p']);
   });
 
+  test('a station counts its board discrepancies beside the info sign, and a tooltip names them', () => {
+    const snapshot = buildDemoSnapshot(NOW);
+    const [factory] = snapshot.factories;
+    const root = renderFactoryCanvas({
+      t: uiTokens(),
+      loadState: { kind: 'ready', current: { factory, fetchedAtMs: NOW } },
+      configNotice: null,
+      cacheNotice: null,
+      index: indexSnapshot(snapshot),
+      selection: { kind: 'none' },
+      collapsedPhases: new Set(),
+      focusedPhaseId: null,
+      narrowBranch: 'delivery',
+      family: null,
+      canvasWidth: 1368,
+      canvasHeight: 900,
+      nowMs: NOW,
+      handlers: NOOP_FACTORY_HANDLERS,
+    });
+    const [count, ...more] = findNodes(root, (n) => n.tooltipText === '2 board discrepancies');
+    expect(more).toEqual([]);
+    expect(signsOf(count as RecordedNode)).toBe('[info] 2');
+    expect(lastCallArg(count?.childNodes[0] as RecordedNode, 'text_color')).toBe(
+      uiTokens().discrepancy,
+    );
+  });
+
   test('a score above the stations brings the link to unclassified cards into the header', () => {
     const snapshot = buildDemoSnapshot(NOW);
     const [factory] = snapshot.factories;
@@ -414,15 +450,15 @@ describe('Factory canvas behavioral tests', () => {
     expect(linked(fits + 400, div())).toBe(false);
   });
 
-  test('renders all six glyph shapes (◆●▲⬡▤○) and enforces discrepancy > flag > family > kind color precedence', () => {
+  test('draws a mark for each of the six kinds and enforces discrepancy > flag > family > kind color precedence', () => {
     const t = uiTokens();
     const kinds: [IssueKind, string, string][] = [
-      ['feature', '◆', t.link as string],
-      ['fix', '●', t.working as string],
-      ['test', '▲', t.done as string],
-      ['refactor', '⬡', t.kindRefactor as string],
-      ['docs', '▤', t.textMuted as string],
-      ['unknown', '○', t.textDim as string],
+      ['feature', '[kind-feature]', t.link as string],
+      ['fix', '[kind-fix]', t.working as string],
+      ['test', '[kind-test]', t.done as string],
+      ['refactor', '[kind-refactor]', t.kindRefactor as string],
+      ['docs', '[kind-docs]', t.textMuted as string],
+      ['unknown', '', t.textDim as string],
     ];
     const kindCards = kinds.map(([kind], i) => makeCard(`c-${kind}`, i + 1, kind));
     const kindRoot = renderInlineCardGlyphs(t, 'fac-1', 'A1', kindCards, 0, {
@@ -430,11 +466,11 @@ describe('Factory canvas behavioral tests', () => {
       familyCardIds: null,
       onSelectIssue: () => {},
     });
-    for (const [kind, glyph, expectedColor] of kinds) {
+    for (const [kind, sign, expectedColor] of kinds) {
       const node = findById(kindRoot, `fg-c-${kind}`) as RecordedNode;
       expect(node, kind).not.toBeNull();
-      expect(collectText(node)).toEqual([glyph]);
-      expect(lastCallArg(node, 'text_color'), kind).toBe(expectedColor);
+      expect(signsOf(node)).toBe(sign);
+      expect(markColor(node), kind).toBe(expectedColor);
     }
 
     // Color precedence when ALL signals are present: discrepancy > flag > family > kind
@@ -457,21 +493,13 @@ describe('Factory canvas behavioral tests', () => {
         onSelectIssue: () => {},
       },
     );
-    expect(lastCallArg(findById(precRoot, 'fg-c-disc') as RecordedNode, 'text_color')).toBe(
-      t.discrepancy,
-    );
-    expect(lastCallArg(findById(precRoot, 'fg-c-flag') as RecordedNode, 'text_color')).toBe(
-      t.cardFlag,
-    );
+    expect(markColor(findById(precRoot, 'fg-c-disc') as RecordedNode)).toBe(t.discrepancy);
+    expect(markColor(findById(precRoot, 'fg-c-flag') as RecordedNode)).toBe(t.cardFlag);
     expect(lastCallArg(findById(precRoot, 'fg-c-flag') as RecordedNode, 'border_color')).toBe(
       t.cyan,
     );
-    expect(lastCallArg(findById(precRoot, 'fg-c-fam') as RecordedNode, 'text_color')).toBe(
-      t.familyHighlight,
-    );
-    expect(lastCallArg(findById(precRoot, 'fg-c-plain') as RecordedNode, 'text_color')).toBe(
-      t.link,
-    );
+    expect(markColor(findById(precRoot, 'fg-c-fam') as RecordedNode)).toBe(t.familyHighlight);
+    expect(markColor(findById(precRoot, 'fg-c-plain') as RecordedNode)).toBe(t.link);
   });
 
   test('uses "Placed" wording (never "waiting since") across station queue, card inspector, and decisions inspector', () => {

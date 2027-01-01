@@ -3118,10 +3118,10 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
 
     // Family banner singular/plural child count and qualified parent ref
     expect(formatFamilyBannerText(famB, factory.repository, fi?.ambiguousNumbers)).toBe(
-      `⑂ Family filter · Parent ${repoB}#7 (1 child highlighted; unrelated work dimmed)`,
+      `Family filter · Parent ${repoB}#7 (1 child highlighted; unrelated work dimmed)`,
     );
     expect(formatFamilyBannerText(famA, factory.repository, fi?.ambiguousNumbers)).toBe(
-      `⑂ Family filter · Parent ${repoA}#7 (2 children highlighted; unrelated work dimmed)`,
+      `Family filter · Parent ${repoA}#7 (2 children highlighted; unrelated work dimmed)`,
     );
     expect(
       formatFamilyBannerText(
@@ -3129,7 +3129,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         repoA,
         new Set<number>(),
       ),
-    ).toBe('⑂ Family filter · Parent #7 (0 children highlighted; unrelated work dimmed)');
+    ).toBe('Family filter · Parent #7 (0 children highlighted; unrelated work dimmed)');
 
     // Single-repo board has empty ambiguousNumbers and keeps compact '#N' labels
     const singleRepoFactory = buildFactorySnapshot(
@@ -3573,10 +3573,10 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
 
     const family = { familyKey: 'example/repo-a#7', childIssueIds: ['c1'] };
     expect(formatFamilyBannerText(family, 'example/repo-b', undefined, true)).toBe(
-      '⑂ Parent example/repo-a#7 · 1 child',
+      'Parent example/repo-a#7 · 1 child',
     );
     expect(formatFamilyBannerText(family, 'example/repo-a', undefined, true)).toBe(
-      '⑂ Parent #7 · 1 child',
+      'Parent #7 · 1 child',
     );
     expect(
       formatFamilyBannerText(
@@ -3585,9 +3585,9 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         undefined,
         true,
       ),
-    ).toBe('⑂ Parent #7 · 2 children');
+    ).toBe('Parent #7 · 2 children');
     expect(formatFamilyBannerText(family, 'example/repo-b', undefined, false)).toBe(
-      '⑂ Family filter · Parent example/repo-a#7 (1 child highlighted; unrelated work dimmed)',
+      'Family filter · Parent example/repo-a#7 (1 child highlighted; unrelated work dimmed)',
     );
   });
 
@@ -3830,7 +3830,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       tooltip: '4 active · 12 Done',
       familyChildCount: 6,
       hasFamilyParent: false,
-      familyBadge: '⑂ 6',
+      familyBadge: '6',
     });
     // Carving holds the parent separately (never counted as a child)
     expect(summary.carving).toEqual({
@@ -3838,14 +3838,14 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       label: 'Carving (1)',
       familyChildCount: 0,
       hasFamilyParent: true,
-      familyBadge: '⑂ parent',
+      familyBadge: 'parent',
     });
     // Decisions has zero family matches -> null badge
     expect(summary.decisions.familyChildCount).toBe(0);
     expect(summary.decisions.hasFamilyParent).toBe(false);
     expect(summary.decisions.familyBadge).toBeNull();
 
-    // Parent + child in the same branch renders '⑂ parent + N'
+    // Parent + child in the same branch renders 'parent + N'
     const sameBranchPage = wrapOrgPage(
       ['📏 Inbox'],
       [
@@ -3885,7 +3885,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     const sameSummary = summarizeNarrowBranches(sameBranchFactory, sameFamily);
     expect(sameSummary.delivery.hasFamilyParent).toBe(true);
     expect(sameSummary.delivery.familyChildCount).toBe(2);
-    expect(sameSummary.delivery.familyBadge).toBe('⑂ parent + 2');
+    expect(sameSummary.delivery.familyBadge).toBe('parent + 2');
   });
 
   test('ordinary Todo / In Progress / Done board gives unknown roles, 0 discrepancies, and reports board-only card count', () => {

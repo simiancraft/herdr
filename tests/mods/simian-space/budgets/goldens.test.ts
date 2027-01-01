@@ -159,11 +159,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',
-    '5a5726a069fd9eeafd42d51a072cea9e316db74bdf9aa510ee4abecb52bd173f',
+    '7ed584b376b816263f1a9f5aa6af6e0f1808ff7245d124901aeb482a9e0da05f',
   ],
   [
     'Narrow stacked Factory canvas (415 cards, 674px)',
-    'f3307431254d2bbea249d384ee5affe80c6033fac6c8360faa034d3786e5a37a',
+    '0937bcbbecc848f5c3721978ed72326fb7d86baeec2cdeb8eb52e8279c9bb156',
   ],
   ['Shell action notice bar', 'ab281577ca3da37a30391007d8074e7da7164b8c5178e739ef4232ec8b5a4598'],
   [
@@ -176,23 +176,23 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Settings About page (650x535)',
-    '7f23cc2fb906df3541548f65d11dff188509c7419d517a6d6b7b3df4bffe3ce2',
+    '93135a55ddda465c7fa75f324b3a7ada5d60e26831ff6fa1044d491b70b2df97',
   ],
   [
     'Settings About page (1280x800)',
-    'b0c7036faee5c771862b43565012e5de647ee178e76fcc47caa7b8d23d0f453b',
+    '84aafc84d96dadf0754d8c443ba1d33d5ae7539f5c8f80473a23a0f7e88287f7',
   ],
   [
     'Left rail Factory card (wide)',
-    '6d60875402fd7fbdb40472a0a76e98ae0ec0ae737e47f5eea1d38a943f1fe451',
+    'a947a6c6b423ae4399d6c3194c2646c9587cbebfbc2984c56d975375a50f705b',
   ],
   [
     'Station inspector lane (172 cards)',
-    '020915ac054e8a69e457f0f2d75bde79e733e113e28411d18fc52ae335e05bff',
+    '839a8b78669c29c5c8ac106e13e756498df101e0e17dee7bf98fa355ee9a8437',
   ],
   [
     'Station inspector lane with missing metrics (172 cards)',
-    '99046050fb756ab035bc74a7c6a9d898dfe36f133602e94bc71e8127b8b3dfec',
+    '34a330cfad6338b457ac84f20dc84d21447c83923b4fcbb26942660dd3addd99',
   ],
   [
     'Needs you inspector (30 queued requests)',
@@ -220,11 +220,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Card inspector (Demo issue card)',
-    'c09c4db343e320717dd5395cbe4c55de1fe7b46e1303cffe622975c5f71ae364',
+    '5d6777e6fecbad644b787369ad8f6f71a9e8b7734b5e86034983e55373bf2806',
   ],
   [
     'Card inspector (card with parent link and blocker row)',
-    'f1b376ee521ff93fe52c7b3b55fc8681f64e6ea73a7634a91d15edb2efb7066c',
+    '6de74b79ba6096080471b7263b912a2d08fb2b6ca44b1deba3597cc8c2f5ec1c',
   ],
   [
     'Decisions inspector (Demo factory decisions)',
@@ -252,11 +252,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Events tab wide (1280px, 50 rows)',
-    'ed28f0bdada5149001e15dd8dee00dae81d5b58723b3a3fce2eeb881e3225667',
+    'ce57eb71d7fd893a9cd982daa81613bbdc4bcf3a944f7a7ae9cd854f9bb011d5',
   ],
   [
     'Events tab compact (650px, 50 rows)',
-    '7dab1ee6898edc73adf8e9a7f7183867925c654a86cf389f16d76a757bb7f887',
+    '6db5f0f219f4880ddb89165fc699e6df81ce2ed60ca6e79fa1c602e4cfc984f5',
   ],
   [
     'Activity wide (1100px, 45 agents, 14 days)',

@@ -125,19 +125,25 @@ export const FACTORY_KIND_ORDER: readonly IssueKind[] = [
 ];
 
 interface IssueKindPresentation {
-  readonly glyph: string;
+  /** `null` where the kind is unknown: it has no drawing of its own. */
+  readonly icon: string | null;
   readonly label: string;
   readonly tone: SemanticTone;
 }
 
 export const ISSUE_KIND_PRESENTATION: Record<IssueKind, IssueKindPresentation> = {
-  feature: { glyph: '◆', label: 'Feature', tone: 'link' },
-  fix: { glyph: '●', label: 'Fix', tone: 'working' },
-  test: { glyph: '▲', label: 'Test', tone: 'done' },
-  refactor: { glyph: '⬡', label: 'Refactor', tone: 'kindRefactor' },
-  docs: { glyph: '▤', label: 'Docs', tone: 'muted' },
-  unknown: { glyph: '○', label: 'Unknown', tone: 'dim' },
+  feature: { icon: ICONS.kindFeature, label: 'Feature', tone: 'link' },
+  fix: { icon: ICONS.kindFix, label: 'Fix', tone: 'working' },
+  test: { icon: ICONS.kindTest, label: 'Test', tone: 'done' },
+  refactor: { icon: ICONS.kindRefactor, label: 'Refactor', tone: 'kindRefactor' },
+  docs: { icon: ICONS.kindDocs, label: 'Docs', tone: 'muted' },
+  unknown: { icon: null, label: 'Unknown', tone: 'dim' },
 };
+
+/** The kind as a tooltip says it, where no label "Kind" stands before it. */
+export function issueKindWords(kind: IssueKind): string {
+  return kind === 'unknown' ? 'Kind unknown' : ISSUE_KIND_PRESENTATION[kind].label;
+}
 
 /** Single source of truth for inline factory card semantic tone (shared by station cards and legend). */
 export function factoryCardTone(

@@ -3,6 +3,7 @@ import { div } from 'gpui-kit';
 import { renderCheckbox } from '../../../../../lib/simian-herdr-ui/components/checkbox/checkbox.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { ICONS } from '../../../model/assets.ts';
 import type { IssueReading } from '../../../model/factory/issue.ts';
 import { ISSUE_PREVIEW, issueBlocks, issueSpans } from '../../../model/factory/issue-blocks.ts';
 import { button } from '../../../ui/button.ts';
@@ -68,7 +69,8 @@ export function issueText(props: InspectorProps, reading: IssueReading, key: str
           ? button(t, {
               id: next(),
               variant: 'link',
-              label: `↗ ${span.text}`,
+              icon: ICONS.external,
+              label: span.text,
               tooltip: url,
               onClick: (cx) => props.handlers.onOpenExternalUrl(url, cx),
             }).whitespace_normal()

@@ -1,10 +1,10 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
 import { onPressClick, stopEvent } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { chevron } from './chevron.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
-import { OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
+import { OPACITY, RULE, SPACE } from './tokens.ts';
 
 export type AccordionTone = 'neutral' | 'muted' | 'cyan' | 'amber' | 'gold' | 'violet';
 export type AccordionSurface = 'dense' | 'panel' | 'card' | 'transparent';
@@ -108,13 +108,7 @@ export function accordion(t: UiTokens, options: AccordionOptions): NativeElement
 
   const leading = h_flex().items_center().gap(SPACE.s6).min_w(SPACE.s0);
   if (indicator === 'chevron') {
-    leading.child(
-      div()
-        .flex_none()
-        .text_size(TEXT_SIZE.caption)
-        .text_color(t.textDim)
-        .child(ACCORDION_CHEVRON[options.expanded ? 'expanded' : 'collapsed']),
-    );
+    leading.child(chevron(options.expanded ? 'down' : 'right', t.textDim));
   }
   leading.child(options.headerZone);
   header = header.child(leading);
@@ -148,8 +142,6 @@ export function accordion(t: UiTokens, options: AccordionOptions): NativeElement
   return root;
 }
 
-type ExpandState = 'expanded' | 'collapsed';
-
 const ACCORDION_TONE_BORDER: Record<AccordionTone, (t: UiTokens) => Color> = {
   neutral: (t) => t.borderStrong,
   muted: (t) => t.hairline,
@@ -164,9 +156,4 @@ const ACCORDION_SURFACE_BG: Record<AccordionSurface, (t: UiTokens) => Color> = {
   panel: (t) => t.panelBg,
   card: (t) => t.cardBg,
   transparent: (t) => t.transparent,
-};
-
-const ACCORDION_CHEVRON: Record<ExpandState, string> = {
-  expanded: '▾',
-  collapsed: '▸',
 };

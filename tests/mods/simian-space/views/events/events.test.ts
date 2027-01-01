@@ -47,7 +47,6 @@ const { renderEventsTab } = await importMod<{
       onFilterEventKind: (kind: EventFilter, cx: unknown) => void;
     };
     canvasWidth: number;
-    canvasHeight: number;
   }) => RecordedNode;
 }>('views/events/index.ts');
 
@@ -157,7 +156,6 @@ describe('views/events', () => {
         onFilterEventKind: (kind) => clicked.push(kind),
       },
       canvasWidth: 1200,
-      canvasHeight: 760,
     });
 
     for (const filter of presentation.filters) {
@@ -197,7 +195,6 @@ describe('views/events', () => {
       nowMs: NOW,
       handlers: { onSelectEvent: () => {}, onFilterEventKind: () => {} },
       canvasWidth: 1200,
-      canvasHeight: 760,
     });
     expect(
       lastCallArg(findById(fallbackRoot, 'ev-filter-all') as RecordedNode, 'border_color'),
@@ -223,7 +220,6 @@ describe('views/events', () => {
       nowMs: NOW,
       handlers: { onSelectEvent: () => {}, onFilterEventKind: () => {} },
       canvasWidth: 1200,
-      canvasHeight: 760,
     });
     expect(findById(filteredEmpty, 'events-list')).toBeNull();
     expect(collectText(filteredEmpty)).toContain(presentation.emptyListText);
@@ -249,7 +245,6 @@ describe('views/events', () => {
       nowMs: NOW,
       handlers: { onSelectEvent: () => {}, onFilterEventKind: () => {} },
       canvasWidth: 1200,
-      canvasHeight: 760,
     });
     expect(findById(emptyRoot, 'events-list')).toBeNull();
     expect(collectText(emptyRoot)).toContain(presentation.emptyListText);
@@ -288,7 +283,6 @@ describe('views/events', () => {
       nowMs: NOW,
       handlers,
       canvasWidth: 899,
-      canvasHeight: 720,
     });
 
     const localTerm = findById(compactRoot, 'ev-term-live-ev-planet:t10');
@@ -312,7 +306,6 @@ describe('views/events', () => {
       nowMs: NOW,
       handlers,
       canvasWidth: 900,
-      canvasHeight: 720,
     });
 
     expect(findById(wideRoot, 'ev-term-live-ev-planet:t10')).toBeNull();
@@ -346,7 +339,6 @@ describe('views/events', () => {
         onFilterEventKind: () => {},
       },
       canvasWidth: 1200,
-      canvasHeight: 760,
     });
 
     const selectedRow = findById(root, `ev-row-${firstEvent.id}`);
@@ -386,7 +378,6 @@ describe('views/events', () => {
       nowMs: NOW,
       handlers: { onSelectEvent: () => {}, onFilterEventKind: () => {} },
       canvasWidth: 1280,
-      canvasHeight: 800,
     });
 
     const rows = findNodes(root, (n) => Boolean(n.idName?.startsWith('ev-row-')));
@@ -476,7 +467,6 @@ describe('views/events', () => {
         nowMs: NOW,
         handlers,
         canvasWidth,
-        canvasHeight: 760,
       });
 
       const currentRow = findById(root, 'ev-row-live-ev-planet:node-b/t22') as RecordedNode;

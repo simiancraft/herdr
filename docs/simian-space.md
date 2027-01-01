@@ -114,7 +114,7 @@ With the map focused outside a text field, use **1 to 6** for Universe, Tree, Fa
 
 Cyan identifies the selection. On moons, direct moon chips, and zoomed planets, the cyan rim sits outside the status border. A blocked moon keeps its disc with the triangle. A failed moon keeps its disc with the cross even if one of its helpers needs input. Its tooltip and direct moon chip give both facts, for example **Failed · 1 helper needs you**. The planet’s count with the triangle still includes that request. A selected card keeps its flag color inside the cyan border, including in the Unclassified tray. Gold marks family membership.
 
-In the Factory, the glyph shape identifies the card kind. Its color can also flag a condition derived from the board. A discrepancy takes precedence over the station role. Otherwise a decision station marks its cards as needing a decision, and a dead-letter queue marks its cards as dead letters. Hover the glyph to read the reason. These marks do not indicate GitHub priority or change where a card is counted.
+In the Factory, the drawing of a glyph identifies the card kind. Its color can also flag a condition derived from the board. A discrepancy takes precedence over the station role. Otherwise a decision station marks its cards as needing a decision, and a dead-letter queue marks its cards as dead letters. Hover the glyph to read the reason. These marks do not indicate GitHub priority or change where a card is counted.
 
 | Token | Signal | Visual cue |
 | --- | --- | --- |
@@ -122,7 +122,7 @@ In the Factory, the glyph shape identifies the card kind. Its color can also fla
 | `attention` | A planet or moon needs input | Theme blocked color, warning triangle, and Needs you |
 | `decision` | Board decision | Apricot factory icon and matching counts in the rail and header |
 | `cardFlag` | Card needs a decision or is in a dead-letter queue | Rose glyph with the reason in its tooltip |
-| `discrepancy` | Tracker state conflicts with board placement | Lilac glyph, diamond beside the station count, and an explanation in the inspector |
+| `discrepancy` | Tracker state conflicts with board placement | Lilac glyph, the info sign beside the station count, and an explanation in the inspector |
 | `paused` | Confirmed workflow pause | Gray pause bars |
 | `eventInspection` | Reading an event | Periwinkle clock and timestamp |
 | `family` | Related cards | Gold bracket |
@@ -349,7 +349,7 @@ The wheel over an exit moves the paged list one row. In a very short window, scr
 ### From one glyph to GitHub
 
 1. **Station.** Read the name, total, and card glyphs. Show the oldest known placement beside the card count in the inspector and on station hover. Hover over the subtitle for the board name. A missing station reads **Unavailable on board**. If none of its cards has a placement time, show **Oldest placement unknown**. Omit the age for empty stations. A timestamp on the status field records its last update. Rewriting the same value can reset that time. Small queues show one glyph per issue. Large queues use a bounded sample and an explicit remainder, for example 7 visible and +33. A collapsed phase counts each issue once.
-2. **Glyph.** Shape gives the kind and color flags a workflow condition. Use ◆ for features, ● for fixes, ▲ for tests, ⬡ for refactors, ▤ for docs, and ○ for unknown kinds. The ⑂ beside a kind marks a parent in the diagram, station queue, and Unclassified tray. It adds no card to the count.
+2. **Glyph.** The drawing gives the kind and its color flags a workflow condition: a sprout for features, a wrench for fixes, a flask for tests, two arrows for refactors, a page for docs, and an empty ring for unknown kinds. The tooltip names the kind. The branch sign beside a kind marks a parent in the diagram, station queue, and Unclassified tray. It adds no card to the count.
 3. **Select a station.** Open a translucent, searchable list of cards. Each row shows a kind icon, a title, and any known reference and wait reason. Hover anywhere on the row or its diagram glyph for the same reference and full title. Show the draft or redacted label only once and reveal no hidden details. Show the filtered and total counts. Preserve the complete list even when the diagram samples it.
 4. **Select an issue.** Read the recorded station, tracker state, links, and any available assignment or pull request details. The inspector shows the current snapshot only. Use **Show family** to trace children and **GitHub** to open the live item. Keep **Locate agent** disabled without an assignment link. Back restores the station and row. While the search field owns focus, typing a number must never change views.
 5. **Show family.** Highlight related glyphs across stations. On narrow layouts, give each matching branch a gold badge. Count the parent separately from its children. Keep station totals visible. In a mixed queue, dim unrelated rows. When no visible card matches, say **0 family matches**, dim only the marks, and keep titles readable. Blocking dependencies stay separate from family links.

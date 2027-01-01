@@ -4,23 +4,30 @@ import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/toke
 
 /** Contextual Factory left-rail card: board selector list, live board metrics, and card glyph key. */
 
-import { v_flex } from 'gpui-base';
+import { h_flex, v_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { kindMark } from '../../../marks/kind-mark.ts';
+import { ICONS } from '../../../model/assets.ts';
 import { factoryActivity } from '../../../model/factory/activity.ts';
 import { activityChartOptions } from '../../../model/factory/activity-chart.ts';
 import type { ResolvedFactoryLook } from '../../../model/factory/looks.ts';
 import { formatCountNoun, formatUnavailableLine } from '../../../model/format/grammar.ts';
 import { formatAgeAgo, formatFactoryRefreshAge } from '../../../model/format/time.ts';
-import { LINE_STATE_PRESENTATION } from '../../../model/presentation.ts';
+import {
+  FACTORY_KIND_ORDER,
+  ISSUE_KIND_PRESENTATION,
+  LINE_STATE_PRESENTATION,
+} from '../../../model/presentation.ts';
 import type { Factory } from '../../../model/types.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import { labelValue } from '../../../ui/label-value.ts';
 import { listItem } from '../../../ui/list-item.ts';
 import { panel } from '../../../ui/panel.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
 import { tailLine } from '../../../ui/text.ts';
-import { RULE, SPACE, TEXT_SIZE, toneColor, type UiTokens } from '../../../ui/tokens.ts';
+import { ICON_SIZE, RULE, SPACE, TEXT_SIZE, toneColor, type UiTokens } from '../../../ui/tokens.ts';
 import type { ShellHandlers } from '../types.ts';
 
 /** Renders the Factory scope rail card combining board switcher, metrics, and glyph key. */
@@ -208,14 +215,24 @@ function renderFactoryMetricsList(
     );
 }
 
-/** Renders the two-line legend of Factory card kind and parent-branch glyphs. */
+/** Says what the marks of the cards mean: their kinds, and the parent of a family. */
 function renderFactoryGlyphKey(t: UiTokens): NativeElement {
-  return v_flex()
-    .gap(SPACE.s3)
+  return h_flex()
+    .flex_wrap()
+    .items_center()
+    .gap(SPACE.s8)
     .text_size(TEXT_SIZE.compact)
     .text_color(t.textDim)
-    .child('◆ feat · ● fix · ▲ test')
-    .child('⬡ refactor · ▤ docs · ○ unknown · ⑂ parent');
+    .children(
+      FACTORY_KIND_ORDER.map((kind) =>
+        h_flex()
+          .items_center()
+          .gap(SPACE.s4)
+          .child(kindMark(kind, t.textDim, ICON_SIZE.xs))
+          .child(ISSUE_KIND_PRESENTATION[kind].label.toLowerCase()),
+      ),
+    )
+    .child(iconWord({ icon: ICONS.branch, word: 'parent', color: t.textDim, size: ICON_SIZE.xs }));
 }
 
 // At 196 px the rail fits the minimum plot with one layer of horizontal padding.

@@ -8,6 +8,7 @@ import { overviewDifference } from '../../../model/factory/activity.ts';
 import { v_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { ICONS } from '../../../model/assets.ts';
 import { PHASE_HEADER_H, partitionPhaseStations } from '../../../model/factory/layout.ts';
 import type { StationViewResult } from '../../../model/factory/station.ts';
 import { stationView } from '../../../model/factory/station.ts';
@@ -261,6 +262,7 @@ function buildPhaseTrailingZones(
         tone: 'gold',
         variant: 'subtle',
         size: 'tag',
+        icon: ICONS.branch,
         label: familyBadgeText,
       }),
     );

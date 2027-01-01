@@ -29,6 +29,7 @@ import type { Card, Factory, Station } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { card as cardPrimitive } from '../../../ui/card.ts';
 import { emptyState } from '../../../ui/empty.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import { labelValue } from '../../../ui/label-value.ts';
 import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
@@ -150,7 +151,7 @@ function renderCardDiscrepancyBanner(props: InspectorProps, discrepancy: string)
         .text_size(TEXT_SIZE.caption)
         .font_semibold()
         .text_color(t.discrepancy)
-        .child('◆ BOARD DISCREPANCY'),
+        .child('BOARD DISCREPANCY'),
       div().text_size(TEXT_SIZE.bodyLg).text_color(t.text).child(discrepancy),
     ],
   });
@@ -166,9 +167,7 @@ function renderCardStatusSection(
   const meta = ISSUE_KIND_PRESENTATION[card.kind];
   const stationLabel = station ? `${station.code} · ${station.label}` : 'Unclassified';
   const kindValue =
-    card.kindSource !== null
-      ? `${meta.glyph} ${meta.label} (${KIND_SOURCE_LABEL[card.kindSource]})`
-      : `${meta.glyph} ${meta.label}`;
+    card.kindSource !== null ? `${meta.label} (${KIND_SOURCE_LABEL[card.kindSource]})` : meta.label;
   const placedAgo = formatAgeAgo(card.placedAtMs, nowMs);
   const execFields = summarizeCardExecutionFields(card);
   const prField = formatCardPullRequest(card);
@@ -190,7 +189,16 @@ function renderCardStatusSection(
         value: detail?.state ?? TRACKER_STATE_LABEL[card.trackerState],
       }),
     )
-    .child(labelValue(t, { label: 'Kind', value: kindValue, muted: card.kind === 'unknown' }))
+    .child(
+      labelValue(t, {
+        label: 'Kind',
+        valueZone: iconWord({
+          icon: meta.icon,
+          word: kindValue,
+          color: card.kind === 'unknown' ? t.textDim : t.textMuted,
+        }),
+      }),
+    )
     .child(
       labelValue(t, { label: 'Placed', value: placedAgo ?? 'Unknown', muted: placedAgo === null }),
     )

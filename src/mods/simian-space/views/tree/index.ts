@@ -8,6 +8,7 @@ import type { TreeLayout } from '../../model/tree-layout.ts';
 import { DOUBLE_WIDTH } from '../../model/tree-layout.ts';
 import { breadcrumb } from '../../ui/breadcrumb.ts';
 import { button } from '../../ui/button.ts';
+import { chevron } from '../../ui/chevron.ts';
 import { emptyState } from '../../ui/empty.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import {
@@ -182,7 +183,8 @@ function jumps(canvas: NativeElement, p: SpatialProps, forest: Forest) {
         button(p.t, {
           id: down ? 'tree-more-down' : 'tree-more-up',
           ...(warning ? { icon: warning.icon } : {}),
-          label: `${text} ${down ? '↓' : '↑'}`,
+          label: text,
+          trailingZone: chevron(down ? 'down' : 'up', p.t.text),
           size: 'sm',
           tooltip: title(next),
           onClick: (cx) =>

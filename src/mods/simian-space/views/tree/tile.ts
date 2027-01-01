@@ -148,7 +148,7 @@ function viewSlot(p: SpatialProps, node: Branch, actions: Actions) {
   if (!actions.hovered) return div().w(width).h(height).flex_none();
   const view = button(p.t, {
     id: `${node.key}-view`,
-    icon: ICONS.zoom,
+    icon: ICONS.solarSystem,
     ...(labeled ? { label: 'View' } : {}),
     tooltip: 'View system',
     size: 'xs',
@@ -283,19 +283,20 @@ function parentCard(
   if (folded) stack.child(preview(p, node, z, sideView ? 24 : 0));
   label.child(stack);
   if (sideView) label.child(viewSlot(p, node, actions));
+  const foldWords = `${node.children.length ? 'Collapse' : 'Expand'} ${name}`;
   if (node.count)
     label.child(
       button(t, {
         id: `${node.key}-fold`,
-        label: node.children.length ? '▾' : '▸',
+        icon: node.children.length ? ICONS.chevronDown : ICONS.chevronRight,
         size: 'xs',
         tone: 'ghost',
-        tooltip: `${node.children.length ? 'Collapse' : 'Expand'} ${name}`,
+        tooltip: foldWords,
         onClick: actions.fold,
       })
         .w(Math.max(24, 26 * z))
         .h(Math.max(24, 32 * z))
-        .text_size(TEXT_SIZE.subhead),
+        .accessibility_label(foldWords),
     );
   root.child(label);
 }
@@ -399,7 +400,7 @@ function planet(
   root.tooltip(
     [
       body === parent ? heading : `Moon ${heading}`,
-      body === parent ? null : `↰ ${name}`,
+      body === parent ? null : `Parent ${name}`,
       details.subtitle,
       details.modelLine,
       `${state} · ${elapsed}`,

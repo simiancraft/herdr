@@ -193,7 +193,12 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
   }
 
   let canvasZone = props.canvasZone;
-  if (shellProps.compactMap && !shellProps.inspectorOpen && props.backdropContext) {
+  if (
+    shellProps.tab === 'universe' &&
+    shellProps.compactMap &&
+    !shellProps.inspectorOpen &&
+    props.backdropContext
+  ) {
     const legend = renderPopover(props.backdropContext, {
       id: 'universe-legend',
       triggerLabel: 'Legend',

@@ -17,6 +17,7 @@ type ToggleTone = 'cyan' | 'cyan-dim' | 'attention' | 'warning' | 'error' | 'amb
 
 interface ToggleChipBadge {
   id?: string;
+  icon?: string;
   text: string;
   tone?: BadgeTone;
 }
@@ -100,6 +101,7 @@ export function toggleChip(t: UiTokens, options: ToggleChipOptions): NativeEleme
         variant: 'subtle',
         size: 'tag',
         tone: chipBadge.tone ?? 'gold',
+        icon: chipBadge.icon,
         label: chipBadge.text,
       }),
     );

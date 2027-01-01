@@ -1,13 +1,15 @@
 import type { Context, NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
+import { div, svg } from 'gpui-kit';
 import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { ICONS } from '../model/assets.ts';
 import { formatCardRefLabel } from '../model/family.ts';
 import { formatCardFlagTag, formatCardNumber, formatCardRowTooltip } from '../model/format/card.ts';
-import { factoryCardTone, ISSUE_KIND_PRESENTATION } from '../model/presentation.ts';
+import { factoryCardTone, issueKindWords } from '../model/presentation.ts';
 import type { Card } from '../model/types.ts';
 import { type BadgeTone, badge } from '../ui/badge.ts';
 import type { UiTokens } from '../ui/tokens.ts';
-import { CONTROL, OPACITY, RULE, SPACE, TEXT_SIZE, toneColor } from '../ui/tokens.ts';
+import { CONTROL, ICON_SIZE, OPACITY, RULE, SPACE, toneColor } from '../ui/tokens.ts';
+import { kindMark } from './kind-mark.ts';
 
 export type IssueGlyphVariant = 'chip' | 'inline';
 
@@ -23,8 +25,6 @@ export interface IssueGlyphChipOptions {
 type CardSemanticTone = ReturnType<typeof factoryCardTone>;
 
 interface ResolvedIssuePresentation {
-  glyph: string;
-  label: string;
   cardTone: CardSemanticTone;
   refLabel: string;
   flagTag: string | null;
@@ -71,7 +71,6 @@ function resolveIssuePresentation(
   issue: Card,
   options: IssueGlyphChipOptions,
 ): ResolvedIssuePresentation {
-  const meta = ISSUE_KIND_PRESENTATION[issue.kind];
   const cardTone = factoryCardTone(issue, options.highlighted);
   const refLabel =
     issue.number !== null
@@ -83,8 +82,6 @@ function resolveIssuePresentation(
       : formatCardNumber(issue.number, issue.itemType);
   const flagTag = formatCardFlagTag(issue.flag);
   return {
-    glyph: meta.glyph,
-    label: meta.label,
     cardTone,
     refLabel,
     flagTag,
@@ -97,19 +94,17 @@ function renderInlineGlyph(
   presentation: ResolvedIssuePresentation,
   options: IssueGlyphChipOptions,
 ): NativeElement {
-  const baseTip = formatCardRowTooltip(issue, presentation.refLabel);
-  const tip = `${baseTip}${presentation.flagTag !== null ? ` (${presentation.flagTag})` : ''}`;
+  const color = toneColor(t, presentation.cardTone);
+  const tip = formatCardRowTooltip(issue, presentation.refLabel, presentation.flagTag);
 
   const glyph = onPressClick(
     div()
       .id(`fg-${issue.id}`)
-      .w(issue.isParent ? CONTROL.buttonSmH : CONTROL.glyphSlotW)
+      .w(issue.isParent ? 2 * CONTROL.glyphSlotW : CONTROL.glyphSlotW)
       .h(CONTROL.glyphSlotH)
       .flex()
       .items_center()
       .justify_center()
-      .text_size(TEXT_SIZE.compact)
-      .text_color(toneColor(t, presentation.cardTone))
       .cursor_pointer()
       .tooltip(tip)
       .when(options.highlighted, (el) => el.bg(t.familyFill))
@@ -119,10 +114,10 @@ function renderInlineGlyph(
       .hover((s) => s.bg(t.hoverBg)),
     `fg-${issue.id}`,
     (_e, cx) => options.onClick(cx),
-  ).child(presentation.glyph);
+  ).child(kindMark(issue.kind, color, ICON_SIZE.xs));
 
   if (issue.isParent) {
-    glyph.gap(SPACE.s1).child(div().text_size(TEXT_SIZE.micro).text_color(t.link).child('⑂'));
+    glyph.gap(SPACE.s2).child(svg(ICONS.branch).size(ICON_SIZE.xs).flex_none().text_color(t.link));
   }
   return glyph;
 }
@@ -135,15 +130,16 @@ function renderChipGlyph(
 ): NativeElement {
   const tone = CARD_TONE_TO_BADGE[presentation.cardTone];
   const borderTone = issue.discrepancy !== null || issue.flag !== null ? 'tone' : 'hairline';
-  const metaSuffix = `${presentation.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ''}${presentation.flagTag !== null ? ` · ${presentation.flagTag}` : ''}`;
+  const metaSuffix = `${issueKindWords(issue.kind)}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ''}${presentation.flagTag !== null ? ` · ${presentation.flagTag}` : ''}`;
 
   return badge(t, {
     id: `glyph-${issue.id}`,
     tone,
     variant: 'chip',
-    glyph: presentation.glyph,
-    trailingGlyph: issue.isParent ? '⑂' : undefined,
-    trailingTone: 'link',
+    leadingZone: kindMark(issue.kind, toneColor(t, presentation.cardTone)),
+    trailingZone: issue.isParent
+      ? svg(ICONS.branch).size(ICON_SIZE.xs).flex_none().text_color(t.link)
+      : undefined,
     highlighted: options.highlighted,
     borderTone,
     selected: options.selected,

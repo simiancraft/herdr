@@ -28,6 +28,7 @@ import type { Card, Factory, Phase, Station } from '../../../model/types.ts';
 import { accordion } from '../../../ui/accordion.ts';
 import { alert } from '../../../ui/alert.ts';
 import { button } from '../../../ui/button.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { factoryWorkspaceLayout } from '../layout.ts';
@@ -418,14 +419,18 @@ function renderFamilyBanner(
   return alert(t, {
     tone: 'gold',
     variant: 'card',
-    titleZone: div()
-      .min_w(SPACE.s0)
-      .text_size(TEXT_SIZE.bodyLg)
-      .font_semibold()
-      .text_color(t.familyHighlight)
-      .truncate()
-      .when(compactFamilyBanner, (el) => el.tooltip(fullFamilyBannerText))
-      .child(familyBannerText),
+    titleZone: iconWord({
+      icon: ICONS.branch,
+      word: div()
+        .min_w(SPACE.s0)
+        .text_size(TEXT_SIZE.bodyLg)
+        .font_semibold()
+        .text_color(t.familyHighlight)
+        .truncate()
+        .when(compactFamilyBanner, (el) => el.tooltip(fullFamilyBannerText))
+        .child(familyBannerText),
+      color: t.familyHighlight,
+    }),
     actionZone: button(t, {
       variant: 'compact',
       id: 'clear-family-filter',

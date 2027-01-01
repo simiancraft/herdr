@@ -1,7 +1,9 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
+import { div, svg } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { kindMark } from '../../../marks/kind-mark.ts';
+import { ICONS } from '../../../model/assets.ts';
 import { formatCardRefLabel } from '../../../model/family.ts';
 import {
   formatCardNumber,
@@ -14,7 +16,7 @@ import type { Card } from '../../../model/types.ts';
 import type { ListItemTone } from '../../../ui/list-item.ts';
 import { listItem } from '../../../ui/list-item.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { OPACITY, SPACE, TEXT_SIZE, toneColor } from '../../../ui/tokens.ts';
+import { ICON_SIZE, OPACITY, SPACE, TEXT_SIZE, toneColor } from '../../../ui/tokens.ts';
 
 export interface StationLaneRowInput {
   readonly t: UiTokens;
@@ -103,17 +105,18 @@ function buildLaneRowTitleLead(
   const meta = ISSUE_KIND_PRESENTATION[card.kind];
   const hidePrefix = shouldHideQueueCardPrefix(card);
 
-  const glyphEl = div()
-    .text_size(TEXT_SIZE.body)
-    .text_color(toneColor(t, meta.tone))
-    .child(meta.glyph);
+  const glyphEl = kindMark(card.kind, toneColor(t, meta.tone));
   if (dimMarks) {
     glyphEl.opacity(OPACITY.mutedRow);
   }
 
   const titleLead = h_flex().items_center().gap(SPACE.s6).min_w(SPACE.s0).child(glyphEl);
   if (card.isParent) {
-    const mark = div().flex_none().text_size(TEXT_SIZE.mini).text_color(t.link).child('⑂');
+    const mark = svg(ICONS.branch)
+      .size(ICON_SIZE.sm)
+      .flex_none()
+      .text_color(t.link)
+      .accessibility_label('Parent');
     if (dimMarks) mark.opacity(OPACITY.mutedRow);
     titleLead.child(mark);
   }
@@ -149,7 +152,7 @@ function buildLaneRowDetail(
     .text_size(TEXT_SIZE.compact)
     .text_color(hasDiscrepancy ? t.discrepancy : t.textDim)
     .truncate()
-    .child(card.waitReason ?? '◆ Board discrepancy');
+    .child(card.waitReason ?? 'Board discrepancy');
   if (dimMarks) {
     detailEl.opacity(OPACITY.mutedRow);
   }

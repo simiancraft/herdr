@@ -175,7 +175,6 @@ export const { renderEventsTab } = await importMod<{
     nowMs: number;
     handlers: Record<string, () => void>;
     canvasWidth: number;
-    canvasHeight: number;
   }) => RecordedNode;
 }>('views/events/index.ts');
 export const { RetainedPictures } = await import(

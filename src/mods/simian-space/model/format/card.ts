@@ -1,8 +1,9 @@
 /**
  * Pure Factory board card wording helpers for Simian Space.
- * Imports ONLY canonical types from `../types.ts` and `./grammar.ts`.
+ * Takes the words for a kind from `../presentation.ts`.
  */
 
+import { issueKindWords } from '../presentation.ts';
 import type { Card, CardFlag, CardItemType } from '../types.ts';
 import { formatCountNoun, formatUnavailableLine } from './grammar.ts';
 
@@ -49,16 +50,20 @@ export function shouldHideQueueCardPrefix(
  * Avoids repeating a draft/redacted prefix already present at the start of `card.title`.
  */
 export function formatCardRowTooltip(
-  card: Pick<Card, 'number' | 'itemType' | 'title'>,
+  card: Pick<Card, 'number' | 'itemType' | 'title' | 'kind'>,
   refLabel: string,
+  flagTag: string | null = null,
 ): string {
   const title = card.title.trim();
   const ref = refLabel.trim();
-  if (title.length === 0) return ref;
-  if (ref.length === 0 || shouldHideQueueCardPrefix(card)) {
-    return title;
-  }
-  return `${ref} · ${title}`;
+  const name =
+    title.length === 0
+      ? ref
+      : ref.length === 0 || shouldHideQueueCardPrefix(card)
+        ? title
+        : `${ref} · ${title}`;
+  const kind = issueKindWords(card.kind);
+  return `${name} (${flagTag === null ? kind : `${kind} · ${flagTag}`})`;
 }
 
 /** Honest label for a derived board-lane mark (never invents a tracker priority like "urgent"). */
