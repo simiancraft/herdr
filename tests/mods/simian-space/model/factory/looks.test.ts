@@ -1139,7 +1139,7 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
     const band = findById(overview, 'factory-activity') as RecordedNode;
     const bandTexts = collectText(band);
     expect(bandTexts).toContain("Merged PRs in the factory's color");
-    expect(bandTexts).toContain('■ Closed issues');
+    expect(bandTexts).toContain('Closed issues');
     expect(bandTexts).not.toContain('■ Merged PRs');
 
     const bandLilacNodes = findNodes(

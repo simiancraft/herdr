@@ -55862,11 +55862,12 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
     };
     const arrow = (dir, label3, index) => button2(t, {
       id: dir < 0 ? "band-prev" : "band-next",
-      label: dir < 0 ? "←" : "→",
+      size: "icon",
+      icon: dir < 0 ? ICONS.chevronLeft : ICONS.chevronRight,
       tooltip: label3,
       disabled: index < 0 || index >= rows3.length,
       onClick: (cx) => go(index, cx)
-    }).w(CONTROL.actionButtonIconH).h(CONTROL.actionButtonIconH);
+    }).w(CONTROL.actionButtonIconH).h(CONTROL.actionButtonIconH).accessibility_label(label3);
     title2.child(arrow(-1, "Previous factory", first - 1)).child(text2(`${first + 1}–${end} of ${rows3.length}`, TEXT_SIZE.body, t.text)).child(arrow(1, "Next factory", end)).child(div70().flex_1());
     for (const key of ["quiet", "unread"]) {
       const matches = rows3.filter(
@@ -55888,7 +55889,7 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
     }
   } else title2.child(div70().flex_1());
   if (gridWidth > (paged ? 980 : 580) && !layout.short && hasHistory) {
-    title2.child(text2("Repositories · 14 days ·", TEXT_SIZE.body, t.textMuted)).child(text2("Merged PRs in the factory's color", TEXT_SIZE.body, t.textMuted)).child(text2("■ Closed issues", TEXT_SIZE.body, CLOSED_ISSUES_BAR_COLOR));
+    title2.child(text2("Repositories · 14 days ·", TEXT_SIZE.body, t.textMuted)).child(text2("Merged PRs in the factory's color", TEXT_SIZE.body, t.textMuted)).child(div70().size(SPACE.s8).flex_none().bg(CLOSED_ISSUES_BAR_COLOR)).child(text2("Closed issues", TEXT_SIZE.body, CLOSED_ISSUES_BAR_COLOR));
   }
   const band = v_flex40().id("factory-activity").w_full().flex_none().h(layout.bandHeight).bg(t.panelDenseBg).px(SPACE.s12).pt(SPACE.s8).gap(SPACE.s6).child(title2).child(
     scrollArea2({
@@ -56110,7 +56111,7 @@ function factoryCard(t, row, w, sky, now, focus2, open, retry, look) {
   }
   return card3.child(
     body.child(div70().flex_1()).child(
-      h_flex48().w_full().justify_between().child(text2("Open factory", TEXT_SIZE.body, t.cyan)).child(text2("→", TEXT_SIZE.titleSm, t.cyan))
+      h_flex48().w_full().items_center().justify_between().child(text2("Open factory", TEXT_SIZE.body, t.cyan)).child(svg24(ICONS.chevronRight).size(ICON_SIZE.sm).flex_none().text_color(t.cyan))
     )
   );
 }
@@ -77957,7 +77958,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "51197c6a528b3d82" : "source";
+var BUILD_MARK = true ? "d03d21092e691c01" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
