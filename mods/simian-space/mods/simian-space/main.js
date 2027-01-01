@@ -45518,7 +45518,7 @@ function entryButton(entry, actions2) {
       const { bodyId } = target;
       if (bodyId === null) return null;
       const press = () => actions2.openAgent(bodyId);
-      return entry.kind === "request" ? { label: "Review", icon: ICONS.attention, tooltip: "Open the request", press } : { label: "Agent", icon: ICONS.agents, tooltip: "Open this agent", press };
+      return entry.kind === "request" ? { label: "Review", icon: ICONS.attention, tooltip: "Open the request", press } : { label: "Agent", icon: ICONS.planet, tooltip: "Open this agent", press };
     }
     case "factory": {
       const { factoryId } = target;
@@ -58277,7 +58277,7 @@ function renderCardActions(props2, factoryIndex, card3, familyTargetKey) {
     button2(t, {
       variant: "action",
       id: "iss-locate-agent",
-      icon: ICONS.zoom,
+      icon: ICONS.planet,
       label: "Agent",
       disabled: card3.bodyId === null,
       tooltip: card3.bodyId === null ? CARD_AGENT_UNAVAILABLE_TOOLTIP : "Locate agent planet",
@@ -58449,7 +58449,7 @@ function renderExchangeInspector(props2, ex) {
     button2(t, {
       variant: "action",
       id: "ex-goto-from",
-      icon: ICONS.info,
+      icon: ICONS.planet,
       label: "Sender",
       tooltip: "Inspect sender",
       disabled: !fromAvailable,
@@ -58459,7 +58459,7 @@ function renderExchangeInspector(props2, ex) {
     button2(t, {
       variant: "action",
       id: "ex-goto-to",
-      icon: ICONS.info,
+      icon: ICONS.planet,
       label: "Recipient",
       tooltip: "Inspect recipient",
       disabled: !toAvailable,
@@ -77745,7 +77745,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "f313a529d6f1042b" : "source";
+var BUILD_MARK = true ? "850fd3a083fef861" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
