@@ -544,7 +544,7 @@ export function renderCalendar(
         ...shared,
         part: instance.part('prevButton'),
         container: 'row',
-        children: [prevLabel ?? '‹'],
+        ...(prevLabel === undefined ? { glyphOrientation: 'left' } : { children: [prevLabel] }),
       }),
       renderPart({
         ...shared,
@@ -556,7 +556,7 @@ export function renderCalendar(
         ...shared,
         part: instance.part('nextButton'),
         container: 'row',
-        children: [nextLabel ?? '›'],
+        ...(nextLabel === undefined ? { glyphOrientation: 'right' } : { children: [nextLabel] }),
       }),
     ],
   });

@@ -582,7 +582,7 @@ export function renderCommand(
       paint(instance.part('clearButton'), {
         container: 'row',
         notifyOnActivation: true,
-        children: ['×'],
+        sign: 'close',
       }),
     ],
   });

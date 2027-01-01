@@ -19,10 +19,16 @@ import { clearClickGesture } from '../../../src/lib/simian-herdr-ui/adapter/clic
 
 type Handler = (...args: unknown[]) => unknown;
 
+interface PaintedPath {
+  dashed: number[];
+  contours?: number;
+  lines?: readonly (readonly (readonly [number, number])[])[];
+}
+
 export interface RecordedNode {
   kind: string;
   srcPath: string | null;
-  paintPathArg: { dashed: number[]; contours?: number } | null;
+  paintPathArg: PaintedPath | null;
   paintColor: unknown;
   idName: string | null;
   keyContext: string | null;
@@ -114,7 +120,7 @@ function makeStandinWindow(): {
       if (builder && holdsItself(builder))
         throw new Error('the builder of this path still holds itself; draw it with PathTrace');
       const node = createNode('paint_path');
-      node.paintPathArg = (args[0] as { dashed: number[]; contours?: number } | undefined) ?? null;
+      node.paintPathArg = (args[0] as PaintedPath | undefined) ?? null;
       node.paintColor = args[1] ?? null;
       return node;
     },
@@ -681,7 +687,7 @@ export async function installKitStandin(): Promise<void> {
   await mock.module('gpui-kit', () => {
     class MockPathBuilder {
       private dashed: number[] = [];
-      private contours = 0;
+      private contours: [number, number][][] = [];
       static stroke = () => {
         renderCounters.hostCalls += 1;
         return new MockPathBuilder();
@@ -695,13 +701,14 @@ export async function installKitStandin(): Promise<void> {
         this.dashed = [...values];
         return this;
       };
-      move_to = () => {
+      move_to = (x: number, y: number) => {
         renderCounters.hostCalls += 1;
-        this.contours += 1;
+        this.contours.push([[x, y]]);
         return this;
       };
-      line_to = () => {
+      line_to = (x: number, y: number) => {
         renderCounters.hostCalls += 1;
+        this.contours.at(-1)?.push([x, y]);
         return this;
       };
       arc_to = () => {
@@ -719,9 +726,10 @@ export async function installKitStandin(): Promise<void> {
       build = () => {
         renderCounters.hostCalls += 1;
         // Hidden from the element-tree hashes, which predate it.
-        const path = Object.defineProperty({ dashed: this.dashed }, 'contours', {
-          value: this.contours,
-        });
+        const path = Object.defineProperties(
+          { dashed: this.dashed },
+          { contours: { value: this.contours.length }, lines: { value: this.contours } },
+        );
         builderOfPath.set(path, this);
         return path;
       };

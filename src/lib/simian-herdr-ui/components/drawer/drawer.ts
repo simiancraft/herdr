@@ -401,7 +401,7 @@ export function renderDrawer(
         part: instance.part('close'),
         container: 'row',
         notifyOnActivation: true,
-        children: ['×'],
+        sign: 'close',
       }),
     ],
   });

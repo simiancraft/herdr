@@ -3,6 +3,7 @@ import type { PopupChangeReason } from '../../../../src/lib/simian-herdr-ui/beha
 import type { ListboxOption } from '../../../../src/lib/simian-herdr-ui/components/listbox/listbox.ts';
 import type { SelectOptions } from '../../../../src/lib/simian-herdr-ui/components/select/select.ts';
 import type { InspectableNode } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
+import { textAndSigns } from '../signs.ts';
 import { makeFakeContext, mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -69,7 +70,7 @@ describe('components/select', () => {
       expect(attrOfNode(trigger, 'aria-controls')).toBeUndefined();
       expect(attrOfNode(trigger, 'data-placeholder')).toBe('');
       expect(tabStopInfoOf(trigger)).toEqual({ tabIndex: 0, tabStop: true });
-      expect(collectNodeText(trigger)).toEqual(['Choose cluster', '▾']);
+      expect(textAndSigns(trigger)).toEqual(['Choose cluster', 'chevronDown']);
       expect(findNodeById(placeholderView.root(), 'sel-placeholder-surface')).toBeNull();
       expect(findNodeById(placeholderView.root(), 'sel-placeholder-listbox')).toBeNull();
     } finally {
@@ -89,7 +90,7 @@ describe('components/select', () => {
       const trigger = requireNode(openView.root(), 'sel-open-apg-trigger');
       expect(attrOfNode(trigger, 'aria-expanded')).toBe('true');
       expect(attrOfNode(trigger, 'aria-controls')).toBe('sel-open-apg-listbox');
-      expect(collectNodeText(trigger)).toEqual(['●', 'Alpha Cluster', '▴']);
+      expect(textAndSigns(trigger)).toEqual(['●', 'Alpha Cluster', 'chevronUp']);
       expect(findNodeById(openView.root(), 'sel-open-apg-listbox')).not.toBeNull();
       expect(() => checkPattern(openView, 'listbox')).not.toThrow();
     } finally {
@@ -123,10 +124,10 @@ describe('components/select', () => {
       // Opens on click and closes on second click.
       view.click('sel-flow-trigger');
       expect(findNodeById(view.root(), 'sel-flow-listbox')).not.toBeNull();
-      expect(collectNodeText(requireNode(view.root(), 'sel-flow-trigger'))).toEqual([
+      expect(textAndSigns(requireNode(view.root(), 'sel-flow-trigger'))).toEqual([
         '●',
         'Alpha Cluster',
-        '▴',
+        'chevronUp',
       ]);
       view.click('sel-flow-trigger');
       expect(findNodeById(view.root(), 'sel-flow-listbox')).toBeNull();
@@ -152,10 +153,10 @@ describe('components/select', () => {
       view.pressKey('ArrowDown');
       expect(controller.call((api) => api.getHighlightedKey())).toBe('beta');
       expect(controller.call((api) => api.getValue())).toBe('alpha');
-      expect(collectNodeText(requireNode(view.root(), 'sel-flow-trigger'))).toEqual([
+      expect(textAndSigns(requireNode(view.root(), 'sel-flow-trigger'))).toEqual([
         '●',
         'Alpha Cluster',
-        '▴',
+        'chevronUp',
       ]);
       const betaNode = requireNode(view.root(), 'sel-flow-listbox-option-beta');
       expect(getPartMeta(betaNode)?.skinStates).toContain('active');
@@ -183,10 +184,10 @@ describe('components/select', () => {
       expect(controller.call((api) => api.isOpen())).toBe(false);
       expect(view.focusedId()).toBe('sel-flow-trigger');
       expect(view.host.focusedPartAddress()).toBe(triggerAddress);
-      expect(collectNodeText(requireNode(view.root(), 'sel-flow-trigger'))).toEqual([
+      expect(textAndSigns(requireNode(view.root(), 'sel-flow-trigger'))).toEqual([
         '▲',
         'Delta Cluster',
-        '▾',
+        'chevronDown',
       ]);
 
       // Opening and pressing Space while focused on a listbox option commits it and restores focus.
@@ -204,10 +205,10 @@ describe('components/select', () => {
       expect(controller.call((api) => api.isOpen())).toBe(false);
       expect(view.focusedId()).toBe('sel-flow-trigger');
       expect(view.host.focusedPartAddress()).toBe(triggerAddress);
-      expect(collectNodeText(requireNode(view.root(), 'sel-flow-trigger'))).toEqual([
+      expect(textAndSigns(requireNode(view.root(), 'sel-flow-trigger'))).toEqual([
         '◆',
         'Beta Cluster',
-        '▾',
+        'chevronDown',
       ]);
 
       // Re-clicking the already-committed option closes popup without changing value.
@@ -338,7 +339,7 @@ describe('components/select', () => {
       expect(attrOfNode(trigger, 'aria-invalid')).toBe('true');
       expect(attrOfNode(trigger, 'aria-describedby')).toBe('sel-clearable-status');
       expect(roleOfNode(clearBtn)).toBe('button');
-      expect(collectNodeText(clearBtn)).toEqual(['×']);
+      expect(textAndSigns(clearBtn)).toEqual(['close']);
       expect(roleOfNode(status)).toBe('alert');
       expect(findNodesByRole(clearableView.root(), ['alert']).length).toBe(1);
       expect(collectNodeText(status)).toEqual(['Select a valid channel.']);
@@ -351,9 +352,9 @@ describe('components/select', () => {
       expect(controlledVal).toBeNull();
       expect(findNodeById(clearableView.root(), 'sel-clearable-clear')).toBeNull();
       expect(clearableView.focusedId()).toBe('sel-clearable-trigger');
-      expect(collectNodeText(requireNode(clearableView.root(), 'sel-clearable-trigger'))).toEqual([
+      expect(textAndSigns(requireNode(clearableView.root(), 'sel-clearable-trigger'))).toEqual([
         'None selected',
-        '▾',
+        'chevronDown',
       ]);
     } finally {
       clearableView.dispose();

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { PopupChangeReason } from '../../../../src/lib/simian-herdr-ui/behaviors/popup.ts';
 import type { MenuItem } from '../../../../src/lib/simian-herdr-ui/components/menu/menu.ts';
 import type { TriggerMenuOptions } from '../../../../src/lib/simian-herdr-ui/components/trigger-menu/trigger-menu.ts';
+import { textAndSigns } from '../signs.ts';
 import { makeFakeContext, mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -22,7 +23,6 @@ const { checkPattern } = await import(
 );
 const {
   attrOfNode,
-  collectNodeText,
   findNodeById,
   gpuiRoleOfNode,
   pressOutside,
@@ -68,7 +68,7 @@ describe('components/trigger-menu', () => {
       expect(attrOfNode(triggerClosed, 'aria-expanded')).toBe('false');
       expect(attrOfNode(triggerClosed, 'aria-controls')).toBeUndefined();
       expect(tabStopInfoOf(triggerClosed)).toEqual({ tabIndex: 0, tabStop: true });
-      expect(collectNodeText(triggerClosed)).toEqual(['⌘', 'Actions', '▾']);
+      expect(textAndSigns(triggerClosed)).toEqual(['⌘', 'Actions', 'chevronDown']);
       expect(findNodeById(view.root(), 'tm-basic-surface')).toBeNull();
       expect(findNodeById(view.root(), 'tm-basic-menu')).toBeNull();
 
@@ -89,7 +89,7 @@ describe('components/trigger-menu', () => {
       expect(attrOfNode(triggerOpen, 'aria-expanded')).toBe('true');
       expect(attrOfNode(triggerOpen, 'aria-controls')).toBe('tm-basic-menu');
       expect(attrOfNode(triggerOpen, 'data-state')).toBe('open');
-      expect(collectNodeText(triggerOpen)).toEqual(['⌘', 'Actions', '▴']);
+      expect(textAndSigns(triggerOpen)).toEqual(['⌘', 'Actions', 'chevronUp']);
       expect(roleOfNode(menu)).toBe('menu');
       expect(attrOfNode(menu, 'aria-labelledby')).toBe('tm-basic-trigger');
       expect(() => checkPattern(view, 'menu')).not.toThrow();

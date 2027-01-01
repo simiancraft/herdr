@@ -777,6 +777,7 @@ export function renderNavigationMenu(
       ...shared,
       part: instance.part('indicator', { id: item.id, open, selected, disabled: item.disabled }),
       container: 'row',
+      glyphOrientation: 'down',
     });
     const triggerEl = renderPart({
       ...shared,

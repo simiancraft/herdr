@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { PopupChangeReason } from '../../../../src/lib/simian-herdr-ui/behaviors/popup.ts';
 import type { DrawerSide } from '../../../../src/lib/simian-herdr-ui/components/drawer/drawer.ts';
 import type { ChangeDetails } from '../../../../src/lib/simian-herdr-ui/store.ts';
+import { textAndSigns } from '../signs.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -26,15 +27,8 @@ const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/s
 const { checkPattern } = await import(
   '../../../../src/lib/simian-herdr-ui/testing/check-pattern.ts'
 );
-const {
-  attrOfNode,
-  collectNodeText,
-  findNodeById,
-  findNodesBySlot,
-  readLastCallArg,
-  roleOfNode,
-  tabStopInfoOf,
-} = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
+const { attrOfNode, findNodeById, findNodesBySlot, readLastCallArg, roleOfNode, tabStopInfoOf } =
+  await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 describe('components/drawer', () => {
   test('passes checkPattern(driver, "dialog") in both non-modal and modal modes with expected ARIA semantics', () => {
@@ -99,7 +93,7 @@ describe('components/drawer', () => {
         if (close !== null) {
           expect(roleOfNode(close)).toBe('button');
           expect(attrOfNode(close, 'aria-label')).toBe('Close drawer');
-          expect(collectNodeText(close).join('')).toBe('×');
+          expect(textAndSigns(close).join('')).toBe('close');
           expect(tabStopInfoOf(close)).toEqual({ tabIndex: 0, tabStop: true });
         }
 

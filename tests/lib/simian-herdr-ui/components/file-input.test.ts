@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { InspectableNode } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
+import { textAndSigns } from '../signs.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -302,7 +303,7 @@ describe('components/file-input', () => {
     try {
       const remove0 = mustNode(view.root(), 'fi-remove-remove-0');
       expect(roleOfNode(remove0)).toBe('button');
-      expect(collectNodeText(remove0)).toEqual(['×']);
+      expect(textAndSigns(remove0)).toEqual(['close']);
 
       view.click('fi-remove-remove-0');
       expect(reasons).toEqual(['remove']);

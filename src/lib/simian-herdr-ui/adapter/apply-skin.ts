@@ -25,8 +25,9 @@ import type {
   SkinShadow,
   SkinVectorDecoration,
 } from '../skins/contract.ts';
-import type { KitTokens } from '../skins/tokens.ts';
+import { type KitTokens, resolveKitTokens } from '../skins/tokens.ts';
 import { hasPathSupport, PathTrace } from './path-trace.ts';
+import { type KitSign, renderSign } from './sign.ts';
 
 export interface ApplySkinOptions {
   readonly reducedMotion?: boolean | undefined;
@@ -91,18 +92,17 @@ export function applySkinStyle(
 
 const DEFAULT_SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'] as const;
 const DEFAULT_STATIC_BUSY_MARK = '…';
-const DIRECTIONAL_CHEVRON_TEXT: Readonly<Record<SkinGlyphOrientation, string>> = {
-  right: '▸',
-  down: '▾',
-  left: '◂',
-  up: '▴',
+const DIRECTIONAL_SIGN: Readonly<Record<SkinGlyphOrientation, KitSign>> = {
+  right: 'chevronRight',
+  down: 'chevronDown',
+  left: 'chevronLeft',
+  up: 'chevronUp',
 };
 
 /**
- * Renders a skin-controlled directional glyph (chevron or custom SVG/text)
- * respecting the resolved `glyph` tint, size, and state-driven orientation.
- * Because GPUI `svg()` has no static rotation transform, directional orientation
- * is drawn via vector `PathBuilder` strokes, state-keyed `svgPath`, or text glyphs.
+ * Renders a skin-controlled directional glyph: the kit's own chevron, or the skin's SVG or
+ * text, respecting the resolved `glyph` tint, size, and state-driven orientation.
+ * Because GPUI `svg()` has no static rotation transform, each orientation is its own drawing.
  */
 export function renderSkinGlyph(
   style: SkinPartStyle,
@@ -119,11 +119,20 @@ export function renderSkinGlyph(
     return icon;
   }
 
-  const glyphText = spec?.text ?? DIRECTIONAL_CHEVRON_TEXT[orientation];
-  if (tint !== undefined) {
-    return div().text_color(tint).child(glyphText);
+  if (spec?.text !== undefined) {
+    return tint === undefined ? spec.text : div().text_color(tint).child(spec.text);
   }
-  return glyphText;
+  return renderSkinSign(style, DIRECTIONAL_SIGN[orientation]);
+}
+
+/** Draws a sign of the kit in the part's glyph color and size, or else in those of its text. */
+export function renderSkinSign(style: SkinPartStyle, sign: KitSign): NativeElement {
+  const spec = style.glyph ?? undefined;
+  return renderSign(
+    sign,
+    spec?.size ?? style.textSize ?? resolveKitTokens().density.regular.indicator,
+    spec?.color ?? style.textColor ?? resolveKitTokens().colors.foreground,
+  );
 }
 
 /**

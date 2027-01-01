@@ -363,7 +363,9 @@ export function renderPagination(
     part: instance.part('previous'),
     container: 'row',
     focused: options.focusedPart === 'previous',
-    children: [options.previousLabel ?? '‹'],
+    ...(options.previousLabel === undefined
+      ? { glyphOrientation: 'left' }
+      : { children: [options.previousLabel] }),
   });
 
   const currentEl = renderPart({
@@ -418,7 +420,9 @@ export function renderPagination(
     part: instance.part('next'),
     container: 'row',
     focused: options.focusedPart === 'next',
-    children: [options.nextLabel ?? '›'],
+    ...(options.nextLabel === undefined
+      ? { glyphOrientation: 'right' }
+      : { children: [options.nextLabel] }),
   });
 
   const pendingMark = s.pending

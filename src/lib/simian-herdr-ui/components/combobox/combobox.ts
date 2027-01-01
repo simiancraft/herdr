@@ -802,12 +802,12 @@ export function renderCombobox(
       paint(instance.part('clearButton'), {
         container: 'row',
         notifyOnActivation: true,
-        children: ['×'],
+        sign: 'close',
       }),
       paint(instance.part('toggleButton'), {
         container: 'row',
         notifyOnActivation: true,
-        children: [s.open ? '▴' : '▾'],
+        glyphOrientation: s.open ? 'up' : 'down',
       }),
     ],
   });
@@ -860,7 +860,7 @@ export function renderCombobox(
         children: [
           paint(instance.part('indicator', slotProps), {
             container: 'row',
-            children: instance.api.isSelected(opt.value) ? ['✓'] : [],
+            sign: instance.api.isSelected(opt.value) ? 'check' : undefined,
           }),
           textCol,
           paint(instance.part('optionMeta', slotProps), {

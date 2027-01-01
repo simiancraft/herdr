@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { PopupChangeReason } from '../../../../src/lib/simian-herdr-ui/behaviors/popup.ts';
+import { textAndSigns } from '../signs.ts';
 import { makeFakeContext, mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -103,7 +104,7 @@ describe('components/popover', () => {
       expect(findNodeById(view.root(), 'pop-basic-custom-footer')).not.toBeNull();
       expect(roleOfNode(closeBtn)).toBe('button');
       expect(attrOfNode(closeBtn, 'aria-label')).toBe('Close popover');
-      expect(collectNodeText(closeBtn)).toEqual(['×']);
+      expect(textAndSigns(closeBtn)).toEqual(['close']);
 
       view.click('pop-basic-trigger');
       expect(findNodeById(view.root(), 'pop-basic-surface')).toBeNull();

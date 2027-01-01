@@ -745,8 +745,7 @@ export function renderTable(
         })
       : null;
     const tip = col.tooltip ?? (col.headerGlyph ? col.label : undefined);
-    const arrow =
-      s.sortKey === col.key && s.sortDirection ? (s.sortDirection === 'asc' ? '▴' : '▾') : ' ';
+    const sorted = s.sortKey === col.key ? s.sortDirection : null;
     const inner = col.sortable
       ? [
           applyAlignJustify(
@@ -758,7 +757,9 @@ export function renderTable(
                 div().truncate().child(col.label),
                 put(instance.part('sortIndicator', colProps), {
                   container: 'row',
-                  children: [arrow],
+                  ...(sorted
+                    ? { glyphOrientation: sorted === 'asc' ? 'up' : 'down' }
+                    : { children: [' '] }),
                 }),
               ],
             }),
@@ -1017,9 +1018,9 @@ function renderCheck(
   shared: Omit<RenderPartOptions, 'part'>,
   part: ReturnType<TablePrimitiveInstance['part']>,
 ): NativeElement | null {
-  const mark =
-    part.attrs['aria-checked'] === 'true' ? '✓' : part.attrs['aria-checked'] === 'mixed' ? '-' : '';
-  return renderPart({ ...shared, part, container: 'row', children: mark ? [mark] : [] });
+  const checked = part.attrs['aria-checked'];
+  const sign = checked === 'true' ? 'check' : checked === 'mixed' ? 'minus' : undefined;
+  return renderPart({ ...shared, part, container: 'row', sign });
 }
 
 function extractTableFields(o: TableOptions, prev?: TableStoreState) {

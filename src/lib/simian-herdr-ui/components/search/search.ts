@@ -55,7 +55,7 @@ type SearchPartState = Pick<
 
 interface SearchStoreState extends TextEntryStateSlice {
   readonly ariaLabel: string;
-  readonly iconGlyph: string;
+  readonly iconGlyph: string | undefined;
   readonly clearLabel: string;
   readonly resultCount: number | undefined;
   readonly shortcutKeys: readonly string[];
@@ -238,14 +238,17 @@ export function renderSearch(
       focused: isFocused,
       tooltip,
       children: [
-        row(instance.part('icon'), { focused: isFocused, children: [s.iconGlyph] }),
+        row(instance.part('icon'), {
+          focused: isFocused,
+          ...(s.iconGlyph === undefined ? { sign: 'search' } : { children: [s.iconGlyph] }),
+        }),
         row(instance.part('input'), { focused: isFocused, children: [editor] }),
         row(instance.part('count'), {
           tone: count === 0 ? 'warning' : 'neutral',
           children: count === undefined ? [] : [count === 1 ? '1 match' : `${count} matches`],
         }),
         row(instance.part('spinner'), { pendingIndicator: true }),
-        row(instance.part('clear'), { children: ['×'] }),
+        row(instance.part('clear'), { sign: 'close' }),
         row(shortcutPart, { children: hint }),
       ],
     }) ?? div().id(options.id)
@@ -256,7 +259,7 @@ function buildMeta(options: SearchOptions): Omit<SearchStoreState, keyof TextEnt
   const rawCount = options.resultCount;
   return {
     ariaLabel: options.ariaLabel ?? 'Search',
-    iconGlyph: options.iconGlyph ?? '⌕',
+    iconGlyph: options.iconGlyph,
     clearLabel: options.clearLabel ?? 'Clear search',
     resultCount:
       rawCount !== undefined && Number.isFinite(rawCount)

@@ -497,14 +497,14 @@ export function renderSelect(
         variant: committed !== undefined ? 'value' : 'placeholder',
         children: [committed !== undefined ? committed.label : s.placeholder],
       }),
-      emit('indicator', { container: 'row', children: [s.open ? '▴' : '▾'] }),
+      emit('indicator', { container: 'row', glyphOrientation: s.open ? 'up' : 'down' }),
     ],
   });
   const controlRowEl = emit('controlRow', {
     container: 'row',
     children: [
       triggerEl,
-      emit('clearButton', { container: 'row', notifyOnActivation: true, children: ['×'] }),
+      emit('clearButton', { container: 'row', notifyOnActivation: true, sign: 'close' }),
     ],
   });
 

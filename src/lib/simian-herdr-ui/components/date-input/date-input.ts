@@ -455,7 +455,7 @@ export function renderDateInput(
       ...shared,
       part: instance.part('clear'),
       container: 'row',
-      children: [clearLabel ?? '×'],
+      ...(clearLabel === undefined ? { sign: 'close' } : { children: [clearLabel] }),
     }),
   );
 

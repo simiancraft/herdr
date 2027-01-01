@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { textAndSigns } from '../signs.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -48,7 +49,7 @@ describe('components/stepper', () => {
       const locked = findNodeById(view.root(), 'st-passive-step-lock');
 
       expect(draft !== null && attrOfNode(draft, 'data-status')).toBe('complete');
-      expect(draft !== null && collectNodeText(draft)).toContain('✓');
+      expect(draft !== null && textAndSigns(draft)).toContain('check');
       expect(verify !== null && attrOfNode(verify, 'aria-current')).toBe('step');
       expect(ship !== null && attrOfNode(ship, 'data-status')).toBe('upcoming');
       expect(ship !== null && collectNodeText(ship)).toContain('3');

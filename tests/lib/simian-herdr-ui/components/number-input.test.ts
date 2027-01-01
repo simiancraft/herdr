@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { FakeInputState, RecordedNode } from '../../../mods/simian-space/kit-standin.ts';
+import { textAndSigns } from '../signs.ts';
 import { inputMock, makeFakeContext, mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -162,8 +163,8 @@ describe('components/number-input', () => {
       const inc = () => findNodeById(view.root(), 'ni-btn-increment');
       const spin = () => findNodeById(view.root(), 'ni-btn-spinbutton');
 
-      expect(dec() !== null ? collectNodeText(dec() as never) : []).toEqual(['−']);
-      expect(inc() !== null ? collectNodeText(inc() as never) : []).toEqual(['+']);
+      expect(dec() !== null ? textAndSigns(dec() as never) : []).toEqual(['minus']);
+      expect(inc() !== null ? textAndSigns(inc() as never) : []).toEqual(['plus']);
       expect(isNodeDisabled(dec() as never)).toBe(false);
       expect(isNodeDisabled(inc() as never)).toBe(false);
 
