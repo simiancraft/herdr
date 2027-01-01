@@ -166,6 +166,20 @@ describe('views/universe/band', () => {
     expect(shown).toEqual(['chart', 'chart', 'chart']);
   });
 
+  test('what could not be read stands where the record would, never "No record yet"', () => {
+    const { band: model } = scene();
+    const readFailure = 'The record for Jan 15 cannot be read.';
+    const textOf = (change: Partial<typeof model>): string => {
+      const { node } = band({ ...model, recording: true, readFailure, ...change }, 1000);
+      return collectText(node as unknown as RecordedNode).join(' ');
+    };
+    const empty = textOf({ lines: [], line: 'empty' });
+    expect(empty).toContain(readFailure);
+    expect(empty).not.toContain('No record yet');
+    expect(textOf({ line: 'begun' })).toContain(`The record has begun. · ${readFailure}`);
+    expect(textOf({ line: null })).toContain(readFailure);
+  });
+
   test('gives every planet, the time, and the missing ones a place in the kept rows', () => {
     const { band: model } = scene();
     for (const width of [1920, 1000, 731, 730, 729, 700, 500]) {

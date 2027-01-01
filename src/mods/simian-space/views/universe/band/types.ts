@@ -46,6 +46,8 @@ export interface BandModel {
   readonly lines: readonly BandLine[];
   /** Planets named apart from the lines: not reported, or still being read. */
   readonly notes: readonly string[];
+  /** What of the record could not be read, where the shown measure comes from it. */
+  readonly readFailure: string | undefined;
   readonly totals: {
     readonly working: number;
     readonly waiting: number;

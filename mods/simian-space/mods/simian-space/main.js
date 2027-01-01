@@ -74687,7 +74687,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "3df8fafe3ca4d453" : "source";
+var BUILD_MARK = true ? "257bb786ee3075c4" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -80958,18 +80958,6 @@ function roll(seed2, sides) {
   return stableHash(seed2) % sides;
 }
 
-// src/mods/simian-space/model/format/history-days.ts
-var MONTHS3 = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
-function formatUnreadableDays(days, startMs, endMs) {
-  const first = formatLocalDateKey(startMs);
-  const last = formatLocalDateKey(endMs - 1);
-  const affected = days.filter((day) => day >= first && day <= last);
-  const latest2 = affected.at(-1);
-  if (!latest2) return void 0;
-  const label3 = `${MONTHS3[Number(latest2.slice(5, 7)) - 1]} ${Number(latest2.slice(8))}`;
-  return affected.length === 1 ? `The record for ${label3} cannot be read.` : `${affected.length} daily records cannot be read. The latest is ${label3}.`;
-}
-
 // src/mods/simian-space/model/history/aggregate.ts
 var CONTINUOUS_BOUNDARY_TOLERANCE_MS = 1e3;
 function buildAgentFiveMinuteSteps(records, startMs, endMs, agent) {
@@ -81360,7 +81348,7 @@ function waitingNow(body, nowMs) {
 // src/mods/simian-space/model/activity/axis.ts
 var MINUTE_MS4 = 6e4;
 var HOUR_MS7 = 60 * MINUTE_MS4;
-var MONTHS4 = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+var MONTHS3 = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 function validLastVisit(lastVisitMs, nowMs) {
   return lastVisitMs !== null && isValidEpochMs(lastVisitMs) && lastVisitMs <= nowMs ? lastVisitMs : null;
 }
@@ -81428,7 +81416,7 @@ function localMidnights(fromMs, toMs) {
 }
 function dayLabel(atMs) {
   const d = new Date(atMs);
-  return `${MONTHS4[d.getMonth()] ?? ""} ${d.getDate()}`;
+  return `${MONTHS3[d.getMonth()] ?? ""} ${d.getDate()}`;
 }
 
 // src/mods/simian-space/model/activity/entries.ts
@@ -81848,36 +81836,41 @@ function isSameRequest(a, b) {
   return a !== null && hasSameSubject(a, b) && a.parts.length === b.parts.length && a.parts.every((part2, index) => Object.is(part2, b.parts[index]));
 }
 
-// src/mods/simian-space/runtime/activity-record.ts
-var STORED_DAYS2 = 14;
-var CLOCK_STEP_MS = {
-  "1h": 15e3,
-  "24h": 6e4,
-  "14d": 6e4
-};
-var ActivityRecord = class {
+// src/mods/simian-space/model/format/history-days.ts
+var MONTHS4 = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+function formatUnreadableDays(days, startMs, endMs) {
+  const first = formatLocalDateKey(startMs);
+  const last = formatLocalDateKey(endMs - 1);
+  const affected = days.filter((day) => day >= first && day <= last);
+  const latest2 = affected.at(-1);
+  if (!latest2) return void 0;
+  const label3 = `${MONTHS4[Number(latest2.slice(5, 7)) - 1]} ${Number(latest2.slice(8))}`;
+  return affected.length === 1 ? `The record for ${label3} cannot be read.` : `${affected.length} daily records cannot be read. The latest is ${label3}.`;
+}
+
+// src/mods/simian-space/runtime/stored-days.ts
+var StoredDays = class {
+  /** Oldest first, and a new list after every change; null until they are read. */
   days = null;
+  /** Grows with every new list. */
+  revision = 0;
   unreadableDays = [];
   isUnreadable = false;
   stopListening = null;
-  agents = null;
-  builder;
+  count;
   load;
-  constructor(prepare, load = (nowMs, onReadFailure) => loadRecentHistory(nowMs, void 0, { onReadFailure })) {
-    this.builder = new ActivityBuilder(prepare);
+  /** Keeps the newest `count` days. */
+  constructor(count, load = (nowMs, onReadFailure) => loadRecentHistory(nowMs, count, { onReadFailure })) {
+    this.count = count;
     this.load = load;
   }
-  /** Views are built only after this, beside the drawing. */
-  start(cx) {
-    this.builder.start(cx);
-  }
-  /** Reads the stored days the first time Activity can be seen; later calls do nothing. */
+  /** Reads the days the first time they are needed; later calls do nothing. */
   open(nowMs, cx) {
     if (this.stopListening !== null) return;
     const saved = /* @__PURE__ */ new Map();
     this.stopListening = onHistoryDaySaved((record) => {
       saved.set(record.date, record);
-      if (this.days !== null) this.days = replaceDay(this.days, record);
+      if (this.days !== null) this.keep(this.replaceDay(this.days, record));
     });
     const { stopListening } = this;
     cx.spawn(async (task) => {
@@ -81889,21 +81882,62 @@ var ActivityRecord = class {
         this.isUnreadable = true;
       }
       if (this.stopListening !== stopListening) return;
-      for (const record of saved.values()) days = replaceDay(days, record);
-      this.days = days;
+      for (const record of saved.values()) days = this.replaceDay(days, record);
+      this.keep(days);
       this.unreadableDays = failed.sort();
       task.notify();
     });
+  }
+  /** What could not be read of the days from `fromMs` to `toMs`, in words. */
+  readFailure(fromMs, toMs) {
+    if (this.isUnreadable) return "Local history could not be loaded.";
+    return formatUnreadableDays(this.unreadableDays, fromMs, toMs);
   }
   close() {
     this.stopListening?.();
     this.stopListening = null;
     this.days = null;
+  }
+  keep(days) {
+    this.days = days;
+    this.revision += 1;
+  }
+  replaceDay(days, record) {
+    const others = days.filter((day) => day.date !== record.date);
+    return [...others, record].sort((a, b) => a.date < b.date ? -1 : 1).slice(-this.count);
+  }
+};
+
+// src/mods/simian-space/runtime/activity-record.ts
+var STORED_DAYS2 = 14;
+var CLOCK_STEP_MS = {
+  "1h": 15e3,
+  "24h": 6e4,
+  "14d": 6e4
+};
+var ActivityRecord = class {
+  agents = null;
+  builder;
+  stored;
+  constructor(prepare, load) {
+    this.builder = new ActivityBuilder(prepare);
+    this.stored = new StoredDays(STORED_DAYS2, load);
+  }
+  /** Views are built only after this, beside the drawing. */
+  start(cx) {
+    this.builder.start(cx);
+  }
+  /** Reads the stored days the first time Activity can be seen; later calls do nothing. */
+  open(nowMs, cx) {
+    this.stored.open(nowMs, cx);
+  }
+  close() {
+    this.stored.close();
     this.agents = null;
     this.builder.close();
   }
   live(snapshot, unsaved, lastVisitMs, range2, nowMs) {
-    const { days } = this;
+    const { days } = this.stored;
     if (days === null) return { view: null, readFailure: void 0 };
     const { bodies: agents3, factories } = snapshot;
     const parts = [
@@ -81929,7 +81963,8 @@ var ActivityRecord = class {
         lastVisitMs
       })
     });
-    return { view, readFailure: view === null ? void 0 : this.readFailure(view) };
+    if (view === null) return { view, readFailure: void 0 };
+    return { view, readFailure: this.stored.readFailure(view.axis.fromMs, view.axis.toMs) };
   }
   demoReading(snapshot, range2, nowMs) {
     const { bodies: agents3, capturedAtMs, factories } = snapshot;
@@ -81945,10 +81980,6 @@ var ActivityRecord = class {
       })
     });
     return { view, readFailure: void 0 };
-  }
-  readFailure({ axis }) {
-    if (this.isUnreadable) return "Local history could not be loaded.";
-    return formatUnreadableDays(this.unreadableDays, axis.fromMs, axis.toMs);
   }
   agentsKey(bodies) {
     if (this.agents?.bodies !== bodies) this.agents = { bodies, key: agentsKey(bodies) };
@@ -81972,10 +82003,6 @@ function agentsKey(agents3) {
       agent.blockedRequest
     ])
   );
-}
-function replaceDay(days, record) {
-  const others = days.filter((day) => day.date !== record.date);
-  return [...others, record].sort((a, b) => a.date < b.date ? -1 : 1).slice(-STORED_DAYS2);
 }
 
 // src/mods/simian-space/io/factory-looks.ts
@@ -88057,7 +88084,7 @@ var LiveData = class {
   }
   /** Observed days the recorder has not stored yet. */
   unsavedHistory() {
-    return this.history.pendingRecords();
+    return this.history.unsavedRecords();
   }
   flowSummary(body, range2, nowMs) {
     return this.flow.summary(body, range2, nowMs);
@@ -91707,8 +91734,8 @@ function dayFigures(day, chars) {
   return forms.find(([period, text3]) => period.length + 1 + text3.length <= chars) ?? null;
 }
 function planetFacts(input) {
-  const { day, sinceMs, nowMs, repository, branch: branch2 } = input;
-  const write2 = (worked) => day?.known === true ? `${day.atLeast ? "Recorded" : "24h"}: ${formatDuration(day.workedMs)}${worked} · ${formatCountNoun(day.turnCount, "turn", "turns")}` : "No record yet";
+  const { day, isUnreadable, sinceMs, nowMs, repository, branch: branch2 } = input;
+  const write2 = (worked) => day?.known === true ? `${day.atLeast ? "Recorded" : "24h"}: ${formatDuration(day.workedMs)}${worked} · ${formatCountNoun(day.turnCount, "turn", "turns")}` : isUnreadable ? "Record not readable" : "No record yet";
   const since = sinceMs === null ? "start unknown" : `since ${formatSince(sinceMs, nowMs)}`;
   const place2 = [repository, branch2].filter((part2) => part2 !== null);
   return {
@@ -91851,10 +91878,9 @@ function renderBody(props2, width) {
   return body.child(renderChart(props2, width, chartHeight, grid.wide)).child(renderRanking(props2, grid)).child(renderNotes(props2, noteLines));
 }
 function renderOneLine({ t, band }, line) {
-  const text3 = [
-    line === "begun" ? "The record has begun." : emptyLabel(band),
-    ...line === "empty" ? band.notes : []
-  ].join(" · ");
+  const { readFailure, notes: notes2 } = band;
+  const parts = line === "begun" ? ["The record has begun.", readFailure] : [readFailure ?? emptyLabel(band), ...notes2];
+  const text3 = parts.filter((part2) => part2 !== void 0).join(" · ");
   return h_flex101().id("system-band-line").w_full().h(ONE_LINE_H).flex_none().items_center().gap(SPACE.s10).child(
     div149().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.body).text_color(t.textMuted).tooltip(text3).child(text3)
   ).when(
@@ -91872,12 +91898,13 @@ function renderOneLine({ t, band }, line) {
   );
 }
 function renderNotes({ t, band }, lines) {
-  const perLine = Math.ceil(band.notes.length / lines);
+  const notes2 = band.readFailure === void 0 ? band.notes : [band.readFailure, ...band.notes];
+  const perLine = Math.ceil(notes2.length / lines);
   return v_flex93().id("system-band-notes").w_full().h(lines * NOTE_H).flex_none().children(
     Array.from(
       { length: lines },
       (_unused, line) => h_flex101().w_full().h(NOTE_H).gap(SPACE.s14).children(
-        band.notes.slice(line * perLine, (line + 1) * perLine).map(
+        notes2.slice(line * perLine, (line + 1) * perLine).map(
           (note, at) => div149().id(`system-band-note-${line * perLine + at}`).min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.caption).text_color(t.textMuted).tooltip(note).child(note)
         )
       )
@@ -92166,6 +92193,7 @@ var KeptView = class {
 
 // src/mods/simian-space/runtime/system-day.ts
 var LOW_CANVAS_H = 620;
+var STORED_DAYS3 = 2;
 var TRAIL_SLOT_MS = 10 * 6e4;
 var QUIET_CONTRAST = 3.2;
 var NO_HOURS = /* @__PURE__ */ new Set();
@@ -92190,10 +92218,7 @@ var SystemDayView = class {
   chosen = /* @__PURE__ */ new Map();
   /** The planet whose own screen was shown just before. */
   cameFrom = null;
-  stored = [];
-  loadedAtMs = null;
-  loading = false;
-  revision = 0;
+  stored;
   shown = false;
   demo = false;
   nowMs = 0;
@@ -92219,6 +92244,7 @@ var SystemDayView = class {
   options;
   constructor(options) {
     this.options = options;
+    this.stored = new StoredDays(STORED_DAYS3, options.load);
   }
   /** Call before each frame; `scene` marks the screen as shown again. */
   begin() {
@@ -92288,6 +92314,7 @@ var SystemDayView = class {
         const workstation = input.snapshot.workstations.find((ws) => ws.bodyIds.includes(body.id));
         return planetFacts({
           day: day.planets.get(body.id),
+          isUnreadable: this.readFailure(day) !== void 0,
           sinceMs: body.createdMs ?? (demo ? demoStartMs(body.address, nowMs) : null),
           nowMs,
           repository: workstation?.repository ?? null,
@@ -92350,22 +92377,7 @@ var SystemDayView = class {
       cx.notify();
     }
     if (this.owesRender) cx.notify();
-    const old = this.loadedAtMs === null || this.nowMs - this.loadedAtMs >= HISTORY_FLUSH_INTERVAL_MS;
-    if (this.demo || this.loading || !old) return;
-    this.loading = true;
-    const at = this.nowMs;
-    const load = this.options.load ?? ((now) => loadRecentHistory(now, 2));
-    cx.spawn(async (later) => {
-      try {
-        this.stored = await load(at);
-      } catch {
-      }
-      this.loading = false;
-      this.loadedAtMs = at;
-      this.revision += 1;
-      if (this.shown) this.day = this.computeDay();
-      later.notify();
-    });
+    if (!this.demo) this.stored.open(this.nowMs, cx);
   }
   /** The person looks away: the next visit orders the row and picks the lines anew. */
   leave() {
@@ -92388,6 +92400,7 @@ var SystemDayView = class {
   }
   close() {
     this.askTrails([]);
+    this.stored.close();
     this.bandView.release();
     this.host.dispose();
   }
@@ -92403,12 +92416,13 @@ var SystemDayView = class {
     return this.day.value;
   }
   shownPlanets() {
-    return `${this.demo ? "demo" : "live"}/${this.planets.map((body) => body.id).join(",")}`;
+    const source = this.demo ? "demo" : this.stored.days === null ? "unread" : "live";
+    return `${source}/${this.planets.map((body) => body.id).join(",")}`;
   }
   // Another minute, another record, or another state of a planet makes another day.
   dayKey() {
     const states = this.planets.map((body) => body.status).join(",");
-    return `${this.shownPlanets()}/${Math.floor(this.nowMs / 6e4)}/${this.revision}/${states}`;
+    return `${this.shownPlanets()}/${Math.floor(this.nowMs / 6e4)}/${this.stored.revision}/${states}`;
   }
   computeDay() {
     const { planets, nowMs } = this;
@@ -92420,7 +92434,7 @@ var SystemDayView = class {
       }
       days = this.demoDays.value;
     } else {
-      days = [...this.stored, ...this.options.unsaved()];
+      days = [...this.stored.days ?? [], ...this.options.unsaved()];
     }
     return {
       key: this.dayKey(),
@@ -92493,7 +92507,8 @@ var SystemDayView = class {
         return trail2 === void 0 ? line : { ...line, points: this.contextSeries(trail2, line.limit ?? null, day) };
       });
     }
-    const loaded = input.demo || this.loadedAtMs !== null;
+    const loaded = input.demo || this.stored.days !== null;
+    const ofRecord = measure === "working" || measure === "turns" || measure === "waiting";
     const prominent = prominentLines(this.prominent, lines);
     this.prominent = loaded && !waiting ? prominent : [];
     lines = lines.map((line) => {
@@ -92516,6 +92531,7 @@ var SystemDayView = class {
       planetCount: planets.length,
       lines,
       notes: notes2,
+      readFailure: ofRecord ? this.readFailure(day) : void 0,
       totals: totals(planets, day, input.index),
       readingX: this.readingX,
       pointedId: this.pointedId,
@@ -92548,6 +92564,9 @@ var SystemDayView = class {
         this.readingMoved = !this.bandView.shown;
       }
     };
+  }
+  readFailure({ fromMs, toMs }) {
+    return this.demo ? void 0 : this.stored.readFailure(fromMs, toMs);
   }
   // A chart that began as one line stays one until the person asks for it, or comes back.
   chartLine(scope, lines) {
@@ -92626,6 +92645,7 @@ function bandKey({ t, band, width, canvasHeight }) {
     band.usageOff,
     band.reading,
     band.day,
+    band.readFailure,
     band.planetCount,
     band.context.reducedMotion,
     working,
