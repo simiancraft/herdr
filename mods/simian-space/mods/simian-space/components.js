@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "544303512f3b4649" : "source";
+var BUILD_MARK = true ? "697d81fa1c452ef6" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -33389,10 +33389,67 @@ function snapToStep(raw, min, step) {
   return Math.round(stepped * factor) / factor;
 }
 
+// src/lib/simian-herdr-ui/components/color-picker/color-math.ts
+var HEX_INPUT_PATTERN = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+function parseHexColor(raw) {
+  const match = HEX_INPUT_PATTERN.exec(raw.trim());
+  const d = match?.[1];
+  if (d === void 0) return null;
+  if (d.length === 3) {
+    return {
+      r: Number.parseInt(`${d[0]}${d[0]}`, 16),
+      g: Number.parseInt(`${d[1]}${d[1]}`, 16),
+      b: Number.parseInt(`${d[2]}${d[2]}`, 16)
+    };
+  }
+  return {
+    r: Number.parseInt(d.slice(0, 2), 16),
+    g: Number.parseInt(d.slice(2, 4), 16),
+    b: Number.parseInt(d.slice(4, 6), 16)
+  };
+}
+function formatHexRgb(r, g, b) {
+  return `#${toHexByte(r)}${toHexByte(g)}${toHexByte(b)}`;
+}
+function rgbToHsl(r, g, b) {
+  const [rn, gn, bn] = [clamp3(r, 0, 255) / 255, clamp3(g, 0, 255) / 255, clamp3(b, 0, 255) / 255];
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const delta = max - min;
+  const l = (max + min) / 2;
+  if (delta === 0) return { h: 0, s: 0, l: Math.round(l * 100) };
+  const s = delta / (1 - Math.abs(2 * l - 1));
+  const hue = max === rn ? (gn - bn) / delta % 6 : max === gn ? (bn - rn) / delta + 2 : (rn - gn) / delta + 4;
+  return {
+    h: (Math.round(hue * 60) % 360 + 360) % 360,
+    s: Math.round(s * 100),
+    l: Math.round(l * 100)
+  };
+}
+function hslToRgb(h, s, l) {
+  const hn = Number.isFinite(h) ? (h % 360 + 360) % 360 : 0;
+  const sn = clamp3(s, 0, 100) / 100;
+  const ln = clamp3(l, 0, 100) / 100;
+  const c = (1 - Math.abs(2 * ln - 1)) * sn;
+  const x = c * (1 - Math.abs(hn / 60 % 2 - 1));
+  const m = ln - c / 2;
+  const [r1, g1, b1] = hn < 60 ? [c, x, 0] : hn < 120 ? [x, c, 0] : hn < 180 ? [0, c, x] : hn < 240 ? [0, x, c] : hn < 300 ? [x, 0, c] : [c, 0, x];
+  return {
+    r: Math.round((r1 + m) * 255),
+    g: Math.round((g1 + m) * 255),
+    b: Math.round((b1 + m) * 255)
+  };
+}
+function clamp3(v, min, max) {
+  return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min;
+}
+function toHexByte(v) {
+  return Math.round(clamp3(v, 0, 255)).toString(16).toUpperCase().padStart(2, "0");
+}
+
 // src/lib/simian-herdr-ui/components/color-picker/color-picker.ts
 var DEFAULT_INVALID_MESSAGE = "Enter a 6-digit hex color";
 var DEFAULT_HOST_NOTE = "In-window hex and channel picker; OS screen eyedropper unavailable";
-var HEX_INPUT_PATTERN = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 var PRESET_PROPS = {
   id: "string",
   value: "string",
@@ -33656,55 +33713,6 @@ var colorPickerPrimitive = definePrimitive({
     ]
   }
 });
-function parseHexColor(raw) {
-  const match = HEX_INPUT_PATTERN.exec(raw.trim());
-  const d = match?.[1];
-  if (d === void 0) return null;
-  if (d.length === 3) {
-    return {
-      r: Number.parseInt(`${d[0]}${d[0]}`, 16),
-      g: Number.parseInt(`${d[1]}${d[1]}`, 16),
-      b: Number.parseInt(`${d[2]}${d[2]}`, 16)
-    };
-  }
-  return {
-    r: Number.parseInt(d.slice(0, 2), 16),
-    g: Number.parseInt(d.slice(2, 4), 16),
-    b: Number.parseInt(d.slice(4, 6), 16)
-  };
-}
-function formatHexRgb(r, g, b) {
-  return `#${toHexByte(r)}${toHexByte(g)}${toHexByte(b)}`;
-}
-function rgbToHsl(r, g, b) {
-  const [rn, gn, bn] = [clamp3(r, 0, 255) / 255, clamp3(g, 0, 255) / 255, clamp3(b, 0, 255) / 255];
-  const max = Math.max(rn, gn, bn);
-  const min = Math.min(rn, gn, bn);
-  const delta = max - min;
-  const l = (max + min) / 2;
-  if (delta === 0) return { h: 0, s: 0, l: Math.round(l * 100) };
-  const s = delta / (1 - Math.abs(2 * l - 1));
-  const hue = max === rn ? (gn - bn) / delta % 6 : max === gn ? (bn - rn) / delta + 2 : (rn - gn) / delta + 4;
-  return {
-    h: (Math.round(hue * 60) % 360 + 360) % 360,
-    s: Math.round(s * 100),
-    l: Math.round(l * 100)
-  };
-}
-function hslToRgb(h, s, l) {
-  const hn = Number.isFinite(h) ? (h % 360 + 360) % 360 : 0;
-  const sn = clamp3(s, 0, 100) / 100;
-  const ln = clamp3(l, 0, 100) / 100;
-  const c = (1 - Math.abs(2 * ln - 1)) * sn;
-  const x = c * (1 - Math.abs(hn / 60 % 2 - 1));
-  const m = ln - c / 2;
-  const [r1, g1, b1] = hn < 60 ? [c, x, 0] : hn < 120 ? [x, c, 0] : hn < 180 ? [0, c, x] : hn < 240 ? [0, x, c] : hn < 300 ? [x, 0, c] : [c, 0, x];
-  return {
-    r: Math.round((r1 + m) * 255),
-    g: Math.round((g1 + m) * 255),
-    b: Math.round((b1 + m) * 255)
-  };
-}
 function renderColorPicker(context, options) {
   const env = resolveRenderEnvironment(context);
   const {
@@ -33997,12 +34005,6 @@ function normalizeHexOrFallback(candidate, fallback) {
 }
 function hexToSlotKey(hex) {
   return hex.startsWith("#") ? hex.slice(1) : hex;
-}
-function clamp3(v, min, max) {
-  return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min;
-}
-function toHexByte(v) {
-  return Math.round(clamp3(v, 0, 255)).toString(16).toUpperCase().padStart(2, "0");
 }
 
 // src/lib/simian-herdr-ui/components/color-picker/scene.ts
