@@ -1,9 +1,10 @@
 import { h_flex, v_flex } from 'gpui-base';
-import type { NativeElement } from 'gpui-kit';
+import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { actionTooltip } from '../../../model/actions.ts';
 import { ICONS } from '../../../model/assets.ts';
+import type { IssueDetail } from '../../../model/factory/issue.ts';
 import {
   cardIdentityKey,
   cardParentKey,
@@ -35,7 +36,7 @@ import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
 import { tailLine } from '../../../ui/text.ts';
-import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import { inspectorFrame } from '../parts/inspector-header.ts';
 import type { InspectorProps } from '../types.ts';
 import { renderIssueReading } from './issue-reading.ts';
@@ -161,7 +162,7 @@ function renderCardStatusSection(
   props: InspectorProps,
   card: Card,
   station: Station | null,
-  detail?: import('../../../model/factory/issue.ts').IssueDetail,
+  detail?: IssueDetail,
 ): NativeElement {
   const { t, nowMs } = props;
   const meta = ISSUE_KIND_PRESENTATION[card.kind];
@@ -205,13 +206,9 @@ function renderCardStatusSection(
     .child(
       labelValue(t, {
         label: 'Pull request',
-        value: detail?.pulls.length
-          ? detail.pulls
-              .map((p) => (p.failures ? `#${p.number} · ${p.failures} failed` : `#${p.number}`))
-              .join(', ')
-          : prField.text,
-        accent: detail?.pulls.some((p) => p.failures > 0) ? t.error : undefined,
-        muted: detail?.pulls.length ? false : prField.muted,
+        ...(detail?.pulls.length
+          ? { valueZone: pullRequestList(t, detail.pulls) }
+          : { value: prField.text, muted: prField.muted }),
       }),
     )
     .when(execFields.seat !== null, (el) =>
@@ -237,6 +234,32 @@ function renderCardStatusSection(
           description: execFields.unavailableLine ?? '',
         }),
       ),
+    );
+}
+
+/**
+ * Only a pull request with a failed check is red. A required action is named beside it in the color
+ * of text; the other pull requests keep the color of a value.
+ */
+function pullRequestList(t: UiTokens, pulls: IssueDetail['pulls']): NativeElement {
+  return h_flex()
+    .min_w(SPACE.s0)
+    .flex_wrap()
+    .justify_end()
+    .gap_x(SPACE.s6)
+    .children(
+      pulls.flatMap(({ number, failures, actions }, i) => {
+        const end = i < pulls.length - 1 ? ',' : '';
+        const part = (text: string, color: Color) =>
+          div().flex_none().text_color(color).child(text);
+        const needs = actions === 1 ? '1 needs action' : `${actions} need action`;
+        if (!(failures || actions)) return [part(`#${number}${end}`, t.textMuted)];
+        if (!failures) return [part(`#${number} · ${needs}${end}`, t.text)];
+        const failed = `#${number} · ${failures} failed`;
+        return actions
+          ? [part(failed, t.error), part(`· ${needs}${end}`, t.text)]
+          : [part(`${failed}${end}`, t.error)];
+      }),
     );
 }
 

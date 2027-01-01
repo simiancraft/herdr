@@ -50205,6 +50205,159 @@ import { div as div64 } from "gpui-kit";
 import { h_flex as h_flex43, v_flex as v_flex38 } from "gpui-base";
 import { div as div63, svg as svg21 } from "gpui-kit";
 
+// src/mods/simian-space/model/factory/issue.ts
+var CHECKS_READ = 8;
+function parseIssue(raw) {
+  const data = isRecord(raw) && isRecord(raw.data) ? raw.data : null;
+  const issue = data && isRecord(data.repository) ? data.repository.issue : null;
+  if (!isRecord(issue) || typeof issue.title !== "string" || typeof issue.body !== "string" || typeof issue.state !== "string")
+    throw new Error("Issue unavailable.");
+  const labels2 = nodes(issue.labels).flatMap((l) => typeof l.name === "string" ? [l.name] : []);
+  const comments = nodes(issue.comments).flatMap(
+    (c) => typeof c.body === "string" ? [
+      {
+        author: isRecord(c.author) && typeof c.author.login === "string" ? c.author.login : "Unknown author",
+        body: c.body,
+        date: typeof c.createdAt === "string" ? c.createdAt.slice(0, 10) : ""
+      }
+    ] : []
+  );
+  const pulls = nodes(issue.closedByPullRequestsReferences).flatMap((pr) => {
+    if (typeof pr.number !== "number" || typeof pr.title !== "string" || typeof pr.state !== "string")
+      return [];
+    const commit = nodes(pr.commits)[0]?.commit;
+    const rollup = isRecord(commit) ? commit.statusCheckRollup : null;
+    const checks = isRecord(rollup) ? nodes(rollup.contexts).map((c) => {
+      const name = c.name ?? c.context;
+      return issueCheck(
+        typeof name === "string" ? name : "Unnamed check",
+        c.conclusion ?? c.status ?? c.state
+      );
+    }) : [];
+    const summary = issueCheck("Overall checks", isRecord(rollup) ? rollup.state : null);
+    if (!checks.length || summary.outcome === "failed" && !checks.some((c) => c.outcome === "failed") && !(checks.length < CHECKS_READ && checks.some((c) => c.outcome === "action")))
+      checks.push(summary);
+    checks.sort((a, b) => rank(a) - rank(b));
+    const failures = checks.filter((c) => c.outcome === "failed").length;
+    const actions2 = checks.filter((c) => c.outcome === "action").length;
+    return [{ number: pr.number, title: pr.title, state: pr.state, checks, failures, actions: actions2 }];
+  });
+  return {
+    title: issue.title,
+    state: issue.state,
+    body: issue.body,
+    labels: labels2,
+    comments,
+    pulls,
+    partial: isRecord(raw) && Array.isArray(raw.errors) && raw.errors.length > 0
+  };
+}
+function issueMarkdown(raw) {
+  const source = raw.replace(/\r\n?/g, "\n");
+  let fence = "";
+  let i = 0;
+  const result = [];
+  while (i < source.length) {
+    const end = source.indexOf("\n", i);
+    const next = end < 0 ? source.length : end + 1;
+    const line = source.slice(i, next);
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence || marker || /^(?: {4}|\t)/.test(line)) {
+      if (!fence && marker) fence = marker;
+      else if (marker?.startsWith(fence) && line.trim() === marker) fence = "";
+      result.push(protectCode(line));
+      i = next;
+      continue;
+    }
+    let pos = i;
+    while (pos < next) {
+      const at = line.indexOf("<!--", pos - i);
+      const tick = line.indexOf("`", pos - i);
+      if (tick >= 0 && (at < 0 || tick < at)) {
+        const delimiter = /^`+/.exec(line.slice(tick))?.[0] ?? "`";
+        const from = tick + delimiter.length;
+        const endTick = line.indexOf(delimiter, from);
+        if (endTick >= 0) {
+          result.push(
+            line.slice(pos - i, tick),
+            protectCode(line.slice(tick, endTick + delimiter.length))
+          );
+          pos = i + endTick + delimiter.length;
+          continue;
+        }
+        result.push(line.slice(pos - i, from));
+        pos = i + from;
+        continue;
+      }
+      const start = at < 0 ? -1 : i + at;
+      if (start < 0 || start >= next) {
+        result.push(source.slice(pos, next));
+        pos = next;
+        break;
+      }
+      result.push(source.slice(pos, start));
+      const close = source.indexOf("-->", start + 4);
+      if (close >= 0) pos = close + 3;
+      else {
+        const paragraph = /\n[ \t]*\n/g;
+        paragraph.lastIndex = start + 4;
+        pos = paragraph.exec(source)?.index ?? source.length;
+      }
+    }
+    i = pos;
+  }
+  return result.join("").replace(/!+\[/g, "[").replace(/^\n+|\n+$/g, "");
+}
+function checkWord(status) {
+  if (status === "SUCCESS") return "Passed";
+  if (status === "FAILURE") return "Failed";
+  return status.charAt(0) + status.slice(1).toLowerCase().replaceAll("_", " ");
+}
+function checkTip({ name, status }) {
+  const tip = `${name} · ${status}`;
+  if (status === "WAITING")
+    return `${tip}
+Waits for a deployment rule:
+an approval, a timer, or another service`;
+  if (status === "ACTION_REQUIRED") return `${tip}
+Somebody must act.
+GitHub does not say who.`;
+  return tip;
+}
+function protectCode(text3) {
+  return text3.replace(/!(?=\[)/g, "!⁠");
+}
+function nodes(connection) {
+  return isRecord(connection) && Array.isArray(connection.nodes) ? connection.nodes.filter(isRecord) : [];
+}
+var OUTCOMES = /* @__PURE__ */ new Map([
+  ["FAILURE", "failed"],
+  ["ERROR", "failed"],
+  ["TIMED_OUT", "failed"],
+  ["STARTUP_FAILURE", "failed"],
+  ["ACTION_REQUIRED", "action"],
+  ["WAITING", "waiting"],
+  ["SUCCESS", "passed"],
+  ["PENDING", "pending"],
+  ["QUEUED", "pending"],
+  ["IN_PROGRESS", "pending"],
+  ["REQUESTED", "pending"],
+  ["EXPECTED", "unknown"],
+  ["NEUTRAL", "unknown"],
+  ["SKIPPED", "unknown"],
+  ["CANCELLED", "unknown"],
+  ["STALE", "unknown"]
+]);
+function issueCheck(name, raw) {
+  const status = typeof raw === "string" ? raw.toUpperCase() : "";
+  const outcome = OUTCOMES.get(status);
+  return outcome === void 0 ? { name, status: "Unknown", outcome: "unknown" } : { name, status, outcome };
+}
+function rank({ outcome }) {
+  const at = ["failed", "action", "waiting"].indexOf(outcome);
+  return at < 0 ? 3 : at;
+}
+
 // src/mods/simian-space/views/inspector/subjects/issue-text.ts
 import { h_flex as h_flex42, TextView, v_flex as v_flex37 } from "gpui-base";
 import { div as div62 } from "gpui-kit";
@@ -50450,127 +50603,6 @@ function formatCheckboxDataState(checked) {
   return checked ? "checked" : "unchecked";
 }
 
-// src/mods/simian-space/model/factory/issue.ts
-function parseIssue(raw) {
-  const data = isRecord(raw) && isRecord(raw.data) ? raw.data : null;
-  const issue = data && isRecord(data.repository) ? data.repository.issue : null;
-  if (!isRecord(issue) || typeof issue.title !== "string" || typeof issue.body !== "string" || typeof issue.state !== "string")
-    throw new Error("Issue unavailable.");
-  const labels2 = nodes(issue.labels).flatMap((l) => typeof l.name === "string" ? [l.name] : []);
-  const comments = nodes(issue.comments).flatMap(
-    (c) => typeof c.body === "string" ? [
-      {
-        author: isRecord(c.author) && typeof c.author.login === "string" ? c.author.login : "Unknown author",
-        body: c.body,
-        date: typeof c.createdAt === "string" ? c.createdAt.slice(0, 10) : ""
-      }
-    ] : []
-  );
-  const pulls = nodes(issue.closedByPullRequestsReferences).flatMap((pr) => {
-    if (typeof pr.number !== "number" || typeof pr.title !== "string" || typeof pr.state !== "string")
-      return [];
-    const commit = nodes(pr.commits)[0]?.commit;
-    const rollup = isRecord(commit) ? commit.statusCheckRollup : null;
-    const checks = isRecord(rollup) ? nodes(rollup.contexts).map((c) => {
-      const name = c.name ?? c.context;
-      return issueCheck(
-        typeof name === "string" ? name : "Unnamed check",
-        c.conclusion ?? c.status ?? c.state
-      );
-    }) : [];
-    const summary = issueCheck("Overall checks", isRecord(rollup) ? rollup.state : null);
-    if (!checks.length || summary.outcome === "failed" && !checks.some((c) => c.outcome === "failed"))
-      checks.push(summary);
-    checks.sort((a, b) => Number(b.outcome === "failed") - Number(a.outcome === "failed"));
-    const failures = checks.filter((c) => c.outcome === "failed").length;
-    return [{ number: pr.number, title: pr.title, state: pr.state, checks, failures }];
-  });
-  return {
-    title: issue.title,
-    state: issue.state,
-    body: issue.body,
-    labels: labels2,
-    comments,
-    pulls,
-    partial: isRecord(raw) && Array.isArray(raw.errors) && raw.errors.length > 0
-  };
-}
-function issueMarkdown(raw) {
-  const source = raw.replace(/\r\n?/g, "\n");
-  let fence = "";
-  let i = 0;
-  const result = [];
-  while (i < source.length) {
-    const end = source.indexOf("\n", i);
-    const next = end < 0 ? source.length : end + 1;
-    const line = source.slice(i, next);
-    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-    if (fence || marker || /^(?: {4}|\t)/.test(line)) {
-      if (!fence && marker) fence = marker;
-      else if (marker?.startsWith(fence) && line.trim() === marker) fence = "";
-      result.push(protectCode(line));
-      i = next;
-      continue;
-    }
-    let pos = i;
-    while (pos < next) {
-      const at = line.indexOf("<!--", pos - i);
-      const tick = line.indexOf("`", pos - i);
-      if (tick >= 0 && (at < 0 || tick < at)) {
-        const delimiter = /^`+/.exec(line.slice(tick))?.[0] ?? "`";
-        const from = tick + delimiter.length;
-        const endTick = line.indexOf(delimiter, from);
-        if (endTick >= 0) {
-          result.push(
-            line.slice(pos - i, tick),
-            protectCode(line.slice(tick, endTick + delimiter.length))
-          );
-          pos = i + endTick + delimiter.length;
-          continue;
-        }
-        result.push(line.slice(pos - i, from));
-        pos = i + from;
-        continue;
-      }
-      const start = at < 0 ? -1 : i + at;
-      if (start < 0 || start >= next) {
-        result.push(source.slice(pos, next));
-        pos = next;
-        break;
-      }
-      result.push(source.slice(pos, start));
-      const close = source.indexOf("-->", start + 4);
-      if (close >= 0) pos = close + 3;
-      else {
-        const paragraph = /\n[ \t]*\n/g;
-        paragraph.lastIndex = start + 4;
-        pos = paragraph.exec(source)?.index ?? source.length;
-      }
-    }
-    i = pos;
-  }
-  return result.join("").replace(/!+\[/g, "[").replace(/^\n+|\n+$/g, "");
-}
-function protectCode(text3) {
-  return text3.replace(/!(?=\[)/g, "!⁠");
-}
-function nodes(connection) {
-  return isRecord(connection) && Array.isArray(connection.nodes) ? connection.nodes.filter(isRecord) : [];
-}
-function issueCheck(name, raw) {
-  const status = typeof raw === "string" ? raw.toUpperCase() : "";
-  if (["FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"].includes(status))
-    return { name, status, outcome: "failed" };
-  if (status === "SUCCESS") return { name, status, outcome: "passed" };
-  if (["PENDING", "QUEUED", "IN_PROGRESS", "REQUESTED", "WAITING"].includes(status))
-    return { name, status, outcome: "pending" };
-  return {
-    name,
-    status: ["NEUTRAL", "SKIPPED", "CANCELLED", "STALE"].includes(status) ? status : "Unknown",
-    outcome: "unknown"
-  };
-}
-
 // src/mods/simian-space/model/factory/issue-blocks.ts
 var ISSUE_PREVIEW = 2e4;
 function issueBlocks(raw) {
@@ -50797,17 +50829,16 @@ function renderIssueReading(props2, reading) {
       ).child(badge2(t, { label: pr.state, tone: "muted", variant: "outline", flexNone: true }))
     );
     for (const check of pr.checks) {
-      const [icon, color2] = check.outcome === "failed" ? [ICONS.failed, t.error] : check.outcome === "passed" ? [ICONS.finished, t.done] : check.outcome === "pending" ? [ICONS.waiting, t.blocked] : [null, t.textMuted];
+      const { sign, color: color2 } = checkLook(t, check.outcome);
       panel3.child(
         listItem2(t, {
           kind: "row",
           height: SPACE.s28,
           fullWidth: true,
-          tooltip: `${check.name} · ${check.status}`,
-          // An outcome nobody knows has no icon; its name stays in line with the others.
-          leadingZone: (icon === null ? div63() : svg21(icon).text_color(color2)).size(ICON_SIZE.sm).flex_none(),
+          tooltip: checkTip(check),
+          leadingZone: sign,
           titleZone: div63().flex_1().min_w(SPACE.s0).truncate().child(check.name),
-          trailingZone: div63().flex_none().text_color(color2).child(check.status.replaceAll("_", " "))
+          trailingZone: div63().flex_none().text_color(color2).child(checkWord(check.status))
         })
       );
     }
@@ -50817,6 +50848,29 @@ function renderIssueReading(props2, reading) {
   for (const [i, c] of detail2.comments.entries())
     box.child(text3(`${c.author} · ${c.date}`)).child(markdown(String(i), c.body));
   return box;
+}
+var SIGN_W = 16;
+function checkLook(t, outcome) {
+  const line = (icon, color2) => ({
+    sign: svg21(icon).size(ICON_SIZE.sm).mx(SPACE.s1).flex_none().text_color(color2),
+    color: color2
+  });
+  switch (outcome) {
+    case "failed":
+      return {
+        sign: iconDisc({ icon: ICONS.failed, side: SIGN_W, fill: t.error, ink: t.onAccent }),
+        color: t.error
+      };
+    case "passed":
+      return line(ICONS.finished, t.done);
+    case "pending":
+      return line(ICONS.working, t.working);
+    case "action":
+      return line(ICONS.attention, t.text);
+    case "waiting":
+    case "unknown":
+      return { sign: div63().w(SIGN_W).flex_none(), color: t.textMuted };
+  }
 }
 
 // src/mods/simian-space/views/inspector/subjects/card.ts
@@ -50924,9 +50978,7 @@ function renderCardStatusSection(props2, card3, station, detail2) {
   ).child(
     labelValue2(t, {
       label: "Pull request",
-      value: detail2?.pulls.length ? detail2.pulls.map((p) => p.failures ? `#${p.number} · ${p.failures} failed` : `#${p.number}`).join(", ") : prField.text,
-      accent: detail2?.pulls.some((p) => p.failures > 0) ? t.error : void 0,
-      muted: detail2?.pulls.length ? false : prField.muted
+      ...detail2?.pulls.length ? { valueZone: pullRequestList(t, detail2.pulls) } : { value: prField.text, muted: prField.muted }
     })
   ).when(
     execFields.seat !== null,
@@ -50952,6 +51004,19 @@ function renderCardStatusSection(props2, card3, station, detail2) {
         description: execFields.unavailableLine ?? ""
       })
     )
+  );
+}
+function pullRequestList(t, pulls) {
+  return h_flex44().min_w(SPACE.s0).flex_wrap().justify_end().gap_x(SPACE.s6).children(
+    pulls.flatMap(({ number, failures, actions: actions2 }, i) => {
+      const end = i < pulls.length - 1 ? "," : "";
+      const part2 = (text3, color2) => div64().flex_none().text_color(color2).child(text3);
+      const needs = actions2 === 1 ? "1 needs action" : `${actions2} need action`;
+      if (!(failures || actions2)) return [part2(`#${number}${end}`, t.textMuted)];
+      if (!failures) return [part2(`#${number} · ${needs}${end}`, t.text)];
+      const failed = `#${number} · ${failures} failed`;
+      return actions2 ? [part2(failed, t.error), part2(`· ${needs}${end}`, t.text)] : [part2(`${failed}${end}`, t.error)];
+    })
   );
 }
 function appendCardRelationsSections(props2, factory, factoryIndex, card3, parentCard2, body, pushSection) {
@@ -55157,15 +55222,15 @@ function placeLabelsVertically(targets, spacing, min, max) {
   const span2 = (count - 1) * spacing;
   if (max - min < span2) {
     const start = (min + max) / 2 - span2 / 2;
-    order.forEach((index, rank) => {
-      placed[index] = start + rank * spacing;
+    order.forEach((index, rank2) => {
+      placed[index] = start + rank2 * spacing;
     });
     return placed;
   }
   const sums = [];
   const sizes = [];
-  order.forEach((index, rank) => {
-    sums.push((targets[index] ?? 0) - rank * spacing);
+  order.forEach((index, rank2) => {
+    sums.push((targets[index] ?? 0) - rank2 * spacing);
     sizes.push(1);
     while (sums.length >= 2) {
       const last = sums.length - 1;
@@ -55256,7 +55321,7 @@ function placeReadingPanel(request) {
 }
 function chooseReadingRows(count, capacity, keep) {
   const shown = Math.max(0, Math.min(count, Math.floor(capacity)));
-  const ranks = Array.from({ length: shown }, (_unused, rank) => rank);
+  const ranks = Array.from({ length: shown }, (_unused, rank2) => rank2);
   if (keep !== null && keep >= shown && keep < count && shown > 0) ranks[shown - 1] = keep;
   return ranks;
 }
@@ -55749,7 +55814,7 @@ function renderTrendReading(context, options, plot, shapes, x, onRowPress) {
   const fits = roomy || ranked2.length * DENSE_ROW <= room - footerHeight(eventText);
   const footerFor = (hidden) => [hidden > 0 ? `${hidden} more` : "", eventText].filter((text3) => text3 !== "").join(" · ");
   const strong = ranked2.findIndex(({ line }) => line.emphasis === "strong");
-  const ranks = fits ? ranked2.map((_line, rank) => rank) : chooseReadingRows(
+  const ranks = fits ? ranked2.map((_line, rank2) => rank2) : chooseReadingRows(
     ranked2.length,
     (room - footerHeight(footerFor(ranked2.length))) / DENSE_ROW,
     strong === -1 ? null : strong
@@ -55774,18 +55839,18 @@ function renderTrendReading(context, options, plot, shapes, x, onRowPress) {
     note,
     footer,
     onRowPress: coversGuide ? void 0 : onRowPress,
-    rows: ranks.flatMap((rank) => {
-      const entry = ranked2[rank];
+    rows: ranks.flatMap((rank2) => {
+      const entry = ranked2[rank2];
       if (entry === void 0) return [];
       const { line } = entry;
       return [
         {
           id: line.id,
           label: line.label,
-          value: texts[rank] ?? "",
+          value: texts[rank2] ?? "",
           color: line.color,
           mark: shapes.rowMarks.get(line.id),
-          rank: withRanks ? rank + 1 : void 0,
+          rank: withRanks ? rank2 + 1 : void 0,
           highlighted: line.emphasis === "strong"
         }
       ];
@@ -58633,14 +58698,14 @@ function seriesMark(t, id, mark, color2) {
 
 // src/mods/simian-space/views/universe/planet/work-section.ts
 var STACKED_W = 960;
-var OUTCOMES = ["merged", "not-merged", "not-known"];
+var OUTCOMES2 = ["merged", "not-merged", "not-known"];
 var OUTCOME_ROW = {
   merged: "Merged",
   "not-merged": "Not merged",
   "not-known": "Not known if merged"
 };
 var ROW_H2 = 30;
-var ROWS_H = momentRowsHeight(OUTCOMES.length + 1, ROW_H2);
+var ROWS_H = momentRowsHeight(OUTCOMES2.length + 1, ROW_H2);
 function workSectionHeight(width) {
   const { numbers: numbers2, key, words } = linesOf(width);
   return HEADING_H + (numbers2 === 0 ? 0 : LINE_H * numbers2 + SPACE.s6) + LINE_H * (key + words) + ROWS_H + SPACE.s6 * 3;
@@ -58703,7 +58768,7 @@ function markedRows(t, work, window) {
     return x === null ? [] : [{ id, x }];
   });
   const all = [
-    ...OUTCOMES.map((outcome) => ({
+    ...OUTCOMES2.map((outcome) => ({
       id: outcome,
       label: OUTCOME_ROW[outcome],
       ...lookOf(t, outcome),
@@ -64616,8 +64681,8 @@ function createLifeScoreReader() {
     const racers = entries.filter(isWhole2).map((entry) => entry.racer);
     const atMs = axis === "age" ? racer.readAtMs : readTogetherAt(racers, racer);
     const ranks = rankAt(racers, axis, axis === "age" ? atMs - racer.birthMs : atMs);
-    const mine = ranks.find((rank) => rank.factoryId === racer.factoryId)?.place ?? null;
-    const of = ranks.filter((rank) => rank.place !== null).length;
+    const mine = ranks.find((rank2) => rank2.factoryId === racer.factoryId)?.place ?? null;
+    const of = ranks.filter((rank2) => rank2.place !== null).length;
     const day = Math.floor((atMs - racer.birthMs) / DAY_MS5);
     const found = mine === null || of < 2 ? null : { place: mine, of, day, atMs };
     ranked2 = { key, rank: found };
@@ -65451,8 +65516,8 @@ var UNITS = { merged: "PRs", closed: "issues", opened: "PRs", points: "points" }
 var LIFE_CHART_H = 210;
 function renderLifeScore(props2, width) {
   const { t, tab, score } = props2;
-  const rank = score.rank === null || tab === "flow" ? "" : `${ordinal(score.rank.place)} of ${score.rank.of} ${props2.axis === "age" ? `at day ${score.rank.day}` : `on ${formatDay(score.rank.atMs)}`}`;
-  const header = h_flex87().w_full().flex_wrap().items_center().gap(SPACE.s8).child(div123().text_size(TEXT_SIZE.lead).text_color(t.text).child("Score")).child(metricTabs(props2)).child(div123().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(rank)).child(div123().flex_1()).when(tab !== "flow", (el) => el.child(axisTabs(props2)));
+  const rank2 = score.rank === null || tab === "flow" ? "" : `${ordinal(score.rank.place)} of ${score.rank.of} ${props2.axis === "age" ? `at day ${score.rank.day}` : `on ${formatDay(score.rank.atMs)}`}`;
+  const header = h_flex87().w_full().flex_wrap().items_center().gap(SPACE.s8).child(div123().text_size(TEXT_SIZE.lead).text_color(t.text).child("Score")).child(metricTabs(props2)).child(div123().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(rank2)).child(div123().flex_1()).when(tab !== "flow", (el) => el.child(axisTabs(props2)));
   const panel3 = v_flex77().id("factory-life-score").w_full().min_w(SPACE.s0).gap(SPACE.s6).child(header).child(tab === "flow" ? renderLifeFlow(props2, width) : chart(props2, width));
   const said = notes(props2);
   if (said.length > 0) {
@@ -77340,7 +77405,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "61370175ff4a6a49" : "source";
+var BUILD_MARK = true ? "eb4cfe7c40ba4e75" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -82368,18 +82433,18 @@ var FOOTER = {
 var NAME_MAX_W = 140;
 var NAME_MIN_W = 56;
 var LIMIT = 6;
-var SIGN_W = 2 * SPACE.s8 + ICON_SIZE.xs + SPACE.s6 + 2 * RULE.hairline;
+var SIGN_W2 = 2 * SPACE.s8 + ICON_SIZE.xs + SPACE.s6 + 2 * RULE.hairline;
 function footerEvents(input) {
   const { eventsDesc } = input.index;
   const room = (input.windowWidth ?? Number.POSITIVE_INFINITY) - controlsWidth(input);
   let used = 0;
   let count = 0;
   for (const event of eventsDesc.slice(0, LIMIT)) {
-    used += SIGN_W + nameWidth2(event) + (count > 0 ? FOOTER.eventGap : 0);
+    used += SIGN_W2 + nameWidth2(event) + (count > 0 ? FOOTER.eventGap : 0);
     if (used > room) break;
     count += 1;
   }
-  const nameRoom = Math.floor(Math.min(NAME_MAX_W, room - SIGN_W));
+  const nameRoom = Math.floor(Math.min(NAME_MAX_W, room - SIGN_W2));
   return {
     events: recentEventsAsc(eventsDesc, Math.max(1, count)),
     nameMaxWidth: count > 0 ? NAME_MAX_W : nameRoom >= NAME_MIN_W ? nameRoom : 0
@@ -85364,10 +85429,10 @@ async function discoverBoards(machine, current2, run2 = exec3) {
       `${denied.length} organization${denied.length === 1 ? "" : "s"} could not be read (${denied.join(", ")}).`
     );
   const pendingRepos = [...configuredRepos.entries()].filter(([key]) => !ownedBoardRepos.has(key)).map(([, entry]) => entry).sort((a, b) => a.repository.localeCompare(b.repository));
-  const rank = (b) => b.checked ? 0 : b.otherOperator !== null ? 1 : 2;
+  const rank2 = (b) => b.checked ? 0 : b.otherOperator !== null ? 1 : 2;
   return {
     warnings,
-    boards: [...list.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)),
+    boards: [...list.values()].sort((a, b) => rank2(a) - rank2(b) || a.name.localeCompare(b.name)),
     pendingRepos
   };
 }
@@ -88328,7 +88393,7 @@ var QUERY = `query($owner:String!,$repo:String!,$number:Int!){
    comments(last:3){nodes{author{login} createdAt body}}
    closedByPullRequestsReferences(first:3){nodes{
     number title state commits(last:1){nodes{commit{statusCheckRollup{
-     state contexts(first:8){nodes{... on CheckRun{name status conclusion} ... on StatusContext{context state}}}
+     state contexts(first:${CHECKS_READ}){nodes{... on CheckRun{name status conclusion} ... on StatusContext{context state}}}
     }}}}
    }}
   }
@@ -94934,11 +94999,11 @@ function renderRanking(props2, grid) {
   }).sort((a, b) => b.value - a.value);
   const cell = (color2, text3) => div163().w(grid.cellWidth).h(RANK_ROW_H).flex_none().truncate().text_color(color2).child(text3);
   cells2.child(cell(t.textDim, placeText(band, x, grid.wide)));
-  for (const [rank, { line, value }] of rows3.entries()) {
+  for (const [rank2, { line, value }] of rows3.entries()) {
     const id = `system-rank-${line.id}`;
     const ink = rankInk(t, line, line.id === band.pointedId);
     const row = h_flex111().id(id).w(grid.cellWidth).h(RANK_ROW_H).flex_none().pr(SPACE.s14).items_center().gap(SPACE.s4).overflow_hidden().cursor_pointer().tooltip(describeRanked(band, line, value, x)).child(
-      div163().flex_none().text_color(t.textDim).child(String(rank + 1))
+      div163().flex_none().text_color(t.textDim).child(String(rank2 + 1))
     ).child(seriesMark(t, `${id}-mark`, line.mark, ink.mark).flex_none()).child(div163().min_w(SPACE.s0).truncate().text_color(ink.name).child(line.label)).child(
       div163().flex_none().text_color(ink.value).child(formatRanked(band, line, value, x, grid.wide))
     );
