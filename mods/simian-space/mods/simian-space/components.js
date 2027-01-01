@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "88a5a6183f7529e6" : "source";
+var BUILD_MARK = true ? "035d22dd17eafa1a" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -4589,11 +4589,120 @@ function buildComboboxFocusRing(t, inset) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-search-field.ts
+function neutralSearchField(t, focusRing) {
+  return {
+    glyph: {
+      base: {
+        width: t.density.regular.glyph,
+        height: t.density.regular.glyph,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.muted,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.glyph,
+          height: t.density.compact.glyph,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          width: t.density.regular.glyph,
+          height: t.density.regular.glyph,
+          textSize: t.fontSize.sm
+        }
+      },
+      states: {
+        active: {
+          textColor: t.colors.accent
+        },
+        focused: {
+          textColor: t.colors.accent
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    clear: {
+      base: {
+        position: "relative",
+        width: t.density.regular.discSize,
+        height: t.density.regular.discSize,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.transparent,
+        radius: t.radius.xs,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.discSize,
+          height: t.density.compact.discSize,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          width: t.density.regular.discSize,
+          height: t.density.regular.discSize,
+          textSize: t.fontSize.sm
+        }
+      },
+      states: {
+        focused: {
+          focusRing
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      }
+    },
+    count: {
+      base: {
+        flexShrink: t.space.s0,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      },
+      tones: {
+        neutral: { textColor: t.colors.muted },
+        warning: { textColor: t.colors.warning }
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    }
+  };
+}
+
 // src/lib/simian-herdr-ui/skins/neutral-command.ts
 var COMMAND_MAX_WIDTH_COMPACT = 440;
 var COMMAND_MAX_WIDTH_REGULAR = 520;
 function buildNeutralCommandSkin(t) {
   const focusRing = buildCommandFocusRing(t);
+  const field = neutralSearchField(t, focusRing);
   const activeEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
@@ -4660,41 +4769,7 @@ function buildNeutralCommandSkin(t) {
         }
       }
     },
-    searchGlyph: {
-      base: {
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.muted,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        active: {
-          textColor: t.colors.accent
-        },
-        focused: {
-          textColor: t.colors.accent
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    searchGlyph: field.glyph,
     input: {
       base: {
         flexGrow: t.space.s1,
@@ -4725,73 +4800,8 @@ function buildNeutralCommandSkin(t) {
         }
       }
     },
-    clearButton: {
-      base: {
-        position: "relative",
-        width: t.density.regular.discSize,
-        height: t.density.regular.discSize,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        radius: t.radius.xs,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.discSize,
-          height: t.density.compact.discSize,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.discSize,
-          height: t.density.regular.discSize,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        focused: {
-          focusRing
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    },
-    countReadout: {
-      base: {
-        flexShrink: t.space.s0,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      tones: {
-        neutral: { textColor: t.colors.muted },
-        warning: { textColor: t.colors.warning }
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    clearButton: field.clear,
+    countReadout: field.count,
     list: {
       base: {
         width: "full",
@@ -12093,6 +12103,7 @@ function buildNeutralScrollAreaSkin(t) {
 // src/lib/simian-herdr-ui/skins/neutral-search.ts
 function buildNeutralSearchSkin(t) {
   const focusRing = buildSearchFocusRing(t);
+  const field = neutralSearchField(t, focusRing);
   return {
     root: {
       base: {
@@ -12148,41 +12159,7 @@ function buildNeutralSearchSkin(t) {
         }
       }
     },
-    icon: {
-      base: {
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.muted,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        active: {
-          textColor: t.colors.accent
-        },
-        focused: {
-          textColor: t.colors.accent
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    icon: field.glyph,
     input: {
       base: {
         flexGrow: t.space.s1,
@@ -12205,25 +12182,7 @@ function buildNeutralSearchSkin(t) {
         }
       }
     },
-    count: {
-      base: {
-        flexShrink: t.space.s0,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      tones: {
-        neutral: { textColor: t.colors.muted },
-        warning: { textColor: t.colors.warning }
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
+    count: field.count,
     spinner: {
       base: {
         width: t.density.regular.indicator,
@@ -12265,54 +12224,7 @@ function buildNeutralSearchSkin(t) {
         }
       }
     },
-    clear: {
-      base: {
-        position: "relative",
-        width: t.density.regular.discSize,
-        height: t.density.regular.discSize,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        radius: t.radius.xs,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.discSize,
-          height: t.density.compact.discSize,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.discSize,
-          height: t.density.regular.discSize,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        focused: {
-          focusRing
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    },
+    clear: field.clear,
     shortcut: {
       base: {
         flexShrink: t.space.s0,
@@ -19243,7 +19155,7 @@ function createTabOrderCoordinator(deps) {
       stop.onFocus?.(cx);
     }
   };
-  const deferModalFocus = (nextAddress) => {
+  const requestFocus = (nextAddress) => {
     if (activeFocusAddress !== null && activeFocusAddress !== nextAddress) {
       pendingBlurAddress = activeFocusAddress;
     }
@@ -19319,6 +19231,7 @@ function createTabOrderCoordinator(deps) {
         pendingFocusSync = true;
       }
     },
+    requestFocus,
     focusEditorPart: (partAddress) => {
       if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
         deps.blurNativeEditors(activeFocusAddress);
@@ -19413,7 +19326,7 @@ function createTabOrderCoordinator(deps) {
       const top = resolveTopModal();
       if (isNewlyOpened && top?.id === layer2.id && effectiveAddresses[0] !== void 0) {
         if (currentFocus === null || !registeredSet.has(currentFocus)) {
-          deferModalFocus(effectiveAddresses[0]);
+          requestFocus(effectiveAddresses[0]);
         }
       }
     },
@@ -19433,7 +19346,7 @@ function createTabOrderCoordinator(deps) {
         return;
       }
       if (record.openerAddress !== null && (currentFocus === null || focusWasInside)) {
-        deferModalFocus(record.openerAddress);
+        requestFocus(record.openerAddress);
       } else if (currentFocus !== null) {
         pendingFocusSync = true;
       }
@@ -19735,6 +19648,7 @@ function createKitHost() {
       return created;
     },
     focusPart: tabOrder.focusPart,
+    requestFocus: tabOrder.requestFocus,
     focusEditorPart: tabOrder.focusEditorPart,
     blurPart: tabOrder.blurPart,
     clearFocus: tabOrder.clearFocus,
@@ -20378,6 +20292,7 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       const kitEv = toKitKeyEvent(keyEv, cx);
       const revBefore = instance.store.version();
       const prevFocusedKey = readInstanceFocusedKey(instance);
+      const prevFocusedPart = host?.focusedPartAddress();
       let activated = false;
       part.onKeyDown?.(kitEv);
       if (!kitEv.isPropagationStopped() && canKeyboardActivate && shouldPressOnKey(part.role, keyEv)) {
@@ -20399,8 +20314,9 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       const nextFocusedKey = readInstanceFocusedKey(instance);
       if (nextFocusedKey !== null && nextFocusedKey !== prevFocusedKey) {
         const movedAddress = formatPartAddress(part.instanceId, part.slot, nextFocusedKey);
+        const ownParts = [prevFocusedPart, partAddress, movedAddress];
         markHostFocusActivity(host);
-        host?.focusPart(movedAddress, cx);
+        if (ownParts.includes(host?.focusedPartAddress())) host?.focusPart(movedAddress, cx);
         host?.recordInteraction(movedAddress, "keyboard");
       }
       notifyIfChangedOrPending(
@@ -49925,7 +49841,18 @@ function renderMenubar(context, options) {
         }
       });
       const pendingEdge = instance.api.consumePendingMenuFocus(heading.id);
-      if (pendingEdge !== null) focusSubmenuEdge(heading.id, pendingEdge);
+      const targetId = pendingEdge === null ? void 0 : resolveMenuEdgeItemId(heading.items, pendingEdge);
+      if (targetId !== void 0) {
+        menuCtrl.call((api) => {
+          const slot = api.slotOf(targetId);
+          if (slot !== void 0) {
+            env.host?.requestFocus(
+              formatPartAddress(formatSubmenuId(instance.id, heading.id), slot, targetId)
+            );
+          }
+          api.roving.handleItemFocus(targetId);
+        });
+      }
       surfaceEl = renderPart({
         ...shared,
         part: instance.part("popupSurface", slotProps),
@@ -53441,9 +53368,9 @@ function hitTestPieSlice(slices, localX, localY, cx, cy, innerRadius, outerRadiu
   return bestIndex;
 }
 function circularIntervalDistance(angle, start, end) {
-  const offsets = [0, -FULL_TURN_RAD, FULL_TURN_RAD];
+  const offsets2 = [0, -FULL_TURN_RAD, FULL_TURN_RAD];
   let best = Number.POSITIVE_INFINITY;
-  for (const offset of offsets) {
+  for (const offset of offsets2) {
     const candidate = angle + offset;
     if (candidate >= start && candidate <= end) return 0;
     const dist = Math.min(Math.abs(candidate - start), Math.abs(candidate - end));
@@ -54363,7 +54290,6 @@ function renderSelect(context, options) {
       ...primOpts,
       onReturnFocus: (addr) => {
         restoreTriggerFocus(env.host, addr);
-        getListboxBridge(instance).pendingFocusRestore = addr;
         primOpts.onReturnFocus?.(addr);
       }
     },
@@ -54371,11 +54297,6 @@ function renderSelect(context, options) {
     ext
   );
   const s = instance.getState();
-  const bridge = getListboxBridge(instance);
-  if (!s.open && bridge.pendingFocusRestore !== null) {
-    restoreTriggerFocus(env.host, bridge.pendingFocusRestore);
-    bridge.pendingFocusRestore = null;
-  }
   const committed = findOption(options.options, s.selectedKeys[0] ?? null);
   const glyphNode = committed?.glyphZone ?? (committed?.glyphIcon ? svg17(committed.glyphIcon).size(env.tokens.density[density].glyph) : committed?.glyphText);
   const emit = (name, extra) => renderPart({ instance, context, density, tone, part: instance.part(name), ...extra });
@@ -54549,7 +54470,6 @@ function getListboxBridge(instance) {
     bridge = {
       controller: createListboxController(),
       lastSyncedHighlight: instance.getState().highlightedKey,
-      pendingFocusRestore: null,
       unsubListbox: null
     };
     listboxBridges.set(instance, bridge);
@@ -67021,15 +66941,11 @@ function collectEnabledBranches(nodes, parentDisabled) {
   }
   return out;
 }
-function indexTreeNodes(nodes) {
-  const map = /* @__PURE__ */ new Map();
-  const walk = (list) => {
-    for (const node of list) {
-      map.set(node.id, node);
-      if (node.children?.length) walk(node.children);
-    }
-  };
-  walk(nodes);
+function indexTreeNodes(nodes, map = /* @__PURE__ */ new Map()) {
+  for (const node of nodes) {
+    map.set(node.id, node);
+    if (node.children?.length) indexTreeNodes(node.children, map);
+  }
   return map;
 }
 function buildAncestryTrail(labels, emptyFallback, fg, soft) {
@@ -69493,10 +69409,10 @@ function renderTriggerMenu(context, options) {
     const focusEdge = instance.api.consumePendingFocus();
     const targetItem = focusEdge !== null ? findEdgeEnabledItem(options.items, focusEdge) : void 0;
     if (targetItem !== void 0) {
-      env.host?.focusPart(
+      env.host?.requestFocus(
         formatPartAddress(menuId, resolveMenuItemSlot(targetItem), targetItem.id)
       );
-      menuController.call((api) => api.focus(targetItem.id));
+      menuController.call((api) => api.roving.handleItemFocus(targetItem.id));
     }
     const menuEl = renderMenu(context, {
       id: menuId,
@@ -69529,7 +69445,9 @@ function renderTriggerMenu(context, options) {
         if (s.dismissOnEscape) instance.api.close(reason, "keyboard");
       }
     });
-    if (targetItem !== void 0) menuController.call((api) => api.focus(targetItem.id));
+    if (targetItem !== void 0) {
+      menuController.call((api) => api.roving.handleItemFocus(targetItem.id));
+    }
     surfaceEl = emit("surface", {
       container: "column",
       variant: s.anchor,
@@ -72194,10 +72112,35 @@ var CRC_TABLE = (() => {
 })();
 
 // src/mods/simian-space/model/planet/bake.ts
-var PLANET_BAKE_VERSION = "relief-2";
+var PLANET_BAKE_VERSION = "light-1";
 
-// src/mods/simian-space/model/body/png.ts
-var PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+// src/mods/simian-space/model/planet/normals.ts
+var depthOffsets = [
+  "0",
+  ".15",
+  ".3",
+  ".4",
+  ".5",
+  ".6",
+  ".7",
+  ".75",
+  ".8",
+  ".85",
+  ".9",
+  ".93",
+  ".95",
+  ".97",
+  ".98",
+  ".99",
+  ".995",
+  ".998",
+  ".9995",
+  "1"
+];
+
+// src/mods/simian-space/model/planet/still-light.ts
+var offsets = depthOffsets.map(Number);
+var depths = offsets.map((r) => Math.round(255 * Math.sqrt(1 - r * r)));
 
 // src/mods/simian-space/model/planet/presets.ts
 var ocean = {

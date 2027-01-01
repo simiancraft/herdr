@@ -405,7 +405,7 @@ describe('SimianSpace main.ts integration behavior', () => {
         findById(view.render(), `nav-${page}`)?.onClick?.({ click_count: 1 }, cx);
         const root = view.render();
         expect(collectText(root)).not.toContain('Factories');
-        return ['nav-settings', 'rail-board-setup', 'universe-legend'].map(
+        return ['nav-settings', 'rail-board-setup', 'rail-legend'].map(
           (id) => findById(root, id) !== null,
         );
       };
@@ -416,6 +416,112 @@ describe('SimianSpace main.ts integration behavior', () => {
     } finally {
       view.close(cx);
     }
+  });
+
+  describe('what floats over the map', () => {
+    const SUN = 'atlas-point-star/sys-nav';
+    const open = (width: number) => {
+      herdrMock.props = () => ({ demo: true });
+      const timers: ((cx: unknown) => void)[] = [];
+      const cx = {
+        ...makeFakeContext(),
+        timer: {
+          every(ms: number, fn: (cx: unknown) => void) {
+            if (ms === 100) timers.push(fn);
+            return { cancel: () => {} };
+          },
+        },
+      };
+      const view = new SimianSpace();
+      view.init({}, cx);
+      const resize = (to: number) => view.render().onSizeChange?.({ width: to, height: 1024 }, cx);
+      resize(width);
+      view.render();
+      for (const fn of timers) fn(cx);
+      const act = (action: string) =>
+        view.render().onActions.get(`simian-space:${action}`)?.({}, cx);
+      const click = (id: string) => {
+        const press = findById(view.render(), id)?.onClick;
+        if (!press) throw new Error(`Expected a clickable ${id}`);
+        press({ click_count: 1 }, cx);
+      };
+      /** One press of the pointer: outside an open card first, then on the mark itself. */
+      const pressMark = () => {
+        const root = view.render();
+        const card = findById(root, 'universe-legend');
+        if (card)
+          (lastCallArg(card, 'on_mouse_down_out') as (e: unknown, c: unknown) => void)({}, cx);
+        findById(root, 'rail-legend')?.mouseDown.get('left')?.({ position: { x: 0, y: 0 } }, cx);
+        click('rail-legend');
+      };
+      const shows = (...ids: string[]) => {
+        const root = view.render();
+        return ids.map((id) => findById(root, id) !== null);
+      };
+      return { resize, act, click, pressMark, shows, view, close: () => view.close(cx) };
+    };
+
+    test('without room beside the panel of a sun the small map steps aside and comes back', () => {
+      const h = open(360);
+      try {
+        const shown = () => h.shows('atlas-inspect', 'mini-universe');
+        expect(shown()).toEqual([false, true]);
+        h.click(SUN);
+        expect(shown()).toEqual([true, false]);
+        h.resize(700);
+        expect(shown()).toEqual([true, true]);
+        h.resize(360);
+        expect(shown()).toEqual([true, false]);
+        h.click('atlas-close');
+        expect(shown()).toEqual([false, true]);
+      } finally {
+        h.close();
+      }
+    });
+
+    test('the keyboard never stands on a small map that is not drawn', () => {
+      const h = open(360);
+      try {
+        h.click(SUN);
+        let reached = 0;
+        for (let step = 0; step < 20; step++) {
+          h.act('focus-next');
+          const map = findById(h.view.render(), 'mini-universe');
+          if (map) reached++;
+        }
+        expect(h.shows('atlas-inspect')).toEqual([true]);
+        expect(reached).toBeGreaterThan(0);
+        expect(reached).toBeLessThan(20);
+      } finally {
+        h.close();
+      }
+    });
+
+    test('the legend opens from its mark in the rail, and Esc closes only the legend', () => {
+      const h = open(360);
+      try {
+        h.click(SUN);
+        h.pressMark();
+        expect(h.shows('universe-legend', 'atlas-inspect')).toEqual([true, true]);
+        h.act('escape');
+        expect(h.shows('universe-legend', 'atlas-inspect')).toEqual([false, true]);
+        h.pressMark();
+        h.pressMark();
+        expect(h.shows('universe-legend')).toEqual([false]);
+        h.pressMark();
+        // The full rail has the legend as a card: nothing is left that Esc could close first.
+        h.resize(1440);
+        expect(h.shows('rail-legend', 'universe-legend', 'atlas-inspect')).toEqual([
+          false,
+          false,
+          true,
+        ]);
+        h.act('escape');
+        expect(h.shows('atlas-inspect')).toEqual([false]);
+      } finally {
+        h.close();
+      }
+    });
   });
 
   test('a name in the ranking selects its planet and brings its card into view', () => {

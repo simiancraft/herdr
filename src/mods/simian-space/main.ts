@@ -13,6 +13,7 @@ import {
   ESCAPE_KEY,
   FOCUS_KEY_CONTEXT,
 } from './model/focus/keys.ts';
+import { LEGEND_MARK_ID, showsLegendMark } from './model/focus/path.ts';
 import { quantizeViewport } from './model/geometry.ts';
 import { navigate } from './model/nav/reduce.ts';
 import type { NavAction, NavState } from './model/nav/state.ts';
@@ -116,6 +117,7 @@ export default class SimianSpace extends View {
   private clockTask: Task | null = null;
   private focusWatchTask: Task | null = null;
   private actionNotice: string | null = null;
+  private legendOpen = false;
   private viewportWidth = 1600;
   private viewportHeight = 960;
 
@@ -159,6 +161,7 @@ export default class SimianSpace extends View {
     onRetrySaveAgentUsage: (cx) => this.live.retryUsageSave(cx),
     hasAgentUsageSaveFailure: () => this.live.hasUsageSaveFailure(),
     onMeasureMemory: (cx) => this.measureMemory(cx),
+    onToggleLegend: (cx) => this.setLegend(!this.legendOpen, cx),
     canvasFocus: {
       isActiveTab: () =>
         this.kitScreen() === this.activity ||
@@ -228,6 +231,7 @@ export default class SimianSpace extends View {
     this.components.init(cx);
     if (isSection(cameraFields(this.nav.camera), 'components')) this.components.enter();
     this.activity.init(cx, () => this.focus.focusRoot());
+    this.agentsView.onSortPressed = () => this.focus.takeKeysFromPress();
     this.handles.init({
       onInputFocus: (kind) => this.focus.onInputFocus(kind),
       onInputBlur: (kind) => this.focus.onInputBlur(kind),
@@ -398,6 +402,11 @@ export default class SimianSpace extends View {
     return true;
   }
 
+  private setLegend(open: boolean, cx: Context): void {
+    this.legendOpen = open;
+    cx.notify();
+  }
+
   /** The reading can take more lines than the words before it, and Measure may stand below it. */
   private measureMemory(cx: Context): void {
     this.loads.measure(cx);
@@ -532,6 +541,23 @@ export default class SimianSpace extends View {
     const inspectorMs = hudEnabled ? Date.now() - inspT0 : 0;
     const buildHudOverlay = this.meter.hudOverlayBuilder(frame.t, renderT0, canvasMs, inspectorMs);
 
+    const shellProps = buildShellProps(frame, {
+      isOverlay: this.modProps.overlay !== null,
+      focusedMemberId,
+      factoryLooks,
+      handlers: this.handlers.shell,
+      legend: {
+        open: this.legendOpen,
+        onPress: (cx) =>
+          this.focus.activateTarget({ kind: 'legend' }, 'pointer', cx, {
+            stopId: 'shell:rail-actions',
+            memberId: LEGEND_MARK_ID,
+          }),
+        setOpen: (open, cx) => this.setLegend(open, cx),
+      },
+    });
+    // Without its mark the card is gone, and Esc must not wait for it.
+    if (!showsLegendMark(shellProps)) this.legendOpen = false;
     return renderWorkspaceShell({
       placeSky: this.skies.present(
         this.nav.reducedMotion,
@@ -544,12 +570,7 @@ export default class SimianSpace extends View {
         this.viewportHeight,
         factoryLooks,
       ),
-      shellProps: buildShellProps(frame, {
-        isOverlay: this.modProps.overlay !== null,
-        focusedMemberId,
-        factoryLooks,
-        handlers: this.handlers.shell,
-      }),
+      shellProps,
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
       backdropContext: this.components.renderContext(this.nav.reducedMotion, this.viewportWidth),
@@ -583,6 +604,10 @@ export default class SimianSpace extends View {
       .on_action(ACTION_ESCAPE, (_e, cx) => {
         if (this.live.factorySettings.provisioning.confirm !== null) {
           this.live.factorySettings.cancelRepositorySetup(cx);
+          return;
+        }
+        if (this.legendOpen) {
+          this.setLegend(false, cx);
           return;
         }
         if (

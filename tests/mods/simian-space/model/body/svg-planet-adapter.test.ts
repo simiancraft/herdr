@@ -75,7 +75,7 @@ describe('svg-planet-adapter (single contact point with model/planet/)', () => {
     const seeded2 = seededSvgPlanetDefinition(102);
 
     const oceanHash = hashPlanetDefinition(ocean);
-    expect(oceanHash).toBe('relief-2-0b72624fae46153d');
+    expect(oceanHash).toBe('light-1-ca612efbe5d6d3cd');
     expect(oceanHash).toBe(hashPlanetDefinition(getSvgPlanetDefinition('ocean')));
     expect(oceanHash).not.toMatch(/^b2-/);
     expect(oceanHash).toMatch(/^[a-z0-9._-]+-[0-9a-f]{16}$/i);
@@ -133,7 +133,8 @@ describe('svg-planet-adapter (single contact point with model/planet/)', () => {
 
     // The double-width images span two copies of one longitude period.
     // Unwrap each offset to catch a reversal even at a tile boundary.
-    const pattern = /<image href="[^"]+" x="([^"]+)"/g;
+    // Light, air, and the map fill the picture and must not move at all.
+    const pattern = /<image href="[^"]+" x="([^"]+)" y="32"/g;
     let previous: number[] = [];
     const fixed = f0.svg.replace(pattern, '');
     for (let i = 0; i <= 120; i++) {
@@ -145,7 +146,7 @@ describe('svg-planet-adapter (single contact point with model/planet/)', () => {
         const advances = x.map((position, index) =>
           Math.round((((position - (previous[index] ?? 0)) / 1664 + 1) % 1) * 120),
         );
-        expect(advances).toEqual([1, 1, 2, 3]);
+        expect(advances).toEqual([2, 3, 1, 1]);
       }
       previous = x;
     }

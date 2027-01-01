@@ -109,8 +109,23 @@ export function renderUniverseRailCard(
   return renderUniverseLegendCard(t, hasUnknownStatus);
 }
 
-export function renderLegendSummary(t: UiTokens, unknown: boolean): NativeElement {
-  return v_flex().gap(SPACE.s4).children(legendRows(t, unknown));
+/** Renders the Universe status signal legend and interaction hint. */
+export function renderUniverseLegendCard(
+  t: UiTokens,
+  hasUnknownStatus: boolean,
+  surface: 'panel' | 'dense' = 'panel',
+): NativeElement {
+  return panel(t, {
+    surface,
+    padding: 'md',
+    gap: 'snug',
+    headerZone: sectionEyebrow(t, 'Legend & Signals'),
+    itemZones: [v_flex().gap(SPACE.s4).children(legendRows(t, hasUnknownStatus)), separator(t)],
+    footerZone: div()
+      .text_size(TEXT_SIZE.compact)
+      .text_color(t.textDim)
+      .child('Click to inspect or double-click to go closer.'),
+  });
 }
 
 /** Renders the zoomed planet identity card with previous/next peer step controls. */
@@ -175,21 +190,6 @@ function renderPlanetPeerCard(
           onClick: (cx) => handlers.onPeerNext(cx),
         }),
       ),
-  });
-}
-
-/** Renders the Universe status signal legend and interaction hint. */
-function renderUniverseLegendCard(t: UiTokens, hasUnknownStatus: boolean): NativeElement {
-  return panel(t, {
-    surface: 'panel',
-    padding: 'md',
-    gap: 'snug',
-    headerZone: sectionEyebrow(t, 'Legend & Signals'),
-    itemZones: [renderLegendSummary(t, hasUnknownStatus), separator(t)],
-    footerZone: div()
-      .text_size(TEXT_SIZE.compact)
-      .text_color(t.textDim)
-      .child('Click to inspect or double-click to go closer.'),
   });
 }
 

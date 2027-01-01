@@ -66,7 +66,10 @@ export interface KitHost {
   readonly ensureInputState: (partAddress: string, init?: KitInputStateInit) => InputState;
   readonly getTextareaState: (partAddress: string) => TextareaState | undefined;
   readonly ensureTextareaState: (partAddress: string, init?: KitTextareaStateInit) => TextareaState;
+  /** For events and tasks; a render asks with `requestFocus`, because Herdr refuses this there. */
   readonly focusPart: (partAddress: string, cx?: Context | AsyncContext) => void;
+  /** For renders; the focus moves after the drawing. */
+  readonly requestFocus: (partAddress: string) => void;
   readonly focusEditorPart: (partAddress: string) => void;
   readonly blurPart: (partAddress: string) => void;
   readonly clearFocus: () => void;
@@ -241,6 +244,7 @@ export function createKitHost(): KitHost {
       return created;
     },
     focusPart: tabOrder.focusPart,
+    requestFocus: tabOrder.requestFocus,
     focusEditorPart: tabOrder.focusEditorPart,
     blurPart: tabOrder.blurPart,
     clearFocus: tabOrder.clearFocus,

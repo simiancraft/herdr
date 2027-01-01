@@ -1,45 +1,61 @@
-import { crc32 } from '../body/zlib-codec.ts';
+import {
+  compressVerified,
+  crc32,
+  getPngEncoderDiagnostics,
+  recordCachedFallback,
+  resolveCompressorDeps,
+} from '../body/zlib-codec.ts';
 
-/** Stored deflate, one scanline per cooperative step. No compressor host calls. */
+/** Asks the caller to end its slice here. */
+export type Rest = 'rest';
+
+/**
+ * One scanline per cooperative step. Compressing is one host call that cannot be divided, so it
+ * asks for a slice of its own. The host keeps every named file in memory while it draws.
+ */
 export function* encodePngRows(
   width: number,
   height: number,
   pixels: Uint8Array,
-): Generator<void, Uint8Array> {
+): Generator<Rest | undefined, Uint8Array> {
   const header = new Uint8Array(13);
   const view = new DataView(header.buffer);
   view.setUint32(0, width);
   view.setUint32(4, height);
   header[8] = 8;
   header[9] = 6;
-  const chunks = [
-    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', header),
-    chunk('IDAT', new Uint8Array([120, 1])),
-  ];
+  const stride = width * 4;
+  // Every row starts with its filter: 0, none.
+  const raw = new Uint8Array((stride + 1) * height);
   let a = 1,
     b = 0;
-  const stride = width * 4;
   for (let y = 0; y < height; y++) {
-    const length = stride + 1;
-    const block = new Uint8Array(length + 5);
-    block[0] = y === height - 1 ? 1 : 0;
-    const v = new DataView(block.buffer);
-    v.setUint16(1, length, true);
-    v.setUint16(3, 65535 - length, true);
-    block.set(pixels.subarray(y * stride, (y + 1) * stride), 6);
-    for (let i = 5; i < block.length; i++) {
-      a += block[i] ?? 0;
+    const start = y * (stride + 1);
+    const end = start + stride + 1;
+    raw.set(pixels.subarray(y * stride, (y + 1) * stride), start + 1);
+    for (let i = start; i < end; i++) {
+      a += raw[i] ?? 0;
       b += a;
     }
     a %= 65521;
     b %= 65521;
-    chunks.push(chunk('IDAT', block));
     yield;
   }
-  const checksum = new Uint8Array(4);
-  new DataView(checksum.buffer).setUint32(0, ((b << 16) | a) >>> 0);
-  chunks.push(chunk('IDAT', checksum), chunk('IEND', new Uint8Array()));
+  yield 'rest';
+  const data = compressVerified(
+    raw,
+    getPngEncoderDiagnostics(),
+    resolveCompressorDeps(),
+    recordCachedFallback,
+    ((b << 16) | a) >>> 0,
+  );
+  yield 'rest';
+  const chunks = [
+    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', header),
+    chunk('IDAT', data),
+    chunk('IEND', new Uint8Array()),
+  ];
   const output = new Uint8Array(chunks.reduce((sum, bytes) => sum + bytes.length, 0));
   let offset = 0;
   for (const bytes of chunks) {
@@ -48,6 +64,7 @@ export function* encodePngRows(
   }
   return output;
 }
+
 function chunk(type: string, data: Uint8Array) {
   const bytes = new Uint8Array(data.length + 12);
   const view = new DataView(bytes.buffer);

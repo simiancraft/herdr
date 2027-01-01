@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { importMod, installKitStandin } from '../kit-standin.ts';
+import { until } from '../settle.ts';
 
 await installKitStandin();
 const { AgentTurning } = await importMod<{
@@ -15,6 +16,7 @@ const { AgentTurning } = await importMod<{
       size: number,
       working: boolean,
       bodyId?: string,
+      selected?: boolean,
     ) => { path?: string; pending: string[]; loaded: (path: string) => void };
     start: (cx: unknown) => void;
     close: () => void;
@@ -161,6 +163,60 @@ test('failed preparation rests until the screen is opened again', async () => {
   tick?.();
   await Promise.all(tasks);
   expect(attempts).toBe(2);
+  driver.close();
+});
+
+test('a pressed planet is prepared at once, and the others rest meanwhile', async () => {
+  let tick: (() => void) | undefined;
+  let sleeps = 0;
+  let free = () => {};
+  const probed: string[] = [];
+  const saved: string[] = [];
+  const cx = {
+    timer: {
+      every: (_ms: number, fn: (cx: unknown) => void) => {
+        tick = () => fn(cx);
+        return { cancel: () => {} };
+      },
+    },
+    notify: () => {},
+    spawn: (fn: (cx: unknown) => Promise<unknown>) =>
+      fn({
+        sleep: () => {
+          sleeps++;
+          return Bun.sleep(1);
+        },
+      }),
+  };
+  const driver = new AgentTurning({
+    probeBakedTextures: (def: { label: string }) => {
+      if (!probed.includes(def.label)) probed.push(def.label);
+      if (def.label !== 'Pressed') return Promise.resolve(null);
+      return new Promise((_, reject) => {
+        free = () => reject(new Error('enough'));
+      });
+    },
+    saveBakedTextures: (def: { label: string }) => {
+      saved.push(def.label);
+      return Promise.resolve(null);
+    },
+  });
+  const other = { key: 'other', world: 'ocean', label: 'Other' };
+  const pressed = { key: 'pressed', world: 'ice', label: 'Pressed' };
+  driver.start(cx);
+  driver.begin(true);
+  driver.demand(other, 96, true);
+  tick?.();
+  await until(() => sleeps > 2, 'the first planet is being prepared');
+  driver.demand(pressed, 256, true, 'pressed', true);
+  tick?.();
+  expect(probed).toEqual(['Other', 'Pressed']);
+  const before = sleeps;
+  await until(() => sleeps > before + 200, 'the first planet has waited for long');
+  expect(saved).toEqual([]);
+  free();
+  await until(() => saved.length > 0, 'the first planet goes on');
+  expect(new Set(saved)).toEqual(new Set(['Other']));
   driver.close();
 });
 

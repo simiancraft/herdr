@@ -1,10 +1,11 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import type { EndedAgent } from '../../../model/agent-places.ts';
+import type { AgentRowLayout } from '../../../model/agent-row-space.ts';
 import { TILE_SLOT } from '../../../model/agent-tiles.ts';
 import { listItem } from '../../../ui/list-item.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
-import { AGENT_COL_WIDTH, AGENT_ROW_HEIGHT, type AgentRowLayout } from './agent-row.ts';
+import { AGENT_COL_WIDTH } from './agent-row.ts';
 
 const ENDED = 'Ended';
 const TOOLTIP = 'This agent ended. Its place stays until the next sort.';
@@ -53,6 +54,7 @@ export function endedRow(
   id: string,
   ended: EndedAgent,
   layout: AgentRowLayout,
+  height: number,
   focused: boolean,
 ): NativeElement {
   const name = h_flex()
@@ -68,7 +70,7 @@ export function endedRow(
     surface: 'plain',
     accentBar: 'reserve',
     divider: true,
-    height: AGENT_ROW_HEIGHT[layout],
+    height,
     focused,
     ariaRole: 'row',
     tooltip: TOOLTIP,

@@ -51,7 +51,8 @@ export class AgentTurning {
   private enabled = false;
   private screenOpen = false;
   private closed = false;
-  private baking = false;
+  /** Prepares one picture at a time, and the selected planet beside it while the other rests. */
+  private preparing: Stream[] = [];
   private dirty = false;
   private repaintMs = 0;
   constructor(store: SvgPlanetAssetStore, clock?: () => number) {
@@ -197,7 +198,10 @@ export class AgentTurning {
         continue;
       }
       if (!s.paths) {
-        if (!(this.baking || s.failed)) this.prepare(s, cx);
+        const busy = s.selected
+          ? this.preparing.some((p) => p.selected)
+          : this.preparing.length > 0;
+        if (!(busy || this.preparing.includes(s))) this.prepare(s, cx);
         continue;
       }
       if (!s.running) {
@@ -254,7 +258,8 @@ export class AgentTurning {
     }
   }
   private prepare(s: Stream, cx: Context): void {
-    this.baking = true;
+    this.preparing.push(s);
+    const rests = () => !s.selected && this.preparing.some((p) => p.selected);
     cx.spawn(async (task) => {
       try {
         s.paths =
@@ -262,7 +267,10 @@ export class AgentTurning {
             s.def,
             s.size,
             () => this.allowed(s),
-            () => task.sleep(0),
+            async () => {
+              await task.sleep(0);
+              while (rests() && this.allowed(s)) await task.sleep(50);
+            },
           )) ?? undefined;
         if (!s.paths && this.allowed(s)) s.failed = true;
         const protectedPaths = [...this.streams.values(), ...this.bodies.values()].flatMap(
@@ -272,7 +280,7 @@ export class AgentTurning {
       } catch {
         if (this.allowed(s)) s.failed = true;
       } finally {
-        this.baking = false;
+        this.preparing = this.preparing.filter((p) => p !== s);
       }
     });
   }

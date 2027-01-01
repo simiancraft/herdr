@@ -12,7 +12,11 @@ import { formatCountNoun } from './grammar.ts';
 export const AGENT_USAGE_SWITCH_ID = 'settings-agent-usage-switch';
 export const AGENT_USAGE_SWITCH_LABEL = 'Read session records';
 export const AGENT_USAGE_OFF_TOOLTIP = `Turn on “${AGENT_USAGE_SWITCH_LABEL}” in Settings > Data for messages, token rates, and context.`;
-export const AGENTS_USAGE_OFF_BANNER = `${AGENT_USAGE_SWITCH_LABEL} · Off · Settings › Data`;
+/** What is off, and where to turn it on: one line with a dot between, or one below the other. */
+export const AGENTS_USAGE_OFF_BANNER = [
+  `${AGENT_USAGE_SWITCH_LABEL} · Off`,
+  'Settings › Data',
+] as const;
 export const AGENT_USAGE_SAVE_ERROR_MESSAGE =
   'Could not save this choice. It applies until this window closes.';
 export const AGENT_USAGE_RETRY_SAVE_ID = 'settings-agent-usage-retry-save';

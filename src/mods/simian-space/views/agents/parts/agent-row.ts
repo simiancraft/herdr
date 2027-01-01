@@ -3,6 +3,7 @@ import type { Color, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
+import type { AgentRowLayout } from '../../../model/agent-row-space.ts';
 import { ICONS } from '../../../model/assets.ts';
 import { agentIdentity } from '../../../model/body/agent-worlds.ts';
 import {
@@ -25,8 +26,6 @@ import { type PortraitSource, portrait, providerMark } from './portrait.ts';
 
 type BodyLocationSummary = ReturnType<typeof describeBodyLocation>;
 
-export type AgentRowLayout = 'card' | 'row';
-
 export const AGENT_COL_WIDTH = {
   portrait: 46,
   name: 142,
@@ -35,11 +34,6 @@ export const AGENT_COL_WIDTH = {
   status: 130,
   context: 198,
 } as const;
-
-export const AGENT_ROW_HEIGHT: Record<AgentRowLayout, number> = {
-  card: 128,
-  row: 66,
-};
 
 export interface AgentRowProps {
   peak?: ReturnType<typeof usageSummary> | undefined;
@@ -56,6 +50,8 @@ export interface AgentRowProps {
   readonly focused: boolean;
   readonly nowMs: number;
   readonly layout: AgentRowLayout;
+  /** The same for all rows of the list, from `agentRowHeight`. */
+  readonly height: number;
   readonly showContextCol: boolean;
   readonly stacked?: boolean;
 }
@@ -87,7 +83,7 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
     tone: need ?? ('neutral' as const),
     accentBar: need ? true : ('reserve' as const),
     divider: true,
-    height: AGENT_ROW_HEIGHT[layout],
+    height: props.height,
     selected,
     focused,
     ariaRole: 'row' as const,

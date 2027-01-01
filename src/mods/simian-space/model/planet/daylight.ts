@@ -1,6 +1,13 @@
 import { element, type Field, type FilterGraph } from './graph.ts';
 import type { ResolvedPlanet } from './resolve.ts';
 
+/** Amplitude, exponent, and offset of daylight, for red, green, and blue. */
+export const DAYLIGHT = [
+  ['.99', '.56', '.01'],
+  ['.98', '.53', '.02'],
+  ['.96', '.50', '.04'],
+] as const;
+
 export function buildDaylight(
   graph: FilterGraph,
   reflective: Field<'screen', 'color'>,
@@ -24,11 +31,9 @@ export function buildDaylight(
     'screen',
     'color',
     { in: sun },
-    [
-      element('feFuncR', { type: 'gamma', amplitude: '.99', exponent: '.56', offset: '.01' }),
-      element('feFuncG', { type: 'gamma', amplitude: '.98', exponent: '.53', offset: '.02' }),
-      element('feFuncB', { type: 'gamma', amplitude: '.96', exponent: '.50', offset: '.04' }),
-    ],
+    DAYLIGHT.map(([amplitude, exponent, offset], i) =>
+      element(`feFunc${'RGB'[i]}`, { type: 'gamma', amplitude, exponent, offset }),
+    ),
   );
   const softLight = graph.add(
     'feGaussianBlur',

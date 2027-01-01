@@ -1,7 +1,7 @@
-import { encodeRgbaPng } from '../body/png.ts';
 import { type PlanetDefinition, range } from './definition.ts';
-import { encodePngRows } from './png-rows.ts';
+import { encodePngRows, type Rest } from './png-rows.ts';
 import { resolvePlanet } from './resolve.ts';
+import { stillLightPixels } from './still-light.ts';
 
 /** Cache by definition and raster size. All lengths remain in the 896-unit viewBox. */
 export function createPlanetSphereBake(
@@ -9,7 +9,8 @@ export function createPlanetSphereBake(
   size: number,
   clock: () => number = Date.now,
 ) {
-  const { geometry } = resolvePlanet(definition);
+  const planet = resolvePlanet(definition);
+  const { geometry } = planet;
   range(size, 8, 2048, 'Raster size');
   if (!Number.isInteger(size)) throw new RangeError('Raster size must be an integer');
   const map = new Uint8Array(size * size * 4);
@@ -18,7 +19,7 @@ export function createPlanetSphereBake(
   let output:
     | { size: number; map: Uint8Array; light: Uint8Array; air: Uint8Array; glint: Uint8Array }
     | undefined;
-  function* work() {
+  function* work(): Generator<Rest | undefined> {
     for (let row = 0; row < size; row++) {
       for (let column = 0; column < size; column++) {
         const px = ((column + 0.5) * 896) / size;
@@ -40,16 +41,18 @@ export function createPlanetSphereBake(
     }
     yield;
     const mapPng = yield* encodePngRows(size, size, map);
-    // Legacy adapter still writes these fields; framePlanet no longer reads them.
-    const placeholder = encodeRgbaPng(1, 1, new Uint8Array(4));
-    output = { size, map: mapPng, light: placeholder, air: placeholder, glint: placeholder };
+    const still = yield* stillLightPixels(planet, size);
+    const light = yield* encodePngRows(size, size, still.light);
+    const air = yield* encodePngRows(size, size, still.air);
+    const glint = yield* encodePngRows(size, size, still.glint);
+    output = { size, map: mapPng, light, air, glint };
   }
   const iterator = work();
   return {
     step(budgetMs: number) {
       range(budgetMs, 0.01, 1000, 'Slice budget');
       const start = clock();
-      while (!output && clock() - start < budgetMs) iterator.next();
+      while (!output && clock() - start < budgetMs) if (iterator.next().value === 'rest') break;
       return { done: output !== undefined, progress: output ? 1 : completed / (size * size + 1) };
     },
     result() {

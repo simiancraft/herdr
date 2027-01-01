@@ -752,15 +752,14 @@ function collectEnabledBranches(nodes: readonly TreeNode[], parentDisabled: bool
   return out;
 }
 
-function indexTreeNodes(nodes: readonly TreeNode[]): Map<string, TreeNode> {
-  const map = new Map<string, TreeNode>();
-  const walk = (list: readonly TreeNode[]): void => {
-    for (const node of list) {
-      map.set(node.id, node);
-      if (node.children?.length) walk(node.children);
-    }
-  };
-  walk(nodes);
+function indexTreeNodes(
+  nodes: readonly TreeNode[],
+  map = new Map<string, TreeNode>(),
+): Map<string, TreeNode> {
+  for (const node of nodes) {
+    map.set(node.id, node);
+    if (node.children?.length) indexTreeNodes(node.children, map);
+  }
   return map;
 }
 

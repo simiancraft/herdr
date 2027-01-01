@@ -833,6 +833,7 @@ function wirePartEvents(
       const kitEv = toKitKeyEvent(keyEv, cx);
       const revBefore = instance.store.version();
       const prevFocusedKey = readInstanceFocusedKey(instance);
+      const prevFocusedPart = host?.focusedPartAddress();
       let activated = false;
 
       part.onKeyDown?.(kitEv);
@@ -861,8 +862,10 @@ function wirePartEvents(
       const nextFocusedKey = readInstanceFocusedKey(instance);
       if (nextFocusedKey !== null && nextFocusedKey !== prevFocusedKey) {
         const movedAddress = formatPartAddress(part.instanceId, part.slot, nextFocusedKey);
+        const ownParts = [prevFocusedPart, partAddress, movedAddress];
         markHostFocusActivity(host);
-        host?.focusPart(movedAddress, cx);
+        // A choice that closed its list has already given the focus back to the trigger.
+        if (ownParts.includes(host?.focusedPartAddress())) host?.focusPart(movedAddress, cx);
         host?.recordInteraction(movedAddress, 'keyboard');
       }
 

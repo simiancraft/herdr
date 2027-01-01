@@ -9,7 +9,6 @@ import {
   svg,
 } from 'gpui-kit';
 import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
-import { carouselPrimitive } from '../../../../../lib/simian-herdr-ui/components/carousel/carousel.ts';
 import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { moonBody } from '../../../bodies/moon.ts';
 import { type AgentPlace, placesOf, rootOfPlace } from '../../../model/agent-places.ts';
@@ -115,27 +114,22 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
     p.focusedBodyId ?? (p.selection.kind === 'body' ? p.selection.bodyId : p.rememberedBodyId);
   const active = target ? (target === p.anchorId ? target : rootOfPlace(places, target)) : null;
   const position = p.anchorId ?? active;
-  // Use the kit's headless carousel so slides can contain interactive moon stacks.
-  // Reconstruct the index from roster identity on each render, including live reorders.
-  const { api } = carouselPrimitive.create({
-    id: 'agent-strip',
-    count: planets.length,
-    defaultIndex: planets.findIndex((b) => b.id === position),
-  });
+  // Found by its id in each render, because the roster can change its order; the first without one.
+  const leader = Math.max(
+    0,
+    planets.findIndex((b) => b.id === position),
+  );
   const gap = SPACE.s8;
   const inset = p.canvasWidth < 306 ? SPACE.s8 : SPACE.s24;
   const available = p.canvasWidth - 2 * inset - 2 * RULE.hairline;
   const count = Math.max(1, Math.min(5, Math.floor((available + gap) / (TILE_MIN_WIDTH + gap))));
-  const first = Math.max(
-    0,
-    Math.min(api.index() - Math.floor((count - 1) / 2), planets.length - count),
-  );
+  const first = Math.max(0, Math.min(leader - Math.floor((count - 1) / 2), planets.length - count));
   const arrow = (direction: 'previous' | 'next') => {
     const previous = direction === 'previous';
     const label = previous ? 'Previous planet' : 'Next planet';
     const planet = previous
-      ? planets.slice(0, api.index()).filter(isRunning).at(-1)
-      : planets.slice(api.index() + 1).find(isRunning);
+      ? planets.slice(0, leader).filter(isRunning).at(-1)
+      : planets.slice(leader + 1).find(isRunning);
     return button(p.t, {
       id: `agent-strip-${direction}`,
       size: 'icon',
@@ -148,13 +142,13 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
     }).accessibility_label(label);
   };
   const card = (place: AgentPlace, at: number, visible = true) => {
-    const shown = p.anchorId ? place.id === active : api.isSelected(at);
+    const shown = p.anchorId ? place.id === active : at === leader;
     return place.body
       ? renderTile(p, peak, place.body, shown, visible)
       : endedTile(p.t, place.id, place.ended, cardHeight(p), shown).max_w(CARD_MAX_WIDTH);
   };
   const running = planets.filter(isRunning);
-  const here = planets[api.index()];
+  const here = planets[leader];
   const strip = v_flex().id('agent-strip').w_full().flex_none().gap(gap);
   if (planets.length > 1) {
     strip.child(

@@ -86,6 +86,7 @@ function buildInspectorOuterFrame(
 ): NativeElement {
   return v_flex()
     .w(width)
+    .max_w_full()
     .h_full()
     .flex_none()
     .bg(t.panelDenseBg)

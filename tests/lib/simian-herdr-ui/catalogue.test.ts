@@ -14,7 +14,7 @@ const { SIMIAN_SPACE_SKIN } = await import(
 const { resolveKitTokens, simianSpaceTokens } = await import(
   '../../../src/lib/simian-herdr-ui/skins/tokens.ts'
 );
-const { findAllNodes, findDuplicateIds } = await import(
+const { attrOfNode, findAllNodes, findDuplicateIds, findNodeById } = await import(
   '../../../src/lib/simian-herdr-ui/testing/tree.ts'
 );
 
@@ -150,6 +150,62 @@ describe('catalogue', () => {
       expect(exercisedComponents.has(required)).toBe(true);
     }
   });
+
+  test('every popup of every entry opens, closes on Escape and on a choice, and gives the focus back, again and again', () => {
+    const faults: string[] = [];
+    const opened = new Set<string>();
+
+    for (const entry of KIT_CATALOGUE) {
+      for (const scene of entry.scenes) {
+        const view = mountKit((ctx) => scene.render(ctx));
+        try {
+          const triggers = findAllNodes(view.root())
+            .filter((node) => attrOfNode(node, 'aria-haspopup') !== undefined)
+            .map((node) => node.idName ?? '');
+          for (const id of triggers) {
+            const isOpen = () => {
+              const trigger = findNodeById(view.root(), id);
+              return trigger !== null && attrOfNode(trigger, 'aria-expanded') === 'true';
+            };
+            // The second time round, every part of the popup already has its focus handle.
+            for (const way of ['Enter', 'ArrowDown', 'press', 'Enter', 'ArrowDown', 'press']) {
+              for (const end of ['Enter', 'Escape']) {
+                view.focus(id);
+                if (isOpen()) view.pressKey('Escape');
+                if (way === 'press') view.click(id);
+                else view.pressKey(way);
+                if (!isOpen()) continue;
+                opened.add(entry.id);
+                view.pressKey('ArrowDown');
+                view.pressKey(end);
+                // A choice may leave a popup open; the focus then stays where the choice was.
+                if (isOpen() ? end === 'Escape' : view.focusedId() !== id) {
+                  faults.push(`${id}: ${way}, ${end}, focus on ${view.focusedId()}`);
+                }
+              }
+            }
+          }
+        } finally {
+          view.dispose();
+        }
+      }
+    }
+
+    expect(faults).toEqual([]);
+    expect([...opened].sort()).toEqual([
+      'alert-dialog',
+      'combobox',
+      'date-picker',
+      'dialog',
+      'drawer',
+      'hover-card',
+      'menubar',
+      'popover',
+      'preferences',
+      'select',
+      'trigger-menu',
+    ]);
+  }, 30_000);
 
   // Draws every entry again at each focus stop, about 1,500 drawings a skin: on a busy machine
   // both together can take longer than the 5 s Bun allows, so each skin has a test and its own limit.

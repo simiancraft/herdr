@@ -3,7 +3,7 @@
 import type { NativeElement } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import { factoryHome } from '../../model/factory/activity.ts';
-
+import { LEGEND_MARK_ID, showsLegendMark } from '../../model/focus/path.ts';
 import { destinationHint, NAV_DESTINATIONS } from '../../model/nav/destinations.ts';
 import {
   activeFactory,
@@ -18,6 +18,7 @@ import { SPACE } from '../../ui/tokens.ts';
 import { MAP_RAIL_W, RAIL_NARROW_W, RAIL_W } from './layout.ts';
 import { renderFactoryRailCard } from './parts/factory-rail-card.ts';
 import { type RailNavItem, renderFleetSummaryCard } from './parts/fleet-summary-card.ts';
+import { renderLegendMark } from './parts/legend-mark.ts';
 import {
   renderBoardSetupCard,
   renderColdStartCard,
@@ -103,6 +104,10 @@ export function renderLeftRail(props: ShellProps): NativeElement {
         );
       }
     }
+    if (props.legend && showsLegendMark(props))
+      items.push(
+        renderLegendMark(t, props.legend, index.hasUnknownStatus, focusedId === LEGEND_MARK_ID),
+      );
     return scrollArea({
       width: MAP_RAIL_W,
       fullHeight: true,

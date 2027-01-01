@@ -363,7 +363,11 @@ export function createTreeDriver(
         handlePool.add(cell);
         return {
           focus: () => {
-            if (inRender) return;
+            if (inRender) {
+              throw new Error(
+                'FocusHandle.focus() cannot run during render or layout; mutate state from an event handler or task',
+              );
+            }
             for (const other of handlePool) other.focused = false;
             cell.focused = true;
           },

@@ -3,6 +3,7 @@ import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { AgentPlace } from '../../../model/agent-places.ts';
+import { type AgentRowLayout, agentRowHeight } from '../../../model/agent-row-space.ts';
 import { AGENTS_UNSEEN_TOOLTIP, formatAgentsSummary } from '../../../model/format/fleet.ts';
 import { usageSummary } from '../../../model/format/usage.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
@@ -12,9 +13,7 @@ import type { Body, SelectionTarget } from '../../../model/types.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { virtualList } from '../../../ui/virtual-list.ts';
-import type { AgentRowLayout } from './agent-row.ts';
-import { AGENT_COL_WIDTH, AGENT_ROW_HEIGHT, renderAgentRow } from './agent-row.ts';
-
+import { AGENT_COL_WIDTH, renderAgentRow } from './agent-row.ts';
 import { endedRow } from './ended-place.ts';
 import type { PortraitSource } from './portrait.ts';
 
@@ -54,7 +53,7 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
     onClickAgentRow,
   } = props;
   const peak = index.usage === 'off' ? undefined : usageSummary(sorted);
-  const rowHeight = AGENT_ROW_HEIGHT[layout];
+  const rowHeight = agentRowHeight(layout, props.stacked === true, index.usage !== 'off');
 
   return virtualList({
     id: 'agents-list',
@@ -70,7 +69,7 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
     renderItem: (place) => {
       const { body } = place;
       if (body === null) {
-        return endedRow(t, place.id, place.ended, layout, focusedBodyId === place.id);
+        return endedRow(t, place.id, place.ended, layout, rowHeight, focusedBodyId === place.id);
       }
       return renderAgentRow({
         peak,
@@ -87,6 +86,7 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
         focused: focusedBodyId === body.id,
         nowMs,
         layout,
+        height: rowHeight,
         showContextCol,
         stacked: props.stacked === true,
       });

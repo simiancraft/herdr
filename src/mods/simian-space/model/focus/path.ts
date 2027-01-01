@@ -131,6 +131,7 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
     case 'motion':
       return { type: 'toggle-reduced-motion' };
     case 'close-overlay':
+    case 'legend':
     case 'minimap':
     case 'agents-control':
     case 'notice-dismiss':
@@ -170,6 +171,15 @@ export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
     wrapAtEnds: input.isOverlay,
     stops,
   };
+}
+
+export const LEGEND_MARK_ID = 'rail-legend';
+
+/** The full rail shows the legend as a card; folded, it keeps a mark for it. */
+export function showsLegendMark(
+  at: Pick<BuildFocusPathInput, 'tab' | 'compactMap' | 'narrowWindow' | 'inspectorOpen'>,
+): boolean {
+  return at.tab === 'universe' && at.compactMap === true && !(at.narrowWindow && at.inspectorOpen);
 }
 
 function appendTopBarStops(stops: FocusStop[], input: BuildFocusPathInput): void {
@@ -416,6 +426,8 @@ function appendRailStops(stops: FocusStop[], input: BuildFocusPathInput): void {
       });
     }
   }
+  if (showsLegendMark(input))
+    railMembers.push({ id: LEGEND_MARK_ID, target: { kind: 'legend' }, hint: 'Legend' });
   if (railMembers.length > 0) {
     stops.push({
       id: 'shell:rail-actions',

@@ -520,7 +520,19 @@ export function renderMenubar(
         },
       });
       const pendingEdge = instance.api.consumePendingMenuFocus(heading.id);
-      if (pendingEdge !== null) focusSubmenuEdge(heading.id, pendingEdge);
+      const targetId =
+        pendingEdge === null ? undefined : resolveMenuEdgeItemId(heading.items, pendingEdge);
+      if (targetId !== undefined) {
+        menuCtrl.call((api) => {
+          const slot = api.slotOf(targetId);
+          if (slot !== undefined) {
+            env.host?.requestFocus(
+              formatPartAddress(formatSubmenuId(instance.id, heading.id), slot, targetId),
+            );
+          }
+          api.roving.handleItemFocus(targetId);
+        });
+      }
       surfaceEl = renderPart({
         ...shared,
         part: instance.part('popupSurface', slotProps),

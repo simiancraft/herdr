@@ -22,6 +22,7 @@ const { FocusController } = await importMod<{
     close: () => void;
     getRootHandle: () => unknown;
     focusRoot: () => void;
+    takeKeysFromPress: () => void;
     onInputFocus: (kind: 'lane-search' | 'board-url') => void;
     onInputBlur: (kind: 'lane-search' | 'board-url') => void;
     onPointerDown: () => boolean;
@@ -240,6 +241,14 @@ describe('FocusController', () => {
     // Pointer-initiated focus gain keeps focus mark hidden
     controller.onPointerDown();
     focusMock.focused = true;
+    controller.syncForRender(controller.buildPath(), 'universe');
+    expect(controller.focusedMemberId()).toBeNull();
+
+    // A pressed part took the keyboard, and the screen takes it back without a mark
+    focusMock.focused = false;
+    controller.syncForRender(controller.buildPath(), 'universe');
+    controller.takeKeysFromPress();
+    expect(focusMock.focused).toBe(true);
     controller.syncForRender(controller.buildPath(), 'universe');
     expect(controller.focusedMemberId()).toBeNull();
 

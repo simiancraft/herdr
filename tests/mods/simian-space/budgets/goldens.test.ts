@@ -155,7 +155,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
-    'a0eb150556aa545fb3465b96c99b7e044c1d604703a859469920e29b0934b299',
+    'd609705f81e95e9b29a5f6deb0ed53209022096fc772a7aa0375a37af8284c52',
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',
@@ -188,51 +188,51 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Station inspector lane (172 cards)',
-    '839a8b78669c29c5c8ac106e13e756498df101e0e17dee7bf98fa355ee9a8437',
+    'd05dc2cb066b7f39d91d235f3612167bbe228a428203c520478d8f5698247e03',
   ],
   [
     'Station inspector lane with missing metrics (172 cards)',
-    '34a330cfad6338b457ac84f20dc84d21447c83923b4fcbb26942660dd3addd99',
+    '790715406a2eedceef77b53760930617d004ea0db4dd43ad02462fe5175246b6',
   ],
   [
     'Needs you inspector (30 queued requests)',
-    '5512de9699bf989a69b9d4f93125f65d48942e42f955af5815f5e0c9e13c05be',
+    'eb521b238333cf0db21038288a2d95af2ee32d5dbd5e1e2f52377147b461791e',
   ],
   [
     'Agent inspector (blocked planet with 3 moons)',
-    '5463dec36a0f508b087763df486660a6c6af0a5d49fe33c264721889582c68b7',
+    'e9f5251a6415f3e84f6de948f22b6048f259b6cc5a42c043e9fa640df39c9309',
   ],
   [
     'Agent inspector (moon with parent link)',
-    'cf51485696c3f6268c829b3e0467f1dafd5b6aa11cc5bb30836c812d8a703786',
+    '87bbaf15c0406b0d442c9421d704722a079b54226270471b602f6f9d5349bc85',
   ],
   [
     'Machine inspector (local machine with 3 systems)',
-    '07d9e841f9302cb57bdc9e93144e6e480467b57f33c968c365f81bd74b06c83b',
+    '720a45a6e1ae6a6bd7da04fe8d1c07486d2bce15e91c4bcc39ca72df47f95d70',
   ],
   [
     'Machine inspector (remote host with hosted-elsewhere helper row)',
-    '49848b72748ce47bd74e227253785a73eaca414e657fa1f456a5b44225eadf98',
+    'b42b807533e9df88aac21abc19a220b009edea5a42346f1d085d1963bf425e4b',
   ],
   [
     'System inspector (Space 0 with 3 planets + moons)',
-    'f827a9730f73e3a34d3eedcb20a9f66af5a6ac0d9759b3823ab2bfde66a6ba81',
+    '919b8cb9a760d888b57a5afa02a7ce3f3053339e66d7bac1fb6557ae8849803b',
   ],
   [
     'Card inspector (Demo issue card)',
-    '5d6777e6fecbad644b787369ad8f6f71a9e8b7734b5e86034983e55373bf2806',
+    'ee45bf5a7f7490c3ed1635f3d87a35a9b67e07c59761b43b9fe40d317caf1956',
   ],
   [
     'Card inspector (card with parent link and blocker row)',
-    '6de74b79ba6096080471b7263b912a2d08fb2b6ca44b1deba3597cc8c2f5ec1c',
+    '963a456cdc5560f3c54b57c0baaabbf32d6628f5a5f446cbe5ede6607132f267',
   ],
   [
     'Decisions inspector (Demo factory decisions)',
-    '339b30e1e7b2d8d8414b2517ee8e4c65cb6e0a5daeb3926980b85ba4cb003b43',
+    'e50cbf765f9bb63a4617e59fc1480b2d3da49b21f4620f0c5f6259610d27c7b2',
   ],
   [
     'Event inspector (reported event)',
-    'ff917a02327bd98e95654ffa82819f60fff8c7561ae449fcdfdedc1496b6f22f',
+    '1c6f5aec363b50a3613418993903c54fb3dc5fcde22a085be0809c987bea7a1b',
   ],
   [
     'Agents tab wide (1280px, 48 rows)',

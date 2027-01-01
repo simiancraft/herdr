@@ -20,6 +20,10 @@ import { button } from '../../ui/button.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import type { Activity, Site } from './positions.ts';
 
+/** The widest it gets, and the space it keeps to the edge of the map. */
+export const INSPECT_W = 280;
+export const INSPECT_EDGE = SPACE.s10;
+
 /** Pin the control surface so the user never has to chase an orbiting target. */
 export function inspect(
   p: SpatialProps,
@@ -30,10 +34,10 @@ export function inspect(
   upperLeft: boolean,
 ) {
   const { t, camera } = p;
-  const w = Math.min(280, Math.max(1, p.canvasWidth - 20));
+  const w = Math.min(INSPECT_W, Math.max(1, p.canvasWidth - 2 * INSPECT_EDGE));
   const panel = v_flex()
     .absolute()
-    .left(SPACE.s10)
+    .left(INSPECT_EDGE)
     .when(upperLeft, (el) => el.top(SPACE.s12))
     .when(!upperLeft, (el) => el.bottom(SPACE.s12))
     .w(w)
