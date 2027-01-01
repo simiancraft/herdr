@@ -4,7 +4,7 @@
  * `mods/` or `layouts/`, itself laid out like the home: `mods/<name>/`, and for a layout
  * `layouts/<name>.json`, with `themes/` when it brings its own. Herdr reloads a mod when one of its
  * files changes, so a sync is how an edit here reaches the window; only files whose bytes differ
- * are written.
+ * are written, the code last.
  *
  *   bun scripts/sync.ts               # every piece
  *   bun scripts/sync.ts <piece> ...   # only these: `mods/<name>`, `layouts/<name>`, or `<name>`
@@ -150,9 +150,18 @@ function filesUnder(dir: string, prefix = ''): string[] {
   return out.sort();
 }
 
-function differs(source: string, dest: string): boolean {
-  if (!existsSync(dest)) return true;
-  return !readFileSync(source).equals(readFileSync(dest));
+function differs(source: Buffer, dest: string): boolean {
+  return !(existsSync(dest) && source.equals(readFileSync(dest)));
+}
+
+/**
+ * The code of a mod comes last, and `main.js` after the files it loads. Herdr reloads a mod about a
+ * quarter of a second after a change, so a second file of code that comes later costs another
+ * reload, and until then the two do not belong together.
+ */
+function inWriteOrder(files: readonly string[]): string[] {
+  const rank = (rel: string) => (rel === 'main.js' ? 2 : rel.endsWith('.js') ? 1 : 0);
+  return files.toSorted((a, b) => rank(a) - rank(b));
 }
 
 function refusal(target: Target, shipped: ReturnType<typeof shippedNames>): string | undefined {
@@ -254,8 +263,10 @@ export function sync(options: {
   pieces?: string[];
   dryRun?: boolean;
   prune?: boolean;
+  /** Writes one file; a test watches the order here. */
+  write?: (path: string, bytes: Buffer) => void;
 }): Report {
-  const { root, home, dryRun = false, prune = false } = options;
+  const { root, home, dryRun = false, prune = false, write = writeFileSync } = options;
   const all = findPieces(root);
   const asked = options.pieces?.length ? options.pieces : all;
   const isAsked = (name: string, piece: string) => name === piece || name === basename(piece);
@@ -286,9 +297,13 @@ export function sync(options: {
       const isFolder = statSync(target.source).isDirectory();
       const files = isFolder ? filesUnder(target.source) : [''];
       const pathOf = (base: string, rel: string) => (rel ? join(base, rel) : base);
-      const changed = files.filter((rel) =>
-        differs(pathOf(target.source, rel), pathOf(target.dest, rel)),
-      );
+      // Everything is read and compared before the first write, so nothing slow lies between two.
+      const contents = new Map<string, Buffer>();
+      for (const rel of files) {
+        const bytes = readFileSync(pathOf(target.source, rel));
+        if (differs(bytes, pathOf(target.dest, rel))) contents.set(rel, bytes);
+      }
+      const changed = [...contents.keys()];
       const rawStale =
         isFolder && existsSync(target.dest)
           ? filesUnder(target.dest).filter((rel) => !files.includes(rel))
@@ -309,10 +324,11 @@ export function sync(options: {
         continue;
       }
       if (!dryRun) {
-        for (const rel of changed) {
-          const dest = pathOf(target.dest, rel);
-          mkdirSync(dirname(dest), { recursive: true });
-          writeFileSync(dest, readFileSync(pathOf(target.source, rel)));
+        const folders = new Set(changed.map((rel) => dirname(pathOf(target.dest, rel))));
+        for (const folder of folders) mkdirSync(folder, { recursive: true });
+        for (const rel of inWriteOrder(changed)) {
+          const bytes = contents.get(rel);
+          if (bytes) write(pathOf(target.dest, rel), bytes);
         }
         ledger.add(target.key);
       }
