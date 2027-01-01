@@ -29,7 +29,7 @@ import type {
   SimianSpaceSnapshot,
   Station,
 } from '../../../../../src/mods/simian-space/model/types.ts';
-import { findNodes } from '../../../../drawn-tree.ts';
+import { findNodes, hasCall } from '../../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -382,6 +382,10 @@ describe('Factory canvas behavioral tests', () => {
     );
     const icons = findNodes(root.childNodes[pauseIdx] as RecordedNode, (n) => n.kind === 'svg');
     expect(icons.map((icon) => icon.srcPath)).toEqual(['mods/simian-space/idle.svg']);
+    // A narrow canvas puts the second text below the first, and neither is cut.
+    const banner = root.childNodes[pauseIdx] as RecordedNode;
+    expect(hasCall(banner, 'flex_wrap')).toBe(true);
+    expect(findNodes(banner, (n) => hasCall(n, 'truncate'))).toEqual([]);
     expect(pausedFac.stations.find((s) => s.id === 'A1')?.cardIds).toEqual(['PVTI_p']);
   });
 

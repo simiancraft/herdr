@@ -162,6 +162,26 @@ describe('components/trend-chart: reading', () => {
     }
   });
 
+  test('in a narrow chart the panel keeps the room of its longest name at every place', () => {
+    const named = { ...line('a', [10, 20, 30]), label: 'Northern archive' };
+    const { view, api } = mountChart('tc-narrow', { width: 230, height: 200, lines: [named] });
+    try {
+      for (const x of api.getStops()) {
+        api.setActiveX(x);
+        view.rerender();
+        const panel = need(view, 'tc-narrow-panel');
+        const [left, width] = ['left', 'w'].map((method) =>
+          Number(panel.calls.filter((call) => call.method === method).at(-1)?.args[0]),
+        );
+        expect(width).toBeGreaterThanOrEqual(named.label.length * 6.7 + 50);
+        expect(left).toBeGreaterThanOrEqual(0);
+        expect((left ?? 0) + (width ?? 0)).toBeLessThanOrEqual(230);
+      }
+    } finally {
+      view.dispose();
+    }
+  });
+
   test('a line without a value at a place is not listed there, never as zero', () => {
     const { view, api } = mountChart('tc-hole', {
       lines: [line('a', [1, null, 3]), line('b', [5, 5, 5])],
@@ -354,6 +374,16 @@ describe('components/trend-chart: pressing a line', () => {
     }
   });
 
+  test('a name in the legend is never wider than the chart', () => {
+    const { view } = mountChart('tc-legend', { width: 230 });
+    try {
+      const name = need(view, 'tc-legend-lineText-a');
+      expect(name.calls.filter((call) => call.method === 'max_w').at(-1)?.args[0]).toBe(230);
+    } finally {
+      view.dispose();
+    }
+  });
+
   test('a press beside all lines holds the panel, whose rows then report their line', () => {
     const pressed: string[] = [];
     const { view, api, pointer } = mountChart('tc-hold', {
@@ -375,6 +405,22 @@ describe('components/trend-chart: pressing a line', () => {
       pointer.move(at + 60, 30);
       expect(api.getActiveX()).not.toBe(2);
       expect(pressed).toEqual(['b']);
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('a panel that covers the guide leaves the press to the chart below it', () => {
+    const { view, api, pointer } = mountChart('tc-cover', {
+      width: 230,
+      lines: [{ ...line('a', [10, 20, 30]), label: 'Northern archive' }],
+      onLinePress: () => undefined,
+    });
+    try {
+      pointer.press(xToColumn(api.getPlot(), 1), 30);
+      expect(attrOfNode(need(view, 'tc-cover-plotFrame'), 'data-held')).toBe('true');
+      const row = need(view, 'tc-cover-panel-row-a');
+      expect(row.calls.some((call) => call.method === 'on_click')).toBe(false);
     } finally {
       view.dispose();
     }

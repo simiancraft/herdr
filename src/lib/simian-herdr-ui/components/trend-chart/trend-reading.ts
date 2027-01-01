@@ -66,7 +66,7 @@ export function describeTrendReading(
   ].join('. ');
 }
 
-/** Renders the panel for `x` and tells where it stands inside the chart. Rows are pressable with `onRowPress`. */
+/** Renders the panel for `x` and tells where it stands inside the chart. Rows beside the guide are pressable with `onRowPress`. */
 export function renderTrendReading(
   context: KitRenderContext | undefined,
   options: TrendChartOptions,
@@ -93,14 +93,17 @@ export function renderTrendReading(
     widest(ranked.map(({ line }) => line.label)) +
     widest(texts);
   const titleWidth = widest([note === undefined ? title : `${title}  ${note}`]);
-  const beside = Math.max(guideX, plot.width - guideX) - OFFSET;
   const width = Math.floor(
     Math.min(
-      beside,
+      plot.width,
       MAX_WIDTH,
       Math.max(MIN_WIDTH, BORDERS + PADDING + Math.ceil(Math.max(rowWidth, titleWidth))),
     ),
   );
+
+  // Where neither side has the room, the panel covers the guide, as a name cut off says less.
+  // Its rows then take no press, which belongs to the chart below the pointer.
+  const coversGuide = width > Math.max(guideX, plot.width - guideX) - OFFSET;
 
   const footerHeight = (text: string): number => {
     if (text === '') return 0;
@@ -142,7 +145,7 @@ export function renderTrendReading(
     title,
     note,
     footer,
-    onRowPress,
+    onRowPress: coversGuide ? undefined : onRowPress,
     rows: ranks.flatMap((rank) => {
       const entry = ranked[rank];
       if (entry === undefined) return [];

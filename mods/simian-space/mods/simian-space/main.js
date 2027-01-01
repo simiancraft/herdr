@@ -50287,14 +50287,14 @@ function renderTrendReading(context, options, plot, shapes, x, onRowPress) {
   const widest = (words) => words.reduce((most, word) => Math.max(most, word.length), 0) * SMALL_CHAR2;
   const rowWidth2 = RANK + CHART_TOOLTIP_MARK_SIZE + 3 * COLUMN_SPACE + widest(ranked2.map(({ line }) => line.label)) + widest(texts);
   const titleWidth = widest([note === void 0 ? title2 : `${title2}  ${note}`]);
-  const beside = Math.max(guideX, plot.width - guideX) - OFFSET;
   const width = Math.floor(
     Math.min(
-      beside,
+      plot.width,
       MAX_WIDTH2,
       Math.max(MIN_WIDTH2, BORDERS + PADDING + Math.ceil(Math.max(rowWidth2, titleWidth)))
     )
   );
+  const coversGuide = width > Math.max(guideX, plot.width - guideX) - OFFSET;
   const footerHeight = (text3) => {
     if (text3 === "") return 0;
     const perLine = Math.max(1, Math.floor((width - PADDING - BORDERS) / SMALL_CHAR2));
@@ -50331,7 +50331,7 @@ function renderTrendReading(context, options, plot, shapes, x, onRowPress) {
     title: title2,
     note,
     footer,
-    onRowPress,
+    onRowPress: coversGuide ? void 0 : onRowPress,
     rows: ranks.flatMap((rank) => {
       const entry = ranked2[rank];
       if (entry === void 0) return [];
@@ -51234,7 +51234,7 @@ function renderName(shared2, options, line, value, variant, width, children) {
     container: "row",
     variant,
     notifyOnActivation: true,
-    styleOverride: { width },
+    styleOverride: variant === "legend" ? { maxWidth: options.width } : { width },
     children
   });
 }
@@ -54993,7 +54993,7 @@ import { div as div63, svg as svg23 } from "gpui-kit";
 function renderFactoryLegendBar(t, factory) {
   return v_flex33().w_full().bg(t.panelDenseBg).px(SPACE.s10).py(SPACE.s6).gap(SPACE.s8).child(separator2(t)).child(
     h_flex43().w_full().flex_wrap().items_center().justify_between().gap(SPACE.s10).child(renderFactoryLegend(t)).child(
-      div63().text_size(TEXT_SIZE.caption).text_color(factory.blueprintMismatchNote !== null ? t.decision : t.textDim).truncate().child(factory.blueprintMismatchNote ?? factory.blueprintVersion)
+      div63().text_size(TEXT_SIZE.caption).text_color(factory.blueprintMismatchNote !== null ? t.decision : t.textDim).max_w_full().whitespace_normal().child(factory.blueprintMismatchNote ?? factory.blueprintVersion)
     )
   );
 }
@@ -55398,11 +55398,11 @@ function renderPauseBanner(t, factory) {
     variant: "card",
     titleZone: iconWord({
       icon: ICONS.idle,
-      word: formatPauseBanner(factory.pauseReason),
+      word: div66().min_w(SPACE.s0).whitespace_normal().text_color(t.paused).child(formatPauseBanner(factory.pauseReason)),
       color: t.paused
-    }).text_size(TEXT_SIZE.bodyLg).font_semibold(),
-    actionZone: div66().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child("Recorded station placements preserved")
-  });
+    }).max_w_full().text_size(TEXT_SIZE.bodyLg).font_semibold(),
+    actionZone: div66().max_w_full().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child("Recorded station placements preserved")
+  }).flex_wrap();
 }
 function renderReadyHeader(props2, factory, fetchedAtMs, focusStation, activeFocusedPhase) {
   const { t, nowMs } = props2;
@@ -78012,7 +78012,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "2f6cd653b4d4003b" : "source";
+var BUILD_MARK = true ? "544303512f3b4649" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -96382,7 +96382,7 @@ function syncLaneScroll(handles, prev, next, snapshot, index) {
   const nextCam = cameraFields(next.camera);
   const prevFactoryId = activeFactory(snapshot, index, prevCam.factoryId)?.id ?? null;
   const nextFactoryId = activeFactory(snapshot, index, nextCam.factoryId)?.id ?? null;
-  if (nextCam.tab === "factories" && (next.narrowFactoryBranch !== prev.narrowFactoryBranch || prevCam.tab === "factories" && nextFactoryId !== prevFactoryId)) {
+  if (nextCam.tab === "factories" && prevCam.tab === "factories" && nextFactoryId !== prevFactoryId) {
     handles.factory?.scroll_to_item(0);
   }
   if (next.selection.kind !== "station" && next.selection.kind !== "unclassified") {

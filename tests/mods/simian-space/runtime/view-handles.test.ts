@@ -97,7 +97,7 @@ describe('ViewHandles', () => {
       'submit',
     ]);
 
-    // syncScroll resets inspector, factory branch, and centers the station lane anchor
+    // syncScroll resets the inspector and centers the station lane anchor
     const base = createInitialNavState({
       demo: true,
       initialTab: 'factories',

@@ -34,7 +34,8 @@ export function renderFactoryLegendBar(t: UiTokens, factory: Factory): NativeEle
           div()
             .text_size(TEXT_SIZE.caption)
             .text_color(factory.blueprintMismatchNote !== null ? t.decision : t.textDim)
-            .truncate()
+            .max_w_full()
+            .whitespace_normal()
             .child(factory.blueprintMismatchNote ?? factory.blueprintVersion),
         ),
     );

@@ -2267,10 +2267,10 @@ describe('SimianSpace main.ts integration behavior', () => {
       ).toBe(trackedHandle);
       expect(trackedHandle?.scrollToCalls).toEqual([0]);
 
-      // Switching narrow branch (Delivery -> Decisions) resets factory canvas scroll to top child 0
+      // Switching narrow branch (Delivery -> Decisions) leaves the tabs under the pointer
       findById(root, 'branch-tab-decisions')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
-      expect(trackedHandle?.scrollToCalls).toEqual([0, 0]);
+      expect(trackedHandle?.scrollToCalls).toEqual([0]);
     } finally {
       view.close(cx);
     }

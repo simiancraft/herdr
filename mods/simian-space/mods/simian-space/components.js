@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "2f6cd653b4d4003b" : "source";
+var BUILD_MARK = true ? "544303512f3b4649" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -68496,14 +68496,14 @@ function renderTrendReading(context, options, plot, shapes, x, onRowPress) {
   const widest = (words) => words.reduce((most, word) => Math.max(most, word.length), 0) * SMALL_CHAR3;
   const rowWidth = RANK + CHART_TOOLTIP_MARK_SIZE + 3 * COLUMN_SPACE + widest(ranked.map(({ line }) => line.label)) + widest(texts);
   const titleWidth = widest([note === void 0 ? title : `${title}  ${note}`]);
-  const beside = Math.max(guideX, plot.width - guideX) - OFFSET;
   const width = Math.floor(
     Math.min(
-      beside,
+      plot.width,
       MAX_WIDTH4,
       Math.max(MIN_WIDTH4, BORDERS + PADDING + Math.ceil(Math.max(rowWidth, titleWidth)))
     )
   );
+  const coversGuide = width > Math.max(guideX, plot.width - guideX) - OFFSET;
   const footerHeight = (text) => {
     if (text === "") return 0;
     const perLine = Math.max(1, Math.floor((width - PADDING - BORDERS) / SMALL_CHAR3));
@@ -68540,7 +68540,7 @@ function renderTrendReading(context, options, plot, shapes, x, onRowPress) {
     title,
     note,
     footer,
-    onRowPress,
+    onRowPress: coversGuide ? void 0 : onRowPress,
     rows: ranks.flatMap((rank) => {
       const entry = ranked[rank];
       if (entry === void 0) return [];
@@ -69394,7 +69394,7 @@ function renderName(shared, options, line, value, variant, width, children) {
     container: "row",
     variant,
     notifyOnActivation: true,
-    styleOverride: { width },
+    styleOverride: variant === "legend" ? { maxWidth: options.width } : { width },
     children
   });
 }
