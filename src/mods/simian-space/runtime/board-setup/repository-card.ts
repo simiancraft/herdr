@@ -178,7 +178,7 @@ function renderPathField(
   const { row, action } = registrationParts(t, state.busy);
   const { kind, inputId, actionId, name, example, value, actionLabel, save } = field;
   const input = renderInput(
-    { ...kitContext(), host: state.provisioning.dialogHost },
+    { ...kitContext(), host: state.provisioning.pathHost },
     {
       id: `${inputId}-${entry.id}`,
       ariaLabel: `${name} path on ${machineLabel}`,

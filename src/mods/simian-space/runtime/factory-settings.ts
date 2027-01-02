@@ -15,7 +15,7 @@ import { parseBoardUrl, parseRepositoryAddress } from '../model/board-url.ts';
 import { parseBoardPages } from '../model/factory/parse.ts';
 import { chooseProvisionedFactoryName, type RepositoryEntry } from '../model/provisioning.ts';
 import type { LiveFactories } from './live-factories.ts';
-import { RepoProvisioning } from './repo-provisioning.ts';
+import { type ConfirmButton, RepoProvisioning } from './repo-provisioning.ts';
 import { loaderHost } from './snapshot-store.ts';
 
 export class FactorySettings {
@@ -210,6 +210,14 @@ export class FactorySettings {
       if (!current()) return;
       this.message = ok ? '' : '';
     });
+  }
+
+  /** Enter or Space; it answers only for the ring that the last drawing shows. */
+  pressConfirmRing(shown: ConfirmButton | null, cx: Context) {
+    const { confirm } = this.provisioning;
+    if (shown === null || shown !== confirm?.ring || !this.provisioning.takesAnswer()) return;
+    if (shown === 'confirm') this.provisioning.noteCreate();
+    else this.cancelRepositorySetup(cx);
   }
 
   queueConfirmedSetup() {

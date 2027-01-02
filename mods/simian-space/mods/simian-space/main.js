@@ -2343,6 +2343,10 @@ function isChecking(deps) {
 function isWindowVisible(deps) {
   return (deps?.window ?? herdrWindow)()?.visible !== false;
 }
+function isWindowActive(hostWindow = readGlobalHostWindow()) {
+  if (!isRecord(hostWindow) || typeof hostWindow.is_window_active !== "function") return true;
+  return Reflect.apply(hostWindow.is_window_active, hostWindow, []) !== false;
+}
 function createHerdrAgentUsageDeps(callbacks) {
   return {
     appHome: () => appHome2(),
@@ -69447,7 +69451,7 @@ function renderPathField({ t, state, entry, machineLabel, now }, field) {
   const { row, action } = registrationParts(t, state.busy);
   const { kind, inputId, actionId, name, example, value, actionLabel, save } = field;
   const input = renderInput(
-    { ...kitContext(), host: state.provisioning.dialogHost },
+    { ...kitContext(), host: state.provisioning.pathHost },
     {
       id: `${inputId}-${entry.id}`,
       ariaLabel: `${name} path on ${machineLabel}`,
@@ -76326,16 +76330,41 @@ var PROVISION_DIALOG_SKIN = {
     }
   }
 };
-function renderProvisionConfirmDialog(t, state) {
+var CONFIRM_PARTS = {
+  cancel: "registration-provision-dialog-cancel:root",
+  confirm: "registration-provision-dialog-confirm:root"
+};
+function shownConfirmRing({ confirm, dialogHost }) {
+  const shown = dialogHost.focusedPartAddress();
+  if (confirm === null) return null;
+  if (shown === CONFIRM_PARTS.confirm) return "confirm";
+  return shown === CONFIRM_PARTS.cancel ? "cancel" : null;
+}
+function renderProvisionConfirmDialog(t, state, { hasKeys, takeKeys }) {
   const confirm = state.provisioning?.confirm;
   if (!confirm) return null;
+  state.provisioning.noteConfirmDrawing(currentDrawing());
+  const { dialogHost } = state.provisioning;
+  if (hasKeys) dialogHost.requestFocus(CONFIRM_PARTS[confirm.ring]);
+  else if (shownConfirmRing(state.provisioning) !== null) dialogHost.clearFocus();
+  const answer = (details, run2) => {
+    takeKeys();
+    if (state.provisioning.takesPress()) run2();
+    else details.cancel();
+  };
+  const onPress = (_event, cx) => {
+    cx.stop_propagation();
+    state.provisioning.notePress();
+    takeKeys();
+    cx.notify();
+  };
   const { label: label3 } = registrationParts(t, state.busy);
   const exists2 = confirm.dryRun.exists !== null;
   const dialogEl = renderAlertDialog(
     {
       tokens: simianSpaceTokens(),
       skin: PROVISION_DIALOG_SKIN,
-      host: state.provisioning.dialogHost,
+      host: dialogHost,
       density: "regular",
       reducedMotion: true
     },
@@ -76358,15 +76387,11 @@ function renderProvisionConfirmDialog(t, state) {
       onOpenChange: (open) => {
         if (!open) state.cancelRepositorySetup();
       },
-      onCancel: () => {
-        state.cancelRepositorySetup();
-      },
-      onConfirm: () => {
-        state.queueConfirmedSetup();
-      }
+      onCancel: (details) => answer(details, () => state.cancelRepositorySetup()),
+      onConfirm: (details) => answer(details, () => state.queueConfirmedSetup())
     }
   );
-  return div146().id("registration-provision-overlay").absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("left", stopEvent).on_mouse_down("right", stopEvent).on_mouse_down("middle", stopEvent).on_mouse_up("left", stopEvent).on_mouse_up("right", stopEvent).on_mouse_up("middle", stopEvent).on_scroll_wheel(stopEvent).child(dialogEl);
+  return div146().id("registration-provision-overlay").absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("left", onPress).on_mouse_down("right", onPress).on_mouse_down("middle", onPress).on_mouse_up("left", stopEvent).on_mouse_up("right", stopEvent).on_mouse_up("middle", stopEvent).on_scroll_wheel(stopEvent).child(dialogEl);
 }
 
 // src/mods/simian-space/runtime/canvas-zones.ts
@@ -76850,7 +76875,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "b37e4f358ca3dcda" : "source";
+var BUILD_MARK = true ? "fd0d7987698197c1" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -81966,6 +81991,8 @@ function bindKeysOnce(engine, bindings, cx) {
 }
 
 // src/mods/simian-space/runtime/focus-controller.ts
+var FALSE_RELEASE_MS = 20;
+var HELD_KEY_SHOWS_MS = 5e3;
 var FocusController = class {
   deps;
   state = createInitialFocusState({ isOverlay: false, initialTab: "universe" });
@@ -81976,6 +82003,13 @@ var FocusController = class {
   aboutError = null;
   lastHint = null;
   heldActivationKeys = /* @__PURE__ */ new Set();
+  /** When Enter and Space were last released; `Infinity` while one is down. */
+  keyReleasedAtMs = /* @__PURE__ */ new Map();
+  /** Keys of a confirmation; the page below does not hear them until they go down again. */
+  takenKeys = /* @__PURE__ */ new Set();
+  /** Keys that may have gone down where the page could not hear it. */
+  unsureKeys = /* @__PURE__ */ new Set();
+  lastAwayAtMs = 0;
   constructor(deps) {
     this.deps = deps;
   }
@@ -81985,6 +82019,7 @@ var FocusController = class {
     this.heldActivationKeys.clear();
     this.pointerFocused = false;
     this.aboutError = null;
+    this.noteAway();
     if (!isChecking()) {
       bindKeysOnce(globalThis, SCOPED_KEY_BINDINGS, cx);
       if (options.isOverlay) {
@@ -82034,6 +82069,45 @@ var FocusController = class {
     if (by === "press") this.takeKeysFromPress();
     else this.focusHandle?.focus();
     this.state = { ...this.state, displaced: true };
+  }
+  /** True while the page has the keys itself, and no part or text field of it. */
+  hasKeys() {
+    return this.focusHandle?.is_focused() === true;
+  }
+  /**
+   * True for an Enter or Space that goes down now, and not for one that is still held down. Takes
+   * every key press of the page. Only the release ends it, however late the next repeat comes, and
+   * also when the window or the page loses the keys meanwhile.
+   */
+  isNewActivation(event) {
+    const token = activationKeyToken(event.key);
+    if (token === null) return false;
+    const sinceReleaseMs = Date.now() - (this.keyReleasedAtMs.get(token) ?? 0);
+    this.keyReleasedAtMs.set(token, Number.POSITIVE_INFINITY);
+    const isNew = event.is_held !== true && sinceReleaseMs >= FALSE_RELEASE_MS;
+    if (isNew) this.takenKeys.delete(token);
+    return isNew;
+  }
+  /** The keys are elsewhere now. An Enter that goes down there and is held looks new when it comes. */
+  noteAway() {
+    this.lastAwayAtMs = Date.now();
+    this.unsureKeys.add("enter").add("space");
+  }
+  settleKeys() {
+    if (Date.now() - this.lastAwayAtMs >= HELD_KEY_SHOWS_MS) this.unsureKeys.clear();
+  }
+  /** True until the page has heard the release of a key that may have gone down elsewhere. */
+  isUnsureKey(event) {
+    const token = activationKeyToken(event.key);
+    return token !== null && this.unsureKeys.has(token);
+  }
+  takeKey(event) {
+    const token = activationKeyToken(event.key);
+    if (token !== null) this.takenKeys.add(token);
+  }
+  isTakenKey(event) {
+    const token = activationKeyToken(event.key);
+    return token !== null && this.takenKeys.has(token);
   }
   onInputFocus(kind) {
     this.focusedInput = kind;
@@ -82382,6 +82456,8 @@ var FocusController = class {
     const token = activationKeyToken(event.key);
     if (token !== null) {
       this.heldActivationKeys.delete(token);
+      this.keyReleasedAtMs.set(token, Date.now());
+      this.unsureKeys.delete(token);
     }
   }
   handleKeyDown(event, cx) {
@@ -86159,11 +86235,22 @@ async function pointAtBoard(params, tools, urlForCount) {
 
 // src/mods/simian-space/runtime/repo-provisioning.ts
 var ACTIVE_PROVISIONS = /* @__PURE__ */ new Set();
+var DOUBLE_PRESS_MS = 500;
+var HELD_KEY_REPEATS_MS = 150;
 var DEFAULT_POINTER_RETRY_DELAYS_MS = [3e3, 3e3, 3e3, 3e3];
 var REGISTER_PATH = "data/simian-space/repositories.json";
 var MAX_NAMED_PARTS = 3;
 var RepoProvisioning = class {
-  dialogHost = createKitHost();
+  pathHost = createKitHost();
+  /**
+   * Shows the ring of the confirmation and never hands out the keys: they stay with the page, and
+   * a button that had them would take them along when the confirmation closes.
+   */
+  dialogHost = {
+    ...createKitHost(),
+    scheduleFocusSync: () => void 0,
+    focusPressedPart: () => void 0
+  };
   register = null;
   confirm = null;
   copiedKey = "";
@@ -86179,6 +86266,11 @@ var RepoProvisioning = class {
   checkoutDraftByRepo = /* @__PURE__ */ new Map();
   skillDraftByRepo = /* @__PURE__ */ new Map();
   editingPathByRepo = /* @__PURE__ */ new Map();
+  /** The last render of the confirmation; Herdr shows nothing of one that it cuts. */
+  confirmDrawing = null;
+  confirmShownAtMs = 0;
+  /** The mouse went down in this confirmation, and it took an answer then. */
+  isPressTaken = false;
   deps;
   constructor(deps = {}) {
     this.deps = deps;
@@ -86467,10 +86559,55 @@ var RepoProvisioning = class {
       machineLabel,
       folder,
       skillDir: skill.path,
-      dryRun: dry.dryRun
+      dryRun: dry.dryRun,
+      ring: "cancel",
+      createAtMs: null
     };
-    this.dialogHost.focusPart("registration-provision-dialog-cancel:root");
+    this.confirmDrawing = { isFinished: false };
     return true;
+  }
+  noteConfirmDrawing(drawing) {
+    if (this.confirmDrawing?.isFinished === false) {
+      this.confirmShownAtMs = (this.deps.now ?? Date.now)();
+      this.isPressTaken = false;
+    }
+    this.confirmDrawing = drawing;
+  }
+  /** True once the confirmation has been on the screen for longer than a double press takes. */
+  takesAnswer() {
+    if (this.confirm === null || this.confirmDrawing?.isFinished === false) return false;
+    return (this.deps.now ?? Date.now)() - this.confirmShownAtMs >= DOUBLE_PRESS_MS;
+  }
+  notePress() {
+    this.isPressTaken = this.takesAnswer();
+  }
+  /** A mouse press answers with its release, and must have begun when it could answer already. */
+  takesPress() {
+    return this.isPressTaken && this.takesAnswer();
+  }
+  /** The ring goes back to Cancel when the keys leave: whoever comes back decides anew. */
+  resetRing() {
+    if (this.confirm === null || this.confirm.ring === "cancel") return false;
+    this.confirm = { ...this.confirm, ring: "cancel", createAtMs: null };
+    return true;
+  }
+  /** The board waits for a moment in which no key goes down, so that no held key creates one. */
+  noteCreate() {
+    if (this.confirm === null) return;
+    this.confirm = { ...this.confirm, createAtMs: (this.deps.now ?? Date.now)() };
+  }
+  dropCreate() {
+    if (this.confirm !== null) this.confirm = { ...this.confirm, createAtMs: null };
+  }
+  isCreateDue() {
+    const pressedAtMs = this.confirm?.createAtMs ?? Number.POSITIVE_INFINITY;
+    return (this.deps.now ?? Date.now)() - pressedAtMs >= HELD_KEY_REPEATS_MS;
+  }
+  /** There are two buttons, so both ways lead to the other one. */
+  moveRing() {
+    if (this.confirm === null || !this.takesAnswer()) return;
+    const ring = this.confirm.ring === "cancel" ? "confirm" : "cancel";
+    this.confirm = { ...this.confirm, ring, createAtMs: null };
   }
   takePendingConfirm() {
     const plan = this.confirm;
@@ -86963,6 +87100,13 @@ var FactorySettings = class {
       if (!current2()) return;
       this.message = ok ? "" : "";
     });
+  }
+  /** Enter or Space; it answers only for the ring that the last drawing shows. */
+  pressConfirmRing(shown, cx) {
+    const { confirm } = this.provisioning;
+    if (shown === null || shown !== confirm?.ring || !this.provisioning.takesAnswer()) return;
+    if (shown === "confirm") this.provisioning.noteCreate();
+    else this.cancelRepositorySetup(cx);
   }
   queueConfirmedSetup() {
     const plan = this.provisioning.takePendingConfirm();
@@ -97259,6 +97403,7 @@ function renderWorkspaceShell(props2) {
 
 // src/mods/simian-space/main.ts
 var FOCUS_WATCH_INTERVAL_MS = 100;
+var CONFIRM_LOOK_MS = 10;
 var SimianSpace = class extends View2 {
   injectedOpenUrl;
   constructor(options) {
@@ -97335,6 +97480,7 @@ var SimianSpace = class extends View2 {
   loads = new ScriptLoads();
   clockTask = null;
   focusWatchTask = null;
+  confirmLookTask = null;
   actionNotice = null;
   legendOpen = false;
   viewportWidth = 1600;
@@ -97468,6 +97614,7 @@ var SimianSpace = class extends View2 {
         this.live.tick(this.nav, tickCx);
       });
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
+        this.watchConfirmRing(tickCx);
         if (!isWindowVisible()) {
           this.systemDay.leave();
           this.agentsView.leave();
@@ -97503,6 +97650,8 @@ var SimianSpace = class extends View2 {
     this.clockTask = null;
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
+    this.confirmLookTask?.cancel();
+    this.confirmLookTask = null;
     this.live.close(cx);
     this.systemDay.close();
     this.planetRecords.close();
@@ -97616,6 +97765,44 @@ var SimianSpace = class extends View2 {
       this.nav.camera.tab === "tree"
     );
   }
+  watchConfirmRing(cx) {
+    const { provisioning } = this.live.factorySettings;
+    const isReset = this.lookForKeys();
+    if (provisioning.confirm === null) {
+      this.confirmLookTask?.cancel();
+      this.confirmLookTask = null;
+      return;
+    }
+    this.confirmLookTask ??= cx.timer.every(CONFIRM_LOOK_MS, (lookCx) => {
+      const hasLeft = this.lookForKeys();
+      const isCreateDue = provisioning.isCreateDue();
+      if (isCreateDue) this.live.factorySettings.queueConfirmedSetup();
+      if (hasLeft || isCreateDue) lookCx.notify();
+    });
+    if (isReset || shownConfirmRing(provisioning) !== null !== this.focus.hasKeys()) cx.notify();
+  }
+  /** Notes when the keys are elsewhere; Herdr does not say when they leave. */
+  lookForKeys() {
+    const { provisioning } = this.live.factorySettings;
+    const isOpen = provisioning.confirm !== null;
+    if (isWindowActive() && (!isOpen || this.focus.hasKeys())) {
+      if (!isOpen) this.focus.settleKeys();
+      return false;
+    }
+    this.focus.noteAway();
+    return provisioning.resetRing();
+  }
+  onTab(direction, cx) {
+    const { provisioning } = this.live.factorySettings;
+    if (provisioning.confirm === null) {
+      this.focus.handleTabAction(direction, cx);
+      return;
+    }
+    cx.stop_propagation();
+    if (this.focus.hasKeys()) provisioning.moveRing();
+    else this.focus.takeKeysFromPress();
+    cx.notify();
+  }
   blurBoardUrl() {
     this.handles.boardUrlInput?.blur();
     this.focus.focusRoot();
@@ -97668,7 +97855,10 @@ var SimianSpace = class extends View2 {
     this.focus.syncForRender(focusPath, activeTab);
     const rootHandle = this.focus.getRootHandle();
     const focusedMemberId = this.focus.focusedMemberId();
-    const modalZone = renderProvisionConfirmDialog(frame3.t, this.live.factorySettings);
+    const modalZone = renderProvisionConfirmDialog(frame3.t, this.live.factorySettings, {
+      hasKeys: this.focus.hasKeys(),
+      takeKeys: () => this.focus.takeKeysFromPress()
+    });
     const factoryLooks = this.live.resolveFactoryLooks(this.nav.demoMode, snapshot);
     const camFields = cameraFields(this.nav.camera);
     const inFactoriesSettings = activeTab === "settings" && camFields.settingsSection === "factories";
@@ -97767,13 +97957,7 @@ var SimianSpace = class extends View2 {
       modalZone,
       ...buildHudOverlay !== void 0 ? { buildHudOverlay } : {},
       onInspectorMouseDown: (e, cx) => this.onRootMouseDown(e, cx)
-    }).id("simian-space-root").key_context(FOCUS_KEY_CONTEXT).tab_index(0).when(rootHandle !== null, (el) => rootHandle ? el.track_focus(rootHandle) : el).on_action(
-      ACTION_FOCUS_NEXT,
-      (_e, cx) => this.live.factorySettings.provisioning.confirm !== null ? cx.stop_propagation() : this.focus.handleTabAction("next", cx)
-    ).on_action(
-      ACTION_FOCUS_PREV,
-      (_e, cx) => this.live.factorySettings.provisioning.confirm !== null ? cx.stop_propagation() : this.focus.handleTabAction("prev", cx)
-    ).on_action(ACTION_ESCAPE, (_e, cx) => {
+    }).id("simian-space-root").key_context(FOCUS_KEY_CONTEXT).tab_index(0).when(rootHandle !== null, (el) => rootHandle ? el.track_focus(rootHandle) : el).on_action(ACTION_FOCUS_NEXT, (_e, cx) => this.onTab("next", cx)).on_action(ACTION_FOCUS_PREV, (_e, cx) => this.onTab("prev", cx)).on_action(ACTION_ESCAPE, (_e, cx) => {
       if (this.live.factorySettings.provisioning.confirm !== null) {
         this.live.factorySettings.cancelRepositorySetup(cx);
         return;
@@ -97791,9 +97975,21 @@ var SimianSpace = class extends View2 {
       (el) => this.pointer.trackTreeRelease(el, (action, cx) => this.dispatch(action, cx))
     ).on_key_down((e, cx) => {
       clearClickGesture();
+      const isNewActivation = this.focus.isNewActivation(e);
       if (this.live.factorySettings.provisioning.confirm !== null) {
         if (e.keystroke === ESCAPE_KEY) this.live.factorySettings.cancelRepositorySetup(cx);
-        else cx.stop_propagation();
+        else if (this.focus.hasKeys()) cx.stop_propagation();
+        this.focus.takeKey(e);
+        if (!isNewActivation) this.live.factorySettings.provisioning.dropCreate();
+        else if (!this.focus.isUnsureKey(e) && this.focus.hasKeys())
+          this.live.factorySettings.pressConfirmRing(
+            shownConfirmRing(this.live.factorySettings.provisioning),
+            cx
+          );
+        return;
+      }
+      if (this.focus.isTakenKey(e)) {
+        cx.stop_propagation();
         return;
       }
       this.focus.handleKeyDown(e, cx);
