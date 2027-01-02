@@ -93,16 +93,16 @@ At 640 logical pixels of map width, preserve Back, the current view, the scan co
 
 ### Visual grammar
 
-From [Endless Space 2](https://interfaceingame.com/games/endless-space-2/), carry forward the way information sits over a scene. Use original artwork and recognizable desktop interactions.
+Information sits over a scene: the sky stays in sight while one reads. Use original artwork and recognizable desktop interactions.
 
-| Reference | Gesture to keep |
+| Where | Keep |
 | --- | --- |
-| Star System Management, Raia | A centered name, aligned icon metrics, object, and status form one column. Selection reveals the outline of the whole column. |
-| Primus I and Planet View | A dense reading card can cover the lower rail. The enlarged subject continues behind the inspector. |
-| Senate and Military Status | Independent columns with aligned outer edges. External headings, square cards, and local action footers. |
-| Quests and Events | A horizontal collection above a detailed selection, with previous, next, position, and pin controls. |
-| Discovery and quest dialogs | A focused decision has a title, evidence, and a stable footer of explicit actions. |
-| Economy Scan | Keep spatial landmarks fixed while changing which information gets emphasis. |
+| A card in a system or in the tree | A centered name, aligned icon metrics, object, and status form one column. Selection reveals the outline of the whole column. |
+| The page of a planet | A dense reading card can cover the lower rail. The enlarged subject continues behind the inspector. |
+| Pages with several lists | Independent columns with aligned outer edges. External headings, square cards, and local action footers. |
+| A long row of cards | A horizontal collection above a detailed selection, with previous, next, position, and pin controls. |
+| A question | A focused decision has a title, evidence, and a stable footer of explicit actions. |
+| A question put to the map | Keep spatial landmarks fixed while changing which information gets emphasis. |
 
 Use square corners and hairline rules. Reserve circles for controls, progress, and relationships. Let the scene show through quiet areas. Increase opacity behind dense text and terminal output. Use warm light text on dark surfaces, cyan for selection, and small semantic accents. The map uses a dark palette with status accents from Herdr’s theme. Start at 14 px for reading text, 12 px for compact values, and 20 px for section headings at normal zoom.
 
