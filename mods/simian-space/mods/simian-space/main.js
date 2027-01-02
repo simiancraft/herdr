@@ -70477,7 +70477,7 @@ def finalize_talks(talk_buckets):
     return out
 `.trim();
 var PYTHON_HEREDOC_OPEN = `if command -v python3 >/dev/null 2>&1; then
-  python3 - "$@" 2>/dev/null <<'PY'
+  python3 -I - "$@" 2>/dev/null <<'PY'
 ${SHARED_SESSION_PYTHON}`;
 var PYTHON_HEREDOC_CLOSE = `PY
 fi
@@ -76969,7 +76969,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "d7488a3ca5d4c914" : "source";
+var BUILD_MARK = true ? "03035ae2cbf59f54" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

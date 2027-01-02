@@ -254,8 +254,9 @@ def finalize_talks(talk_buckets):
     return out
 `.trim();
 
+/** With -I, or a `json.py` in the working folder would be run in place of Python's own. */
 export const PYTHON_HEREDOC_OPEN = `if command -v python3 >/dev/null 2>&1; then
-  python3 - "$@" 2>/dev/null <<'PY'
+  python3 -I - "$@" 2>/dev/null <<'PY'
 ${SHARED_SESSION_PYTHON}`;
 
 export const PYTHON_HEREDOC_CLOSE = `PY
