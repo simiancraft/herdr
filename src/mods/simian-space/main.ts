@@ -671,6 +671,7 @@ export default class SimianSpace extends View {
       focusedMemberId,
       factoryLooks,
       handlers: this.handlers.shell,
+      mapRail: this.explorer.railOn(activeTab),
       legend: {
         open: this.legendOpen,
         onPress: (cx) =>

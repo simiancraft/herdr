@@ -28,7 +28,7 @@ import { type Box, DOOR_SIDE, DoorAtPlace, planetPaths } from './door.ts';
 import { border } from './hulls.ts';
 import { detail, inspect } from './inspection.ts';
 import { AtlasPositions, homeOf, keyFor, type Point, type Site } from './positions.ts';
-import { fitProfile, placeAtFit, project } from './projection.ts';
+import { fitProfile, leftEdge, placeAtFit, project } from './projection.ts';
 import { alpha, Galaxies } from './spiral.ts';
 import { type SunSize, sunStar } from './sun.ts';
 import { domains, TerritoryPaths } from './territory.ts';
@@ -118,7 +118,7 @@ export class AtlasView {
   }
   render(p: SpatialProps): NativeElement {
     const { camera, t } = p;
-    const canvas = div().relative().size_full().overflow_hidden().font_family(HEADING_FONT);
+    const canvas = div().relative().size_full().font_family(HEADING_FONT);
     const { sites, bounds } = this.positions;
     if (!sites.size)
       return canvas.child(
@@ -200,6 +200,9 @@ export class AtlasView {
     const keptPlaces = new Map<string, NamePlace>();
     const occupied: Box[] = [];
     const moving: Box[] = [];
+    const edge = leftEdge(p);
+    const railBottom = p.railBottom ?? 0;
+    if (railBottom > 0) occupied.push({ x: edge / 2, y: 0, w: -edge, h: railBottom });
     const mini = miniSize(p.canvasWidth, 'atlas');
     occupied.push({
       x: p.canvasWidth - 19 - mini.width / 2,
@@ -210,7 +213,7 @@ export class AtlasView {
     // Only fixed anchors can move the panel, so moving agents never dislodge a control.
     const lowerLeft = (m: Mark) =>
       m.site.target.kind !== 'body' &&
-      m.x >= 0 &&
+      m.x + (m.site.target.kind === 'machine' ? MACHINE_NAME_W / 2 : m.reach) >= 0 &&
       m.x < 300 &&
       m.y <= p.canvasHeight &&
       m.y + (m.site.target.kind === 'machine' ? m.radius + 50 : 0) > p.canvasHeight - 285;
@@ -385,7 +388,9 @@ export class AtlasView {
               (answer ? answer.length * 6 + SPACE.s6 : 0),
       );
       const h = machine ? 43 : 22;
-      if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
+      if (w < 40 || x < edge || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
+      // Nothing may be named that lies under a card.
+      if (x < 0 && y < railBottom) continue;
       const near = mark.reach + (machine ? 3 : 6);
       // The button beside the chosen sun is a little taller than the sun; the name clears both.
       const gap = selected && doorAt ? Math.max(near, DOOR_SIDE / 2 + 3) : near;
@@ -401,7 +406,11 @@ export class AtlasView {
         const offset = gap + (slot < 4 ? 0 : Math.floor((slot - 2) / 2) * (h + 4));
         const top = side ? y - h / 2 : slot % 2 === 0 ? y + offset : y - offset - h;
         if (top < 4 || top + h > p.canvasHeight - 4) continue;
-        const center = Math.min(p.canvasWidth - NAME_EDGE - w / 2, Math.max(w / 2 + NAME_EDGE, cx));
+        // Under the rail a name may go along with its place, little by little.
+        const center = Math.min(
+          p.canvasWidth - NAME_EDGE - w / 2,
+          Math.max(w / 2 + NAME_EDGE + Math.max(edge, Math.min(0, 2 * x)), cx),
+        );
         for (const r of place === heldPlace ? [] : occupied) {
           if (overQuiet && quietBoxes.has(r)) continue;
           if (
@@ -575,7 +584,7 @@ function signAt(
 }
 
 function visible(p: SpatialProps, { x, y }: Point, r: number) {
-  return x + r >= 0 && x - r <= p.canvasWidth && y + r >= 0 && y - r <= p.canvasHeight;
+  return x + r >= leftEdge(p) && x - r <= p.canvasWidth && y + r >= 0 && y - r <= p.canvasHeight;
 }
 
 function focus(p: SpatialProps, anchor: Site, cx?: Context) {
@@ -650,7 +659,7 @@ function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string, place: 
   else el.w(side).h(height);
   // A message that passes below this shows its text now, and a press means what shows its text.
   if (p.hoveredMessage) return el;
-  if (place.hint !== false) el.tooltip(mark.tooltip ?? mark.site.name);
+  if (place.hint !== false && !p.overRail) el.tooltip(mark.tooltip ?? mark.site.name);
   const hold = p.camera.hold?.();
   return onPressClick(
     el,

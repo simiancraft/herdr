@@ -48,12 +48,12 @@ const { default: SimianSpace } = await importMod<{
  * 3917. The ceilings are a tenth above those, so a question fits into the room there was before.
  */
 const ROWS = [
-  { at: 'Fit', zoom: null, pan: 0, scan: 'activity', measured: 3806, ceiling: 4151 },
-  { at: 'Fit', zoom: null, pan: 0, scan: 'context', measured: 3936, ceiling: 4151 },
-  { at: 'Fit', zoom: null, pan: 0, scan: 'attention', measured: 3959, ceiling: 4151 },
-  { at: 'worst', zoom: 0.204, pan: 0, scan: 'activity', measured: 3950, ceiling: 4309 },
-  { at: 'worst', zoom: 0.204, pan: 0, scan: 'context', measured: 4143, ceiling: 4309 },
-  { at: 'worst', zoom: 0.204, pan: 0, scan: 'attention', measured: 4011, ceiling: 4309 },
+  { at: 'Fit', zoom: null, pan: 0, scan: 'activity', measured: 3823, ceiling: 4151 },
+  { at: 'Fit', zoom: null, pan: 0, scan: 'context', measured: 3953, ceiling: 4151 },
+  { at: 'Fit', zoom: null, pan: 0, scan: 'attention', measured: 3976, ceiling: 4151 },
+  { at: 'worst', zoom: 0.204, pan: 0, scan: 'activity', measured: 3967, ceiling: 4309 },
+  { at: 'worst', zoom: 0.204, pan: 0, scan: 'context', measured: 4160, ceiling: 4309 },
+  { at: 'worst', zoom: 0.204, pan: 0, scan: 'attention', measured: 4028, ceiling: 4309 },
 ] as const;
 
 beforeAll(() => {

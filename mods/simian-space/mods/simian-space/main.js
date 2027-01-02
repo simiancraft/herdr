@@ -39426,8 +39426,12 @@ function computeCanvasBudget(viewportWidth, viewportHeight, inspectorOpen, panel
 }
 function workspaceLayout(zones) {
   const { t, narrowWindow, inspectorWidth, inspectorZone } = zones;
+  const workspace = h_flex2().w_full().flex_1().min_h(SPACE.s0).items_stretch().relative();
+  const canvas = v_flex2().flex_1().min_w(SPACE.s0).h_full().child(zones.canvasZone);
+  if (zones.widthUnderRail) workspace.child(canvas.ml(zones.widthUnderRail)).child(zones.railZone);
+  else workspace.child(zones.railZone).child(canvas);
   const outerStack = v_flex2().relative().size_full().child(zones.topBarZone).child(
-    h_flex2().w_full().flex_1().min_h(SPACE.s0).items_stretch().relative().child(zones.railZone).child(v_flex2().flex_1().min_w(SPACE.s0).h_full().child(zones.canvasZone)).when(
+    workspace.when(
       inspectorZone !== null,
       (el) => inspectorZone ? el.child(
         narrowWindow ? div9().id("narrow-inspector-overlay").absolute().top(SPACE.s0).bottom(SPACE.s0).right(SPACE.s0).w(inspectorWidth).max_w_full().bg(t.panelDenseBg).on_mouse_down("left", (e, cx) => {
@@ -76922,6 +76926,7 @@ function buildShellProps(frame3, options) {
     narrowWindow: frame3.budget.narrowWindow,
     headerRoom: frame3.budget.headerRoom,
     compactMap: frame3.budget.railWidth === MAP_RAIL_W,
+    mapRail: options.mapRail,
     windowWidth: frame3.budget.windowWidth,
     inspectorOpen,
     replayEventId: frame3.nav.replayEventId,
@@ -77382,7 +77387,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "d28e5d49bfca2bae" : "source";
+var BUILD_MARK = true ? "25fed7b1abbed317" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -77687,118 +77692,8 @@ import { div as div160 } from "gpui-kit";
 import { h_flex as h_flex107 } from "gpui-base";
 import { div as div153, svg as svg42 } from "gpui-kit";
 
-// src/mods/simian-space/views/atlas/door.ts
-var DOOR_SIDE = CONTROL.buttonH;
-var GAP2 = SPACE.s2;
-var RINGS = 2;
-var DIRECTIONS = [
-  [1, 0],
-  [-1, 0],
-  [1, 1],
-  [-1, 1],
-  [1, -1],
-  [-1, -1],
-  [0, 1],
-  [0, -1]
-];
-var DoorAtPlace = class {
-  key = "";
-  spot = 0;
-  crossings = 0;
-  leave() {
-    this.key = "";
-  }
-  place(p, mark, { fixed, moving, orbits }) {
-    const spots = spotsAround(mark).map((box) => ({ box, crossings: crossed(box, orbits) }));
-    const stands = ({ box }) => inView(p, box) && !fixed.some((o) => meets(box, o, 2));
-    const kept2 = this.key === mark.site.key ? spots[this.spot] : void 0;
-    if (kept2 && kept2.crossings <= this.crossings && stands(kept2)) return kept2.box;
-    this.key = mark.site.key;
-    const open = spots.filter(stands);
-    const near = open.filter((spot) => spots.indexOf(spot) < DIRECTIONS.length);
-    const from = near.length ? near : open;
-    const clear = ({ box }) => !moving.some((other) => meets(box, other, GAP2));
-    const quiet = from.filter(({ crossings }) => crossings === 0);
-    const chosen = quiet.find(clear) ?? quiet[0] ?? farthest(from, moving) ?? spots.find(({ box }) => inView(p, box));
-    if (!chosen) return intoView(p, mark);
-    this.spot = spots.indexOf(chosen);
-    this.crossings = chosen.crossings;
-    return chosen.box;
-  }
-  draw(p, way, box) {
-    return button2(p.t, {
-      id: "atlas-door",
-      size: "sm",
-      tone: "dense",
-      icon: way.icon,
-      tooltip: way.tooltip,
-      onClick: (cx) => {
-        if (p.camera.click()) p.enterPlace(way, cx);
-      },
-      onMouseDown: p.camera.hold?.()
-    }).absolute().left(box.x - DOOR_SIDE / 2).top(box.y).w(DOOR_SIDE).h(DOOR_SIDE).px(SPACE.s0).border_color(p.t.cyan).text_color(p.t.cyan).accessibility_label(way.tooltip);
-  }
-};
-function planetPaths(marks) {
-  const paths2 = [];
-  for (const { site, x, y, radius: radius2 } of marks.values()) {
-    const sun = site.parentKey === null ? void 0 : marks.get(site.parentKey);
-    if (sun?.site.target.kind !== "system") continue;
-    const lane = Math.hypot(x - sun.x, y - sun.y);
-    const inner = Math.max(0, lane - radius2);
-    paths2.push({ x: sun.x, y: sun.y, inner, outer: lane + radius2 });
-  }
-  return paths2;
-}
-function crossed(box, orbits) {
-  let count = 0;
-  for (const { x, y, inner, outer } of orbits) {
-    const dx = Math.abs(box.x - x);
-    const dy = Math.abs(box.y + box.h / 2 - y);
-    const closest = Math.hypot(Math.max(0, dx - box.w / 2), Math.max(0, dy - box.h / 2));
-    const corner = Math.hypot(dx + box.w / 2, dy + box.h / 2);
-    if (closest < outer && corner > inner) count += 1;
-  }
-  return count;
-}
-function farthest(spots, moving) {
-  let found2;
-  let most = -1;
-  for (const spot of spots) {
-    const { x, y } = spot.box;
-    const room = Math.min(
-      Infinity,
-      ...moving.map((o) => Math.hypot(o.x - x, o.y + o.h / 2 - y - DOOR_SIDE / 2) - o.w / 2)
-    );
-    if (room > most) {
-      most = room;
-      found2 = spot;
-    }
-  }
-  return found2;
-}
-function spotsAround({ x, y, reach: near }) {
-  const spots = [];
-  for (let ring = 0; ring < RINGS; ring++) {
-    const reach = near + GAP2 + DOOR_SIDE / 2 + ring * (DOOR_SIDE + GAP2);
-    for (const [dx, dy] of DIRECTIONS) spots.push(boxAt(x + dx * reach, y + dy * reach));
-  }
-  return spots;
-}
-function boxAt(x, middle) {
-  return { x, y: middle - DOOR_SIDE / 2, w: DOOR_SIDE, h: DOOR_SIDE };
-}
-function inView(p, { x, y }) {
-  return x - DOOR_SIDE / 2 >= GAP2 && x + DOOR_SIDE / 2 <= p.canvasWidth - GAP2 && y >= GAP2 && y + DOOR_SIDE <= p.canvasHeight - GAP2;
-}
-function intoView(p, { x, y }) {
-  const edge = GAP2 + DOOR_SIDE / 2;
-  const within2 = (at, room) => Math.max(edge, Math.min(room - edge, at));
-  return boxAt(within2(x, p.canvasWidth), within2(y, p.canvasHeight));
-}
-function meets(a, b, room) {
-  return Math.abs(a.x - b.x) < (a.w + b.w) / 2 + room && a.y < b.y + b.h + room && a.y + a.h > b.y - room;
-}
+// src/mods/simian-space/views/atlas/spiral.ts
+import { div as div149 } from "gpui-kit";
 
 // src/mods/simian-space/views/atlas/hulls.ts
 function border(machine, padding = 0) {
@@ -77917,177 +77812,6 @@ function separate(a, b) {
     }
   }
   return shift;
-}
-
-// src/mods/simian-space/views/atlas/inspection.ts
-import { h_flex as h_flex105, v_flex as v_flex94 } from "gpui-base";
-import { div as div149 } from "gpui-kit";
-var INSPECT_W = 280;
-var INSPECT_EDGE = SPACE.s10;
-function inspect(p, site, ancestor, center2, children, upperLeft) {
-  const { t, camera } = p;
-  const w = Math.min(INSPECT_W, Math.max(1, p.canvasWidth - 2 * INSPECT_EDGE));
-  const panel3 = v_flex94().absolute().left(INSPECT_EDGE).when(upperLeft, (el) => el.top(SPACE.s12)).when(!upperLeft, (el) => el.bottom(SPACE.s12)).w(w).max_h(Math.max(1, p.canvasHeight - 64)).id("atlas-inspect").bg(t.panelDenseBg).border(RULE.hairline).border_color(t.borderStrong).p(SPACE.s10).gap(SPACE.s6).child(
-    h_flex105().items_center().justify_between().child(
-      div149().flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.titleXs).text_color(t.text).child(site.name)
-    ).child(
-      button2(t, {
-        variant: "bare-icon",
-        id: "atlas-close",
-        icon: ICONS.close,
-        tooltip: "Dismiss",
-        onClick: (cx) => p.select({ kind: "none" }, cx)
-      })
-    )
-  );
-  const way = wayInto(site.target, p.index);
-  if (way)
-    panel3.child(
-      button2(t, {
-        id: "atlas-way-in",
-        size: "compact",
-        tone: "accent",
-        icon: way.icon,
-        label: way.label,
-        tooltip: way.tooltip,
-        onClick: (cx) => p.enterPlace(way, cx)
-      }).accessibility_label(way.tooltip)
-    );
-  const chars = charsPerLine(w - 2 * (SPACE.s10 + RULE.hairline), TEXT_SIZE.body);
-  for (const [i, { text: text3, tip = text3 }] of detail(p, site.source, chars).entries())
-    panel3.child(
-      div149().id(`atlas-line-${i}`).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().tooltip(tip).child(text3)
-    );
-  if (ancestor) {
-    panel3.child(
-      button2(t, {
-        id: "atlas-parent",
-        size: "sm",
-        icon: ICONS.back,
-        label: ancestor.name,
-        tooltip: `Inspect ${ancestor.name}`,
-        tone: "quiet",
-        onClick: (cx) => p.select(ancestor.target, cx)
-      })
-    );
-  }
-  if (children.length) {
-    const list = v_flex94().id(`atlas-children-${site.key}`).h(Math.min(112, children.length * 28)).overflow_y_scroll();
-    for (const item of children) {
-      list.child(
-        onPressClick(
-          h_flex105().id(`atlas-child-${item.key}`).h(28).flex_none().items_center().gap(SPACE.s6).cursor_pointer().px(SPACE.s6).bg(t.cardBg).hover((s) => s.bg(t.hoverBg)),
-          `atlas-child-${item.key}`,
-          (_, cx) => {
-            if (camera.dragged) return;
-            p.select(item.target, cx);
-          }
-        ).child(
-          div149().text_size(TEXT_SIZE.body).flex_1().min_w(SPACE.s0).truncate().text_color(t.text).child(item.name)
-        ).child(
-          div149().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
-            "status" in item.source ? STATUS_PRESENTATION[item.source.status].label : "System"
-          )
-        )
-      );
-    }
-    panel3.child(list);
-  }
-  return panel3.child(actions(p, site, center2));
-}
-function detail(p, source, chars) {
-  const off = p.snapshot.usage === "off";
-  if ("displayName" in source)
-    return [
-      { text: formatConnection(source.connection, source.lastSeenMs, p.nowMs) },
-      { text: `${formatMachineWorkingValue(source)} working` },
-      off ? { text: "Tokens off" } : machineRates(p, source.id, chars)
-    ];
-  if ("planetIds" in source)
-    return [
-      { text: source.machineName },
-      {
-        text: `${formatCountNoun(source.planetIds.length, "planet", "planets")} · ${formatCountNoun(source.moonCount, "moon", "moons")}`
-      }
-    ];
-  const host = p.index.machineById.get(source.machineId);
-  const context = source.contextUsed !== null && source.contextUsed >= 0 && source.contextCapacity !== null && source.contextCapacity > 0 ? source.contextUsed / source.contextCapacity : null;
-  const contextText = context !== null ? formatContextShare(context) : source.contextUsed !== null && Number.isFinite(source.contextUsed) && source.contextUsed >= 0 && source.contextCapacity === null ? formatTokens(source.contextUsed) : "Off";
-  const age = formatAgeLabel(source.sinceMs, p.nowMs, source.sinceSource);
-  return [
-    { text: formatSoftwareLine(source) },
-    {
-      text: `${host?.connection === "unavailable" ? "Last known · " : ""}${STATUS_PRESENTATION[source.status].label} · ${age}`
-    },
-    off ? { text: `Context · ${contextText} · Off` } : agentUsage2(source, chars),
-    { text: formatPlanetCardTask(source).text }
-  ];
-}
-function agentUsage2(body, chars) {
-  const { context, line, tip } = usageText(body, chars);
-  return { text: `${context}
-${line}`, tip };
-}
-function machineRates(p, machineId, chars) {
-  const { rates, boundReason: boundReason2 } = usageSummary(
-    p.index.orderedBodies.filter((body) => body.machineId === machineId)
-  );
-  const whole2 = rateWords(rates);
-  return {
-    text: rateWords(rates, chars),
-    tip: boundReason2 === null ? whole2 : `${whole2}
-${boundReason2}`
-  };
-}
-function actions(p, site, center2) {
-  const { t } = p;
-  const { source } = site;
-  const body = "role" in source ? source : null;
-  const row = h_flex105().items_center().gap(SPACE.s6);
-  if (body) {
-    const terminal = p.terminalAction(body);
-    const focus2 = p.focusAction(body);
-    row.child(
-      button2(t, {
-        id: "atlas-terminal",
-        size: "sm",
-        icon: ICONS.terminal,
-        label: "Terminal",
-        disabled: !terminal.available,
-        tooltip: actionTooltip(terminal),
-        onClick: (cx) => p.openTerminal(body, cx)
-      }).accessibility_label("Open terminal")
-    ).child(
-      button2(t, {
-        id: "atlas-focus",
-        size: "sm",
-        icon: ICONS.focus,
-        label: "Focus",
-        disabled: !focus2.available,
-        tooltip: focus2.available ? "Show this terminal in the terminal area" : focus2.reason,
-        onClick: (cx) => p.focusAgent(body, cx)
-      }).accessibility_label("Show this terminal in the terminal area")
-    );
-  }
-  return row.child(
-    button2(t, {
-      id: "atlas-center",
-      size: "sm",
-      icon: ICONS.center,
-      label: body ? void 0 : "Center",
-      tooltip: "Center the map here",
-      onClick: center2
-    }).accessibility_label("Center the map here")
-  ).child(
-    button2(t, {
-      id: "atlas-tree",
-      size: "sm",
-      icon: ICONS.tree,
-      label: body ? void 0 : "Tree",
-      tooltip: "Show in Tree",
-      onClick: (cx) => p.showOther(site.target, cx)
-    }).accessibility_label("Show in Tree")
-  );
 }
 
 // src/mods/simian-space/views/atlas/positions.ts
@@ -78385,7 +78109,6 @@ function allocateOrbits(sites) {
 }
 
 // src/mods/simian-space/views/atlas/spiral.ts
-import { div as div150 } from "gpui-kit";
 function machineColor(id, slot) {
   const hue = slot === void 0 ? void 0 : MACHINE_HUES[slot];
   if (hue) return hue;
@@ -78430,7 +78153,7 @@ var Galaxies = class {
   }
   draw(id, color2, size2, foreground) {
     const shape = this.shapes.get(id);
-    const result = div150().relative().size(size2).flex_none();
+    const result = div149().relative().size(size2).flex_none();
     if (shape && size2 > 18) {
       const layer2 = shape.layer;
       if (layer2 && layer2.color === color2 && layer2.foreground === foreground) {
@@ -78451,14 +78174,14 @@ var Galaxies = class {
       const diameter = Math.max(3, ratio * size2);
       const offset = (size2 - diameter) / 2;
       result.child(
-        div150().absolute().left(offset).top(offset).size(diameter).rounded_full().bg(tint)
+        div149().absolute().left(offset).top(offset).size(diameter).rounded_full().bg(tint)
       );
     }
     return result;
   }
 };
 function spiralLayer(shape, color2, foreground) {
-  const result = div150().absolute().inset_0();
+  const result = div149().absolute().inset_0();
   for (const [path, tint] of [
     [shape.haze, alpha(color2, "26")],
     [shape.filaments, alpha(color2, "78")],
@@ -78523,7 +78246,7 @@ function spiral(id, density) {
 }
 
 // src/mods/simian-space/views/atlas/sun.ts
-import { div as div151, svg as svg41 } from "gpui-kit";
+import { div as div150, svg as svg41 } from "gpui-kit";
 var SUN_SIZES = {
   far: { glow: 36, core: 9, ring: 20 },
   near: { glow: 60, core: 15, ring: 28 }
@@ -78536,11 +78259,14 @@ function sunStar({ glow, core, ring }, color2, light) {
   const edge = (ring - glow) / 2;
   return [
     svg41(ART.starGlow).absolute().left(edge).top(edge).size(glow).text_color(color2),
-    div151().size(core).rounded_full().bg(light)
+    div150().size(core).rounded_full().bg(light)
   ];
 }
 
 // src/mods/simian-space/views/atlas/projection.ts
+function leftEdge({ railWidth = 0 }) {
+  return -railWidth;
+}
 function fitProfile(p) {
   const count = p.snapshot.bodies.length;
   const room = Math.sqrt(p.canvasWidth * p.canvasHeight / Math.max(1, count));
@@ -78648,6 +78374,291 @@ function placeAtFit(sites, p, profile, center2) {
   return angles;
 }
 
+// src/mods/simian-space/views/atlas/door.ts
+var DOOR_SIDE = CONTROL.buttonH;
+var GAP2 = SPACE.s2;
+var RINGS = 2;
+var DIRECTIONS = [
+  [1, 0],
+  [-1, 0],
+  [1, 1],
+  [-1, 1],
+  [1, -1],
+  [-1, -1],
+  [0, 1],
+  [0, -1]
+];
+var DoorAtPlace = class {
+  key = "";
+  spot = 0;
+  crossings = 0;
+  leave() {
+    this.key = "";
+  }
+  place(p, mark, { fixed, moving, orbits }) {
+    const spots = spotsAround(mark).map((box) => ({ box, crossings: crossed(box, orbits) }));
+    const stands = ({ box }) => inView(p, box) && !fixed.some((o) => meets(box, o, 2));
+    const kept2 = this.key === mark.site.key ? spots[this.spot] : void 0;
+    if (kept2 && kept2.crossings <= this.crossings && stands(kept2)) return kept2.box;
+    this.key = mark.site.key;
+    const open = spots.filter(stands);
+    const near = open.filter((spot) => spots.indexOf(spot) < DIRECTIONS.length);
+    const from = near.length ? near : open;
+    const clear = ({ box }) => !moving.some((other) => meets(box, other, GAP2));
+    const quiet = from.filter(({ crossings }) => crossings === 0);
+    const chosen = quiet.find(clear) ?? quiet[0] ?? farthest(from, moving) ?? spots.find(({ box }) => inView(p, box));
+    if (!chosen) return intoView(p, mark);
+    this.spot = spots.indexOf(chosen);
+    this.crossings = chosen.crossings;
+    return chosen.box;
+  }
+  draw(p, way, box) {
+    return button2(p.t, {
+      id: "atlas-door",
+      size: "sm",
+      tone: "dense",
+      icon: way.icon,
+      tooltip: way.tooltip,
+      onClick: (cx) => {
+        if (p.camera.click()) p.enterPlace(way, cx);
+      },
+      onMouseDown: p.camera.hold?.()
+    }).absolute().left(box.x - DOOR_SIDE / 2).top(box.y).w(DOOR_SIDE).h(DOOR_SIDE).px(SPACE.s0).border_color(p.t.cyan).text_color(p.t.cyan).accessibility_label(way.tooltip);
+  }
+};
+function planetPaths(marks) {
+  const paths2 = [];
+  for (const { site, x, y, radius: radius2 } of marks.values()) {
+    const sun = site.parentKey === null ? void 0 : marks.get(site.parentKey);
+    if (sun?.site.target.kind !== "system") continue;
+    const lane = Math.hypot(x - sun.x, y - sun.y);
+    const inner = Math.max(0, lane - radius2);
+    paths2.push({ x: sun.x, y: sun.y, inner, outer: lane + radius2 });
+  }
+  return paths2;
+}
+function crossed(box, orbits) {
+  let count = 0;
+  for (const { x, y, inner, outer } of orbits) {
+    const dx = Math.abs(box.x - x);
+    const dy = Math.abs(box.y + box.h / 2 - y);
+    const closest = Math.hypot(Math.max(0, dx - box.w / 2), Math.max(0, dy - box.h / 2));
+    const corner = Math.hypot(dx + box.w / 2, dy + box.h / 2);
+    if (closest < outer && corner > inner) count += 1;
+  }
+  return count;
+}
+function farthest(spots, moving) {
+  let found2;
+  let most = -1;
+  for (const spot of spots) {
+    const { x, y } = spot.box;
+    const room = Math.min(
+      Infinity,
+      ...moving.map((o) => Math.hypot(o.x - x, o.y + o.h / 2 - y - DOOR_SIDE / 2) - o.w / 2)
+    );
+    if (room > most) {
+      most = room;
+      found2 = spot;
+    }
+  }
+  return found2;
+}
+function spotsAround({ x, y, reach: near }) {
+  const spots = [];
+  for (let ring = 0; ring < RINGS; ring++) {
+    const reach = near + GAP2 + DOOR_SIDE / 2 + ring * (DOOR_SIDE + GAP2);
+    for (const [dx, dy] of DIRECTIONS) spots.push(boxAt(x + dx * reach, y + dy * reach));
+  }
+  return spots;
+}
+function boxAt(x, middle) {
+  return { x, y: middle - DOOR_SIDE / 2, w: DOOR_SIDE, h: DOOR_SIDE };
+}
+function inView(p, { x, y }) {
+  return x - DOOR_SIDE / 2 >= leftEdge(p) + GAP2 && x + DOOR_SIDE / 2 <= p.canvasWidth - GAP2 && y >= GAP2 && y + DOOR_SIDE <= p.canvasHeight - GAP2;
+}
+function intoView(p, { x, y, reach }) {
+  const edge = GAP2 + DOOR_SIDE / 2;
+  const within2 = (at, room) => Math.max(edge, Math.min(room - edge, at));
+  const left = Math.max(leftEdge(p) + edge, Math.min(edge, x + reach));
+  return boxAt(Math.max(left, Math.min(p.canvasWidth - edge, x)), within2(y, p.canvasHeight));
+}
+function meets(a, b, room) {
+  return Math.abs(a.x - b.x) < (a.w + b.w) / 2 + room && a.y < b.y + b.h + room && a.y + a.h > b.y - room;
+}
+
+// src/mods/simian-space/views/atlas/inspection.ts
+import { h_flex as h_flex105, v_flex as v_flex94 } from "gpui-base";
+import { div as div151 } from "gpui-kit";
+var INSPECT_W = 280;
+var INSPECT_EDGE = SPACE.s10;
+function inspect(p, site, ancestor, center2, children, upperLeft) {
+  const { t, camera } = p;
+  const w = Math.min(INSPECT_W, Math.max(1, p.canvasWidth - 2 * INSPECT_EDGE));
+  const panel3 = v_flex94().absolute().left(INSPECT_EDGE).when(upperLeft, (el) => el.top(SPACE.s12)).when(!upperLeft, (el) => el.bottom(SPACE.s12)).w(w).max_h(Math.max(1, p.canvasHeight - 64)).id("atlas-inspect").bg(t.panelDenseBg).border(RULE.hairline).border_color(t.borderStrong).p(SPACE.s10).gap(SPACE.s6).child(
+    h_flex105().items_center().justify_between().child(
+      div151().flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.titleXs).text_color(t.text).child(site.name)
+    ).child(
+      button2(t, {
+        variant: "bare-icon",
+        id: "atlas-close",
+        icon: ICONS.close,
+        tooltip: "Dismiss",
+        onClick: (cx) => p.select({ kind: "none" }, cx)
+      })
+    )
+  );
+  const way = wayInto(site.target, p.index);
+  if (way)
+    panel3.child(
+      button2(t, {
+        id: "atlas-way-in",
+        size: "compact",
+        tone: "accent",
+        icon: way.icon,
+        label: way.label,
+        tooltip: way.tooltip,
+        onClick: (cx) => p.enterPlace(way, cx)
+      }).accessibility_label(way.tooltip)
+    );
+  const chars = charsPerLine(w - 2 * (SPACE.s10 + RULE.hairline), TEXT_SIZE.body);
+  for (const [i, { text: text3, tip = text3 }] of detail(p, site.source, chars).entries())
+    panel3.child(
+      div151().id(`atlas-line-${i}`).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().tooltip(tip).child(text3)
+    );
+  if (ancestor) {
+    panel3.child(
+      button2(t, {
+        id: "atlas-parent",
+        size: "sm",
+        icon: ICONS.back,
+        label: ancestor.name,
+        tooltip: `Inspect ${ancestor.name}`,
+        tone: "quiet",
+        onClick: (cx) => p.select(ancestor.target, cx)
+      })
+    );
+  }
+  if (children.length) {
+    const list = v_flex94().id(`atlas-children-${site.key}`).h(Math.min(112, children.length * 28)).overflow_y_scroll();
+    for (const item of children) {
+      list.child(
+        onPressClick(
+          h_flex105().id(`atlas-child-${item.key}`).h(28).flex_none().items_center().gap(SPACE.s6).cursor_pointer().px(SPACE.s6).bg(t.cardBg).hover((s) => s.bg(t.hoverBg)),
+          `atlas-child-${item.key}`,
+          (_, cx) => {
+            if (camera.dragged) return;
+            p.select(item.target, cx);
+          }
+        ).child(
+          div151().text_size(TEXT_SIZE.body).flex_1().min_w(SPACE.s0).truncate().text_color(t.text).child(item.name)
+        ).child(
+          div151().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
+            "status" in item.source ? STATUS_PRESENTATION[item.source.status].label : "System"
+          )
+        )
+      );
+    }
+    panel3.child(list);
+  }
+  return panel3.child(actions(p, site, center2));
+}
+function detail(p, source, chars) {
+  const off = p.snapshot.usage === "off";
+  if ("displayName" in source)
+    return [
+      { text: formatConnection(source.connection, source.lastSeenMs, p.nowMs) },
+      { text: `${formatMachineWorkingValue(source)} working` },
+      off ? { text: "Tokens off" } : machineRates(p, source.id, chars)
+    ];
+  if ("planetIds" in source)
+    return [
+      { text: source.machineName },
+      {
+        text: `${formatCountNoun(source.planetIds.length, "planet", "planets")} · ${formatCountNoun(source.moonCount, "moon", "moons")}`
+      }
+    ];
+  const host = p.index.machineById.get(source.machineId);
+  const context = source.contextUsed !== null && source.contextUsed >= 0 && source.contextCapacity !== null && source.contextCapacity > 0 ? source.contextUsed / source.contextCapacity : null;
+  const contextText = context !== null ? formatContextShare(context) : source.contextUsed !== null && Number.isFinite(source.contextUsed) && source.contextUsed >= 0 && source.contextCapacity === null ? formatTokens(source.contextUsed) : "Off";
+  const age = formatAgeLabel(source.sinceMs, p.nowMs, source.sinceSource);
+  return [
+    { text: formatSoftwareLine(source) },
+    {
+      text: `${host?.connection === "unavailable" ? "Last known · " : ""}${STATUS_PRESENTATION[source.status].label} · ${age}`
+    },
+    off ? { text: `Context · ${contextText} · Off` } : agentUsage2(source, chars),
+    { text: formatPlanetCardTask(source).text }
+  ];
+}
+function agentUsage2(body, chars) {
+  const { context, line, tip } = usageText(body, chars);
+  return { text: `${context}
+${line}`, tip };
+}
+function machineRates(p, machineId, chars) {
+  const { rates, boundReason: boundReason2 } = usageSummary(
+    p.index.orderedBodies.filter((body) => body.machineId === machineId)
+  );
+  const whole2 = rateWords(rates);
+  return {
+    text: rateWords(rates, chars),
+    tip: boundReason2 === null ? whole2 : `${whole2}
+${boundReason2}`
+  };
+}
+function actions(p, site, center2) {
+  const { t } = p;
+  const { source } = site;
+  const body = "role" in source ? source : null;
+  const row = h_flex105().items_center().gap(SPACE.s6);
+  if (body) {
+    const terminal = p.terminalAction(body);
+    const focus2 = p.focusAction(body);
+    row.child(
+      button2(t, {
+        id: "atlas-terminal",
+        size: "sm",
+        icon: ICONS.terminal,
+        label: "Terminal",
+        disabled: !terminal.available,
+        tooltip: actionTooltip(terminal),
+        onClick: (cx) => p.openTerminal(body, cx)
+      }).accessibility_label("Open terminal")
+    ).child(
+      button2(t, {
+        id: "atlas-focus",
+        size: "sm",
+        icon: ICONS.focus,
+        label: "Focus",
+        disabled: !focus2.available,
+        tooltip: focus2.available ? "Show this terminal in the terminal area" : focus2.reason,
+        onClick: (cx) => p.focusAgent(body, cx)
+      }).accessibility_label("Show this terminal in the terminal area")
+    );
+  }
+  return row.child(
+    button2(t, {
+      id: "atlas-center",
+      size: "sm",
+      icon: ICONS.center,
+      label: body ? void 0 : "Center",
+      tooltip: "Center the map here",
+      onClick: center2
+    }).accessibility_label("Center the map here")
+  ).child(
+    button2(t, {
+      id: "atlas-tree",
+      size: "sm",
+      icon: ICONS.tree,
+      label: body ? void 0 : "Tree",
+      tooltip: "Show in Tree",
+      onClick: (cx) => p.showOther(site.target, cx)
+    }).accessibility_label("Show in Tree")
+  );
+}
+
 // src/mods/simian-space/views/atlas/territory.ts
 var TerritoryPaths = class {
   entries = /* @__PURE__ */ new WeakMap();
@@ -78674,7 +78685,7 @@ function domains(marks, p, borders, cache) {
     const points = borders.get(m.site.key);
     if (!points) continue;
     const { x, y, zoom } = p.camera;
-    if (points.every((v) => x + v.x * zoom < 0) || points.every((v) => x + v.x * zoom > p.canvasWidth) || points.every((v) => y + v.y * zoom < 0) || points.every((v) => y + v.y * zoom > p.canvasHeight))
+    if (points.every((v) => x + v.x * zoom < leftEdge(p)) || points.every((v) => x + v.x * zoom > p.canvasWidth) || points.every((v) => y + v.y * zoom < 0) || points.every((v) => y + v.y * zoom > p.canvasHeight))
       continue;
     for (const [i, path] of cache.get(points, p).entries()) {
       result.push(
@@ -78698,7 +78709,7 @@ function traffic(p, marks, glideMs, sinceMs) {
     const latest2 = items[0];
     if (!latest2 || drawn >= 12) break;
     const a = marks.get(`world/${latest2.fromId}`), b = marks.get(`world/${latest2.toId}`);
-    if (!(a && b) || Math.max(a.x, b.x) < 0 || Math.min(a.x, b.x) > p.canvasWidth || Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > p.canvasHeight)
+    if (!(a && b) || Math.max(a.x, b.x) < leftEdge(p) || Math.min(a.x, b.x) > p.canvasWidth || Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > p.canvasHeight)
       continue;
     const length = Math.hypot(a.x - b.x, a.y - b.y);
     if (length < a.radius + b.radius + 12) continue;
@@ -78725,7 +78736,7 @@ function traffic(p, marks, glideMs, sinceMs) {
       const stepMs = u * TRIP_MS < sinceMs ? 1 : glideMs;
       const v = (a.radius + 5 + frac * (length - a.radius - b.radius - 10)) / length;
       const x = a.x + v * (b.x - a.x), y = a.y + v * (b.y - a.y);
-      if (x < 0 || y < 0 || x > p.canvasWidth || y > p.canvasHeight) continue;
+      if (x < leftEdge(p) || y < 0 || x > p.canvasWidth || y > p.canvasHeight) continue;
       p.visibleMessage?.(msg.id);
       layer2.child(
         onPressClick(
@@ -78733,6 +78744,7 @@ function traffic(p, marks, glideMs, sinceMs) {
             glideMs > 0,
             (el) => el.transition("left", { duration: stepMs, easing: "linear" }).transition("top", { duration: stepMs, easing: "linear" })
           ).size(24).cursor_pointer().flex().items_center().justify_center().on_hover((over, cx) => {
+            if (over && p.overRail) return;
             p.freeze(msg.id, over);
             cx.notify();
           }),
@@ -78823,7 +78835,7 @@ var AtlasView = class {
   }
   render(p) {
     const { camera, t } = p;
-    const canvas = div153().relative().size_full().overflow_hidden().font_family(HEADING_FONT2);
+    const canvas = div153().relative().size_full().font_family(HEADING_FONT2);
     const { sites, bounds } = this.positions;
     if (!sites.size)
       return canvas.child(
@@ -78901,6 +78913,9 @@ var AtlasView = class {
     const keptPlaces = /* @__PURE__ */ new Map();
     const occupied = [];
     const moving = [];
+    const edge = leftEdge(p);
+    const railBottom = p.railBottom ?? 0;
+    if (railBottom > 0) occupied.push({ x: edge / 2, y: 0, w: -edge, h: railBottom });
     const mini = miniSize(p.canvasWidth, "atlas");
     occupied.push({
       x: p.canvasWidth - 19 - mini.width / 2,
@@ -78908,7 +78923,7 @@ var AtlasView = class {
       w: mini.width + 26,
       h: mini.height + 56
     });
-    const lowerLeft = (m) => m.site.target.kind !== "body" && m.x >= 0 && m.x < 300 && m.y <= p.canvasHeight && m.y + (m.site.target.kind === "machine" ? m.radius + 50 : 0) > p.canvasHeight - 285;
+    const lowerLeft = (m) => m.site.target.kind !== "body" && m.x + (m.site.target.kind === "machine" ? MACHINE_NAME_W / 2 : m.reach) >= 0 && m.x < 300 && m.y <= p.canvasHeight && m.y + (m.site.target.kind === "machine" ? m.radius + 50 : 0) > p.canvasHeight - 285;
     const way = picked ? wayInto(picked.site.target, p.index) : null;
     const moves = picked?.site.target.kind === "body";
     const upperLeft = picked && way && !moves && picked.x < 340 && (lowerLeft(picked) || picked.y < 340) ? lowerLeft(picked) : Array.from(marks.values()).some(lowerLeft);
@@ -79022,7 +79037,8 @@ var AtlasView = class {
         machine ? MACHINE_NAME_W : Math.min(210, Math.max(64, site.name.length * 8 + (urgent || failed ? 36 : 18))) + (answer ? answer.length * 6 + SPACE.s6 : 0)
       );
       const h = machine ? 43 : 22;
-      if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
+      if (w < 40 || x < edge || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
+      if (x < 0 && y < railBottom) continue;
       const near = mark.reach + (machine ? 3 : 6);
       const gap2 = selected && doorAt ? Math.max(near, DOOR_SIDE / 2 + 3) : near;
       const heldPlace = site.key === held?.key ? held.place : null;
@@ -79034,7 +79050,10 @@ var AtlasView = class {
         const offset = gap2 + (slot < 4 ? 0 : Math.floor((slot - 2) / 2) * (h + 4));
         const top = side ? y - h / 2 : slot % 2 === 0 ? y + offset : y - offset - h;
         if (top < 4 || top + h > p.canvasHeight - 4) continue;
-        const center2 = Math.min(p.canvasWidth - NAME_EDGE - w / 2, Math.max(w / 2 + NAME_EDGE, cx));
+        const center2 = Math.min(
+          p.canvasWidth - NAME_EDGE - w / 2,
+          Math.max(w / 2 + NAME_EDGE + Math.max(edge, Math.min(0, 2 * x)), cx)
+        );
         for (const r of place3 === heldPlace ? [] : occupied) {
           if (overQuiet && quietBoxes.has(r)) continue;
           if (top < r.y + r.h + 2 && top + h > r.y - 2 && Math.abs(r.x - center2) < (w + r.w) / 2 + 3)
@@ -79144,7 +79163,7 @@ function signAt(p, source, size2, urgent, failed) {
   };
 }
 function visible(p, { x, y }, r) {
-  return x + r >= 0 && x - r <= p.canvasWidth && y + r >= 0 && y - r <= p.canvasHeight;
+  return x + r >= leftEdge(p) && x - r <= p.canvasWidth && y + r >= 0 && y - r <= p.canvasHeight;
 }
 function focus(p, anchor, cx) {
   const { canvasWidth: w, canvasHeight: h } = p;
@@ -79193,7 +79212,7 @@ function buttonAt(p, mark, side, id, place3 = {}) {
   if (height === void 0) el.size(side);
   else el.w(side).h(height);
   if (p.hoveredMessage) return el;
-  if (place3.hint !== false) el.tooltip(mark.tooltip ?? mark.site.name);
+  if (place3.hint !== false && !p.overRail) el.tooltip(mark.tooltip ?? mark.site.name);
   const hold = p.camera.hold?.();
   return onPressClick(
     el,
@@ -80427,7 +80446,12 @@ function spatialStage(p, controls, mode, change, scene, layout) {
       );
   }
   toolbar2.child(div157().flex_1());
-  const stage = div157().relative().flex_1().min_h(0).w_full().overflow_hidden().child(scene);
+  const inset = mode === "atlas" ? p.railWidth ?? 0 : 0;
+  const stage = div157().relative().flex_1().min_h(0).overflow_hidden();
+  if (inset) {
+    stage.ml(-inset).w(p.canvasWidth + inset).child(scene.absolute().left(inset).top(0).w(p.canvasWidth));
+  } else stage.w_full().child(scene);
+  const anchor = (point) => point && { x: point.x - inset, y: point.y };
   if (mode !== "cards") {
     if ((mode === "tree" ? room : p.canvasWidth) > (mode === "tree" ? 930 : 640))
       toolbar2.child(
@@ -80451,10 +80475,10 @@ function spatialStage(p, controls, mode, change, scene, layout) {
     ).child(tool("fit", { label: "Fit" }, "Fit visible hierarchy", (cx) => controls.reset(cx)));
     stage.id(`spatial-surface-${mode}`).on_scroll_wheel((e, cx) => {
       cx.stop_propagation();
-      controls.wheel(e.delta.y, e.local_position);
+      controls.wheel(e.delta.y, anchor(e.local_position));
       cx.notify();
     }).on_pinch((e, cx) => {
-      controls.step(1 + e.delta, e.local_position);
+      controls.step(1 + e.delta, anchor(e.local_position));
       cx.notify();
     }).on_mouse_down("left", (e) => controls.down(e.position.x, e.position.y)).on_window_mouse_move((e, cx) => {
       if (controls.move(e.position.x, e.position.y)) cx.notify();
@@ -80891,6 +80915,34 @@ function chart2(atlas, width, height) {
   }
   return { map, dots, list: [...dots.values()], regions, sites: atlas.sites };
 }
+
+// src/mods/simian-space/runtime/rail-on-map.ts
+var RailOnMap = class {
+  bottom = 0;
+  over = false;
+  room = Infinity;
+  onPress;
+  constructor(onPress) {
+    this.onPress = onPress;
+  }
+  get scrolls() {
+    return this.bottom >= this.room;
+  }
+  onHover = (over, cx) => {
+    this.over = over;
+    cx.notify();
+  };
+  onRoom = (bottom, cx) => {
+    if (this.room === bottom) return;
+    this.room = bottom;
+    cx.notify();
+  };
+  onCards = (bottom, cx) => {
+    if (this.bottom === bottom) return;
+    this.bottom = bottom;
+    cx.notify();
+  };
+};
 
 // src/lib/simian-herdr-ui/behaviors/viewport.ts
 var DEFAULT_MIN_ZOOM = 0.25;
@@ -81329,9 +81381,11 @@ var Explorer = class {
   select;
   switchTab;
   press;
+  mapRail;
   constructor(worlds, select2, switchTab, press, wholeWindow) {
     this.minimap = new Minimap(wholeWindow);
     this.press = press;
+    this.mapRail = new RailOnMap(press);
     this.switchTab = switchTab;
     this.worlds = worlds;
     this.select = select2;
@@ -81348,6 +81402,12 @@ var Explorer = class {
   }
   get onMap() {
     return this.mode === "atlas";
+  }
+  /** For the rail of this frame, where it lies on the map. */
+  railOn(tab) {
+    if (tab === "universe" && this.mode === "atlas") return this.mapRail;
+    this.mapRail.over = false;
+    return void 0;
   }
   get movingMap() {
     return this.mode === "atlas" && this.tick !== null && !this.frozen;
@@ -81625,6 +81685,8 @@ var Explorer = class {
         this.motion = true;
       },
       hoveredMessage: this.frozen,
+      railBottom: this.mapRail.bottom - TOOLBAR_H,
+      overRail: this.mapRail.over,
       visibleMessage: (id) => {
         if (id === this.frozen) frozenVisible = true;
       },
@@ -96688,7 +96750,7 @@ var WholeWindow = class {
 };
 
 // src/mods/simian-space/views/shell/index.ts
-import { div as div174, image as image20 } from "gpui-kit";
+import { div as div175, image as image20 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts
 import { div as div167, image as image19 } from "gpui-kit";
@@ -97541,6 +97603,10 @@ function renderFocusHintBar(t, hint) {
   );
 }
 
+// src/mods/simian-space/views/shell/rail.ts
+import { Scrollbar as Scrollbar3, v_flex as v_flex105 } from "gpui-base";
+import { div as div173 } from "gpui-kit";
+
 // src/mods/simian-space/views/shell/parts/factory-rail-card.ts
 import { h_flex as h_flex117, v_flex as v_flex102 } from "gpui-base";
 import { div as div170 } from "gpui-kit";
@@ -97877,12 +97943,16 @@ function renderLegendMark(t, legend, hasUnknownStatus, scale, focused, lens = nu
 
 // src/mods/simian-space/views/shell/rail.ts
 var RAIL_ID = "left-rail";
+var BAR_W = SPACE.s6;
 var NAV_ITEMS = NAV_DESTINATIONS.map((dest, idx) => ({
   id: dest.id,
   icon: dest.icon,
   label: dest.label,
   tip: destinationHint(dest, idx)
 }));
+function railWidthOf({ compactMap, narrowWindow }) {
+  return compactMap ? MAP_RAIL_W : narrowWindow ? RAIL_NARROW_W : RAIL_W;
+}
 function renderLeftRail(props2) {
   const { t, snapshot, index, tab, scale, factoryId, narrowWindow, nowMs, handlers } = props2;
   const activeTab = props2.systemFromTree ? "tree" : tab;
@@ -97890,6 +97960,15 @@ function renderLeftRail(props2) {
   const focusedId = props2.focusedMemberId ?? null;
   const coldStartSystem = tab === "universe" && scale === "all" ? resolveColdStartSystem(snapshot) : null;
   const showLowerCards = !(narrowWindow && props2.inspectorOpen);
+  const railWidth = railWidthOf(props2);
+  const frame3 = (pad, gap2, itemZones) => props2.mapRail ? railOnMap(t, props2.mapRail, railWidth, pad, gap2, itemZones) : scrollArea2({
+    id: RAIL_ID,
+    width: railWidth,
+    fullHeight: true,
+    padding: pad,
+    gap: gap2,
+    itemZones
+  });
   if (props2.compactMap) {
     const items2 = NAV_ITEMS.map(
       (item) => button2(t, {
@@ -97942,16 +98021,8 @@ function renderLeftRail(props2) {
           props2.lens
         )
       );
-    return scrollArea2({
-      id: RAIL_ID,
-      width: MAP_RAIL_W,
-      fullHeight: true,
-      padding: SPACE.s4,
-      gap: SPACE.s4,
-      itemZones: items2
-    });
+    return frame3(SPACE.s4, SPACE.s4, items2);
   }
-  const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
   const items = [
     renderFleetSummaryCard({ ...props2, tab: activeTab }, NAV_ITEMS, railWidth, focusedId)
   ];
@@ -97980,19 +98051,35 @@ function renderLeftRail(props2) {
       )
     );
   }
-  return scrollArea2({
+  return frame3(narrowWindow ? SPACE.s10 : SPACE.s12, SPACE.s0, items);
+}
+function railOnMap(t, map, width, pad, gap2, itemZones) {
+  const cards = scrollArea2({
     id: RAIL_ID,
-    width: railWidth,
-    fullHeight: true,
-    padding: narrowWindow ? SPACE.s10 : SPACE.s12,
-    gap: SPACE.s0,
-    itemZones: items
-  });
+    scrollbar: "hidden",
+    width: width - 2 * pad,
+    gap: gap2,
+    itemZones
+  }).max_h_full().bg(t.dialogPlate).on_size_change(({ height }, cx) => map.onCards(pad + height, cx)).on_hover(map.onHover).on_mouse_down("left", (event, cx) => {
+    map.onPress(event, cx);
+    cx.stop_propagation();
+  }).on_scroll_wheel(stopEvent).on_pinch(stopEvent);
+  const rail = v_flex105().absolute().left(pad).top(pad).bottom(pad).w(width - pad).on_size_change(({ height }, cx) => map.onRoom(pad + height, cx)).child(cards);
+  if (!map.scrolls) return rail;
+  const beside = () => div173().absolute().top(SPACE.s0).bottom(SPACE.s0).right(SPACE.s0);
+  return rail.child(
+    // The host colors the thumb after its own theme; on this dark sky it needs a track.
+    beside().w(BAR_W).rounded(RADIUS.dot).bg(t.barTrack)
+  ).child(
+    beside().w(BAR_W).child(
+      Scrollbar3.vertical(RAIL_ID).mode("always").viewport_from_layout().absolute().inset_0()
+    )
+  );
 }
 
 // src/mods/simian-space/views/shell/top-bar.ts
 import { h_flex as h_flex119 } from "gpui-base";
-import { div as div173 } from "gpui-kit";
+import { div as div174 } from "gpui-kit";
 var NEEDS_YOU_WIDE_W = 122;
 var NEEDS_YOU_NARROW_W = 59;
 var DECISIONS_WIDE_W = 118;
@@ -98036,7 +98123,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   const cluster = h_flex119().flex_1().items_center().gap(tight ? SPACE.s4 : factory ? SPACE.s8 : SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId));
   if (tight) cluster.h(CONTROL.buttonH).flex_wrap();
   const crowded = (scale === "system" || scale === "planet") && tab === "universe" && isCrowded(props2);
-  const title2 = (factory ? div173().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title");
+  const title2 = (factory ? div174().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title");
   if (!crowded) cluster.child(title2);
   if (prevFactory && nextFactory) {
     cluster.child(
@@ -98071,7 +98158,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   }
   if (factory && !props2.narrowWindow)
     cluster.child(
-      div173().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
+      div174().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
     );
   return cluster.when(
     narrowUniverseContext !== null,
@@ -98089,7 +98176,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   );
 }
 function renderNarrowContext(t, context, shortName2) {
-  const node = div173().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate();
+  const node = div174().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate();
   return shortName2 === null ? node.child(context) : node.id("top-context").tooltip(context).child(shortName2);
 }
 function isCrowded(props2) {
@@ -98273,7 +98360,7 @@ function renderDecisionsSlot(props2, focusedId) {
   const slotWidth = narrowWindow ? DECISIONS_NARROW_W : DECISIONS_WIDE_W;
   const current2 = props2.factoryId === null ? null : props2.index.factoryById.get(props2.factoryId) ?? null;
   const badge3 = decisionBadge(snapshot.factories, current2);
-  if (!badge3) return tight ? null : div173().w(slotWidth).h(CONTROL.buttonH).flex_none();
+  if (!badge3) return tight ? null : div174().w(slotWidth).h(CONTROL.buttonH).flex_none();
   const { count, unread, hint } = badge3;
   const plus = unread > 0 ? "+" : "";
   return toggleChip(t, {
@@ -98323,7 +98410,7 @@ function renderWorkspaceShell(props2) {
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
   const placeSky = props2.placeSky?.path;
-  const skyZone = div174().id("simian-space-sky").absolute().inset_0().overflow_hidden();
+  const skyZone = div175().id("simian-space-sky").absolute().inset_0().overflow_hidden();
   const scene = props2.placeSky?.scene ?? "cinder";
   const customPicture = props2.placeSky?.customPicture === true || props2.placeSky?.topCustomPicture === true;
   if (scene !== "plain") {
@@ -98336,7 +98423,7 @@ function renderWorkspaceShell(props2) {
       if (!shellProps.reducedMotion) {
         for (const overlay of props2.placeSky?.overlays ?? []) {
           const overlaySrc = overlay.path ?? `mods/simian-space/sky-${scene}-base.svg`;
-          const layer2 = div174().id(`simian-space-own-blend-${overlay.id}`).absolute().inset_0().overflow_hidden().opacity(overlay.active ? OPACITY.full : SPACE.s0).transition("opacity", {
+          const layer2 = div175().id(`simian-space-own-blend-${overlay.id}`).absolute().inset_0().overflow_hidden().opacity(overlay.active ? OPACITY.full : SPACE.s0).transition("opacity", {
             duration: overlay.duration,
             ...overlay.delay !== void 0 ? { delay: overlay.delay } : {},
             easing: overlay.easing ?? "ease-out"
@@ -98351,7 +98438,7 @@ function renderWorkspaceShell(props2) {
           skyZone.child(layer2);
         }
       }
-      skyZone.child(div174().id("simian-space-sky-scrim").absolute().inset_0().bg(t.panelDenseBg));
+      skyZone.child(div175().id("simian-space-sky-scrim").absolute().inset_0().bg(t.panelDenseBg));
     } else {
       skyZone.child(
         renderGalacticBackdrop(
@@ -98383,7 +98470,7 @@ function renderWorkspaceShell(props2) {
   if (pending2) {
     const hidden = 0;
     skyZone.child(
-      div174().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
+      div175().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
         if (size2.width > 0) props2.placeSky?.loaded(cx);
       }).child(image20(pending2)).opacity(hidden)
     );
@@ -98424,6 +98511,7 @@ function renderWorkspaceShell(props2) {
     skyZone,
     topBarZone,
     railZone,
+    widthUnderRail: shellProps.mapRail ? railWidthOf(shellProps) : 0,
     canvasZone: props2.canvasZone,
     inspectorZone: props2.inspectorZone,
     actionNoticeZone,
@@ -98976,6 +99064,7 @@ var SimianSpace = class extends View2 {
       focusedMemberId,
       factoryLooks,
       handlers: this.handlers.shell,
+      mapRail: this.explorer.railOn(activeTab),
       legend: {
         open: this.legendOpen,
         onPress: (cx) => this.focus.activateTarget({ kind: "legend" }, "pointer", cx, {

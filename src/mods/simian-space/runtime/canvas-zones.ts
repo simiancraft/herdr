@@ -57,6 +57,7 @@ export function buildShellProps(
     factoryLooks?: ReadonlyMap<string, ResolvedFactoryLook> | undefined;
     handlers: ActiveZoneHandlers['shell'];
     legend?: ShellProps['legend'];
+    mapRail?: ShellProps['mapRail'];
   },
 ): ShellProps {
   const cam = cameraFields(frame.nav.camera);
@@ -83,6 +84,7 @@ export function buildShellProps(
     narrowWindow: frame.budget.narrowWindow,
     headerRoom: frame.budget.headerRoom,
     compactMap: frame.budget.railWidth === MAP_RAIL_W,
+    mapRail: options.mapRail,
     windowWidth: frame.budget.windowWidth,
     inspectorOpen,
     replayEventId: frame.nav.replayEventId,

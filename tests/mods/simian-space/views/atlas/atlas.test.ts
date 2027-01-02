@@ -53,6 +53,20 @@ const architect: SelectionTarget = { kind: 'body', bodyId: 'planet-arch' };
 afterEach(resetHerdrMock);
 
 describe('Universe atlas', () => {
+  test('a planet panned under the rail remains clickable until it leaves the window', () => {
+    const h = harness();
+    const id = 'atlas-point-world/planet-arch';
+    const start = findById(h.draw(), id);
+    if (!start) throw new Error('Missing planet');
+    h.props.camera.x -= Number(lastCallArg(start, 'left')) + 150;
+    expect(findById(h.draw(), id)).toBeNull();
+    Object.assign(h.props, { railWidth: 232 });
+    h.click(id);
+    expect(h.props.selection).toEqual(architect);
+    h.props.camera.x -= 250;
+    expect(findById(h.draw(), id)).toBeNull();
+  });
+
   for (const [questions, failures] of [
     [0, 0],
     [1, 0],

@@ -1,6 +1,6 @@
 /** Shared prop and handler contracts for the persistent shell chrome zones. */
 
-import type { Context } from 'gpui-kit';
+import type { Context, MouseButtonEvent } from 'gpui-kit';
 import type { ResolvedFactoryLook } from '../../model/factory/looks.ts';
 import type { ShellModePresentation } from '../../model/mode.ts';
 import type { Lens } from '../../model/select/lens.ts';
@@ -38,6 +38,17 @@ export interface ShellHandlers {
   onOpenAbout: (cx: Context) => void;
 }
 
+/** What a rail that lies on the map tells it. */
+export interface MapRail {
+  readonly onPress: (event: MouseButtonEvent, cx: Context) => void;
+  readonly onHover: (over: boolean, cx: Context) => void;
+  /** How far down the page it may reach, and how far its cards do. */
+  onRoom: (bottom: number, cx: Context) => void;
+  onCards: (bottom: number, cx: Context) => void;
+  /** Its cards fill that room, and there may be more of them. */
+  readonly scrolls: boolean;
+}
+
 export interface ShellProps {
   t: UiTokens;
   snapshot: SimianSpaceSnapshot;
@@ -64,6 +75,8 @@ export interface ShellProps {
   /** Wide when it is not given. */
   headerRoom?: HeaderRoom;
   compactMap?: boolean;
+  /** Given where the map goes on under the rail. */
+  mapRail?: MapRail | undefined;
   /** The foot bar names every event when it is not given. */
   windowWidth?: number;
   inspectorOpen: boolean;

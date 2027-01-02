@@ -3,6 +3,7 @@ import { PathTrace } from '../../../../lib/simian-herdr-ui/adapter/path-trace.ts
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import type { Mark } from './index.ts';
 import type { Point } from './positions.ts';
+import { leftEdge } from './projection.ts';
 import { alpha } from './spiral.ts';
 
 // A territory only changes when the hull or camera changes. Keep host paths,
@@ -43,7 +44,7 @@ export function domains(
     if (!points) continue;
     const { x, y, zoom } = p.camera;
     if (
-      points.every((v) => x + v.x * zoom < 0) ||
+      points.every((v) => x + v.x * zoom < leftEdge(p)) ||
       points.every((v) => x + v.x * zoom > p.canvasWidth) ||
       points.every((v) => y + v.y * zoom < 0) ||
       points.every((v) => y + v.y * zoom > p.canvasHeight)

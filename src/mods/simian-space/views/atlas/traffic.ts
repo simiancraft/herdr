@@ -7,6 +7,7 @@ import { recentRoutes } from '../../model/traffic.ts';
 import { dot } from '../../ui/dot.ts';
 import { OPACITY, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import type { Mark } from './index.ts';
+import { leftEdge } from './projection.ts';
 import { alpha } from './spiral.ts';
 
 /** Every message takes this long for its way, however long the way is. */
@@ -31,7 +32,7 @@ export function traffic(
       b = marks.get(`world/${latest.toId}`);
     if (
       !(a && b) ||
-      Math.max(a.x, b.x) < 0 ||
+      Math.max(a.x, b.x) < leftEdge(p) ||
       Math.min(a.x, b.x) > p.canvasWidth ||
       Math.max(a.y, b.y) < 0 ||
       Math.min(a.y, b.y) > p.canvasHeight
@@ -72,7 +73,7 @@ export function traffic(
       const v = (a.radius + 5 + frac * (length - a.radius - b.radius - 10)) / length;
       const x = a.x + v * (b.x - a.x),
         y = a.y + v * (b.y - a.y);
-      if (x < 0 || y < 0 || x > p.canvasWidth || y > p.canvasHeight) continue;
+      if (x < leftEdge(p) || y < 0 || x > p.canvasWidth || y > p.canvasHeight) continue;
       p.visibleMessage?.(msg.id);
       layer.child(
         onPressClick(
@@ -92,6 +93,7 @@ export function traffic(
             .items_center()
             .justify_center()
             .on_hover((over, cx) => {
+              if (over && p.overRail) return;
               p.freeze(msg.id, over);
               cx.notify();
             }),

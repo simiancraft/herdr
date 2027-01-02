@@ -5,6 +5,7 @@ import type { SelectionTarget } from '../../model/types.ts';
 import { button } from '../../ui/button.ts';
 import { CONTROL, SPACE } from '../../ui/tokens.ts';
 import type { Mark } from './index.ts';
+import { leftEdge } from './projection.ts';
 
 export const DOOR_SIDE = CONTROL.buttonH;
 
@@ -181,18 +182,22 @@ function boxAt(x: number, middle: number): Box {
 
 function inView(p: SpatialProps, { x, y }: Box): boolean {
   return (
-    x - DOOR_SIDE / 2 >= GAP &&
+    x - DOOR_SIDE / 2 >= leftEdge(p) + GAP &&
     x + DOOR_SIDE / 2 <= p.canvasWidth - GAP &&
     y >= GAP &&
     y + DOOR_SIDE <= p.canvasHeight - GAP
   );
 }
 
-/** A huge sun can leave no spot beside it; then the button lies on its visible part. */
-function intoView(p: SpatialProps, { x, y }: Mark): Box {
+/**
+ * A huge sun can leave no spot beside it; then the button lies on its visible part, and beside the
+ * rail, whose cards may cover the rest, as far as the sun reaches there.
+ */
+function intoView(p: SpatialProps, { x, y, reach }: Mark): Box {
   const edge = GAP + DOOR_SIDE / 2;
   const within = (at: number, room: number) => Math.max(edge, Math.min(room - edge, at));
-  return boxAt(within(x, p.canvasWidth), within(y, p.canvasHeight));
+  const left = Math.max(leftEdge(p) + edge, Math.min(edge, x + reach));
+  return boxAt(Math.max(left, Math.min(p.canvasWidth - edge, x)), within(y, p.canvasHeight));
 }
 
 function meets(a: Box, b: Box, room: number): boolean {

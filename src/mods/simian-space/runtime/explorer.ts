@@ -13,12 +13,13 @@ import {
 } from '../model/nav/state.ts';
 import { type WayIn, wayInto } from '../model/nav/way-in.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
-import type { Body, SelectionTarget, SimianSpaceSnapshot } from '../model/types.ts';
+import type { Body, SelectionTarget, SimianSpaceSnapshot, TopTab } from '../model/types.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 import type { PlaceHandlers } from '../views/atlas/door.ts';
 import { AtlasView } from '../views/atlas/index.ts';
 import { INSPECT_EDGE, INSPECT_W } from '../views/atlas/inspection.ts';
 import { keyFor } from '../views/atlas/positions.ts';
+import type { MapRail } from '../views/shell/types.ts';
 import { TreeView } from '../views/tree/index.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
 import { planetMapPlace } from '../views/universe/planet/screen.ts';
@@ -26,6 +27,7 @@ import { makePlanet, type Projection, spatialStage } from '../views/universe/spa
 import type { UniverseCanvasProps } from '../views/universe/types.ts';
 import type { AgentWorlds } from './agent-worlds.ts';
 import { Minimap } from './minimap.ts';
+import { RailOnMap } from './rail-on-map.ts';
 import { MapCamera, type MapPlace } from './spatial-camera.ts';
 import type { WholeWindow } from './whole-window.ts';
 
@@ -86,6 +88,7 @@ export class Explorer {
   private readonly select: (target: ExplorerTarget, cx: Context) => void;
   private readonly switchTab: (tab: 'tree' | 'universe', cx: Context) => void;
   private readonly press: (event: MouseButtonEvent, cx: Context) => void;
+  private readonly mapRail: RailOnMap;
   constructor(
     worlds: AgentWorlds,
     select: (target: ExplorerTarget, cx: Context) => void,
@@ -96,6 +99,7 @@ export class Explorer {
   ) {
     this.minimap = new Minimap(wholeWindow);
     this.press = press;
+    this.mapRail = new RailOnMap(press);
     this.switchTab = switchTab;
     this.worlds = worlds;
     this.select = select;
@@ -113,6 +117,13 @@ export class Explorer {
   }
   get onMap(): boolean {
     return this.mode === 'atlas';
+  }
+  /** For the rail of this frame, where it lies on the map. */
+  railOn(tab: TopTab): MapRail | undefined {
+    if (tab === 'universe' && this.mode === 'atlas') return this.mapRail;
+    // The pointer was on a rail that is gone now, and that says no more.
+    this.mapRail.over = false;
+    return undefined;
   }
   get movingMap() {
     return this.mode === 'atlas' && this.tick !== null && !this.frozen;
@@ -444,6 +455,8 @@ export class Explorer {
         this.motion = true;
       },
       hoveredMessage: this.frozen,
+      railBottom: this.mapRail.bottom - TOOLBAR_H,
+      overRail: this.mapRail.over,
       visibleMessage: (id: string) => {
         if (id === this.frozen) frozenVisible = true;
       },

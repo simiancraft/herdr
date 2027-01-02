@@ -99,7 +99,17 @@ export function spatialStage(
       );
   }
   toolbar.child(div().flex_1());
-  const stage = div().relative().flex_1().min_h(0).w_full().overflow_hidden().child(scene);
+  // Fit, labels, and the minimap stay relative to the clear area beside the rail.
+  // Only the drawing surface and its input region extend into the side margin.
+  const inset = mode === 'atlas' ? (p.railWidth ?? 0) : 0;
+  const stage = div().relative().flex_1().min_h(0).overflow_hidden();
+  if (inset) {
+    stage
+      .ml(-inset)
+      .w(p.canvasWidth + inset)
+      .child(scene.absolute().left(inset).top(0).w(p.canvasWidth));
+  } else stage.w_full().child(scene);
+  const anchor = (point?: { x: number; y: number }) => point && { x: point.x - inset, y: point.y };
   if (mode !== 'cards') {
     if ((mode === 'tree' ? room : p.canvasWidth) > (mode === 'tree' ? 930 : 640))
       toolbar.child(
@@ -140,11 +150,11 @@ export function spatialStage(
       .id(`spatial-surface-${mode}`)
       .on_scroll_wheel((e, cx) => {
         cx.stop_propagation();
-        controls.wheel(e.delta.y, e.local_position);
+        controls.wheel(e.delta.y, anchor(e.local_position));
         cx.notify();
       })
       .on_pinch((e, cx) => {
-        controls.step(1 + e.delta, e.local_position);
+        controls.step(1 + e.delta, anchor(e.local_position));
         cx.notify();
       })
       .on_mouse_down('left', (e) => controls.down(e.position.x, e.position.y))

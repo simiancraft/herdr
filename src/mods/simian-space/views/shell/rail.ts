@@ -1,6 +1,8 @@
 /** Left navigation rail coordinator: top-level tabs, fleet totals, and contextual cards. */
 
-import type { NativeElement } from 'gpui-kit';
+import { Scrollbar, v_flex } from 'gpui-base';
+import { div, type NativeElement } from 'gpui-kit';
+import { stopEvent } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { ICONS } from '../../model/assets.ts';
 import { factoryHome } from '../../model/factory/activity.ts';
 import { LEGEND_MARK_ID, showsLegendMark } from '../../model/focus/path.ts';
@@ -14,7 +16,7 @@ import type { TopTab } from '../../model/types.ts';
 import { button } from '../../ui/button.ts';
 import { scrollArea } from '../../ui/scroll-area.ts';
 import { separator } from '../../ui/separator.ts';
-import { SPACE } from '../../ui/tokens.ts';
+import { RADIUS, SPACE, type UiTokens } from '../../ui/tokens.ts';
 import { MAP_RAIL_W, RAIL_NARROW_W, RAIL_W } from './layout.ts';
 import { renderFactoryRailCard } from './parts/factory-rail-card.ts';
 import { type RailNavItem, renderFleetSummaryCard } from './parts/fleet-summary-card.ts';
@@ -24,10 +26,12 @@ import {
   renderColdStartCard,
   renderUniverseLegendCard,
 } from './parts/universe-rail-cards.ts';
-import type { ShellProps } from './types.ts';
+import type { MapRail, ShellProps } from './types.ts';
 
 /** One of the two rails is drawn at a time, so they share the name. */
 const RAIL_ID = 'left-rail';
+/** The bar of a rail that scrolls, which has room beside the cards. */
+const BAR_W = SPACE.s6;
 
 const NAV_ITEMS: readonly (RailNavItem & { id: TopTab })[] = NAV_DESTINATIONS.map((dest, idx) => ({
   id: dest.id,
@@ -35,6 +39,10 @@ const NAV_ITEMS: readonly (RailNavItem & { id: TopTab })[] = NAV_DESTINATIONS.ma
   label: dest.label,
   tip: destinationHint(dest, idx),
 }));
+
+export function railWidthOf({ compactMap, narrowWindow }: ShellProps): number {
+  return compactMap ? MAP_RAIL_W : narrowWindow ? RAIL_NARROW_W : RAIL_W;
+}
 
 /**
  * Left rail: ends with its content so the stellar visualization continues underneath.
@@ -48,6 +56,18 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   const coldStartSystem =
     tab === 'universe' && scale === 'all' ? resolveColdStartSystem(snapshot) : null;
   const showLowerCards = !(narrowWindow && props.inspectorOpen);
+  const railWidth = railWidthOf(props);
+  const frame = (pad: number, gap: number, itemZones: NativeElement[]) =>
+    props.mapRail
+      ? railOnMap(t, props.mapRail, railWidth, pad, gap, itemZones)
+      : scrollArea({
+          id: RAIL_ID,
+          width: railWidth,
+          fullHeight: true,
+          padding: pad,
+          gap,
+          itemZones,
+        });
   if (props.compactMap) {
     const items = NAV_ITEMS.map((item) =>
       button(t, {
@@ -101,16 +121,8 @@ export function renderLeftRail(props: ShellProps): NativeElement {
           props.lens,
         ),
       );
-    return scrollArea({
-      id: RAIL_ID,
-      width: MAP_RAIL_W,
-      fullHeight: true,
-      padding: SPACE.s4,
-      gap: SPACE.s4,
-      itemZones: items,
-    });
+    return frame(SPACE.s4, SPACE.s4, items);
   }
-  const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
 
   const items: NativeElement[] = [
     renderFleetSummaryCard({ ...props, tab: activeTab }, NAV_ITEMS, railWidth, focusedId),
@@ -145,12 +157,59 @@ export function renderLeftRail(props: ShellProps): NativeElement {
     );
   }
 
-  return scrollArea({
+  return frame(narrowWindow ? SPACE.s10 : SPACE.s12, SPACE.s0, items);
+}
+
+/**
+ * On the map only the cards take the pointer: the sky below them belongs to the map. They ask for no
+ * bar of their own, because Herdr then gives them the full height; this one stands beside them.
+ */
+function railOnMap(
+  t: UiTokens,
+  map: MapRail,
+  width: number,
+  pad: number,
+  gap: number,
+  itemZones: NativeElement[],
+): NativeElement {
+  const cards = scrollArea({
     id: RAIL_ID,
-    width: railWidth,
-    fullHeight: true,
-    padding: narrowWindow ? SPACE.s10 : SPACE.s12,
-    gap: SPACE.s0,
-    itemZones: items,
-  });
+    scrollbar: 'hidden',
+    width: width - 2 * pad,
+    gap,
+    itemZones,
+  })
+    .max_h_full()
+    // The cards let the sky through, and here planets and names would stand in their text.
+    .bg(t.dialogPlate)
+    .on_size_change(({ height }, cx) => map.onCards(pad + height, cx))
+    .on_hover(map.onHover)
+    .on_mouse_down('left', (event, cx) => {
+      map.onPress(event, cx);
+      cx.stop_propagation();
+    })
+    .on_scroll_wheel(stopEvent)
+    .on_pinch(stopEvent);
+  const rail = v_flex()
+    .absolute()
+    .left(pad)
+    .top(pad)
+    .bottom(pad)
+    .w(width - pad)
+    .on_size_change(({ height }, cx) => map.onRoom(pad + height, cx))
+    .child(cards);
+  if (!map.scrolls) return rail;
+  const beside = () => div().absolute().top(SPACE.s0).bottom(SPACE.s0).right(SPACE.s0);
+  return rail
+    .child(
+      // The host colors the thumb after its own theme; on this dark sky it needs a track.
+      beside().w(BAR_W).rounded(RADIUS.dot).bg(t.barTrack),
+    )
+    .child(
+      beside()
+        .w(BAR_W)
+        .child(
+          Scrollbar.vertical(RAIL_ID).mode('always').viewport_from_layout().absolute().inset_0(),
+        ),
+    );
 }

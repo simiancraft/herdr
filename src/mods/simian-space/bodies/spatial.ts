@@ -36,6 +36,12 @@ interface SpatialCamera {
 export interface SpatialProps {
   machineSlots?: ReadonlyMap<string, number>;
   canvasWidth: number;
+  /** On the map the sky goes on this far to the left of 0, below the cards of the rail. */
+  railWidth?: number;
+  /** Down to here those cards cover it. */
+  railBottom?: number;
+  /** The pointer is on one of them, so what lies under it says nothing. */
+  overRail?: boolean;
   overlayWidth?: number;
   canvasHeight: number;
   expandedLists: ReadonlySet<string>;

@@ -73,6 +73,8 @@ interface WorkspaceZones {
   skyZone: NativeElement;
   topBarZone: NativeElement;
   railZone: NativeElement;
+  /** Where the rail lies on the map: how far the map goes on under it. */
+  widthUnderRail?: number;
   canvasZone: NativeElement;
   inspectorZone: NativeElement | null;
   actionNoticeZone: NativeElement | null;
@@ -86,48 +88,45 @@ interface WorkspaceZones {
 /** Named-zone shell layout: sky backdrop, top bar, rail + canvas + inspector row, bottom bar. */
 export function workspaceLayout(zones: WorkspaceZones): NativeElement {
   const { t, narrowWindow, inspectorWidth, inspectorZone } = zones;
+  const workspace = h_flex().w_full().flex_1().min_h(SPACE.s0).items_stretch().relative();
+  const canvas = v_flex().flex_1().min_w(SPACE.s0).h_full().child(zones.canvasZone);
+  // What lies on the map is drawn after it.
+  if (zones.widthUnderRail) workspace.child(canvas.ml(zones.widthUnderRail)).child(zones.railZone);
+  else workspace.child(zones.railZone).child(canvas);
   const outerStack = v_flex()
     .relative()
     .size_full()
     .child(zones.topBarZone)
     .child(
-      h_flex()
-        .w_full()
-        .flex_1()
-        .min_h(SPACE.s0)
-        .items_stretch()
-        .relative()
-        .child(zones.railZone)
-        .child(v_flex().flex_1().min_w(SPACE.s0).h_full().child(zones.canvasZone))
-        .when(inspectorZone !== null, (el) =>
-          inspectorZone
-            ? el.child(
-                narrowWindow
-                  ? div()
-                      .id('narrow-inspector-overlay')
-                      .absolute()
-                      .top(SPACE.s0)
-                      .bottom(SPACE.s0)
-                      .right(SPACE.s0)
-                      .w(inspectorWidth)
-                      .max_w_full()
-                      .bg(t.panelDenseBg)
-                      .on_mouse_down('left', (e, cx) => {
-                        zones.onInspectorMouseDown?.(e, cx);
-                        cx.stop_propagation();
-                      })
-                      .on_mouse_down('right', stopEvent)
-                      .on_mouse_down('middle', stopEvent)
-                      .on_mouse_up('left', stopEvent)
-                      .on_mouse_up('right', stopEvent)
-                      .on_mouse_up('middle', stopEvent)
-                      .on_click(stopEvent)
-                      .on_scroll_wheel(stopEvent)
-                      .child(inspectorZone)
-                  : inspectorZone,
-              )
-            : el,
-        ),
+      workspace.when(inspectorZone !== null, (el) =>
+        inspectorZone
+          ? el.child(
+              narrowWindow
+                ? div()
+                    .id('narrow-inspector-overlay')
+                    .absolute()
+                    .top(SPACE.s0)
+                    .bottom(SPACE.s0)
+                    .right(SPACE.s0)
+                    .w(inspectorWidth)
+                    .max_w_full()
+                    .bg(t.panelDenseBg)
+                    .on_mouse_down('left', (e, cx) => {
+                      zones.onInspectorMouseDown?.(e, cx);
+                      cx.stop_propagation();
+                    })
+                    .on_mouse_down('right', stopEvent)
+                    .on_mouse_down('middle', stopEvent)
+                    .on_mouse_up('left', stopEvent)
+                    .on_mouse_up('right', stopEvent)
+                    .on_mouse_up('middle', stopEvent)
+                    .on_click(stopEvent)
+                    .on_scroll_wheel(stopEvent)
+                    .child(inspectorZone)
+                : inspectorZone,
+            )
+          : el,
+      ),
     )
     .when(zones.actionNoticeZone !== null, (el) =>
       zones.actionNoticeZone ? el.child(zones.actionNoticeZone) : el,
