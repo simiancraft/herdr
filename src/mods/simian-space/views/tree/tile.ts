@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { type Context, div, image, type NativeElement, svg } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { onPointed } from '../../../../lib/simian-herdr-ui/adapter/pointed.ts';
 import { moonLine } from '../../bodies/moon-line.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { contextMeter } from '../../marks/context-meter.ts';
@@ -119,7 +120,7 @@ export function tile(
     },
     { onMouseDown: camera.hold?.() },
   );
-  if (node.kind !== 'machine') root.on_hover(actions.hover);
+  if (node.kind !== 'machine') onPointed(root, actions.hovered, actions.hover);
   if (z < 0.47 || (actions.radial && z < 0.7)) {
     const alert =
       node.kind === 'body'

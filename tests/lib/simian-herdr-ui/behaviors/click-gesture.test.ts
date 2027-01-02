@@ -411,4 +411,13 @@ describe('click-gesture tracker', () => {
     tracker.onMouseDown({ ...at, nowMs: 9200 });
     expect(tracker.onMouseUp({ ...at, nowMs: 9240 }).shouldActivate).toBe(true);
   });
+
+  test('a cancelled press that is held for long activates nothing once it is released', () => {
+    const tracker = createClickGestureTracker();
+    const at = { id: 'card', button: 'left', position: { x: 10, y: 10 }, clickCount: 2 };
+    tracker.onMouseDown({ ...at, nowMs: 1000 });
+    tracker.cancel(1000);
+    expect(tracker.onMouseUp({ ...at, nowMs: 4000 }).shouldActivate).toBe(false);
+    expect(tracker.onClick({ id: 'card', clickCount: 2, nowMs: 4010 }).shouldActivate).toBe(false);
+  });
 });

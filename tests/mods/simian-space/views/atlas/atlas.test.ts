@@ -371,6 +371,23 @@ describe('Universe atlas', () => {
     }
   });
 
+  test('a press goes to the message between a sun and the area around it', () => {
+    const h = harness();
+    const msg = h.props.snapshot.exchanges[0];
+    if (!msg) throw new Error('Missing message fixture');
+    h.props.camera.zoom = 0.3;
+    Object.assign(h.props, { hoveredMessage: msg.id });
+    const root = h.draw();
+    const ids = ['atlas-point-star/sys-nav', `traffic-${msg.id}`, 'atlas-area-star/sys-nav'];
+    const met = ids.map((id) => findById(root, id));
+    if (met.includes(null)) throw new Error('Missing the sun, its area, or the message');
+    const at = { x: 9, y: 9 };
+    const event = { button: 'left', position: at, local_position: at, click_count: 1 };
+    for (const node of met) node?.mouseDown.get('left')?.(event, makeFakeContext());
+    met[0]?.click?.(event, makeFakeContext());
+    expect(h.props.selection).toEqual({ kind: 'exchange', exchangeId: msg.id });
+  });
+
   test('between two renders a message glides on, arrives at its receiver, and sets out at its sender', () => {
     const h = harness();
     const props = h.props as typeof h.props & { glideMs?: number };

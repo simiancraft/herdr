@@ -52,6 +52,7 @@ declare module 'gpui-kit' {
   export interface MouseMoveEvent {
     readonly position: Point;
     readonly local_position: Point;
+    readonly bounds: Point & { readonly width: number; readonly height: number };
     readonly modifiers: Modifiers;
     readonly pressed_button?: MouseButton;
   }

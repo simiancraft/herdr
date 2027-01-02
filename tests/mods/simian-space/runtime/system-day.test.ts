@@ -486,6 +486,37 @@ describe('runtime/system-day', () => {
     expect(view.scene(input(true)).band.pointedId).toBe('planet:sample-1');
     hover(row, false, own);
     expect(view.scene(input(true)).band.pointedId).toBeNull();
+    // Herdr does not always say that the pointer has left, so the name follows its steps.
+    const step = (x: number, y = 9) => {
+      const name = findById(draw(), 'system-rank-planet:sample-1');
+      const heard = name && lastCallArg(name, 'on_window_mouse_move');
+      const bounds = { x: 0, y: 0, width: 90, height: 18 };
+      if (typeof heard === 'function') heard({ local_position: { x, y }, bounds }, own);
+      return typeof heard === 'function';
+    };
+    for (const [x, y] of [
+      [95, 9],
+      [-5, 9],
+      [40, 23],
+      [40, -5],
+    ] as const) {
+      hover(row, true, own);
+      // A box between two pixels holds the pointer up to one of them further out.
+      for (const [inX, inY] of [
+        [40, 9],
+        [-0.9, -0.9],
+        [90.9, 18.9],
+      ] as const) {
+        expect(step(inX, inY)).toBe(true);
+        expect(view.scene(input(true)).band.pointedId).toBe('planet:sample-1');
+      }
+      expect(step(x, y)).toBe(true);
+      expect(view.scene(input(true)).band.pointedId).toBeNull();
+    }
+    // On its line in the chart the pointer is not on the name.
+    band.onPoint('planet:sample-1');
+    expect(step(95)).toBe(false);
+    band.onPoint(null);
     expect(whole).toBe(0);
     row.onClick?.({}, own);
     expect(pressed).toEqual(['planet:sample-1']);

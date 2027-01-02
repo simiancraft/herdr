@@ -3,6 +3,7 @@
 import { Scrollbar, v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import { stopEvent } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { onPointed } from '../../../../lib/simian-herdr-ui/adapter/pointed.ts';
 import { dismissOnPressOutside } from '../../../../lib/simian-herdr-ui/adapter/popup-host.ts';
 import { ICONS } from '../../model/assets.ts';
 import { factoryHome } from '../../model/factory/activity.ts';
@@ -187,7 +188,7 @@ export function renderBesideRail(props: ShellProps): NativeElement | null {
   const { smallMap, mapRail } = props;
   if (!smallMap?.beside) return null;
   const railWidth = railWidthOf(props);
-  return div()
+  const beside = div()
     .id('beside-rail')
     .absolute()
     .left(railWidth)
@@ -198,10 +199,10 @@ export function renderBesideRail(props: ShellProps): NativeElement | null {
     })
     .on_scroll_wheel(stopEvent)
     .on_pinch(stopEvent)
-    .when(mapRail !== undefined, (el) =>
-      el.on_hover((over, cx) => mapRail?.onHover('beside', over, cx)),
-    )
     .child(smallMap.beside);
+  if (mapRail)
+    onPointed(beside, mapRail.isOver('beside'), (over, cx) => mapRail.onHover('beside', over, cx));
+  return beside;
 }
 
 /** The end of the rail that does not scroll; nothing of the pointer goes on to what lies under it. */
@@ -219,7 +220,7 @@ function parkedMap(
     .on_scroll_wheel(stopEvent)
     .on_pinch(stopEvent)
     .child(parked);
-  if (map) end.on_hover((over, cx) => map.onHover('smallMap', over, cx));
+  if (map) onPointed(end, map.isOver('smallMap'), (over, cx) => map.onHover('smallMap', over, cx));
   if (beside) dismissOnPressOutside(end, beside, onOutsidePress);
   else if (onNextPress) end.on_mouse_down_out(onNextPress);
   return end;
@@ -243,13 +244,13 @@ function railOnMap(
     // The cards let the sky through, and here planets and names would stand in their text.
     .bg(t.dialogPlate)
     .on_size_change(({ height }, cx) => map.onCards(pad + height, cx))
-    .on_hover((over, cx) => map.onHover('cards', over, cx))
     .on_mouse_down('left', (event, cx) => {
       map.onPress(event, cx);
       cx.stop_propagation();
     })
     .on_scroll_wheel(stopEvent)
     .on_pinch(stopEvent);
+  onPointed(cards, map.isOver('cards'), (over, cx) => map.onHover('cards', over, cx));
   const room = div()
     .relative()
     .flex_1()

@@ -1,4 +1,5 @@
 import type { Context, MouseButtonEvent, NativeElement } from 'gpui-kit';
+import { cancelClickGesture } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { CLICK_DRAG_THRESHOLD_PX } from '../../../lib/simian-herdr-ui/behaviors/click-gesture.ts';
 import type { PointerPoint, RepeatClickKind, RepeatClickState } from '../model/nav/click.ts';
 import {
@@ -28,6 +29,7 @@ export class PointerClickTracker {
   private lastEntityClick: RepeatClickState | null = null;
   private lastPointerDown: PointerPoint | null = null;
   private suppressNextClick = false;
+  private hasOpenedMessage = false;
   private pendingTreeClick: NavAction | null = null;
 
   // Opening the inspector can move the card between clicks. Track the second
@@ -63,6 +65,11 @@ export class PointerClickTracker {
     }
   }
 
+  /** The press of now has opened a message, so the other half of a double click means that, too. */
+  noteMessage(): void {
+    this.hasOpenedMessage = true;
+  }
+
   guardClick<Args extends unknown[]>(fn: (...args: Args) => void): (...args: Args) => void {
     return (...args: Args) => {
       if (this.suppressNextClick) return;
@@ -83,6 +90,9 @@ export class PointerClickTracker {
     this.pendingTreeClick = null;
     this.suppressNextClick = false;
     const hidMark = onPointerDown();
+    if (event.click_count === 1) this.hasOpenedMessage = false;
+    // The button under this press has heard of it already, whichever that is.
+    if (this.hasOpenedMessage) cancelClickGesture();
 
     const matched = matchSamePositionDoubleClick(
       this.lastEntityClick,

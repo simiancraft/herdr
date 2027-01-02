@@ -61,12 +61,14 @@ export interface BandModel {
   readonly readingX: number | null;
   /** The planet whose line or name the pointer is on. */
   readonly pointedId: string | null;
+  /** It is on the name in the list, not on the line. */
+  readonly isNamePointed?: boolean;
   readonly context: KitRenderContext;
   readonly onMeasure: (measure: Measure, cx: Context) => void;
   readonly onFold: (folded: boolean, cx: Context) => void;
   readonly onShowChart: (cx: Context) => void;
   readonly onReading: (x: number | null) => void;
-  readonly onPoint: (planetId: string | null) => void;
+  readonly onPoint: (planetId: string | null, isOnName?: boolean) => void;
   /** The pointer left that name; it may already be on the next one. */
   readonly onPointEnd: (planetId: string) => void;
 }

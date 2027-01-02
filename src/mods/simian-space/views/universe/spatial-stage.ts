@@ -175,6 +175,7 @@ export function spatialStage(
       .on_window_mouse_up('left', (e, cx) => {
         // The second press of a double click can land here because the first one moved a button.
         if (controls.up(cx) && e.click_count === 1) p.clickSky?.(cx);
+        if (p.endPress?.()) cx.notify();
       });
   }
   return v_flex().size_full().child(toolbar).child(stage);

@@ -87,6 +87,8 @@ export class Explorer {
   private time = 0;
   private previous = 0;
   private frozen: string | null = null;
+  /** Whether the column of a message was open at the last frame. */
+  private isMessageOpen = false;
   private fitTree = false;
   private motion = false;
   private animated = false;
@@ -131,6 +133,11 @@ export class Explorer {
     this.mapRail.leave();
     return undefined;
   }
+  private readonly endPress = (): boolean => {
+    const wasFrozen = this.frozen !== null;
+    this.frozen = null;
+    return wasFrozen;
+  };
   get movingMap() {
     return this.mode === 'atlas' && this.tick !== null && !this.frozen;
   }
@@ -164,6 +171,8 @@ export class Explorer {
   begin(reduced: boolean, machines: readonly Machine[]) {
     for (const { id } of machines)
       if (!this.machineSlots.has(id)) this.machineSlots.set(id, this.machineSlots.size);
+    // Nobody says that the pointer has left what is no longer drawn.
+    if (this.seen === null) this.frozen = null;
     this.lastScene = this.scene;
     this.scene = '';
     this.motion = false;
@@ -432,11 +441,15 @@ export class Explorer {
         ? this.pictures(props.t, 'planet', { kind: 'body', bodyId: props.planetId })
         : this.pictures(props.t, mode, selection);
     let frozenVisible = false;
+    const isMessageOpen = props.selection.kind === 'exchange';
+    if (isMessageOpen !== this.isMessageOpen) this.frozen = null;
+    this.isMessageOpen = isMessageOpen;
     const select = (target: SelectionTarget, cx: Context) => {
       // A release on a map that has just been left.
       if (this.mode !== mode) return;
       const isOther = keyFor(target) !== keyFor(selection);
-      this.chosen = target;
+      // A message is chosen for as long as its column is open.
+      this.chosen = target.kind === 'exchange' ? { kind: 'none' } : target;
       this.marked = undefined;
       if (mode === 'atlas') {
         if (isOther) this.stepAside(target, cx);
@@ -470,10 +483,12 @@ export class Explorer {
         if (over) this.frozen = id;
         else if (this.frozen === id) this.frozen = null;
       },
+      endPress: this.endPress,
       reveal: this.reveal,
       selection,
       marked: this.marked,
       clickSky: (cx: Context) => {
+        if (props.selection.kind === 'exchange') this.select({ kind: 'none' }, cx);
         if (this.marked === undefined) return;
         this.marked = undefined;
         cx.notify();

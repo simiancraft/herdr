@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "319a7273cfb13539" : "source";
+var BUILD_MARK = true ? "59ca6a79ff22d273" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -17237,6 +17237,7 @@ function createClickGestureTracker() {
       return NO_ACTIVATION;
     }
     if (active.released) {
+      active.releasedAtMs = now;
       return NO_ACTIVATION;
     }
     if (active.id !== input.id) {

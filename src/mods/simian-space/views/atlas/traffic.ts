@@ -2,11 +2,11 @@ import { h_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { PathTrace } from '../../../../lib/simian-herdr-ui/adapter/path-trace.ts';
-import type { SpatialProps } from '../../bodies/spatial.ts';
+import { onPointed } from '../../../../lib/simian-herdr-ui/adapter/pointed.ts';
 import { recentRoutes } from '../../model/traffic.ts';
 import { dot } from '../../ui/dot.ts';
 import { OPACITY, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
-import type { Mark } from './index.ts';
+import type { AtlasProps, Mark } from './index.ts';
 import { leftEdge } from './projection.ts';
 import { alpha } from './spiral.ts';
 
@@ -19,7 +19,7 @@ const QUIET_LINE = '3a';
 
 /** Between two renders Herdr glides each message on; `sinceMs` is the time since the last one. */
 export function traffic(
-  p: SpatialProps,
+  p: AtlasProps,
   marks: ReadonlyMap<string, Mark>,
   glideMs: number,
   sinceMs: number,
@@ -28,6 +28,8 @@ export function traffic(
 ): NativeElement {
   const layer = div().absolute().inset_0();
   const routes = recentRoutes(p.snapshot.exchanges, p.nowMs);
+  /** Its two ends stay marked for as long as its column is open. */
+  const opened = p.selection.kind === 'exchange' ? p.selection.exchangeId : null;
   let drawn = 0;
   for (const { items, strength } of routes) {
     const latest = items[0];
@@ -45,7 +47,7 @@ export function traffic(
     const length = Math.hypot(a.x - b.x, a.y - b.y);
     if (length < a.radius + b.radius + 12) continue;
     drawn++;
-    const active = !!p.hoveredMessage && items.some((item) => item.id === p.hoveredMessage);
+    const active = items.some(({ id }) => id === p.hoveredMessage || id === opened);
     a.endpoint = true;
     b.endpoint = true;
     if (active) {
@@ -79,33 +81,42 @@ export function traffic(
         y = a.y + v * (b.y - a.y);
       if (x < leftEdge(p) || y < 0 || x > p.canvasWidth || y > p.canvasHeight) continue;
       p.visibleMessage?.(msg.id);
+      const hold = p.camera.hold?.();
       layer.child(
         onPressClick(
-          div()
-            .absolute()
-            .id(`traffic-${msg.id}`)
-            .left(x - 12)
-            .top(y - 12)
-            .when(glideMs > 0, (el) =>
-              el
-                .transition('left', { duration: stepMs, easing: 'linear' })
-                .transition('top', { duration: stepMs, easing: 'linear' }),
-            )
-            .size(24)
-            .cursor_pointer()
-            .flex()
-            .items_center()
-            .justify_center()
-            .on_hover((over, cx) => {
+          onPointed(
+            div()
+              .absolute()
+              .id(`traffic-${msg.id}`)
+              .left(x - 12)
+              .top(y - 12)
+              .when(glideMs > 0, (el) =>
+                el
+                  .transition('left', { duration: stepMs, easing: 'linear' })
+                  .transition('top', { duration: stepMs, easing: 'linear' }),
+              )
+              .size(24)
+              .cursor_pointer()
+              .flex()
+              .items_center()
+              .justify_center(),
+            msg.id === p.hoveredMessage,
+            (over, cx) => {
               if (over && p.overRail) return;
               p.freeze(msg.id, over);
               cx.notify();
-            }),
+            },
+          ),
           `traffic-${msg.id}`,
           (_ev, cx) => {
             if (p.camera.click()) p.select({ kind: 'exchange', exchangeId: msg.id }, cx);
           },
-          { onMouseDown: p.camera.hold?.() },
+          {
+            onMouseDown: () => {
+              hold?.();
+              if (msg.id === p.hoveredMessage) p.messagePress.id = msg.id;
+            },
+          },
         )
           .tooltip(
             [

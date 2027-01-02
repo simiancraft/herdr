@@ -6,6 +6,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { type Context, div, type NativeElement } from 'gpui-kit';
 import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { onPointed } from '../../../../../lib/simian-herdr-ui/adapter/pointed.ts';
 import { renderTrendChart } from '../../../../../lib/simian-herdr-ui/components/trend-chart/trend-chart.ts';
 import { ICONS } from '../../../model/assets.ts';
 import { formatNeedsYouCount } from '../../../model/format/fleet.ts';
@@ -426,8 +427,9 @@ function renderRanking(props: BandProps, grid: RankingGrid): NativeElement {
           .text_color(ink.value)
           .child(formatRanked(band, line, value, x, grid)),
       );
-    row.on_hover((over, cx) => {
-      if (over) band.onPoint(line.id);
+    const isPointed = band.isNamePointed === true && line.id === band.pointedId;
+    onPointed(row, isPointed, (over, cx) => {
+      if (over) band.onPoint(line.id, true);
       else band.onPointEnd(line.id);
       cx.notify();
     });

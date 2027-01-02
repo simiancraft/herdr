@@ -131,6 +131,8 @@ export function createClickGestureTracker(): ClickGestureTracker {
     }
 
     if (active.released) {
+      // A cancelled press may be held for long, and the click of the host follows its release.
+      active.releasedAtMs = now;
       return NO_ACTIVATION;
     }
 

@@ -46,6 +46,7 @@ function createClickGestureTracker() {
       return NO_ACTIVATION;
     }
     if (active.released) {
+      active.releasedAtMs = now;
       return NO_ACTIVATION;
     }
     if (active.id !== input.id) {
@@ -77352,7 +77353,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "319a7273cfb13539" : "source";
+var BUILD_MARK = true ? "59ca6a79ff22d273" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -78753,12 +78754,27 @@ function domains(marks, p, borders, cache) {
 // src/mods/simian-space/views/atlas/traffic.ts
 import { h_flex as h_flex105 } from "gpui-base";
 import { div as div152 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/adapter/pointed.ts
+var EDGE3 = 1;
+function onPointed(el, isPointed, change) {
+  el.on_hover(change);
+  if (!isPointed) return el;
+  return el.on_window_mouse_move(
+    ({ local_position: { x, y }, bounds: { width, height } }, cx) => {
+      if (x < -EDGE3 || y < -EDGE3 || x > width + EDGE3 || y > height + EDGE3) change(false, cx);
+    }
+  );
+}
+
+// src/mods/simian-space/views/atlas/traffic.ts
 var WORDS_ROOM = 270;
 var TRIP_MS = 4800;
 var QUIET_LINE = "3a";
 function traffic(p, marks, glideMs, sinceMs, free) {
   const layer2 = div152().absolute().inset_0();
   const routes = recentRoutes(p.snapshot.exchanges, p.nowMs);
+  const opened = p.selection.kind === "exchange" ? p.selection.exchangeId : null;
   let drawn = 0;
   for (const { items, strength } of routes) {
     const latest2 = items[0];
@@ -78769,7 +78785,7 @@ function traffic(p, marks, glideMs, sinceMs, free) {
     const length = Math.hypot(a.x - b.x, a.y - b.y);
     if (length < a.radius + b.radius + 12) continue;
     drawn++;
-    const active = !!p.hoveredMessage && items.some((item) => item.id === p.hoveredMessage);
+    const active = items.some(({ id }) => id === p.hoveredMessage || id === opened);
     a.endpoint = true;
     b.endpoint = true;
     if (active) {
@@ -78793,21 +78809,31 @@ function traffic(p, marks, glideMs, sinceMs, free) {
       const x = a.x + v * (b.x - a.x), y = a.y + v * (b.y - a.y);
       if (x < leftEdge(p) || y < 0 || x > p.canvasWidth || y > p.canvasHeight) continue;
       p.visibleMessage?.(msg.id);
+      const hold = p.camera.hold?.();
       layer2.child(
         onPressClick(
-          div152().absolute().id(`traffic-${msg.id}`).left(x - 12).top(y - 12).when(
-            glideMs > 0,
-            (el) => el.transition("left", { duration: stepMs, easing: "linear" }).transition("top", { duration: stepMs, easing: "linear" })
-          ).size(24).cursor_pointer().flex().items_center().justify_center().on_hover((over, cx) => {
-            if (over && p.overRail) return;
-            p.freeze(msg.id, over);
-            cx.notify();
-          }),
+          onPointed(
+            div152().absolute().id(`traffic-${msg.id}`).left(x - 12).top(y - 12).when(
+              glideMs > 0,
+              (el) => el.transition("left", { duration: stepMs, easing: "linear" }).transition("top", { duration: stepMs, easing: "linear" })
+            ).size(24).cursor_pointer().flex().items_center().justify_center(),
+            msg.id === p.hoveredMessage,
+            (over, cx) => {
+              if (over && p.overRail) return;
+              p.freeze(msg.id, over);
+              cx.notify();
+            }
+          ),
           `traffic-${msg.id}`,
           (_ev, cx) => {
             if (p.camera.click()) p.select({ kind: "exchange", exchangeId: msg.id }, cx);
           },
-          { onMouseDown: p.camera.hold?.() }
+          {
+            onMouseDown: () => {
+              hold?.();
+              if (msg.id === p.hoveredMessage) p.messagePress.id = msg.id;
+            }
+          }
         ).tooltip(
           [
             `${a.site.name} and ${b.site.name} · ${items.length} ${items.length === 1 ? "message" : "messages"}`,
@@ -78853,6 +78879,7 @@ var AtlasView = class {
   inspecting = false;
   door = new DoorAtPlace();
   suns = { marks: /* @__PURE__ */ new Map(), pressed: null };
+  messagePress = { id: null };
   /** The name under the button that is down. Planets go on and would push it out of its slot. */
   heldName = null;
   prepare(snapshot, returning = false) {
@@ -78923,7 +78950,8 @@ var AtlasView = class {
     const step = { x: into.x + (rest?.x ?? 0), y: into.y + (rest?.y ?? 0) };
     return step.x === 0 && step.y === 0 ? null : step;
   }
-  render(p) {
+  render(props2) {
+    const p = { ...props2, messagePress: this.messagePress };
     const { camera, t } = p;
     const canvas = div153().relative().size_full().font_family(HEADING_FONT2);
     const { sites, bounds } = this.positions;
@@ -79310,17 +79338,23 @@ function nearestTo(at, mark, { marks }) {
 function buttonAt(p, mark, side, id, place3 = {}) {
   const { left = mark.x - side / 2, top = mark.y - side / 2, height, suns } = place3;
   const elId = id + mark.site.key;
+  const isArea = id === "atlas-area-";
   const el = div153().absolute().left(left).top(top).id(elId).cursor_pointer();
   if (height === void 0) el.size(side);
   else el.w(side).h(height);
-  if (p.hoveredMessage) return el;
-  if (place3.hint !== false && !p.overRail) el.tooltip(mark.tooltip ?? mark.site.name);
+  if (place3.hint !== false && !p.overRail && !p.hoveredMessage)
+    el.tooltip(mark.tooltip ?? mark.site.name);
   const hold = p.camera.hold?.();
   return onPressClick(
     el,
     elId,
     (e, cx) => {
       if (!p.camera.click()) return;
+      const { id: message } = p.messagePress;
+      if (message !== null && !isArea) {
+        p.select({ kind: "exchange", exchangeId: message }, cx);
+        return;
+      }
       const site = suns?.pressed ?? mark.site;
       if (wayInto(site.target, p.index)) {
         p.pressPlace(site.target, e.click_count, cx);
@@ -79333,6 +79367,7 @@ function buttonAt(p, mark, side, id, place3 = {}) {
       // The drawing is often replaced before the release, so the choice is made at the press.
       onMouseDown: ({ local_position: at }) => {
         hold?.();
+        if (!isArea) p.messagePress.id = null;
         place3.onPress?.();
         if (suns)
           suns.pressed = at ? nearestTo({ x: left + at.x, y: top + at.y }, mark, suns) : null;
@@ -79730,7 +79765,7 @@ function renderCrumbItem(t, item, index) {
 
 // src/mods/simian-space/views/tree/branches.ts
 var TREE_MIN_ZOOM = 0.48;
-var EDGE3 = 4;
+var EDGE4 = 4;
 var Branches = class {
   style;
   cache = null;
@@ -79828,7 +79863,7 @@ function pathFor(forest, target, index) {
 }
 function frameFor(forest, node, width, height) {
   const fit = Math.min(1, width / forest.expandedWidth, height / forest.height);
-  const zoom = fit >= 0.65 ? fit : Math.max(TREE_MIN_ZOOM, Math.min(1, (width - 2 * EDGE3) / forest.expandedWidth));
+  const zoom = fit >= 0.65 ? fit : Math.max(TREE_MIN_ZOOM, Math.min(1, (width - 2 * EDGE4) / forest.expandedWidth));
   const center2 = (room, extent, focus2) => {
     const spare = room - extent * zoom;
     return spare >= 0 ? spare / 2 : Math.max(spare, Math.min(0, room / 2 - focus2 * zoom));
@@ -79851,7 +79886,7 @@ function wholeColumn(forest, node, x, zoom) {
     node.x,
     ...columns.filter((item) => x + item.x * zoom >= 0).map((item) => item.x)
   );
-  return EDGE3 - first * zoom;
+  return EDGE4 - first * zoom;
 }
 
 // src/mods/simian-space/views/tree/jumps.ts
@@ -79889,7 +79924,7 @@ function tile(p, lens, node, selected, actions2) {
     },
     { onMouseDown: camera.hold?.() }
   );
-  if (node.kind !== "machine") root.on_hover(actions2.hover);
+  if (node.kind !== "machine") onPointed(root, actions2.hovered, actions2.hover);
   if (z < 0.47 || actions2.radial && z < 0.7) {
     const alert3 = node.kind === "body" ? node.value.status === "blocked" || p.index.helperSummaryByBody.get(node.value.id)?.blocked.length : node.value.attentionCount;
     const failed = node.kind === "body" ? node.value.status === "error" || p.index.attention.failed.some((b) => b.rootPlanetId === node.value.id) : (node.kind === "machine" ? p.index.attention.byMachine : p.index.attention.bySystem).get(
@@ -80625,6 +80660,7 @@ function spatialStage(p, controls, mode, change, scene, layout) {
       if (controls.move(e.position.x, e.position.y)) cx.notify();
     }).on_window_mouse_up("left", (e, cx) => {
       if (controls.up(cx) && e.click_count === 1) p.clickSky?.(cx);
+      if (p.endPress?.()) cx.notify();
     });
   }
   return v_flex96().size_full().child(toolbar2).child(stage);
@@ -80682,9 +80718,9 @@ import {
 
 // src/mods/simian-space/views/minimap/marks.ts
 var REACH2 = 4.5;
-var EDGE4 = 1.5;
+var EDGE5 = 1.5;
 var CROSS_W = 2.5;
-var MARK_SIDE = 2 * (REACH2 + 1.4 * EDGE4);
+var MARK_SIDE = 2 * (REACH2 + 1.4 * EDGE5);
 var KINDS = ["answer", "failed", "needs"];
 var SPOKEN = {
   needs: "Needs you",
@@ -80698,7 +80734,7 @@ function markPaths(dots, marks) {
   for (const kind of KINDS) {
     const own = places2.filter(({ site }) => marks.get(site.key) === kind);
     for (const layer2 of layersOf(own))
-      paths2.push({ kind, edge: shape(kind, layer2, EDGE4), fill: shape(kind, layer2, 0) });
+      paths2.push({ kind, edge: shape(kind, layer2, EDGE5), fill: shape(kind, layer2, 0) });
   }
   return paths2;
 }
@@ -81545,6 +81581,7 @@ var RailOnMap = class {
   get scrolls() {
     return this.bottom >= this.room;
   }
+  isOver = (part2) => this.under.has(part2);
   onHover = (part2, over, cx) => {
     if (over) this.under.add(part2);
     else this.under.delete(part2);
@@ -82052,6 +82089,8 @@ var Explorer = class {
   time = 0;
   previous = 0;
   frozen = null;
+  /** Whether the column of a message was open at the last frame. */
+  isMessageOpen = false;
   fitTree = false;
   motion = false;
   animated = false;
@@ -82088,6 +82127,11 @@ var Explorer = class {
     this.mapRail.leave();
     return void 0;
   }
+  endPress = () => {
+    const wasFrozen = this.frozen !== null;
+    this.frozen = null;
+    return wasFrozen;
+  };
   get movingMap() {
     return this.mode === "atlas" && this.tick !== null && !this.frozen;
   }
@@ -82121,6 +82165,7 @@ var Explorer = class {
   begin(reduced, machines2) {
     for (const { id } of machines2)
       if (!this.machineSlots.has(id)) this.machineSlots.set(id, this.machineSlots.size);
+    if (this.seen === null) this.frozen = null;
     this.lastScene = this.scene;
     this.scene = "";
     this.motion = false;
@@ -82343,10 +82388,13 @@ var Explorer = class {
     ].join("/");
     const pictures = onPlanet && props2.planetId !== null ? this.pictures(props2.t, "planet", { kind: "body", bodyId: props2.planetId }) : this.pictures(props2.t, mode, selection);
     let frozenVisible = false;
+    const isMessageOpen = props2.selection.kind === "exchange";
+    if (isMessageOpen !== this.isMessageOpen) this.frozen = null;
+    this.isMessageOpen = isMessageOpen;
     const select2 = (target, cx) => {
       if (this.mode !== mode) return;
       const isOther = keyFor(target) !== keyFor(selection);
-      this.chosen = target;
+      this.chosen = target.kind === "exchange" ? { kind: "none" } : target;
       this.marked = void 0;
       if (mode === "atlas") {
         if (isOther) this.stepAside(target, cx);
@@ -82379,10 +82427,12 @@ var Explorer = class {
         if (over) this.frozen = id;
         else if (this.frozen === id) this.frozen = null;
       },
+      endPress: this.endPress,
       reveal: this.reveal,
       selection,
       marked: this.marked,
       clickSky: (cx) => {
+        if (props2.selection.kind === "exchange") this.select({ kind: "none" }, cx);
         if (this.marked === void 0) return;
         this.marked = void 0;
         cx.notify();
@@ -95871,6 +95921,7 @@ var PointerClickTracker = class {
   lastEntityClick = null;
   lastPointerDown = null;
   suppressNextClick = false;
+  hasOpenedMessage = false;
   pendingTreeClick = null;
   // Opening the inspector can move the card between clicks. Track the second
   // press across the window, but cancel it if the pointer starts a pan.
@@ -95896,6 +95947,10 @@ var PointerClickTracker = class {
       this.lastEntityClick = null;
     }
   }
+  /** The press of now has opened a message, so the other half of a double click means that, too. */
+  noteMessage() {
+    this.hasOpenedMessage = true;
+  }
   guardClick(fn) {
     return (...args) => {
       if (this.suppressNextClick) return;
@@ -95908,6 +95963,8 @@ var PointerClickTracker = class {
     this.pendingTreeClick = null;
     this.suppressNextClick = false;
     const hidMark = onPointerDown();
+    if (event.click_count === 1) this.hasOpenedMessage = false;
+    if (this.hasOpenedMessage) cancelClickGesture();
     const matched = matchSamePositionDoubleClick(
       this.lastEntityClick,
       pos,
@@ -96387,8 +96444,9 @@ function renderRanking(props2, grid) {
     ).child(seriesMark(t, `${id}-mark`, line.mark, ink.mark).flex_none()).child(div165().min_w(SPACE.s0).truncate().text_color(ink.name).child(line.label)).child(
       div165().flex_none().text_color(ink.value).child(formatRanked(band, line, value, x, grid))
     );
-    row.on_hover((over, cx) => {
-      if (over) band.onPoint(line.id);
+    const isPointed = band.isNamePointed === true && line.id === band.pointedId;
+    onPointed(row, isPointed, (over, cx) => {
+      if (over) band.onPoint(line.id, true);
       else band.onPointEnd(line.id);
       cx.notify();
     });
@@ -96547,6 +96605,7 @@ var SystemDayView = class {
   fold = null;
   readingX = null;
   pointedId = null;
+  isNamePointed = false;
   /** The system and tab whose chart is one line for this visit, as it had no record. */
   oneLine = null;
   /** The lines that stand out in the shown tab, for this visit; none until all are read. */
@@ -96723,6 +96782,7 @@ var SystemDayView = class {
         ...drawn.band,
         readingX: this.readingX,
         pointedId: this.pointedId,
+        isNamePointed: this.isNamePointed,
         onMeasure: (next, cx) => newest2().band.onMeasure(next, wholeWindow?.insteadOf(cx) ?? cx),
         onFold: (folded, cx) => newest2().band.onFold(folded, wholeWindow?.insteadOf(cx) ?? cx),
         onShowChart: (cx) => newest2().band.onShowChart(wholeWindow?.insteadOf(cx) ?? cx)
@@ -96919,6 +96979,7 @@ var SystemDayView = class {
       totals: totals(planets, day, input.index),
       readingX: this.readingX,
       pointedId: this.pointedId,
+      isNamePointed: this.isNamePointed,
       context: this.context(input.reducedMotion),
       onMeasure: (next, cx) => {
         this.show(next);
@@ -96937,8 +96998,9 @@ var SystemDayView = class {
         this.readingX = x;
         this.readingMoved = !this.bandView.shown;
       },
-      onPoint: (planetId) => {
+      onPoint: (planetId, isOnName = false) => {
         this.pointedId = planetId;
+        this.isNamePointed = isOnName;
         this.readingMoved = !this.bandView.shown;
       },
       onPointEnd: (planetId) => {
@@ -98788,29 +98850,30 @@ function renderBesideRail(props2) {
   const { smallMap, mapRail } = props2;
   if (!smallMap?.beside) return null;
   const railWidth = railWidthOf(props2);
-  return div173().id("beside-rail").absolute().left(railWidth).bottom(railPad(railWidth)).on_mouse_down("left", (event, cx) => {
+  const beside = div173().id("beside-rail").absolute().left(railWidth).bottom(railPad(railWidth)).on_mouse_down("left", (event, cx) => {
     smallMap.onPress(event, cx);
     cx.stop_propagation();
-  }).on_scroll_wheel(stopEvent).on_pinch(stopEvent).when(
-    mapRail !== void 0,
-    (el) => el.on_hover((over, cx) => mapRail?.onHover("beside", over, cx))
-  ).child(smallMap.beside);
+  }).on_scroll_wheel(stopEvent).on_pinch(stopEvent).child(smallMap.beside);
+  if (mapRail)
+    onPointed(beside, mapRail.isOver("beside"), (over, cx) => mapRail.onHover("beside", over, cx));
+  return beside;
 }
 function parkedMap({ parked, beside, onPress, onOutsidePress, onNextPress }, map) {
   const end = div173().id("small-map").flex_none().on_mouse_down("left", (event, cx) => {
     onPress(event, cx);
     cx.stop_propagation();
   }).on_scroll_wheel(stopEvent).on_pinch(stopEvent).child(parked);
-  if (map) end.on_hover((over, cx) => map.onHover("smallMap", over, cx));
+  if (map) onPointed(end, map.isOver("smallMap"), (over, cx) => map.onHover("smallMap", over, cx));
   if (beside) dismissOnPressOutside(end, beside, onOutsidePress);
   else if (onNextPress) end.on_mouse_down_out(onNextPress);
   return end;
 }
 function railOnMap(t, map, width, pad, scroll, end) {
-  const cards = scrollArea2({ ...scroll, scrollbar: "hidden", width: width - 2 * pad }).max_h_full().bg(t.dialogPlate).on_size_change(({ height }, cx) => map.onCards(pad + height, cx)).on_hover((over, cx) => map.onHover("cards", over, cx)).on_mouse_down("left", (event, cx) => {
+  const cards = scrollArea2({ ...scroll, scrollbar: "hidden", width: width - 2 * pad }).max_h_full().bg(t.dialogPlate).on_size_change(({ height }, cx) => map.onCards(pad + height, cx)).on_mouse_down("left", (event, cx) => {
     map.onPress(event, cx);
     cx.stop_propagation();
   }).on_scroll_wheel(stopEvent).on_pinch(stopEvent);
+  onPointed(cards, map.isOver("cards"), (over, cx) => map.onHover("cards", over, cx));
   const room = div173().relative().flex_1().min_h(SPACE.s0).w(width - pad).on_size_change(({ height }, cx) => map.onRoom(pad + height, cx)).child(cards);
   if (map.scrolls) room.child(barTrack(t)).child(bar());
   const rail = v_flex106().absolute().left(pad).top(pad).bottom(pad).gap(pad).child(room);
@@ -99338,7 +99401,10 @@ var SimianSpace = class extends View2 {
   });
   explorer = new Explorer(
     this.worlds,
-    (t, cx) => this.dispatch(explorerTargetAction(t), cx),
+    (t, cx) => {
+      if (t.kind === "exchange") this.pointer.noteMessage();
+      this.dispatch(explorerTargetAction(t), cx);
+    },
     (tab, cx) => this.dispatch({ type: "switch-tab", tab }, cx),
     (event, cx) => this.onRootMouseDown(event, cx),
     this.wholeWindow

@@ -123,7 +123,10 @@ export default class SimianSpace extends View {
   });
   private readonly explorer = new Explorer(
     this.worlds,
-    (t, cx) => this.dispatch(explorerTargetAction(t), cx),
+    (t, cx) => {
+      if (t.kind === 'exchange') this.pointer.noteMessage();
+      this.dispatch(explorerTargetAction(t), cx);
+    },
     (tab, cx) => this.dispatch({ type: 'switch-tab', tab }, cx),
     (event, cx) => this.onRootMouseDown(event, cx),
     this.wholeWindow,
