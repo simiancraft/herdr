@@ -62,6 +62,10 @@ export interface Pose extends Point {
   readonly zoom: number;
 }
 
+export interface AtlasProps extends SpatialProps {
+  /** The message that shows its text and lies under the press of now, below what is pressed. */
+  readonly messagePress: { id: string | null };
+}
 /** Stable geometry and host-owned paths are prepared once per data change. */
 export class AtlasView {
   private readonly hints = new Map<string, string>();
@@ -85,6 +89,7 @@ export class AtlasView {
   inspecting = false;
   private readonly door = new DoorAtPlace();
   private readonly suns: Suns = { marks: new Map(), pressed: null };
+  private readonly messagePress: AtlasProps['messagePress'] = { id: null };
   /** The name under the button that is down. Planets go on and would push it out of its slot. */
   private heldName: { readonly key: string; readonly place: NamePlace } | null = null;
   prepare(snapshot: SimianSpaceSnapshot, returning = false) {
@@ -160,7 +165,8 @@ export class AtlasView {
     const step = { x: into.x + (rest?.x ?? 0), y: into.y + (rest?.y ?? 0) };
     return step.x === 0 && step.y === 0 ? null : step;
   }
-  render(p: SpatialProps): NativeElement {
+  render(props: SpatialProps): NativeElement {
+    const p: AtlasProps = { ...props, messagePress: this.messagePress };
     const { camera, t } = p;
     const canvas = div().relative().size_full().font_family(HEADING_FONT);
     const { sites, bounds } = this.positions;
@@ -659,7 +665,7 @@ function focus(p: SpatialProps, anchor: Site, corner: Corner | null, cx?: Contex
  * A sun is a dot of a few pixels, so the room around it answers for it too. These areas lie below
  * everything that can be pressed for itself, and where two meet, the nearest sun is meant.
  */
-function sunAreas(p: SpatialProps, suns: Suns): NativeElement[] {
+function sunAreas(p: AtlasProps, suns: Suns): NativeElement[] {
   const areas: NativeElement[] = [];
   for (const mark of suns.marks.values()) {
     if (mark.site.target.kind !== 'system' || mark.radius * 2 >= SUN_AREA) continue;
@@ -701,21 +707,29 @@ interface ButtonPlace {
   readonly suns?: Suns | undefined;
 }
 
-function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string, place: ButtonPlace = {}) {
+function buttonAt(p: AtlasProps, mark: Mark, side: number, id: string, place: ButtonPlace = {}) {
   const { left = mark.x - side / 2, top = mark.y - side / 2, height, suns } = place;
   const elId = id + mark.site.key;
+  /** Messages lie above it. */
+  const isArea = id === 'atlas-area-';
   const el = div().absolute().left(left).top(top).id(elId).cursor_pointer();
   if (height === undefined) el.size(side);
   else el.w(side).h(height);
-  // A message that passes below this shows its text now, and a press means what shows its text.
-  if (p.hoveredMessage) return el;
-  if (place.hint !== false && !p.overRail) el.tooltip(mark.tooltip ?? mark.site.name);
+  // A message that passes below this shows its text now.
+  if (place.hint !== false && !p.overRail && !p.hoveredMessage)
+    el.tooltip(mark.tooltip ?? mark.site.name);
   const hold = p.camera.hold?.();
   return onPressClick(
     el,
     elId,
     (e, cx) => {
       if (!p.camera.click()) return;
+      const { id: message } = p.messagePress;
+      if (message !== null && !isArea) {
+        // A press means what shows its text.
+        p.select({ kind: 'exchange', exchangeId: message }, cx);
+        return;
+      }
       const site = suns?.pressed ?? mark.site;
       if (wayInto(site.target, p.index)) {
         p.pressPlace(site.target, e.click_count, cx);
@@ -728,6 +742,8 @@ function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string, place: 
       // The drawing is often replaced before the release, so the choice is made at the press.
       onMouseDown: ({ local_position: at }) => {
         hold?.();
+        // What lies below hears of the press after this.
+        if (!isArea) p.messagePress.id = null;
         place.onPress?.();
         if (suns)
           suns.pressed = at ? nearestTo({ x: left + at.x, y: top + at.y }, mark, suns) : null;
@@ -737,7 +753,7 @@ function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string, place: 
 }
 
 function label(
-  p: SpatialProps,
+  p: AtlasProps,
   mark: Mark,
   selected: boolean,
   w: number,

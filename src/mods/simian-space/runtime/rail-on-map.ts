@@ -16,6 +16,7 @@ export class RailOnMap implements MapRail {
   get scrolls(): boolean {
     return this.bottom >= this.room;
   }
+  readonly isOver = (part: RailPart): boolean => this.under.has(part);
   readonly onHover = (part: RailPart, over: boolean, cx: Context): void => {
     if (over) this.under.add(part);
     else this.under.delete(part);

@@ -46,6 +46,7 @@ export type RailPart = 'cards' | 'smallMap' | 'beside';
 export interface MapRail {
   readonly onPress: (event: MouseButtonEvent, cx: Context) => void;
   readonly onHover: (part: RailPart, over: boolean, cx: Context) => void;
+  readonly isOver: (part: RailPart) => boolean;
   /** How far down the page it may reach, and how far its cards do. */
   onRoom: (bottom: number, cx: Context) => void;
   onCards: (bottom: number, cx: Context) => void;

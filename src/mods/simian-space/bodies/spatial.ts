@@ -71,6 +71,8 @@ export interface SpatialProps {
   animate: () => void;
   freeze: (id: string, hover: boolean) => void;
   hoveredMessage?: string | null;
+  /** True when the end of a press ends what the pointer was on. */
+  endPress?: () => boolean;
   visibleMessage?: (id: string) => void;
   glideMs?: number;
   orbitPhase: (body: Body, radius: number) => number;

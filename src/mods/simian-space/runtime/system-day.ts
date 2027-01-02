@@ -114,6 +114,7 @@ export class SystemDayView {
   private fold: boolean | null = null;
   private readingX: number | null = null;
   private pointedId: string | null = null;
+  private isNamePointed = false;
   /** The system and tab whose chart is one line for this visit, as it had no record. */
   private oneLine: string | null = null;
   /** The lines that stand out in the shown tab, for this visit; none until all are read. */
@@ -311,6 +312,7 @@ export class SystemDayView {
         ...drawn.band,
         readingX: this.readingX,
         pointedId: this.pointedId,
+        isNamePointed: this.isNamePointed,
         onMeasure: (next, cx) => newest().band.onMeasure(next, wholeWindow?.insteadOf(cx) ?? cx),
         onFold: (folded, cx) => newest().band.onFold(folded, wholeWindow?.insteadOf(cx) ?? cx),
         onShowChart: (cx) => newest().band.onShowChart(wholeWindow?.insteadOf(cx) ?? cx),
@@ -534,6 +536,7 @@ export class SystemDayView {
       totals: totals(planets, day, input.index),
       readingX: this.readingX,
       pointedId: this.pointedId,
+      isNamePointed: this.isNamePointed,
       context: this.context(input.reducedMotion),
       onMeasure: (next, cx) => {
         this.show(next);
@@ -552,8 +555,9 @@ export class SystemDayView {
         this.readingX = x;
         this.readingMoved = !this.bandView.shown;
       },
-      onPoint: (planetId) => {
+      onPoint: (planetId, isOnName = false) => {
         this.pointedId = planetId;
+        this.isNamePointed = isOnName;
         this.readingMoved = !this.bandView.shown;
       },
       onPointEnd: (planetId) => {
