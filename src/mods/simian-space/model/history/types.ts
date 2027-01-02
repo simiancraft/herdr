@@ -9,11 +9,13 @@
  */
 
 import type { AgentStatus } from '../types.ts';
+import type { LaterLists } from './later-lists.ts';
 
 export const HISTORY_LEGACY_SCHEMA_VERSION = 1;
 /**
  * May only go up once every home in use runs a build that reads the parts beside a day: an older
- * one starts a newer day anew in its place. What a build would leave out needs a new number.
+ * one starts a newer day anew in its place. What a build would leave out needs a new number; a list
+ * of its own, as `later-lists.ts` keeps it, does not.
  */
 export const HISTORY_SCHEMA_VERSION = 2;
 export const HISTORY_RETENTION_DAYS = 14;
@@ -135,6 +137,8 @@ export interface HistoryDayRecord {
   readonly boardHours: readonly HistoryBoardHourSample[];
   readonly readAfterwards?: readonly HistoryAfterwardsRecord[];
   readonly talks?: readonly HistoryTalk[];
+  /** What a later build added, kept for it. */
+  readonly laterLists?: LaterLists;
 }
 
 /** Per-agent daily flow summary computed strictly inside covered spans. */

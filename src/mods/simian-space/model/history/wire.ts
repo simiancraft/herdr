@@ -137,6 +137,7 @@ export function stringifyWireRecord(record: HistoryDayRecord): string {
           })),
         }
       : {}),
+    ...Object.fromEntries(record.laterLists ?? []),
   });
 }
 

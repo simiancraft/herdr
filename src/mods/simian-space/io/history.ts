@@ -22,6 +22,7 @@ import { mkdir, readdir, unlink } from 'fs/promises';
 import { appHome, checking, readTextFile } from 'herdr';
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr exposes the bare module.
 import { join } from 'path';
+import { fitLaterLists } from '../model/history/later-lists.ts';
 import {
   type DayReading,
   mergeDayRecords,
@@ -350,8 +351,10 @@ function nextText(
   maxBytes: number,
 ): SavedText & { readonly text: string } {
   if (prior?.kind === 'whole') {
-    const whole = serializeDayRecordBounded(mergeDayRecords(prior.record, delta), Infinity);
-    if (whole.bytes <= maxBytes) return { ...whole, isNewFile: false };
+    const day = mergeDayRecords(prior.record, delta);
+    const whole = serializeDayRecordBounded(day, Infinity);
+    const isFull = whole.bytes > maxBytes || !fitLaterLists(day.laterLists);
+    if (!isFull) return { ...whole, isNewFile: false };
   }
   return { ...serializeDayRecordBounded(delta, maxBytes), isNewFile: true };
 }
