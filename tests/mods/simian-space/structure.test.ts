@@ -918,7 +918,7 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('only the whole window keeps a context, which elsewhere would redraw one part alone', () => {
+  test('no field but that of the whole window keeps a context, which would redraw one part alone', () => {
     const keepsContext =
       /(?:^|[\s#])[\w#]+\??: (?:(?:null|undefined) \| )?(?:Async)?Context(?: \| (?:null|undefined))*(?:;| =)|this\.\w+ (?:\?\?)?= (?:cx|\w+Cx);/;
     const offending = listTsFiles(MOD_ROOT)

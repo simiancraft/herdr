@@ -47,27 +47,32 @@ function open(steps: readonly string[], width: number) {
   const host = hostWindow<RecordedNode>(makeFakeContext());
   const view = new SimianSpace();
   host.call((cx) => view.init({}, cx));
+  const render = () => host.draw(() => view.render());
   const frames = (count: number) => {
     for (let n = 0; n < count; n += 1) {
-      view.render().onSizeChange?.({ width, height: 1080 }, makeFakeContext());
+      render().onSizeChange?.({ width, height: 1080 }, makeFakeContext());
       host.tick(WATCH_MS);
     }
   };
-  frames(4);
+  frames(3);
   for (const id of steps) {
-    const node = findById(view.render(), id);
+    const node = findById(render(), id);
     if (node === null) throw new Error(`no ${id} on this page`);
     host.press('the window', (cx) => node.onClick?.(CLICK, cx));
-    frames(6);
+    frames(3);
   }
-  const ownParts = () => everyNode(view.render()).filter(isPart);
+  const ownParts = () => everyNode(render()).filter(isPart);
   /** What the window itself draws; a part of its own draws without it. */
-  const page = () => [signsOf(view.render()), ...collectTooltips(view.render())].join(' ');
+  const page = () => {
+    const root = render();
+    return [signsOf(root), ...collectTooltips(root)].join(' ');
+  };
   return { host, ownParts, page, close: () => host.call((cx) => view.close(cx)) };
 }
 
 const PAGES: readonly (readonly [string, boolean, readonly string[]])[] = [
   ['the map', true, []],
+  ['the tree', true, ['nav-tree']],
   ['a system', true, ['current-system']],
   ['a planet with records', true, ['current-system', 'zoom-planet-planet-arch']],
   ['a planet whose records are off', false, ['current-system', 'zoom-planet-planet:t1']],
@@ -95,7 +100,12 @@ describe('a press in a part with a view of its own', () => {
           host.asked.clear();
           host.press(part, press.run);
           pressed += 1;
-          if (page() !== before && !host.asked.has('the window')) lost.push(press.name);
+          const askedWindow = host.asked.has('the window');
+          // What the part can show by itself, and what it shows once the window has drawn.
+          const alone = signsOf(part.draw());
+          const after = page();
+          if (!askedWindow && (after !== before || signsOf(part.draw()) !== alone))
+            lost.push(press.name);
         }
         close();
       }

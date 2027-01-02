@@ -24,6 +24,19 @@ export function hostWindow<Node extends object>(base: object) {
   const parts = new Set<OwnPart<Node>>();
   const tasks: { readonly ms: number; readonly run: () => void; done: boolean }[] = [];
   let running: Part | null = null;
+  let isDrawing = false;
+  const mayChange = (): void => {
+    if (isDrawing) throw new Error('not while the host draws');
+  };
+  const drawing = <Value>(part: Part, render: () => Value): Value => {
+    const before = isDrawing;
+    isDrawing = true;
+    try {
+      return during(part, render);
+    } finally {
+      isDrawing = before;
+    }
+  };
   const during = <Value>(part: Part, run: () => Value): Value => {
     const before = running;
     running = part;
@@ -46,12 +59,22 @@ export function hostWindow<Node extends object>(base: object) {
     };
     return {
       ...base,
-      notify: (part?: OwnPart<Node>) => asked.add(part ?? owner()),
+      notify(part?: OwnPart<Node>) {
+        mayChange();
+        asked.add(part ?? owner());
+      },
+      // The body of a task runs on in the view that started it, also after a wait.
+      spawn(run: (cx: unknown) => Promise<void>) {
+        const part = owner();
+        during(part, () => run(contextOf(() => part))).catch(() => {});
+        return { cancel: () => {} };
+      },
       new(ViewClass: NestedViewClass<Node>, props: unknown) {
+        mayChange();
         const view = nestedView(ViewClass, props);
         const part: OwnPart<Node> = {
-          ...view.render(),
-          draw: () => view.render(),
+          ...drawing('the window', () => view.render()),
+          draw: () => drawing(part, () => view.render()),
           release: () => parts.delete(part),
         };
         parts.add(part);
@@ -63,8 +86,11 @@ export function hostWindow<Node extends object>(base: object) {
   return {
     asked,
     parts,
+    /** A render of the window itself. */
+    draw: <Value>(render: () => Value) => drawing('the window', render),
     /** For `init` and `close`. */
-    call: (run: Run) => during('the window', () => run(contextOf(whoRuns))),
+    call: <Value>(run: (cx: unknown) => Value) =>
+      during('the window', () => run(contextOf(whoRuns))),
     /** An event in `part`, with the context that its handler gets. */
     press: (part: Part, run: Run) => during(part, () => run(contextOf(() => part))),
     /** The tasks that wait `ms`, and those that wait for nothing. */
