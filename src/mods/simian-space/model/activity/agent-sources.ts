@@ -50,6 +50,7 @@ interface Draft {
   readonly readTurns: TurnMoment[];
   readonly readKeys: Set<string>;
   lastSeenMs: number | null;
+  isGone: boolean;
   body: ActivityAgentNow | null;
 }
 
@@ -85,6 +86,7 @@ export function* agentSourceSteps(
     const draft = terminalDraft(drafts, timeline.agent);
     draft.segments = timeline.segments;
     draft.lastSeenMs = timeline.lastSeenMs;
+    draft.isGone = timeline.isGone;
     draft.observedTurns = expandObservedTurns(draft.key, timeline.turnEvents);
     yield;
   }
@@ -129,6 +131,7 @@ function newDraft(key: string, identity: AgentLaneIdentity): Draft {
     readTurns: [],
     readKeys: new Set(),
     lastSeenMs: null,
+    isGone: false,
     body: null,
   };
 }
@@ -236,13 +239,15 @@ function mergeTurns(
   return [...observed, ...read].sort((a, b) => a.atMs - b.atMs);
 }
 
-// Recorded agents not in the snapshot were gone by the next span after they were last seen.
+// Recorded agents not in the snapshot were gone by the next span after they were last seen, unless
+// the record says when.
 function lifeEnd(
   draft: Draft,
   spans: readonly HistoryCoverageSpan[],
   nowMs: number,
 ): number | null {
   if (draft.body !== null || draft.lastSeenMs === null) return null;
+  if (draft.isGone) return draft.lastSeenMs;
   return nextSpanStartAfter(spans, draft.lastSeenMs) ?? nowMs;
 }
 

@@ -29,11 +29,13 @@ import {
   type HistoryAfterwardsState,
   type HistoryAfterwardsTurn,
   type HistoryAgentChange,
+  type HistoryAgentKey,
   type HistoryAgentState,
   type HistoryBoardHourSample,
   type HistoryCoverageSpan,
   type HistoryDayRecord,
   type HistoryTalk,
+  isGoneEntry,
   isValidTalkAddress,
 } from './types.ts';
 import { parseWireSpansAndChanges, stringifyWireRecord } from './wire.ts';
@@ -48,6 +50,8 @@ const BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
 const PHASE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
 const OBSERVED_TURN_MATCH_TOLERANCE_MS = 30_000;
 const LEGACY_FULL_FILE_SLACK_BYTES = 512;
+
+const knownAgentKeys = new WeakMap<HistoryAgentKey, string>();
 
 const DAY_KEYS = new Set([
   'version',
@@ -598,32 +602,88 @@ function parseAfterwardsRecord(raw: unknown, tally: Tally): HistoryAfterwardsRec
   });
 }
 
+/** `formatHistoryAgentKey` once per key object; parsed records share one per agent and file. */
+function agentKeyOf(agent: HistoryAgentKey): string {
+  let key = knownAgentKeys.get(agent);
+  if (key === undefined) {
+    key = formatHistoryAgentKey(agent);
+    knownAgentKeys.set(agent, key);
+  }
+  return key;
+}
+
+/**
+ * When each machine was observed. A turn can only have been counted while an agent of its machine
+ * was seen, so the time in which all of them are out of reach is left out. A remote machine also
+ * has to be seen first: after midnight its loss stands in the record of the day before.
+ */
 function collectObservedSpansByMachine(
   spans: readonly HistoryCoverageSpan[],
   changes: readonly HistoryAgentChange[],
 ): Map<string, HistoryCoverageSpan[]> {
-  const byMachine = new Map<string, HistoryCoverageSpan[]>();
-  byMachine.set('', [...spans]);
-
-  const remoteMachines = new Set<string>();
-  for (const c of changes) {
-    if (c.agent.machine !== null) {
-      remoteMachines.add(c.agent.machine);
-    }
+  const changesByMachine = new Map<string, HistoryAgentChange[]>([['', []]]);
+  for (const change of changes) {
+    const machine = change.agent.machine ?? '';
+    const list = changesByMachine.get(machine);
+    if (list === undefined) changesByMachine.set(machine, [change]);
+    else list.push(change);
   }
-  for (const machine of remoteMachines) {
-    const activeSpans: HistoryCoverageSpan[] = [];
-    for (const span of spans) {
-      const hasSighting = changes.some(
-        (c) => c.agent.machine === machine && c.atMs >= span.startMs && c.atMs <= span.endMs,
-      );
-      if (hasSighting) {
-        activeSpans.push(span);
-      }
-    }
-    byMachine.set(machine, activeSpans);
+  const byMachine = new Map<string, HistoryCoverageSpan[]>();
+  for (const [machine, own] of changesByMachine) {
+    let cursor = 0;
+    const observed = spans.flatMap((span) => {
+      while ((own[cursor]?.atMs ?? Infinity) < span.startMs) cursor += 1;
+      const from = cursor;
+      while ((own[cursor]?.atMs ?? Infinity) <= span.endMs) cursor += 1;
+      return observedIn(span, own.slice(from, cursor), machine === '');
+    });
+    byMachine.set(machine, observed);
   }
   return byMachine;
+}
+
+/** The parts of one span in which a machine was observed, from the entries of its agents. */
+function observedIn(
+  span: HistoryCoverageSpan,
+  changes: readonly HistoryAgentChange[],
+  isHere: boolean,
+): HistoryCoverageSpan[] {
+  const seen = new Set<string>();
+  const unknown = new Set<string>();
+  const note = (key: string, state: HistoryAgentState): void => {
+    (state === 'unknown' ? seen : unknown).delete(key);
+    (state === 'unknown' ? unknown : seen).add(key);
+  };
+  const met = new Set<string>();
+  for (const change of changes) {
+    const key = agentKeyOf(change.agent);
+    // An agent that goes on from a state was there when the span began.
+    if (!met.has(key) && change.from !== null && !isGoneEntry(change)) note(key, change.from);
+    met.add(key);
+  }
+  let isAnswering = isHere || seen.size > 0;
+  const isObserved = (): boolean => seen.size > 0 || (isAnswering && unknown.size === 0);
+
+  const out: HistoryCoverageSpan[] = [];
+  let sinceMs = isObserved() ? span.startMs : null;
+  for (const change of changes) {
+    const key = agentKeyOf(change.agent);
+    if (isGoneEntry(change)) {
+      seen.delete(key);
+      unknown.delete(key);
+      isAnswering = true;
+    } else {
+      note(key, change.to);
+      isAnswering ||= seen.size > 0;
+    }
+    if (isObserved()) sinceMs ??= change.atMs;
+    else if (sinceMs !== null) {
+      out.push({ startMs: sinceMs, endMs: change.atMs });
+      sinceMs = null;
+    }
+  }
+  if (sinceMs !== null) out.push({ startMs: sinceMs, endMs: span.endMs });
+  return out;
 }
 
 function collectObservedTurnTimesByTerminal(
@@ -632,7 +692,7 @@ function collectObservedTurnTimesByTerminal(
 ): Map<string, number[]> {
   const byAgentKey = new Map<string, HistoryAgentChange[]>();
   for (const c of changes) {
-    const key = formatHistoryAgentKey(c.agent);
+    const key = agentKeyOf(c.agent);
     const list = byAgentKey.get(key);
     if (list !== undefined) list.push(c);
     else byAgentKey.set(key, [c]);

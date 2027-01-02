@@ -69,6 +69,7 @@ const RANGE_WORDS: Record<ActivityRange, string> = {
 
 const UNOBSERVED_WORDS: Record<ActivityUnobservedReason, string> = {
   'not-recording': 'Not observed: Simian Space was not open',
+  gone: 'Not there',
   'not-seen': 'Not there, or not reported',
   'state-unknown': 'Not observed: Herdr did not report a state',
 };

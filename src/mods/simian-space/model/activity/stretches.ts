@@ -5,7 +5,7 @@
  */
 
 import type { AgentTimeline } from '../history/aggregate.ts';
-import type { HistoryAgentState, HistoryCoverageSpan } from '../history/types.ts';
+import type { HistoryCoverageSpan } from '../history/types.ts';
 import type { ActivityUnobservedReason, AgentStretch } from './types.ts';
 
 interface LaneStretches {
@@ -41,7 +41,7 @@ export function buildStretches(
     if (start > cursor) fillGap(out, spans, spanCursor, cursor, start);
     const stretch = stretchFor(segment.state, start, end);
     pushStretch(out, stretch);
-    seenMs += end - start;
+    if (segment.state !== 'gone') seenMs += end - start;
     if (stretch.state !== 'unobserved') observedMs += end - start;
     if (stretch.state === 'working') workingMs += end - start;
     cursor = end;
@@ -50,7 +50,11 @@ export function buildStretches(
   return { stretches: out, observedMs, seenMs, workingMs };
 }
 
-function stretchFor(state: HistoryAgentState, fromMs: number, toMs: number): AgentStretch {
+function stretchFor(
+  state: AgentTimeline['segments'][number]['state'],
+  fromMs: number,
+  toMs: number,
+): AgentStretch {
   switch (state) {
     case 'working':
       return { state: 'working', status: state, fromMs, toMs };
@@ -62,6 +66,8 @@ function stretchFor(state: HistoryAgentState, fromMs: number, toMs: number): Age
       return { state: 'idle', status: state, fromMs, toMs };
     case 'unknown':
       return unobserved('state-unknown', fromMs, toMs);
+    case 'gone':
+      return unobserved('gone', fromMs, toMs);
   }
 }
 
@@ -69,7 +75,7 @@ function unobserved(reason: ActivityUnobservedReason, fromMs: number, toMs: numb
   return { state: 'unobserved', reason, fromMs, toMs };
 }
 
-// Inside a coverage span the agent was not there; outside one nothing was recorded.
+// Inside a coverage span the agent was not there or not reported; outside one nothing was recorded.
 function fillGap(
   out: AgentStretch[],
   spans: readonly HistoryCoverageSpan[],

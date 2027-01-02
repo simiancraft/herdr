@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { repositoriesArgument } from '../../../../src/mods/simian-space/io/session-records/repository-digests.ts';
+import { mergeDayRecords } from '../../../../src/mods/simian-space/model/history/record.ts';
 import { createInitialNavState } from '../../../../src/mods/simian-space/model/nav/state.ts';
 import {
   herdrMock,
@@ -8,6 +9,7 @@ import {
   makeFakeContext,
   resetHerdrMock,
 } from '../kit-standin.ts';
+import { makeSnapshot } from '../model/select/fixtures.ts';
 import { until } from '../settle.ts';
 
 await installKitStandin();
@@ -198,6 +200,204 @@ describe('LiveData coordinator', () => {
     expect(observed).toHaveLength(2);
     expect(changes().at(-1)).toMatchObject({ from: 'working', to: 'done' });
     live.close(cx);
+  });
+
+  test('goes on recording while the window is hidden, and does nothing else then', () => {
+    const clock0 = new Date(2026, 5, 15, 10).getTime();
+    let clock = clock0;
+    const now = spyOn(Date, 'now').mockImplementation(() => clock);
+    const host = { visible: true, status: 'working', runs: 0, notified: 0 };
+    Object.assign(herdrMock, {
+      window: () => ({ visible: host.visible }),
+      machines: () => [{ name: null, layout: 'ready' }],
+      terminals: () => [
+        { address: 't1', state: 'live', status: host.status, created_ms: clock0 - 60_000, turn: 3 },
+        { address: 't2', state: 'live', status: 'idle', created_ms: clock0 - 50_000, turn: 8 },
+      ],
+      exec: () => {
+        host.runs += 1;
+        return new Promise(() => {});
+      },
+      // The record stays in memory, where the test reads it.
+      writeTextFile: () => new Promise(() => {}),
+    });
+    const live = new LiveData({ isDemoMode: () => false, onSyncBoardUrl: () => {} });
+    const nav = createInitialNavState({
+      demo: false,
+      initialTab: null,
+      initialSettingsSection: null,
+      initialScale: null,
+    });
+    const cx = { ...makeFakeContext(), notify: () => (host.notified += 1) } as never;
+    const ticks = (count: number) => {
+      for (let i = 0; i < count; i += 1) {
+        clock += 15_000;
+        live.tick(nav, cx);
+      }
+    };
+    const record = () => {
+      const days = live.unsavedHistory().reduce(mergeDayRecords);
+      return {
+        seconds: days.spans.map((span) => (span.endMs - span.startMs) / 1000),
+        changes: days.changes.map(
+          ({ agent, atMs, from, to }) =>
+            `${agent.terminal} ${from ?? 'new'} ${to} at ${(atMs - clock0) / 1000}`,
+        ),
+      };
+    };
+    try {
+      live.start(nav, cx);
+      live.current(false);
+      ticks(4);
+      const shown = { ...host };
+      host.visible = false;
+      ticks(20);
+      // Nothing is drawn, so only Herdr itself knows of this.
+      host.status = 'done';
+      ticks(20);
+      const changes = ['t1 new working at 15', 't2 new idle at 15', 't1 working done at 375'];
+      expect(record()).toEqual({ seconds: [43 * 15], changes });
+      expect(host).toMatchObject({ runs: shown.runs, notified: shown.notified });
+
+      // Back again: the time is one piece, and nobody is seen for the first time once more.
+      host.visible = true;
+      ticks(4);
+      expect(record()).toEqual({ seconds: [47 * 15], changes });
+      expect(host.notified).toBeGreaterThan(shown.notified);
+
+      // The computer slept for two hours: a clock that jumps is not time that was watched.
+      host.visible = false;
+      ticks(1);
+      clock += 2 * 3_600_000;
+      ticks(3);
+      expect(record().seconds).toEqual([48 * 15, 2 * 15]);
+
+      // Demo is never recorded.
+      clock += 15_000;
+      live.tick({ ...nav, demoMode: true }, cx);
+      expect(record().seconds).toEqual([48 * 15, 2 * 15]);
+    } finally {
+      live.close(cx);
+      now.mockRestore();
+    }
+  });
+
+  test('a window that opens hidden waits for its machines, and reads no board into the hour', () => {
+    const hour = new Date(2026, 5, 15, 10).getTime();
+    const now = spyOn(Date, 'now').mockImplementation(() => hour + 60_000);
+    const host = { layout: 'loading', visible: false };
+    Object.assign(herdrMock, {
+      window: () => ({ visible: host.visible }),
+      machines: () => [
+        { name: null, layout: 'ready' },
+        { name: 'desk', layout: host.layout },
+      ],
+      terminals: () => [{ address: 't1', state: 'live', status: 'done', created_ms: 1, turn: 3 }],
+      writeTextFile: () => new Promise(() => {}),
+    });
+    const live = new LiveData({ isDemoMode: () => false, onSyncBoardUrl: () => {} });
+    const nav = createInitialNavState({
+      demo: false,
+      initialTab: null,
+      initialSettingsSection: null,
+      initialScale: null,
+    });
+    const cx = makeFakeContext() as never;
+    // What was read of the boards before the window was hidden.
+    const factories = makeSnapshot().factories.map((factory) => ({
+      ...factory,
+      refreshedAtMs: hour - 1,
+      summary: { open: 1, phases: { Work: 1 } },
+    }));
+    Object.assign(Reflect.get(live, 'liveFactories'), { factories, refresh: () => {} });
+    try {
+      live.start(nav, cx);
+      live.tick(nav, cx);
+      expect(live.unsavedHistory()).toEqual([]);
+      host.layout = 'ready';
+      live.tick(nav, cx);
+      expect(live.unsavedHistory()).toHaveLength(1);
+      expect(live.unsavedHistory()[0]?.boardHours).toEqual([]);
+      // Shown again, the old counts are still those of the hour before.
+      host.visible = true;
+      live.tick(nav, cx);
+      expect(live.unsavedHistory().flatMap((day) => day.boardHours)).toEqual([]);
+      for (const factory of factories) factory.refreshedAtMs = hour;
+      live.tick(nav, cx);
+      expect(live.unsavedHistory().flatMap((day) => day.boardHours).length).toBeGreaterThan(0);
+    } finally {
+      live.close(cx);
+      now.mockRestore();
+    }
+  });
+
+  test('a machine that loads again does not stop the record of the others', () => {
+    const clock0 = new Date(2026, 5, 15, 10).getTime();
+    let clock = clock0;
+    const now = spyOn(Date, 'now').mockImplementation(() => clock);
+    const host = { visible: true, desk: 'ready', near: 'working' };
+    const row = (address: string, status: string) => ({
+      address,
+      state: 'live',
+      status,
+      created_ms: 1,
+      turn: 3,
+    });
+    Object.assign(herdrMock, {
+      window: () => ({ visible: host.visible }),
+      machines: () => [
+        { name: null, layout: 'ready' },
+        { name: 'desk', layout: host.desk },
+      ],
+      terminals: () => [
+        row('t1', host.near),
+        ...(host.desk === 'ready' ? [row('desk/t2', 'blocked')] : []),
+      ],
+      writeTextFile: () => new Promise(() => {}),
+    });
+    const live = new LiveData({ isDemoMode: () => false, onSyncBoardUrl: () => {} });
+    const nav = createInitialNavState({
+      demo: false,
+      initialTab: null,
+      initialSettingsSection: null,
+      initialScale: null,
+    });
+    const cx = makeFakeContext() as never;
+    const ticks = (count: number) => {
+      for (let i = 0; i < count; i += 1) {
+        clock += 15_000;
+        live.tick(nav, cx);
+      }
+    };
+    try {
+      live.start(nav, cx);
+      ticks(2);
+      host.visible = false;
+      ticks(2);
+      host.desk = 'loading';
+      ticks(10);
+      host.near = 'done';
+      ticks(10);
+      host.desk = 'ready';
+      ticks(2);
+      const day = live.unsavedHistory().reduce(mergeDayRecords);
+      expect(day.spans.map(({ startMs, endMs }) => (endMs - startMs) / 15_000)).toEqual([25]);
+      expect(
+        day.changes.map(
+          ({ agent, atMs, from, to }) =>
+            `${agent.terminal} ${from ?? 'new'} ${to} at ${(atMs - clock0) / 15_000}`,
+        ),
+      ).toEqual([
+        't2 new blocked at 1',
+        't1 new working at 1',
+        't2 blocked unknown at 5',
+        't1 working done at 15',
+        't2 new blocked at 25',
+      ]);
+    } finally {
+      live.close(cx);
+      now.mockRestore();
+    }
   });
 
   test('coordinates start, current, tick, watch, leaveDemo, and close through one surface', () => {

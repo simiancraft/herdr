@@ -25,6 +25,7 @@ import { join } from 'path';
 import {
   type DayReading,
   mergeDayRecords,
+  parseDayJsonText,
   readDayText,
   serializeDayRecordBounded,
 } from '../model/history/record.ts';
@@ -67,6 +68,8 @@ export type SaveHistoryResult =
       readonly saved: true;
       readonly bytes: number;
       readonly trimmed: boolean;
+      /** Nothing that was there before is in the file it went into. */
+      readonly isNewFile: boolean;
       readonly attempts: number;
     }
   | {
@@ -167,8 +170,9 @@ export async function mergeAndSaveHistoryDay(
     return { saved: false, reason: 'io-error' };
   }
 
+  const entries = onlyReadable(delta);
   for (let attempt = 1; attempt <= MAX_CAS_ATTEMPTS; attempt += 1) {
-    const outcome = await saveOnce(delta, deps);
+    const outcome = await saveOnce(entries, deps);
     if (outcome === 'io-error') return { saved: false, reason: 'io-error' };
     if (outcome !== 'changed') return { saved: true, ...outcome, attempts: attempt };
   }
@@ -178,6 +182,7 @@ export async function mergeAndSaveHistoryDay(
 interface SavedText {
   readonly bytes: number;
   readonly trimmed: boolean;
+  readonly isNewFile: boolean;
 }
 
 /**
@@ -302,7 +307,7 @@ async function saveOnce(
     if (reading?.kind === 'foreign') continue;
     const next = nextText(reading, delta, deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY);
     let kept = parts;
-    if (prior !== null && !next.holdsPrior) {
+    if (prior !== null && next.isNewFile) {
       const part = `${date}.part-${fingerprint(prior)}.json`;
       if (!parts.includes(part)) {
         if (parts.length >= HISTORY_MAX_PARTS_PER_DAY) continue;
@@ -324,9 +329,18 @@ async function saveOnce(
       }
     }
     publishDaySaved(next.text, date, beside, deps?.maxBytes);
-    return { bytes: next.bytes, trimmed: next.trimmed };
+    return { bytes: next.bytes, trimmed: next.trimmed, isNewFile: next.isNewFile };
   }
   return 'io-error';
+}
+
+/**
+ * What is left of `delta` when it is read back. One value that the reader refuses would make the
+ * file look like another build's, and nothing more of the day could be written into it.
+ */
+function onlyReadable(delta: HistoryDayRecord): HistoryDayRecord {
+  const { text } = serializeDayRecordBounded(delta, Infinity);
+  return parseDayJsonText(text, delta.date, Infinity) ?? delta;
 }
 
 /** The day's file with `delta` in it, or a new one when the prior is damaged or full. */
@@ -334,12 +348,12 @@ function nextText(
   prior: DayReading | null,
   delta: HistoryDayRecord,
   maxBytes: number,
-): SavedText & { readonly text: string; readonly holdsPrior: boolean } {
+): SavedText & { readonly text: string } {
   if (prior?.kind === 'whole') {
     const whole = serializeDayRecordBounded(mergeDayRecords(prior.record, delta), Infinity);
-    if (whole.bytes <= maxBytes) return { ...whole, holdsPrior: true };
+    if (whole.bytes <= maxBytes) return { ...whole, isNewFile: false };
   }
-  return { ...serializeDayRecordBounded(delta, maxBytes), holdsPrior: false };
+  return { ...serializeDayRecordBounded(delta, maxBytes), isNewFile: true };
 }
 
 /** What the other files of a day hold, for those who are told about a save. */

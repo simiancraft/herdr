@@ -177,12 +177,16 @@ export class LiveData {
     const visible = isWindowVisible();
     this.agentAway.noteVisibility(visible, this.snapshots.nowMs);
     this.lastVisit.observe(visible && !nav.demoMode, this.snapshots.nowMs, cx);
-    if (!visible) return;
+    if (!visible) {
+      if (!nav.demoMode) this.recordUnseen(cx);
+      return;
+    }
     const tickHost = loaderHost(cx);
     this.liveFactories.refresh(tickHost);
     if (!nav.demoMode) {
-      this.record(this.snapshots.cachedLiveInput, this.snapshots.nowMs, cx);
+      // Not the last drawing's: there was none while the window was hidden.
       const input = readHerdrInput();
+      this.record(input, this.snapshots.nowMs, cx);
       this.agentUsage.maybePoll(input, tickHost);
       this.agentAway.maybePoll(input, tickHost);
     }
@@ -217,14 +221,19 @@ export class LiveData {
   // The clock's first tick comes 15 s after the opening; a short visit would leave nothing.
   private recordFirst(cx: Context): void {
     const input = readHerdrInput();
-    const { machines } = input;
-    if (machines.length === 0 || machines.some((machine) => machine.layout === 'loading')) return;
+    if (!isAnswered(input)) return;
     this.record(input, Date.now(), cx);
   }
 
-  private record(input: LiveInput | null, nowMs: number, cx: Context): void {
+  /** The agents go on while nobody looks, and so does their record. */
+  private recordUnseen(cx: Context): void {
+    const input = readHerdrInput();
+    if (this.isRecording || isAnswered(input)) this.record(input, this.snapshots.nowMs, cx);
+  }
+
+  private record(input: LiveInput, nowMs: number, cx: Context): void {
     this.isRecording = true;
-    if (input !== null) this.onObserved?.(nowMs);
+    this.onObserved?.(nowMs);
     this.history.tick(input, this.liveFactories.factories ?? [], nowMs, cx);
   }
 
@@ -434,4 +443,9 @@ export class LiveData {
     this.agentUsage.retrySave(loaderHost(cx));
     cx.notify();
   }
+}
+
+/** Before every machine has answered, its agents only look gone. */
+function isAnswered({ machines }: LiveInput): boolean {
+  return machines.length > 0 && machines.every((machine) => machine.layout !== 'loading');
 }

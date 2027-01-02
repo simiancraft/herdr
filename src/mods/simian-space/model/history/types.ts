@@ -62,6 +62,19 @@ export interface HistoryAgentChange {
   readonly turn: number | null;
 }
 
+/**
+ * The entry for an agent that was gone at a look. It uses what every build of this version can read:
+ * from unknown to unknown, without a turn. An older build shows the time after it as not observed.
+ */
+export function goneEntry(agent: HistoryAgentKey, atMs: number): HistoryAgentChange {
+  return { atMs, agent, from: 'unknown', to: 'unknown', turn: null };
+}
+
+/** No state that Herdr reports is recorded like this: an entry needs a new state or a new turn. */
+export function isGoneEntry({ from, to, turn }: HistoryAgentChange): boolean {
+  return from === 'unknown' && to === 'unknown' && turn === null;
+}
+
 /** One hourly snapshot of card counts per phase for a single opaque board key. */
 export interface HistoryBoardHourSample {
   readonly boardKey: string;

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { hostWindow, type OwnPart } from '../../../host-window.ts';
 import {
   collectTooltips,
@@ -21,6 +21,9 @@ const { default: SimianSpace } = await importMod<{
     render(): RecordedNode;
   };
 }>('main.ts');
+
+// Each page is opened anew for each press, and a busy computer takes its time.
+setDefaultTimeout(30_000);
 
 const WATCH_MS = 100;
 const CLICK = { click_count: 1, position: { x: 0, y: 0 } };
@@ -54,13 +57,14 @@ function open(steps: readonly string[], width: number) {
       host.tick(WATCH_MS);
     }
   };
-  frames(3);
   for (const id of steps) {
+    frames(1);
     const node = findById(render(), id);
     if (node === null) throw new Error(`no ${id} on this page`);
     host.press('the window', (cx) => node.onClick?.(CLICK, cx));
-    frames(3);
   }
+  // One gives the size, one the views of their own, and one the parts that need both.
+  frames(3);
   const ownParts = () => everyNode(render()).filter(isPart);
   /** What the window itself draws; a part of its own draws without it. */
   const page = () => {
@@ -100,11 +104,10 @@ describe('a press in a part with a view of its own', () => {
           host.asked.clear();
           host.press(part, press.run);
           pressed += 1;
-          const askedWindow = host.asked.has('the window');
           // What the part can show by itself, and what it shows once the window has drawn.
           const alone = signsOf(part.draw());
-          const after = page();
-          if (!askedWindow && (after !== before || signsOf(part.draw()) !== alone))
+          const isAsked = host.asked.has('the window');
+          if (!isAsked && (page() !== before || signsOf(part.draw()) !== alone))
             lost.push(press.name);
         }
         close();

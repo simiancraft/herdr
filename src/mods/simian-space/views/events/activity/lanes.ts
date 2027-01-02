@@ -127,7 +127,7 @@ function stretchTone(stretch: AgentStretch): LaneStretchTone {
     case 'idle':
       return 'thin';
     case 'unobserved':
-      return stretch.reason === 'not-seen' ? 'absent' : 'hatched';
+      return stretch.reason === 'gone' || stretch.reason === 'not-seen' ? 'absent' : 'hatched';
   }
 }
 
