@@ -71734,6 +71734,10 @@ def extract_block_first_ts(complete_part):
                 pass
     return None
 
+def context_or_none(tokens):
+    """No answer is written from nothing: with no count of what was read, or 0, it is not known."""
+    return tokens or None
+
 def claude_answer(obj):
     """One Claude Code line's share of an answer: (requestId or None, numbers), or None."""
     msg = obj.get("message")
@@ -71752,7 +71756,7 @@ def claude_answer(obj):
     return (rid.strip() if isinstance(rid, str) and rid.strip() else None), {
         "ts_ms": ts_ms,
         "when": ts_ms,
-        "ctx_tok": (in_v or 0) + (cc_v or 0) + (cr_v or 0),
+        "ctx_tok": context_or_none((in_v or 0) + (cc_v or 0) + (cr_v or 0)),
         "out_tok": nonneg_int(usage.get("output_tokens")),
         "new_in": (in_v or 0) + (cc_v or 0) if (in_v is not None or cc_v is not None) else None,
         "cached_in": cr_v,
@@ -71763,11 +71767,9 @@ def claude_answer(obj):
 def merge_claude_answer(prev, cur):
     # One answer is written in several lines while it grows: its tokens are complete at the last.
     prev["ts_ms"] = prev["when"] = max(prev["ts_ms"], cur["ts_ms"])
-    if cur["ctx_tok"] >= prev["ctx_tok"]:
-        prev["ctx_tok"] = cur["ctx_tok"]
     if cur["out_tok"] > prev["out_tok"]:
         prev["out_tok"] = cur["out_tok"]
-    for part in ("new_in", "cached_in"):
+    for part in ("ctx_tok", "new_in", "cached_in"):
         if cur[part] is not None and (prev[part] is None or cur[part] >= prev[part]):
             prev[part] = cur[part]
     prev["sidechain"] = prev["sidechain"] or cur["sidechain"]
@@ -71807,7 +71809,7 @@ def codex_answer(obj, payload, sidechain):
     return cum_tot, {
         "ts_ms": ts_ms,
         "when": ts_ms,
-        "ctx_tok": ctx_tok,
+        "ctx_tok": context_or_none(ctx_tok),
         "out_tok": out_tok,
         "new_in": new_in,
         "cached_in": cached_v,
@@ -71820,7 +71822,8 @@ def merge_codex_answer(prev, cur):
     prev["when"] = min(prev["when"], cur["when"])
     if cur["ts_ms"] >= prev["ts_ms"]:
         prev["ts_ms"] = cur["ts_ms"]
-        prev["ctx_tok"] = cur["ctx_tok"]
+        if cur["ctx_tok"] is not None:
+            prev["ctx_tok"] = cur["ctx_tok"]
         prev["out_tok"] = max(prev["out_tok"], cur["out_tok"])
         for part in ("new_in", "cached_in"):
             if cur[part] is not None:
@@ -72217,7 +72220,7 @@ def piece(answers, tools, resets):
             sums[part + 1] += a["new_in"] or 0
             sums[part + 2] += a["cached_in"] or 0
         sums[8] += 1 if a["new_in"] is None and a["cached_in"] is None else 0
-        if not a["sidechain"]:
+        if not a["sidechain"] and a["ctx_tok"] is not None:
             points.append((ms, a["ctx_tok"]))
     for ms, _, sidechain in tools:
         sums = bucket(ms)
@@ -73669,7 +73672,8 @@ def emit(pid, items, talks, covered):
     if not items and not talks and covered:
         return
     latest_s = str(max(it["ts_ms"] for it in items)) if items else "-"
-    mains = [it for it in items if not it["sidechain"]]
+    # An answer that does not say what it read leaves the context at the last one that does.
+    mains = [it for it in items if not it["sidechain"] and it["ctx_tok"] is not None]
     if mains:
         newest = mains[-1]
         for it in mains:
@@ -77199,7 +77203,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "36ebf88274a81ce5" : "source";
+var BUILD_MARK = true ? "f6f7e7055bc3a764" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

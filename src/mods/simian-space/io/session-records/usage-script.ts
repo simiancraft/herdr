@@ -224,7 +224,8 @@ def emit(pid, items, talks, covered):
     if not items and not talks and covered:
         return
     latest_s = str(max(it["ts_ms"] for it in items)) if items else "-"
-    mains = [it for it in items if not it["sidechain"]]
+    # An answer that does not say what it read leaves the context at the last one that does.
+    mains = [it for it in items if not it["sidechain"] and it["ctx_tok"] is not None]
     if mains:
         newest = mains[-1]
         for it in mains:

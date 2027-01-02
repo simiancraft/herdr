@@ -357,7 +357,7 @@ def piece(answers, tools, resets):
             sums[part + 1] += a["new_in"] or 0
             sums[part + 2] += a["cached_in"] or 0
         sums[8] += 1 if a["new_in"] is None and a["cached_in"] is None else 0
-        if not a["sidechain"]:
+        if not a["sidechain"] and a["ctx_tok"] is not None:
             points.append((ms, a["ctx_tok"]))
     for ms, _, sidechain in tools:
         sums = bucket(ms)

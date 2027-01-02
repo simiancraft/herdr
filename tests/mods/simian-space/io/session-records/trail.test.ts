@@ -42,7 +42,11 @@ import {
   TRAIL_MAX_RESETS,
   trailContext,
 } from '../../../../../src/mods/simian-space/model/session/trail.ts';
-import { tokenHours } from '../../../../../src/mods/simian-space/model/system/trail-series.ts';
+import {
+  contextPoints,
+  tokenHours,
+  whyNoContext,
+} from '../../../../../src/mods/simian-space/model/system/trail-series.ts';
 import type { LiveInput, RawTerminal } from '../../../../../src/mods/simian-space/model/types.ts';
 
 const MINUTE = 60_000;
@@ -918,6 +922,77 @@ function rig(terminals: RawTerminal[]) {
   };
   return { m, poller, state, calls, tick, settle, notified: () => notified, looks: () => looks };
 }
+
+describe('the context of an answer that does not say what it read', () => {
+  /** What the chart and the card take from one record: both scripts read the same file. */
+  const contextOf = (m: ReturnType<typeof machine>, pid: number) => {
+    const { trail } = read(m, pid, NOW);
+    const live = parseAgentUsageStdout(m.usage(pid, NOW)).get(pid);
+    return { chart: Array.from(trail.context.used), card: live?.contextUsed, trail };
+  };
+  const at = (minutes: number) => NOW - minutes * MINUTE;
+  const spoken = (minutes: number, id: string, cached: number) =>
+    claudeAnswer(at(minutes), { id, input: 10, cached });
+  /** One Codex count, with only the fields its line has. */
+  const count = (minutes: number, total: number, last: object) =>
+    line({
+      timestamp: iso(at(minutes)),
+      type: 'event_msg',
+      payload: {
+        type: 'token_count',
+        info: { total_token_usage: { total_tokens: total }, last_token_usage: last },
+      },
+    });
+
+  test.each([
+    ['holds only what it wrote', (id: string) => silentAnswer(at(2), id, 500)],
+    // No answer is written from nothing, so this 0 is no reading either.
+    ['says 0', (id: string) => claudeAnswer(at(2), { id, input: 0, cached: 0, out: 0 })],
+  ])('has no point where it %s, and the card keeps the last reading', (_, silent) => {
+    const m = machine();
+    m.claude(100, [spoken(9, 'a', 1000), spoken(6, 'b', 2000), silent('c')]);
+    expect(contextOf(m, 100)).toMatchObject({ chart: [1010, 2010], card: 2010 });
+    // A later answer that says it goes on from there.
+    m.claude(100, [spoken(9, 'a', 1000), silent('c'), spoken(1, 'd', 3000)]);
+    expect(contextOf(m, 100)).toMatchObject({ chart: [1010, 3010], card: 3010 });
+  });
+
+  test('is not known at all where no answer of the record says it', () => {
+    const m = machine();
+    m.claude(
+      100,
+      [20, 9, 2].map((minutes) => silentAnswer(at(minutes), `a${minutes}`, 500)),
+    );
+    const { chart, card, trail } = contextOf(m, 100);
+    expect([chart, card]).toEqual([[], null]);
+    expect(contextPoints(trail, 200_000, NOW - HOUR, NOW)).toEqual([]);
+    expect(whyNoContext(trail, NOW)).toBe('not-reported');
+    expect(sumOf(trail, 'written')).toBe(1500);
+  });
+
+  test('comes from the one line of an answer that says it', () => {
+    const m = machine();
+    m.claude(100, [spoken(5, 'a', 1000), silentAnswer(at(5) + 1, 'a', 700)]);
+    expect(contextOf(m, 100)).toMatchObject({ chart: [1010], card: 1010 });
+    m.claude(100, [silentAnswer(at(5), 'a', 700), spoken(4, 'a', 1000)]);
+    expect(contextOf(m, 100)).toMatchObject({ chart: [1010], card: 1010 });
+  });
+
+  test('of Codex: known by its total, else left out', () => {
+    const m = machine();
+    const first = count(9, 110, { input_tokens: 100, output_tokens: 10, total_tokens: 110 });
+    const silent = { output_tokens: 20 };
+    m.codex(200, 'own', [codexMeta(NOW - HOUR), first, count(5, 130, silent)]);
+    expect(contextOf(m, 200)).toMatchObject({ chart: [100], card: 100 });
+    // The total of the answer says what was read, though no field of its own does.
+    const byTotal = count(5, 430, { ...silent, total_tokens: 320 });
+    m.codex(300, 'total', [codexMeta(NOW - HOUR), first, byTotal]);
+    expect(contextOf(m, 300)).toMatchObject({ chart: [100, 300], card: 300 });
+    // The same count sent again with less in it takes nothing away.
+    m.codex(400, 'again', [codexMeta(NOW - HOUR), first, count(5, 110, silent)]);
+    expect(contextOf(m, 400)).toMatchObject({ chart: [100], card: 100 });
+  });
+});
 
 describe('reading only what a view asks for', () => {
   test('starts nothing while off, unasked, or hidden, and reads each agent every five minutes', async () => {
