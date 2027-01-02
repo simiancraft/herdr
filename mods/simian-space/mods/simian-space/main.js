@@ -11860,6 +11860,150 @@ function areaChart(t) {
   });
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-art-row.ts
+function buildNeutralArtRowSkin(t) {
+  const { colors: c, space: s, fontSize, lineHeight, density, radius: radius2, stroke } = t;
+  const focused = { focusRing: neutralFocusRing(t, { inset: s.s0, radius: radius2.none }) };
+  const column = { position: "relative", minWidth: s.s0, justifyContent: "center" };
+  const target = {
+    base: {
+      ...column,
+      radius: radius2.xs,
+      cursor: "pointer",
+      hover: { bg: c.hover },
+      active: { bg: c.press }
+    },
+    states: { focused }
+  };
+  const line = {
+    width: "full",
+    minWidth: s.s0,
+    truncate: "end",
+    textColor: c.soft,
+    textSize: fontSize.xs,
+    lineHeight: lineHeight.sm
+  };
+  const art = {
+    base: {
+      position: "absolute",
+      alignItems: "center",
+      justifyContent: "center",
+      flexShrink: s.s0
+    },
+    variants: { fill: { overflowHidden: true } }
+  };
+  const readout2 = {
+    fontFamily: READOUT_FONT,
+    textSize: fontSize.xs,
+    lineHeight: lineHeight.sm
+  };
+  return {
+    root: {
+      base: {
+        width: "full",
+        flexShrink: s.s0,
+        overflowHidden: true,
+        bg: c.plate,
+        borderWidth: stroke.hairline,
+        borderColor: c.rule,
+        hover: { borderColor: c.borderStrong }
+      }
+    },
+    row: {
+      base: {
+        position: "relative",
+        width: "full",
+        minHeight: density.regular.rowH + s.s6,
+        alignItems: "stretch"
+      }
+    },
+    edge: { base: { position: "absolute" } },
+    start: target,
+    end: target,
+    lines: target,
+    place: { base: column, variants: { middle: { padding: { y: s.s5 } } } },
+    art,
+    artTarget: { ...art, base: { ...art.base, cursor: "pointer" } },
+    ring: {
+      base: {
+        radius: radius2.pill,
+        borderWidth: stroke.hairline,
+        borderStyle: "dashed",
+        borderColor: c.soft
+      }
+    },
+    title: {
+      base: {
+        minWidth: s.s0,
+        truncate: "end",
+        margin: { right: s.s6 },
+        textColor: c.foreground,
+        textSize: fontSize.md,
+        lineHeight: lineHeight.md
+      },
+      variants: { quiet: { textColor: c.soft } }
+    },
+    line: {
+      base: line,
+      variants: { body: { textSize: fontSize.sm } }
+    },
+    lane: {
+      base: { position: "relative", flexShrink: s.s0, overflowHidden: true }
+    },
+    facts: { base: { minWidth: s.s0, gap: s.s12, margin: { top: s.s4 }, overflowHidden: true } },
+    fact: { base: { ...readout2, gap: s.s4, textColor: c.soft, flexShrink: s.s0 } },
+    when: {
+      base: {
+        flexShrink: s.s0,
+        alignItems: "end",
+        justifyContent: "center",
+        padding: { right: s.s12 }
+      }
+    },
+    time: { base: { ...readout2, textColor: c.foreground } },
+    note: { base: { ...readout2, textColor: c.soft } },
+    toggle: {
+      base: {
+        ...readout2,
+        alignItems: "center",
+        gap: s.s2,
+        radius: radius2.xs,
+        textColor: c.accent,
+        glyph: { size: density.compact.indicator, color: c.accent },
+        cursor: "pointer",
+        hover: { bg: c.hover },
+        active: { bg: c.press }
+      },
+      states: { focused }
+    },
+    detail: {
+      base: {
+        width: "full",
+        padding: { right: s.s12, top: s.s6, bottom: s.s8 },
+        borderWidth: { top: stroke.hairline },
+        borderColor: c.rule,
+        textColor: c.soft,
+        textSize: fontSize.sm,
+        lineHeight: lineHeight.sm
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/art-row.ts
+function artRow(t) {
+  const { square, title: title2 } = surfacePaint(t);
+  return paintParts(buildNeutralArtRowSkin(t), {
+    root: square,
+    start: square,
+    end: square,
+    lines: square,
+    toggle: square,
+    title: { fontFamily: title2.fontFamily },
+    line: { fontFamily: title2.fontFamily }
+  });
+}
+
 // src/lib/simian-herdr-ui/skins/neutral-option-row.ts
 function neutralOptionRow(t) {
   const selectedEdge = {
@@ -22086,6 +22230,7 @@ var SIMIAN_SPACE_SKIN = defineSkin({
     "scroll-area": scrollArea,
     card,
     "list-item": listItem,
+    "art-row": artRow,
     resizable,
     carousel,
     timeline,
@@ -29746,6 +29891,7 @@ var NEUTRAL_SKIN = defineSkin({
     tooltip: buildNeutralTooltipSkin,
     card: buildNeutralCardSkin,
     "list-item": buildNeutralListItemSkin,
+    "art-row": buildNeutralArtRowSkin,
     resizable: buildNeutralResizableSkin,
     carousel: buildNeutralCarouselSkin,
     timeline: buildNeutralTimelineSkin,
@@ -77236,7 +77382,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "1c000927b4573f36" : "source";
+var BUILD_MARK = true ? "d28e5d49bfca2bae" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

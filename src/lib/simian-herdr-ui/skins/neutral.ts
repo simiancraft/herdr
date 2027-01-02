@@ -13,6 +13,7 @@ import {
 } from './contract.ts';
 import { buildNeutralAlertSkin } from './neutral-alert.ts';
 import { buildNeutralAlertDialogSkin } from './neutral-alert-dialog.ts';
+import { buildNeutralArtRowSkin } from './neutral-art-row.ts';
 import { buildNeutralAutocompleteSkin } from './neutral-autocomplete.ts';
 import { buildNeutralAvatarSkin } from './neutral-avatar.ts';
 import { buildNeutralBadgeSkin } from './neutral-badge.ts';
@@ -129,6 +130,7 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     tooltip: buildNeutralTooltipSkin,
     card: buildNeutralCardSkin,
     'list-item': buildNeutralListItemSkin,
+    'art-row': buildNeutralArtRowSkin,
     resizable: buildNeutralResizableSkin,
     carousel: buildNeutralCarouselSkin,
     timeline: buildNeutralTimelineSkin,

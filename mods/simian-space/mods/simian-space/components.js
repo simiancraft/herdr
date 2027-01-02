@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "1c000927b4573f36" : "source";
+var BUILD_MARK = true ? "d28e5d49bfca2bae" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -809,6 +809,504 @@ function buildNeutralAlertDialogSkin(t) {
           staticMark: "…",
           color: t.colors.accentForeground
         }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/tokens.ts
+import { window as herdrWindow, theme } from "herdr";
+var platform = typeof herdrWindow === "function" ? herdrWindow()?.platform : void 0;
+var mono = platform === "windows" ? "Consolas" : platform === "macos" ? "Menlo" : "Ubuntu Sans Mono";
+var typography = { readout: mono, heading: mono };
+var READOUT_FONT = typography.readout;
+var HEADING_FONT = typography.heading;
+var KIT_FONT_SIZE = {
+  nano: 9,
+  xs: 11,
+  sm: 12,
+  md: 13,
+  title: 14,
+  lg: 15,
+  xl: 17,
+  xxl: 20,
+  subject: 22
+};
+var KIT_FONT_WEIGHT = {
+  regular: 400,
+  medium: 500,
+  semibold: 600,
+  bold: 700
+};
+var KIT_LINE_HEIGHT = {
+  tight: 14,
+  sm: 16,
+  md: 18,
+  body: 19,
+  title: 20,
+  lg: 22,
+  heading: 24,
+  xl: 26,
+  subject: 28
+};
+var KIT_SPACE = {
+  s0: 0,
+  s1: 1,
+  s2: 2,
+  s3: 3,
+  s4: 4,
+  s5: 5,
+  s6: 6,
+  s8: 8,
+  s10: 10,
+  s12: 12,
+  s14: 14,
+  s16: 16,
+  s20: 20,
+  s24: 24,
+  s32: 32
+};
+var KIT_RADIUS = {
+  none: 0,
+  xs: 2,
+  sm: 4,
+  md: 6,
+  lg: 8,
+  xl: 12,
+  pill: 999
+};
+var KIT_STROKE = {
+  none: 0,
+  hairline: 1,
+  medium: 1.5,
+  strong: 2,
+  focusFrame: 2,
+  focusSeparator: 1
+};
+var KIT_CONTROL = {
+  xsH: 22,
+  smH: 26,
+  mdH: 30,
+  lgH: 36,
+  iconXs: 12,
+  iconSm: 14,
+  iconMd: 16,
+  iconLg: 18,
+  switchTrackW: 36,
+  switchTrackH: 20,
+  switchThumbSize: 14,
+  switchThumbOffsetOff: 2,
+  switchThumbOffsetOn: 18,
+  progressH: 6,
+  sliderTrackH: 4,
+  sliderThumbSize: 14,
+  notchSm: 4,
+  notchMd: 6,
+  notchLg: 10
+};
+var KIT_OPACITY = {
+  transparent: 0,
+  subtle: 0.16,
+  glow: 0.28,
+  disabled: 0.45,
+  muted: 0.68,
+  hover: 0.9,
+  full: 1
+};
+var KIT_MOTION = {
+  instantMs: 0,
+  tintMs: 90,
+  fastMs: 120,
+  disclosureMs: 140,
+  normalMs: 180,
+  layerMs: 180,
+  skyMs: 240,
+  slowMs: 280,
+  cycleMs: 900,
+  pulsePeriodMs: 1200,
+  spinnerFrameMs: 90,
+  springResponseMs: 180,
+  springCriticallyDamped: 1
+};
+var KIT_DENSITY = {
+  compact: {
+    hitH: 28,
+    rowH: 32,
+    discSize: 20,
+    glyph: 14,
+    indicator: 12,
+    insetX: 8,
+    rowInsetX: 10,
+    panelPadBottom: 8,
+    switchTrackW: 28,
+    switchTrackH: 14,
+    switchThumb: 10,
+    switchThumbOffsetOff: 2,
+    switchThumbOffsetOn: 16
+  },
+  regular: {
+    hitH: 32,
+    rowH: 40,
+    discSize: 24,
+    glyph: 16,
+    indicator: 14,
+    insetX: 12,
+    rowInsetX: 12,
+    panelPadBottom: 12,
+    switchTrackW: 32,
+    switchTrackH: 16,
+    switchThumb: 12,
+    switchThumbOffsetOff: 2,
+    switchThumbOffsetOn: 18
+  }
+};
+var HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+var SHORT_HEX_PATTERN = /^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/;
+var cachedSignature = "";
+var cachedResolved = null;
+function resolveKitTokens(explicitTheme) {
+  const source = explicitTheme ?? readHostTheme();
+  const signature = buildThemeSignature(source);
+  if (explicitTheme === void 0 && cachedResolved !== null && signature === cachedSignature) {
+    return cachedResolved;
+  }
+  const canvas = normalizeHex(source.canvas ?? source.background, "#0c1017");
+  const appearance = isLightHex(canvas) ? "light" : "dark";
+  const isLight = appearance === "light";
+  const surface = normalizeHex(source.surface, isLight ? "#f4f6f8" : "#131924");
+  const raised = normalizeHex(source.raised, isLight ? "#e9edf2" : "#1b2433");
+  const popover2 = normalizeHex(source.popover, isLight ? "#ffffff" : "#18202e");
+  const hover = normalizeHex(source.hover, isLight ? "#e2e8f0" : "#232f42");
+  const selected = normalizeHex(source.selected, isLight ? "#dbeafe" : "#1e3352");
+  const selection = normalizeHex(source.selection, isLight ? "#bfdbfe88" : "#38bdf844");
+  const border = normalizeHex(source.border, isLight ? "#cbd5e1" : "#2e3c52");
+  const input = normalizeHex(source.input, isLight ? "#94a3b8" : "#3f526e");
+  const foreground = normalizeHex(source.foreground, isLight ? "#0f172a" : "#e6edf5");
+  const muted = normalizeHex(source.muted, isLight ? "#475569" : "#9fb0c4");
+  const dim = normalizeHex(source.dim, isLight ? "#64748b" : "#708299");
+  const accent = normalizeHex(source.accent, isLight ? "#0284c7" : "#38bdf8");
+  const accentForeground = normalizeHex(source.accent_foreground, isLight ? "#ffffff" : "#07131f");
+  const solid = normalizeHex(source.solid, isLight ? "#0f172a" : "#e6edf5");
+  const solidForeground = normalizeHex(source.solid_foreground, isLight ? "#f8fafc" : "#0c1017");
+  const info = normalizeHex(source.ansi4, isLight ? "#2563eb" : "#60a5fa");
+  const success = normalizeHex(source.done ?? source.ansi2, isLight ? "#15803d" : "#4ade80");
+  const warning = normalizeHex(source.working ?? source.ansi3, isLight ? "#b45309" : "#fbbf24");
+  const danger = normalizeHex(source.blocked ?? source.ansi1, isLight ? "#b91c1c" : "#f87171");
+  const subtleAlpha = isLight ? "1f" : "29";
+  const glowAlpha = isLight ? "33" : "47";
+  const unknown = normalizeHex(source.unknown, isLight ? "#64748b" : "#b4bac9");
+  const veil = applyAlphaHex(canvas, "80");
+  const glass = applyAlphaHex(surface, "bf");
+  const plate = applyAlphaHex(surface, "eb");
+  const rule = applyAlphaHex(border, isLight ? "55" : "38");
+  const colors = {
+    canvas,
+    veil,
+    glass,
+    plate,
+    well: canvas,
+    surface,
+    raised,
+    popover: popover2,
+    hover,
+    press: selected,
+    selected,
+    selectedHover: hover,
+    selection,
+    rule,
+    edge: input,
+    border,
+    borderStrong: input,
+    input,
+    foreground,
+    soft: muted,
+    muted,
+    dim,
+    disabled: dim,
+    unknown,
+    accent,
+    accentForeground,
+    accentSubtle: applyAlphaHex(accent, subtleAlpha),
+    accentGlow: applyAlphaHex(accent, glowAlpha),
+    solid,
+    solidForeground,
+    focusRing: isLight ? "#0f172a" : "#fff7d8",
+    focusSeparator: canvas,
+    info,
+    infoSubtle: applyAlphaHex(info, subtleAlpha),
+    success,
+    successSubtle: applyAlphaHex(success, subtleAlpha),
+    warning,
+    warningSubtle: applyAlphaHex(warning, subtleAlpha),
+    danger,
+    dangerSubtle: applyAlphaHex(danger, subtleAlpha),
+    series1: info,
+    series2: success,
+    series3: warning,
+    series4: normalizeHex(source.ansi5, isLight ? "#7c3aed" : "#c084fc"),
+    series5: normalizeHex(source.ansi6, isLight ? "#0e7490" : "#22d3ee"),
+    series6: danger,
+    transparent: "#00000000"
+  };
+  const resolved = {
+    appearance,
+    colors,
+    fontSize: KIT_FONT_SIZE,
+    fontWeight: KIT_FONT_WEIGHT,
+    lineHeight: KIT_LINE_HEIGHT,
+    space: KIT_SPACE,
+    radius: KIT_RADIUS,
+    stroke: KIT_STROKE,
+    control: KIT_CONTROL,
+    density: KIT_DENSITY,
+    opacity: KIT_OPACITY,
+    motion: KIT_MOTION
+  };
+  if (explicitTheme === void 0) {
+    cachedSignature = signature;
+    cachedResolved = resolved;
+  }
+  return resolved;
+}
+var AUDIT_CACHE = /* @__PURE__ */ new WeakMap();
+function auditKitTokens(tokens) {
+  const cached = AUDIT_CACHE.get(tokens);
+  if (cached !== void 0) {
+    return cached;
+  }
+  const entries = Object.entries(tokens.colors);
+  const invalidKeys = [];
+  for (const [key, value] of entries) {
+    if (typeof value !== "string" || !HEX_COLOR_PATTERN.test(value)) {
+      invalidKeys.push(key);
+    }
+  }
+  const result = {
+    ok: invalidKeys.length === 0,
+    colorCount: entries.length,
+    invalidKeys
+  };
+  AUDIT_CACHE.set(tokens, result);
+  return result;
+}
+function simianSpaceTokens() {
+  const t = resolveKitTokens({
+    canvas: "#050D19",
+    surface: "#0A1626",
+    raised: "#172B3E",
+    popover: "#0A1626",
+    hover: "#203B50",
+    selected: "#12495C",
+    border: "#C3E4F0",
+    input: "#7995A8",
+    foreground: "#F4F0E6",
+    muted: "#9BABB9",
+    dim: "#9BABB9",
+    accent: "#66E1F2",
+    accent_foreground: "#050D19",
+    ansi4: "#9CCBFF",
+    done: "#85DCB0",
+    working: "#FFD07A",
+    blocked: "#FF908F"
+  });
+  const c = t.colors;
+  return {
+    ...t,
+    colors: {
+      ...c,
+      canvas: c.glass,
+      surface: c.plate,
+      border: c.rule,
+      press: "#10283A",
+      selectedHover: "#18596A",
+      soft: "#BCCBD5",
+      disabled: "#84929F",
+      series1: c.accent,
+      series2: "#D6ACFF",
+      series3: "#FFC786",
+      series4: "#98DCBA"
+    }
+  };
+}
+function readHostTheme() {
+  try {
+    const raw = theme();
+    if (typeof raw === "object" && raw !== null) {
+      return raw;
+    }
+  } catch {
+  }
+  return {};
+}
+function buildThemeSignature(source) {
+  return [
+    source.canvas ?? "",
+    source.background ?? "",
+    source.surface ?? "",
+    source.foreground ?? "",
+    source.accent ?? "",
+    source.solid ?? "",
+    source.border ?? "",
+    source.ansi1 ?? "",
+    source.ansi2 ?? "",
+    source.ansi3 ?? "",
+    source.ansi4 ?? ""
+  ].join("|");
+}
+function normalizeHex(candidate, fallback) {
+  if (typeof candidate !== "string") return fallback;
+  const trimmed = candidate.trim();
+  if (HEX_COLOR_PATTERN.test(trimmed)) {
+    return trimmed;
+  }
+  const shortMatch = SHORT_HEX_PATTERN.exec(trimmed);
+  if (shortMatch !== null) {
+    const r = shortMatch[1] ?? "0";
+    const g = shortMatch[2] ?? "0";
+    const b = shortMatch[3] ?? "0";
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return fallback;
+}
+function applyAlphaHex(color2, alphaHex) {
+  const base = color2.length >= 7 ? color2.slice(0, 7) : color2;
+  return `${base}${alphaHex}`;
+}
+function isLightHex(hex) {
+  const clean = hex.slice(1, 7);
+  const r = Number.parseInt(clean.slice(0, 2), 16);
+  const g = Number.parseInt(clean.slice(2, 4), 16);
+  const b = Number.parseInt(clean.slice(4, 6), 16);
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return false;
+  const luminance2 = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance2 > 0.55;
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-art-row.ts
+function buildNeutralArtRowSkin(t) {
+  const { colors: c, space: s, fontSize, lineHeight, density, radius: radius2, stroke } = t;
+  const focused = { focusRing: neutralFocusRing(t, { inset: s.s0, radius: radius2.none }) };
+  const column = { position: "relative", minWidth: s.s0, justifyContent: "center" };
+  const target = {
+    base: {
+      ...column,
+      radius: radius2.xs,
+      cursor: "pointer",
+      hover: { bg: c.hover },
+      active: { bg: c.press }
+    },
+    states: { focused }
+  };
+  const line = {
+    width: "full",
+    minWidth: s.s0,
+    truncate: "end",
+    textColor: c.soft,
+    textSize: fontSize.xs,
+    lineHeight: lineHeight.sm
+  };
+  const art = {
+    base: {
+      position: "absolute",
+      alignItems: "center",
+      justifyContent: "center",
+      flexShrink: s.s0
+    },
+    variants: { fill: { overflowHidden: true } }
+  };
+  const readout = {
+    fontFamily: READOUT_FONT,
+    textSize: fontSize.xs,
+    lineHeight: lineHeight.sm
+  };
+  return {
+    root: {
+      base: {
+        width: "full",
+        flexShrink: s.s0,
+        overflowHidden: true,
+        bg: c.plate,
+        borderWidth: stroke.hairline,
+        borderColor: c.rule,
+        hover: { borderColor: c.borderStrong }
+      }
+    },
+    row: {
+      base: {
+        position: "relative",
+        width: "full",
+        minHeight: density.regular.rowH + s.s6,
+        alignItems: "stretch"
+      }
+    },
+    edge: { base: { position: "absolute" } },
+    start: target,
+    end: target,
+    lines: target,
+    place: { base: column, variants: { middle: { padding: { y: s.s5 } } } },
+    art,
+    artTarget: { ...art, base: { ...art.base, cursor: "pointer" } },
+    ring: {
+      base: {
+        radius: radius2.pill,
+        borderWidth: stroke.hairline,
+        borderStyle: "dashed",
+        borderColor: c.soft
+      }
+    },
+    title: {
+      base: {
+        minWidth: s.s0,
+        truncate: "end",
+        margin: { right: s.s6 },
+        textColor: c.foreground,
+        textSize: fontSize.md,
+        lineHeight: lineHeight.md
+      },
+      variants: { quiet: { textColor: c.soft } }
+    },
+    line: {
+      base: line,
+      variants: { body: { textSize: fontSize.sm } }
+    },
+    lane: {
+      base: { position: "relative", flexShrink: s.s0, overflowHidden: true }
+    },
+    facts: { base: { minWidth: s.s0, gap: s.s12, margin: { top: s.s4 }, overflowHidden: true } },
+    fact: { base: { ...readout, gap: s.s4, textColor: c.soft, flexShrink: s.s0 } },
+    when: {
+      base: {
+        flexShrink: s.s0,
+        alignItems: "end",
+        justifyContent: "center",
+        padding: { right: s.s12 }
+      }
+    },
+    time: { base: { ...readout, textColor: c.foreground } },
+    note: { base: { ...readout, textColor: c.soft } },
+    toggle: {
+      base: {
+        ...readout,
+        alignItems: "center",
+        gap: s.s2,
+        radius: radius2.xs,
+        textColor: c.accent,
+        glyph: { size: density.compact.indicator, color: c.accent },
+        cursor: "pointer",
+        hover: { bg: c.hover },
+        active: { bg: c.press }
+      },
+      states: { focused }
+    },
+    detail: {
+      base: {
+        width: "full",
+        padding: { right: s.s12, top: s.s6, bottom: s.s8 },
+        borderWidth: { top: stroke.hairline },
+        borderColor: c.rule,
+        textColor: c.soft,
+        textSize: fontSize.sm,
+        lineHeight: lineHeight.sm
       }
     }
   };
@@ -2014,374 +2512,6 @@ function neutralButtonSizes(t) {
       }
     }
   };
-}
-
-// src/lib/simian-herdr-ui/skins/tokens.ts
-import { window as herdrWindow, theme } from "herdr";
-var platform = typeof herdrWindow === "function" ? herdrWindow()?.platform : void 0;
-var mono = platform === "windows" ? "Consolas" : platform === "macos" ? "Menlo" : "Ubuntu Sans Mono";
-var typography = { readout: mono, heading: mono };
-var READOUT_FONT = typography.readout;
-var HEADING_FONT = typography.heading;
-var KIT_FONT_SIZE = {
-  nano: 9,
-  xs: 11,
-  sm: 12,
-  md: 13,
-  title: 14,
-  lg: 15,
-  xl: 17,
-  xxl: 20,
-  subject: 22
-};
-var KIT_FONT_WEIGHT = {
-  regular: 400,
-  medium: 500,
-  semibold: 600,
-  bold: 700
-};
-var KIT_LINE_HEIGHT = {
-  tight: 14,
-  sm: 16,
-  md: 18,
-  body: 19,
-  title: 20,
-  lg: 22,
-  heading: 24,
-  xl: 26,
-  subject: 28
-};
-var KIT_SPACE = {
-  s0: 0,
-  s1: 1,
-  s2: 2,
-  s3: 3,
-  s4: 4,
-  s5: 5,
-  s6: 6,
-  s8: 8,
-  s10: 10,
-  s12: 12,
-  s14: 14,
-  s16: 16,
-  s20: 20,
-  s24: 24,
-  s32: 32
-};
-var KIT_RADIUS = {
-  none: 0,
-  xs: 2,
-  sm: 4,
-  md: 6,
-  lg: 8,
-  xl: 12,
-  pill: 999
-};
-var KIT_STROKE = {
-  none: 0,
-  hairline: 1,
-  medium: 1.5,
-  strong: 2,
-  focusFrame: 2,
-  focusSeparator: 1
-};
-var KIT_CONTROL = {
-  xsH: 22,
-  smH: 26,
-  mdH: 30,
-  lgH: 36,
-  iconXs: 12,
-  iconSm: 14,
-  iconMd: 16,
-  iconLg: 18,
-  switchTrackW: 36,
-  switchTrackH: 20,
-  switchThumbSize: 14,
-  switchThumbOffsetOff: 2,
-  switchThumbOffsetOn: 18,
-  progressH: 6,
-  sliderTrackH: 4,
-  sliderThumbSize: 14,
-  notchSm: 4,
-  notchMd: 6,
-  notchLg: 10
-};
-var KIT_OPACITY = {
-  transparent: 0,
-  subtle: 0.16,
-  glow: 0.28,
-  disabled: 0.45,
-  muted: 0.68,
-  hover: 0.9,
-  full: 1
-};
-var KIT_MOTION = {
-  instantMs: 0,
-  tintMs: 90,
-  fastMs: 120,
-  disclosureMs: 140,
-  normalMs: 180,
-  layerMs: 180,
-  skyMs: 240,
-  slowMs: 280,
-  cycleMs: 900,
-  pulsePeriodMs: 1200,
-  spinnerFrameMs: 90,
-  springResponseMs: 180,
-  springCriticallyDamped: 1
-};
-var KIT_DENSITY = {
-  compact: {
-    hitH: 28,
-    rowH: 32,
-    discSize: 20,
-    glyph: 14,
-    indicator: 12,
-    insetX: 8,
-    rowInsetX: 10,
-    panelPadBottom: 8,
-    switchTrackW: 28,
-    switchTrackH: 14,
-    switchThumb: 10,
-    switchThumbOffsetOff: 2,
-    switchThumbOffsetOn: 16
-  },
-  regular: {
-    hitH: 32,
-    rowH: 40,
-    discSize: 24,
-    glyph: 16,
-    indicator: 14,
-    insetX: 12,
-    rowInsetX: 12,
-    panelPadBottom: 12,
-    switchTrackW: 32,
-    switchTrackH: 16,
-    switchThumb: 12,
-    switchThumbOffsetOff: 2,
-    switchThumbOffsetOn: 18
-  }
-};
-var HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-var SHORT_HEX_PATTERN = /^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/;
-var cachedSignature = "";
-var cachedResolved = null;
-function resolveKitTokens(explicitTheme) {
-  const source = explicitTheme ?? readHostTheme();
-  const signature = buildThemeSignature(source);
-  if (explicitTheme === void 0 && cachedResolved !== null && signature === cachedSignature) {
-    return cachedResolved;
-  }
-  const canvas = normalizeHex(source.canvas ?? source.background, "#0c1017");
-  const appearance = isLightHex(canvas) ? "light" : "dark";
-  const isLight = appearance === "light";
-  const surface = normalizeHex(source.surface, isLight ? "#f4f6f8" : "#131924");
-  const raised = normalizeHex(source.raised, isLight ? "#e9edf2" : "#1b2433");
-  const popover2 = normalizeHex(source.popover, isLight ? "#ffffff" : "#18202e");
-  const hover = normalizeHex(source.hover, isLight ? "#e2e8f0" : "#232f42");
-  const selected = normalizeHex(source.selected, isLight ? "#dbeafe" : "#1e3352");
-  const selection = normalizeHex(source.selection, isLight ? "#bfdbfe88" : "#38bdf844");
-  const border = normalizeHex(source.border, isLight ? "#cbd5e1" : "#2e3c52");
-  const input = normalizeHex(source.input, isLight ? "#94a3b8" : "#3f526e");
-  const foreground = normalizeHex(source.foreground, isLight ? "#0f172a" : "#e6edf5");
-  const muted = normalizeHex(source.muted, isLight ? "#475569" : "#9fb0c4");
-  const dim = normalizeHex(source.dim, isLight ? "#64748b" : "#708299");
-  const accent = normalizeHex(source.accent, isLight ? "#0284c7" : "#38bdf8");
-  const accentForeground = normalizeHex(source.accent_foreground, isLight ? "#ffffff" : "#07131f");
-  const solid = normalizeHex(source.solid, isLight ? "#0f172a" : "#e6edf5");
-  const solidForeground = normalizeHex(source.solid_foreground, isLight ? "#f8fafc" : "#0c1017");
-  const info = normalizeHex(source.ansi4, isLight ? "#2563eb" : "#60a5fa");
-  const success = normalizeHex(source.done ?? source.ansi2, isLight ? "#15803d" : "#4ade80");
-  const warning = normalizeHex(source.working ?? source.ansi3, isLight ? "#b45309" : "#fbbf24");
-  const danger = normalizeHex(source.blocked ?? source.ansi1, isLight ? "#b91c1c" : "#f87171");
-  const subtleAlpha = isLight ? "1f" : "29";
-  const glowAlpha = isLight ? "33" : "47";
-  const unknown = normalizeHex(source.unknown, isLight ? "#64748b" : "#b4bac9");
-  const veil = applyAlphaHex(canvas, "80");
-  const glass = applyAlphaHex(surface, "bf");
-  const plate = applyAlphaHex(surface, "eb");
-  const rule = applyAlphaHex(border, isLight ? "55" : "38");
-  const colors = {
-    canvas,
-    veil,
-    glass,
-    plate,
-    well: canvas,
-    surface,
-    raised,
-    popover: popover2,
-    hover,
-    press: selected,
-    selected,
-    selectedHover: hover,
-    selection,
-    rule,
-    edge: input,
-    border,
-    borderStrong: input,
-    input,
-    foreground,
-    soft: muted,
-    muted,
-    dim,
-    disabled: dim,
-    unknown,
-    accent,
-    accentForeground,
-    accentSubtle: applyAlphaHex(accent, subtleAlpha),
-    accentGlow: applyAlphaHex(accent, glowAlpha),
-    solid,
-    solidForeground,
-    focusRing: isLight ? "#0f172a" : "#fff7d8",
-    focusSeparator: canvas,
-    info,
-    infoSubtle: applyAlphaHex(info, subtleAlpha),
-    success,
-    successSubtle: applyAlphaHex(success, subtleAlpha),
-    warning,
-    warningSubtle: applyAlphaHex(warning, subtleAlpha),
-    danger,
-    dangerSubtle: applyAlphaHex(danger, subtleAlpha),
-    series1: info,
-    series2: success,
-    series3: warning,
-    series4: normalizeHex(source.ansi5, isLight ? "#7c3aed" : "#c084fc"),
-    series5: normalizeHex(source.ansi6, isLight ? "#0e7490" : "#22d3ee"),
-    series6: danger,
-    transparent: "#00000000"
-  };
-  const resolved = {
-    appearance,
-    colors,
-    fontSize: KIT_FONT_SIZE,
-    fontWeight: KIT_FONT_WEIGHT,
-    lineHeight: KIT_LINE_HEIGHT,
-    space: KIT_SPACE,
-    radius: KIT_RADIUS,
-    stroke: KIT_STROKE,
-    control: KIT_CONTROL,
-    density: KIT_DENSITY,
-    opacity: KIT_OPACITY,
-    motion: KIT_MOTION
-  };
-  if (explicitTheme === void 0) {
-    cachedSignature = signature;
-    cachedResolved = resolved;
-  }
-  return resolved;
-}
-var AUDIT_CACHE = /* @__PURE__ */ new WeakMap();
-function auditKitTokens(tokens) {
-  const cached = AUDIT_CACHE.get(tokens);
-  if (cached !== void 0) {
-    return cached;
-  }
-  const entries = Object.entries(tokens.colors);
-  const invalidKeys = [];
-  for (const [key, value] of entries) {
-    if (typeof value !== "string" || !HEX_COLOR_PATTERN.test(value)) {
-      invalidKeys.push(key);
-    }
-  }
-  const result = {
-    ok: invalidKeys.length === 0,
-    colorCount: entries.length,
-    invalidKeys
-  };
-  AUDIT_CACHE.set(tokens, result);
-  return result;
-}
-function simianSpaceTokens() {
-  const t = resolveKitTokens({
-    canvas: "#050D19",
-    surface: "#0A1626",
-    raised: "#172B3E",
-    popover: "#0A1626",
-    hover: "#203B50",
-    selected: "#12495C",
-    border: "#C3E4F0",
-    input: "#7995A8",
-    foreground: "#F4F0E6",
-    muted: "#9BABB9",
-    dim: "#9BABB9",
-    accent: "#66E1F2",
-    accent_foreground: "#050D19",
-    ansi4: "#9CCBFF",
-    done: "#85DCB0",
-    working: "#FFD07A",
-    blocked: "#FF908F"
-  });
-  const c = t.colors;
-  return {
-    ...t,
-    colors: {
-      ...c,
-      canvas: c.glass,
-      surface: c.plate,
-      border: c.rule,
-      press: "#10283A",
-      selectedHover: "#18596A",
-      soft: "#BCCBD5",
-      disabled: "#84929F",
-      series1: c.accent,
-      series2: "#D6ACFF",
-      series3: "#FFC786",
-      series4: "#98DCBA"
-    }
-  };
-}
-function readHostTheme() {
-  try {
-    const raw = theme();
-    if (typeof raw === "object" && raw !== null) {
-      return raw;
-    }
-  } catch {
-  }
-  return {};
-}
-function buildThemeSignature(source) {
-  return [
-    source.canvas ?? "",
-    source.background ?? "",
-    source.surface ?? "",
-    source.foreground ?? "",
-    source.accent ?? "",
-    source.solid ?? "",
-    source.border ?? "",
-    source.ansi1 ?? "",
-    source.ansi2 ?? "",
-    source.ansi3 ?? "",
-    source.ansi4 ?? ""
-  ].join("|");
-}
-function normalizeHex(candidate, fallback) {
-  if (typeof candidate !== "string") return fallback;
-  const trimmed = candidate.trim();
-  if (HEX_COLOR_PATTERN.test(trimmed)) {
-    return trimmed;
-  }
-  const shortMatch = SHORT_HEX_PATTERN.exec(trimmed);
-  if (shortMatch !== null) {
-    const r = shortMatch[1] ?? "0";
-    const g = shortMatch[2] ?? "0";
-    const b = shortMatch[3] ?? "0";
-    return `#${r}${r}${g}${g}${b}${b}`;
-  }
-  return fallback;
-}
-function applyAlphaHex(color2, alphaHex) {
-  const base = color2.length >= 7 ? color2.slice(0, 7) : color2;
-  return `${base}${alphaHex}`;
-}
-function isLightHex(hex) {
-  const clean = hex.slice(1, 7);
-  const r = Number.parseInt(clean.slice(0, 2), 16);
-  const g = Number.parseInt(clean.slice(2, 4), 16);
-  const b = Number.parseInt(clean.slice(4, 6), 16);
-  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return false;
-  const luminance2 = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance2 > 0.55;
 }
 
 // src/lib/simian-herdr-ui/skins/neutral-calendar.ts
@@ -15641,6 +15771,7 @@ var NEUTRAL_SKIN = defineSkin({
     tooltip: buildNeutralTooltipSkin,
     card: buildNeutralCardSkin,
     "list-item": buildNeutralListItemSkin,
+    "art-row": buildNeutralArtRowSkin,
     resizable: buildNeutralResizableSkin,
     carousel: buildNeutralCarouselSkin,
     timeline: buildNeutralTimelineSkin,
@@ -18621,9 +18752,9 @@ function applyAriaSemanticsToElement(el, part, isFocused, isDisabled) {
   }
 }
 var EMPTY_SKIN_STATES = [];
-function pushUniqueState(list, key) {
-  if (!list.includes(key)) {
-    list.push(key);
+function pushUniqueState(list2, key) {
+  if (!list2.includes(key)) {
+    list2.push(key);
   }
 }
 function deriveSkinStates(part, stateRecord, isFocused, extraStates) {
@@ -19684,7 +19815,7 @@ var KEYED_SET = new Set(KEYED_ROLES);
 var NAMELESS_SET = new Set(NAMELESS_ROLES);
 var NAMING_ATTRS = /* @__PURE__ */ new Set(["aria-label", "aria-labelledby"]);
 var SUPPORT_MAP = new Map(
-  Object.entries(ARIA_SUPPORT).map(([attr, list]) => [attr, new Set(list)])
+  Object.entries(ARIA_SUPPORT).map(([attr, list2]) => [attr, new Set(list2)])
 );
 var REQUIRED_MAP = new Map(
   Object.entries(REQUIRED_ROLE_STATES)
@@ -22975,8 +23106,8 @@ function computeTrendLinePath(points, domain, yDomain, plot, gaps) {
 }
 function collectTrendStops(vertexLists) {
   const xs = [];
-  for (const list of vertexLists) {
-    for (const vertex of list) xs.push(vertex.x);
+  for (const list2 of vertexLists) {
+    for (const vertex of list2) xs.push(vertex.x);
   }
   xs.sort((a, b) => a - b);
   const unique = [];
@@ -24331,23 +24462,578 @@ var AREA_CHART_CATALOGUE_ENTRY = {
   ]
 };
 
+// src/lib/simian-herdr-ui/components/art-row/scene.ts
+import { v_flex as v_flex7 } from "gpui-base";
+import { image } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/components/art-row/art-row.ts
+import { h_flex as h_flex8 } from "gpui-base";
+import { div as div15 } from "gpui-kit";
+var DEFAULT_WIDTH = 720;
+var MIN_WIDTH = 200;
+var MAX_WIDTH = 2e3;
+var BESIDE_MIN_WIDTH = 640;
+var MIN_ART = 24;
+var MAX_ART = 320;
+var DEFAULT_ART = { inset: 36, fill: 96 };
+var RING_SIZE = 28;
+var TIME_WIDTH = 104;
+var SMALL_TIME_WIDTH = 92;
+var SMALL_ROW = 460;
+var END_SHARE = 0.25;
+var MIN_END = 150;
+var MAX_END = 240;
+var LANE_HEIGHT = 20;
+var LANE_DOWN_HEIGHT = 24;
+var ARROW = 14;
+var SHUTTLE = "·•●";
+var SHUTTLE_CHAR = 7.2;
+var SHUTTLE_STEP_MS = 60;
+var DROP_STEP_MS = 280;
+var DROP_PLACES = [0, 1, 2];
+var NARROW_SPACE = " ";
+var SIDE_SCHEMA = { id: "string" };
+var shuttleFrames = /* @__PURE__ */ new Map();
+var artRowPrimitive = definePrimitive({
+  name: "art-row",
+  controlled: [],
+  options: {
+    start: "value",
+    end: "value",
+    lines: "value",
+    facts: "list",
+    time: "string",
+    timeTooltip: "string",
+    note: "string",
+    toggle: "value",
+    detail: "value",
+    isMoving: "boolean",
+    artForm: "string",
+    artWidth: "number",
+    width: "number",
+    onHoverChange: "callback"
+  },
+  state: (options) => describeRow(options),
+  sync: (options) => describeRow(options),
+  api: (context) => ({
+    /** False where that place is absent or cannot be pressed. */
+    press: (id) => {
+      const onPress = context.options()[id]?.onPress;
+      onPress?.();
+      return onPress !== void 0;
+    },
+    toggle: () => {
+      const { toggle: toggle2 } = context.options();
+      toggle2?.onToggle(!toggle2.isOpen);
+      return toggle2 !== void 0;
+    },
+    setHovered: (isHovered) => {
+      context.options().onHoverChange?.(isHovered);
+    }
+  }),
+  slots: (slot) => {
+    const target = (id) => slot({
+      role: "button",
+      focus: "tab-stop",
+      attrs: (s) => ({ "aria-label": s[`${id}Label`] }),
+      press: ({ api }) => {
+        api.press(id);
+      }
+    });
+    const plain = () => slot({});
+    const keyed = () => slot({ props: SIDE_SCHEMA });
+    return {
+      root: slot({
+        role: "listitem",
+        on: {
+          hoverChange: (isHovered, { api }) => {
+            api.setHovered(isHovered);
+          }
+        }
+      }),
+      row: plain(),
+      edge: keyed(),
+      start: target("start"),
+      lines: target("lines"),
+      end: target("end"),
+      /** An end, or the lines, that cannot be pressed. */
+      place: keyed(),
+      art: keyed(),
+      /** The picture of a row with one end: it belongs to `start`, but stands beside all lines. */
+      artTarget: slot({
+        press: ({ api }) => {
+          api.press("start");
+        }
+      }),
+      ring: keyed(),
+      title: keyed(),
+      line: keyed(),
+      lane: slot({
+        role: "presentation",
+        attrs: () => ({ "aria-hidden": "true" })
+      }),
+      facts: plain(),
+      fact: keyed(),
+      when: plain(),
+      time: plain(),
+      note: plain(),
+      toggle: slot({
+        role: "button",
+        focus: "tab-stop",
+        state: (s) => ({ open: s.isOpen }),
+        attrs: (s) => ({
+          "aria-label": s.toggleLabel,
+          "aria-expanded": s.isOpen ? "true" : "false"
+        }),
+        press: ({ api }) => {
+          api.toggle();
+        }
+      }),
+      detail: slot({ present: (s) => s.isOpen && s.hasDetail })
+    };
+  },
+  agent: { actions: ["press", "toggle"] }
+});
+function renderArtRow(context, options) {
+  const env = resolveRenderEnvironment(context);
+  const { instance: explicitInstance, ...primitiveOptions } = options;
+  const instance = mountPrimitive(artRowPrimitive, primitiveOptions, env, explicitInstance);
+  const drawing = {
+    instance,
+    options,
+    layout: layoutOf(options, env.tokens),
+    tokens: env.tokens,
+    isMoving: options.isMoving === true && !env.reducedMotion,
+    draw: (part, more) => renderPart({ ...more, instance, part, context })
+  };
+  const { draw } = drawing;
+  const body = options.end === void 0 ? aloneZones(drawing, options.start) : drawing.layout.isStacked ? stackedZones(drawing, options.start, options.end) : besideZones(drawing, options.start, options.end);
+  const row3 = draw(instance.part("row"), {
+    container: "row",
+    children: [
+      ...body,
+      whenZone(drawing),
+      edgeZone(drawing, "start", options.start.edge),
+      edgeZone(drawing, "end", options.end?.edge)
+    ]
+  });
+  return draw(instance.part("root"), {
+    container: "column",
+    styleOverride: { maxWidth: drawing.layout.width },
+    children: [
+      row3,
+      draw(instance.part("detail"), {
+        styleOverride: { padding: { left: textInset(drawing) } },
+        children: [options.detail]
+      })
+    ]
+  }) ?? div15().id(options.id);
+}
+function describeRow(options) {
+  const { start, end, lines, toggle: toggle2, detail } = options;
+  const wordsOf = (one) => [one?.title, ...one?.lines ?? []];
+  return {
+    isOpen: toggle2?.isOpen === true,
+    hasDetail: detail !== void 0,
+    startLabel: wordsOf(start).join(", "),
+    endLabel: wordsOf(end).join(", "),
+    linesLabel: (lines?.texts ?? []).join(" "),
+    toggleLabel: toggle2?.label ?? ""
+  };
+}
+function layoutOf(options, { space }) {
+  const width = chartDimension(options.width, DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH);
+  const form = options.artForm ?? "inset";
+  const hasWhen = [options.time, options.note, options.toggle].some((one) => one !== void 0);
+  const timeWidth = hasWhen ? width < SMALL_ROW ? SMALL_TIME_WIDTH : TIME_WIDTH : 0;
+  const endWidth = Math.round(Math.min(MAX_END, Math.max(MIN_END, width * END_SHARE)));
+  return {
+    width,
+    isStacked: width < BESIDE_MIN_WIDTH,
+    endWidth,
+    timeWidth,
+    laneWidth: width - 2 * endWidth - timeWidth - 2 * space.s12,
+    artWidth: chartDimension(options.artWidth, DEFAULT_ART[form], MIN_ART, MAX_ART),
+    form
+  };
+}
+function textInset({ layout, tokens }) {
+  return layout.artWidth + (layout.form === "fill" ? tokens.space.s12 : tokens.space.s20);
+}
+function besideZones(drawing, start, end) {
+  const { draw, instance, layout, tokens, options } = drawing;
+  const width = layout.endWidth;
+  return [
+    endZone(drawing, "start", start, { width, flexShrink: 0 }),
+    draw(instance.part("place", { id: "middle" }), {
+      variant: "middle",
+      container: "column",
+      styleOverride: { width: layout.laneWidth, margin: { x: tokens.space.s12 } },
+      children: [laneAcross(drawing, start, end), linesZone(drawing), factsZone(drawing, options)]
+    }),
+    endZone(drawing, "end", end, { width, flexShrink: 0 })
+  ];
+}
+function stackedZones(drawing, start, end) {
+  const { draw, instance, options } = drawing;
+  const under = { padding: { left: textInset(drawing) } };
+  const below = [linesZone(drawing), factsZone(drawing, options)].filter((zone) => zone !== null);
+  return [
+    draw(instance.part("place", { id: "middle" }), {
+      variant: "middle",
+      container: "column",
+      styleOverride: { flexGrow: 1 },
+      children: [
+        endZone(drawing, "start", start, { width: "full" }),
+        laneDown(drawing, start, end),
+        endZone(drawing, "end", end, { width: "full" }),
+        below.length === 0 ? null : draw(instance.part("place", { id: "below" }), {
+          container: "column",
+          styleOverride: under,
+          children: below
+        })
+      ]
+    })
+  ];
+}
+function aloneZones(drawing, start) {
+  const { draw, instance, options } = drawing;
+  const isPressable = start.onPress !== void 0;
+  return [
+    artZone(drawing, "start", start, isPressable ? instance.part("artTarget") : void 0),
+    draw(instance.part("place", { id: "middle" }), {
+      variant: "middle",
+      container: "column",
+      styleOverride: { flexGrow: 1, padding: { left: textInset(drawing) } },
+      children: [
+        targetZone(drawing, "start", start, {
+          variant: "words",
+          container: "column",
+          children: wordZones(drawing, "start", start)
+        }),
+        linesZone(drawing),
+        factsZone(drawing, options)
+      ]
+    })
+  ];
+}
+function endZone(drawing, side, end, size2) {
+  const isMirrored = side === "end" && drawing.layout.form === "fill" && !drawing.layout.isStacked;
+  const inset = textInset(drawing);
+  return targetZone(drawing, side, end, {
+    container: "column",
+    styleOverride: {
+      ...size2,
+      padding: isMirrored ? { right: inset, left: 0 } : { left: inset, right: 0 }
+    },
+    children: [artZone(drawing, side, end), ...wordZones(drawing, side, end)]
+  });
+}
+function targetZone({ draw, instance }, id, target, more) {
+  const part = target.onPress === void 0 ? instance.part("place", { id }) : instance.part(id);
+  return draw(part, { ...more, tooltip: target.tooltip });
+}
+function artZone({ draw, instance, layout, tokens }, side, { art, state }, target) {
+  const isMirrored = side === "end" && layout.form === "fill" && !layout.isStacked;
+  const place = { top: 0, bottom: 0, ...isMirrored ? { right: 0 } : { left: 0 } };
+  const inset = layout.form === "fill" ? place : { ...place, left: tokens.space.s10 };
+  return draw(target ?? instance.part("art", { id: side }), {
+    variant: layout.form,
+    container: "row",
+    styleOverride: {
+      width: layout.artWidth,
+      inset,
+      ...state === "dimmed" ? { opacity: tokens.opacity.disabled } : {}
+    },
+    children: [
+      state === "missing" ? draw(instance.part("ring", { id: side }), {
+        styleOverride: { width: RING_SIZE, height: RING_SIZE }
+      }) : art
+    ]
+  });
+}
+function wordZones({ draw, instance }, side, { title, marks = [], lines = [], state }) {
+  const isQuiet = state !== void 0;
+  return [
+    h_flex8().w_full().children([
+      ...[
+        draw(instance.part("title", { id: side }), {
+          variant: isQuiet ? "quiet" : void 0,
+          children: [title]
+        })
+      ].filter((zone) => zone !== null),
+      ...marks
+    ]),
+    ...lines.map(
+      (text, at) => draw(instance.part("line", { id: `${side}-${at}` }), { children: [text] })
+    )
+  ];
+}
+function linesZone(drawing) {
+  const { draw, instance, options } = drawing;
+  const { lines } = options;
+  if (lines === void 0 || lines.texts.length === 0) return null;
+  return targetZone(drawing, "lines", lines, {
+    variant: "words",
+    container: "column",
+    children: lines.texts.map(
+      (text, at) => draw(instance.part("line", { id: `lines-${at}` }), { variant: "body", children: [text] })
+    )
+  });
+}
+function factsZone({ draw, instance }, { facts = [] }) {
+  if (facts.length === 0) return null;
+  return draw(instance.part("facts"), {
+    container: "row",
+    children: facts.map(
+      ({ id, text, sign, tooltip: tooltip2 }) => draw(instance.part("fact", { id }), {
+        container: "row",
+        tooltip: tooltip2,
+        children: [sign, text]
+      })
+    )
+  });
+}
+function whenZone({ draw, instance, layout, options }) {
+  if (layout.timeWidth === 0) return null;
+  const { time, timeTooltip, note, toggle: toggle2 } = options;
+  return draw(instance.part("when"), {
+    container: "column",
+    styleOverride: { width: layout.timeWidth },
+    children: [
+      time === void 0 ? null : draw(instance.part("time"), { tooltip: timeTooltip, children: [time] }),
+      note === void 0 ? null : draw(instance.part("note"), { children: [note] }),
+      toggle2 === void 0 ? null : draw(instance.part("toggle"), {
+        container: "row",
+        sign: toggle2.isOpen ? "chevronUp" : "chevronDown",
+        children: [toggle2.label]
+      })
+    ]
+  });
+}
+function edgeZone({ draw, instance, tokens }, side, color2) {
+  if (color2 === void 0) return null;
+  const inset = { top: 0, bottom: 0, ...side === "start" ? { left: 0 } : { right: 0 } };
+  return draw(instance.part("edge", { id: side }), {
+    styleOverride: { bg: color2, inset, width: tokens.space.s3 }
+  });
+}
+function laneAcross({ draw, instance, layout, tokens, isMoving }, start, end) {
+  const { space, stroke, colors } = tokens;
+  const length = layout.laneWidth;
+  const arrowLeft = isMoving ? length - ARROW : (length - ARROW) / 2;
+  const line = (left, right, color2) => div15().absolute().left(left).top((LANE_HEIGHT - stroke.strong) / 2).w(Math.max(0, right - left)).h(stroke.strong).bg(color2 ?? colors.borderStrong);
+  const middle = length / 2;
+  const gap = isMoving ? 0 : ARROW / 2;
+  return draw(instance.part("lane"), {
+    styleOverride: { width: length, height: LANE_HEIGHT },
+    children: [
+      line(0, middle - gap, start.edge),
+      line(middle + gap, isMoving ? length - ARROW + space.s4 : length, end.edge),
+      arrowZone("chevronRight", tokens).left(arrowLeft).top((LANE_HEIGHT - ARROW) / 2),
+      isMoving ? div15().absolute().left(0).top((LANE_HEIGHT - tokens.lineHeight.md) / 2).font_family(READOUT_FONT).text_size(tokens.fontSize.md).line_height(`${tokens.lineHeight.md}px`).text_color(colors.foreground).whitespace_nowrap().frames(framesFor(length - ARROW), SHUTTLE_STEP_MS) : null
+    ]
+  });
+}
+function laneDown({ draw, instance, layout, tokens, isMoving }, start, end) {
+  const { space, stroke, colors, fontSize } = tokens;
+  const center2 = (layout.form === "fill" ? 0 : space.s10) + layout.artWidth / 2;
+  const half = LANE_DOWN_HEIGHT / 2;
+  const line = (top, color2) => div15().absolute().left(center2 - stroke.strong / 2).top(top).w(stroke.strong).h(half).bg(color2 ?? colors.borderStrong);
+  const step = LANE_DOWN_HEIGHT / DROP_PLACES.length;
+  const drop = (at) => div15().absolute().left(center2 - SHUTTLE_CHAR / 2).top(at * step - stroke.hairline).font_family(READOUT_FONT).text_size(fontSize.xs).line_height(`${step}px`).text_color(colors.foreground).frames(
+    DROP_PLACES.map((place) => place === at ? "●" : NARROW_SPACE),
+    DROP_STEP_MS
+  );
+  return draw(instance.part("lane"), {
+    styleOverride: { width: "full", height: LANE_DOWN_HEIGHT },
+    children: [
+      line(0, start.edge),
+      line(half, end.edge),
+      ...isMoving ? DROP_PLACES.map(drop) : [],
+      arrowZone("chevronDown", tokens).left(center2 + space.s5).top((LANE_DOWN_HEIGHT - ARROW) / 2)
+    ]
+  });
+}
+function arrowZone(sign, { colors }) {
+  return div15().absolute().size(ARROW).child(renderSign(sign, ARROW, colors.soft));
+}
+function framesFor(length) {
+  const steps = Math.max(1, Math.floor(length / SHUTTLE_CHAR) - SHUTTLE.length);
+  let frames = shuttleFrames.get(steps);
+  if (frames === void 0) {
+    frames = Array.from({ length: steps }, (_unused, at) => `${NARROW_SPACE.repeat(at)}${SHUTTLE}`);
+    shuttleFrames.set(steps, frames);
+  }
+  return frames;
+}
+
+// src/lib/simian-herdr-ui/components/art-row/scene.ts
+var ART = "mods/simian-space/";
+var INSET = 36;
+var FILL = 112;
+var NARROW = 330;
+var ART_ROW_CATALOGUE_ENTRY = {
+  id: "art-row",
+  title: "Art Row",
+  category: "basics",
+  summary: "Tell one thing that happened, with its picture, and where it went.",
+  parts: [
+    "root",
+    "row",
+    "edge",
+    "start",
+    "lines",
+    "end",
+    "place",
+    "art",
+    "artTarget",
+    "ring",
+    "title",
+    "line",
+    "lane",
+    "facts",
+    "fact",
+    "when",
+    "time",
+    "note",
+    "toggle",
+    "detail"
+  ],
+  scenes: [
+    {
+      id: "art-row-between",
+      title: "From one to the other",
+      description: "The lane has the colors of both ends. Each end is a target of its own.",
+      render: (ctx) => list(ctx, [
+        between(ctx, "moving", { isMoving: true, time: "20s ago" }),
+        between(ctx, "dimmed", { time: "12m ago", end: { state: "dimmed", word: "Last known" } }),
+        between(ctx, "missing", {
+          time: "41m ago",
+          end: { state: "missing", word: "Not there now" }
+        })
+      ])
+    },
+    {
+      id: "art-row-narrow",
+      title: "In a narrow window",
+      description: "The ends stand under each other, and an arrow still says the direction.",
+      render: (ctx) => list(ctx, [
+        between(ctx, "down", { isMoving: true, time: "20s ago", width: NARROW }),
+        between(ctx, "rests", { time: "12m ago", width: NARROW })
+      ])
+    },
+    {
+      id: "art-row-news",
+      title: "News with a picture",
+      description: "The picture fills its side, and the words give the height. The sentence leads on.",
+      render: (ctx) => {
+        const { colors } = resolveRenderEnvironment(ctx).tokens;
+        return list(ctx, [
+          renderArtRow(ctx, {
+            id: "scene-art-row-harbor",
+            artForm: "fill",
+            artWidth: FILL,
+            start: {
+              title: "Harbor",
+              art: picture("galaxy-15.webp", FILL),
+              edge: colors.series1,
+              onPress: () => {
+              },
+              tooltip: "Go to Harbor"
+            },
+            lines: {
+              texts: ["Three ferries came in late,", "and the night line waits for them."],
+              onPress: () => {
+              },
+              tooltip: "Show the night line"
+            },
+            facts: [
+              { id: "boats", text: "3 ferries" },
+              { id: "wait", text: "18 min" }
+            ],
+            time: "14:20",
+            note: "today"
+          }),
+          openable(ctx)
+        ]);
+      }
+    }
+  ]
+};
+var openRows = /* @__PURE__ */ new WeakMap();
+function openable(ctx) {
+  const { colors } = resolveRenderEnvironment(ctx).tokens;
+  const owner = ctx.host ?? ctx;
+  return renderArtRow(ctx, {
+    id: "scene-art-row-mill",
+    artForm: "fill",
+    artWidth: FILL,
+    start: { title: "Mill", art: picture("planet-3.webp", FILL), edge: colors.series2 },
+    lines: { texts: ["Two deliveries were sent back."], tooltip: "Nothing more is known" },
+    time: "13:05",
+    toggle: {
+      label: "2 notes",
+      isOpen: openRows.get(owner) ?? true,
+      onToggle: (isOpen) => openRows.set(owner, isOpen)
+    },
+    detail: v_flex7().children(["12:58 Wrong address", "13:05 Damaged box"])
+  });
+}
+function between(ctx, id, row3) {
+  const { colors } = resolveRenderEnvironment(ctx).tokens;
+  const isMissing = row3.end?.state === "missing";
+  return renderArtRow(ctx, {
+    id: `scene-art-row-${id}`,
+    start: {
+      title: "Harbor",
+      lines: ["North shore"],
+      art: picture("planet-1.webp", INSET),
+      edge: colors.series1,
+      onPress: () => {
+      },
+      tooltip: "Go to Harbor"
+    },
+    end: {
+      title: "Mill",
+      lines: [row3.end?.word ?? "Up the river"],
+      art: isMissing ? void 0 : picture("planet-3.webp", INSET),
+      state: row3.end?.state,
+      edge: isMissing ? void 0 : colors.series2,
+      onPress: isMissing ? void 0 : () => {
+      },
+      tooltip: isMissing ? "Mill closed in spring" : "Go to Mill"
+    },
+    time: row3.time,
+    isMoving: row3.isMoving,
+    width: row3.width
+  });
+}
+function picture(name, size2) {
+  return image(`${ART}${name}`).size(size2);
+}
+function list(ctx, rows) {
+  const { space } = resolveRenderEnvironment(ctx).tokens;
+  return v_flex7().w_full().gap(space.s8).children([...rows]);
+}
+
 // src/lib/simian-herdr-ui/components/autocomplete/scene.ts
-import { v_flex as v_flex8 } from "gpui-base";
+import { v_flex as v_flex9 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/autocomplete/autocomplete.ts
-import { div as div17, svg as svg6 } from "gpui-kit";
+import { div as div18, svg as svg6 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/text-host.ts
 import {
-  h_flex as h_flex9,
+  h_flex as h_flex10,
   Input,
   Textarea
 } from "gpui-base";
-import { div as div16 } from "gpui-kit";
+import { div as div17 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/text-preview.ts
-import { h_flex as h_flex8, v_flex as v_flex7 } from "gpui-base";
-import { div as div15 } from "gpui-kit";
+import { h_flex as h_flex9, v_flex as v_flex8 } from "gpui-base";
+import { div as div16 } from "gpui-kit";
 function renderPreviewLine(options, multilineWrap) {
   const { tokens } = options;
   const disabled = options.disabled === true;
@@ -24359,14 +25045,14 @@ function renderPreviewLine(options, multilineWrap) {
   const caretColor = options.caretColor ?? tokens.colors.accent;
   const shownValue = options.masked === true ? "•".repeat(options.value.length) : options.value;
   const placeholder = options.placeholder ?? "";
-  const caretNode = () => div15().id(`${options.id}-caret`).w(tokens.stroke.strong).h(tokens.fontSize.md).bg(caretColor).flex_shrink(tokens.space.s0);
+  const caretNode = () => div16().id(`${options.id}-caret`).w(tokens.stroke.strong).h(tokens.fontSize.md).bg(caretColor).flex_shrink(tokens.space.s0);
   if (shownValue.length === 0) {
-    const row3 = h_flex8().id(options.id).flex_1().min_w(tokens.space.s0).items_center().gap(tokens.space.s1);
+    const row3 = h_flex9().id(options.id).flex_1().min_w(tokens.space.s0).items_center().gap(tokens.space.s1);
     if (focused && !readOnly) {
       row3.child(caretNode());
     }
     if (placeholder.length > 0) {
-      const ph = div15().text_color(placeholderColor).child(placeholder);
+      const ph = div16().text_color(placeholderColor).child(placeholder);
       row3.child(multilineWrap ? ph.whitespace_normal() : ph.truncate());
     }
     return row3;
@@ -24389,37 +25075,37 @@ function renderPreviewLine(options, multilineWrap) {
     const before = shownValue.slice(0, selStart);
     const mid = shownValue.slice(selStart, selEnd);
     const after = shownValue.slice(selEnd);
-    const row3 = h_flex8().id(options.id).flex_1().min_w(tokens.space.s0).items_center();
+    const row3 = h_flex9().id(options.id).flex_1().min_w(tokens.space.s0).items_center();
     if (multilineWrap) {
       row3.flex_wrap();
     }
     if (before.length > 0) {
-      row3.child(div15().text_color(textColor).child(before));
+      row3.child(div16().text_color(textColor).child(before));
     }
     row3.child(
-      div15().id(`${options.id}-selection`).bg(selectionBg).text_color(tokens.colors.foreground).px(tokens.space.s1).child(mid)
+      div16().id(`${options.id}-selection`).bg(selectionBg).text_color(tokens.colors.foreground).px(tokens.space.s1).child(mid)
     );
     if (after.length > 0) {
-      row3.child(div15().text_color(textColor).child(after));
+      row3.child(div16().text_color(textColor).child(after));
     }
     return row3;
   }
   if (focused && !readOnly) {
     const before = shownValue.slice(0, selStart);
     const after = shownValue.slice(selStart);
-    const row3 = h_flex8().id(options.id).flex_1().min_w(tokens.space.s0).items_center();
+    const row3 = h_flex9().id(options.id).flex_1().min_w(tokens.space.s0).items_center();
     if (before.length > 0) {
-      const beforeEl = div15().text_color(textColor).child(before);
+      const beforeEl = div16().text_color(textColor).child(before);
       row3.child(multilineWrap ? beforeEl.whitespace_normal() : beforeEl.truncate());
     }
     row3.child(caretNode());
     if (after.length > 0) {
-      const afterEl = div15().text_color(textColor).child(after);
+      const afterEl = div16().text_color(textColor).child(after);
       row3.child(multilineWrap ? afterEl.whitespace_normal() : afterEl.truncate());
     }
     return row3;
   }
-  const plain = div15().id(options.id).flex_1().min_w(tokens.space.s0).text_color(textColor);
+  const plain = div16().id(options.id).flex_1().min_w(tokens.space.s0).text_color(textColor);
   if (multilineWrap) {
     plain.whitespace_normal();
   } else {
@@ -24435,7 +25121,7 @@ function clampSelection(length, range2) {
 function renderMultilinePreview(params) {
   const { id, tokens, shownValue, selStart, selEnd, focused, textColor, selectionBg, caretNode } = params;
   const lines = shownValue.split("\n");
-  const col = v_flex7().id(id).w_full().min_w(tokens.space.s0);
+  const col = v_flex8().id(id).w_full().min_w(tokens.space.s0);
   let offset = 0;
   let selectionIdUsed = false;
   for (let i = 0; i < lines.length; i += 1) {
@@ -24449,15 +25135,15 @@ function renderMultilinePreview(params) {
       const before = line.slice(0, localStart);
       const mid = line.slice(localStart, localEnd);
       const after = line.slice(localEnd);
-      const row3 = h_flex8().w_full().min_w(tokens.space.s0).items_center().flex_wrap();
-      if (before.length > 0) row3.child(div15().text_color(textColor).child(before));
-      const selEl = div15().bg(selectionBg).text_color(tokens.colors.foreground).px(tokens.space.s1).child(mid);
+      const row3 = h_flex9().w_full().min_w(tokens.space.s0).items_center().flex_wrap();
+      if (before.length > 0) row3.child(div16().text_color(textColor).child(before));
+      const selEl = div16().bg(selectionBg).text_color(tokens.colors.foreground).px(tokens.space.s1).child(mid);
       if (!selectionIdUsed) {
         selEl.id(`${id}-selection`);
         selectionIdUsed = true;
       }
       row3.child(selEl);
-      if (after.length > 0) row3.child(div15().text_color(textColor).child(after));
+      if (after.length > 0) row3.child(div16().text_color(textColor).child(after));
       col.child(row3);
       continue;
     }
@@ -24465,19 +25151,19 @@ function renderMultilinePreview(params) {
       const localCaret = selStart - lineStart;
       const before = line.slice(0, localCaret);
       const after = line.slice(localCaret);
-      const row3 = h_flex8().w_full().min_w(tokens.space.s0).items_center().flex_wrap();
+      const row3 = h_flex9().w_full().min_w(tokens.space.s0).items_center().flex_wrap();
       if (before.length > 0) {
-        row3.child(div15().text_color(textColor).whitespace_normal().child(before));
+        row3.child(div16().text_color(textColor).whitespace_normal().child(before));
       }
       row3.child(caretNode());
       if (after.length > 0) {
-        row3.child(div15().text_color(textColor).whitespace_normal().child(after));
+        row3.child(div16().text_color(textColor).whitespace_normal().child(after));
       }
       col.child(row3);
       continue;
     }
     col.child(
-      div15().w_full().min_w(tokens.space.s0).text_color(textColor).whitespace_normal().child(line.length > 0 ? line : " ")
+      div16().w_full().min_w(tokens.space.s0).text_color(textColor).whitespace_normal().child(line.length > 0 ? line : " ")
     );
   }
   return col;
@@ -24536,7 +25222,7 @@ function renderHostedInputEditor(options) {
   }
   if (activeState !== void 0 && !disabled) {
     const binding = syncInputStateForRender(activeState, options);
-    const liveEl = h_flex9().id(options.id).flex_1().min_w(tokens.space.s0).items_center().on_mouse_down("left", (_ev, cx) => {
+    const liveEl = h_flex10().id(options.id).flex_1().min_w(tokens.space.s0).items_center().on_mouse_down("left", (_ev, cx) => {
       cx.stop_propagation();
       options.onPointerDown?.();
       if (host !== void 0) {
@@ -24606,7 +25292,7 @@ function renderHostedTextareaEditor(options) {
   }
   if (activeState !== void 0 && !disabled) {
     const binding = syncTextareaStateForRender(activeState, options);
-    const liveEl = div16().id(options.id).w_full().min_w(tokens.space.s0).on_mouse_down("left", (_ev, cx) => {
+    const liveEl = div17().id(options.id).w_full().min_w(tokens.space.s0).on_mouse_down("left", (_ev, cx) => {
       cx.stop_propagation();
       options.onPointerDown?.();
       if (host !== void 0) {
@@ -25591,14 +26277,14 @@ function renderAutocomplete(context, opts) {
   const anchoredEl = renderAnchoredPopup({
     motion: { owner: instance, env },
     id: `${instance.id}-popup`,
-    trigger: controlEl ?? div17().id(`${instance.id}-control-fallback`),
+    trigger: controlEl ?? div18().id(`${instance.id}-control-fallback`),
     open: showPopup,
     surface: surfaceEl,
     anchor: s.anchor,
     dismissOnOutsidePress: s.dismissOnOutsidePress,
     onOutsidePress: () => instance.api.handleOutsidePress()
   });
-  return paint(instance.part("root"), { container: "column", children: [anchoredEl] }) ?? div17().id(opts.id);
+  return paint(instance.part("root"), { container: "column", children: [anchoredEl] }) ?? div18().id(opts.id);
 }
 function toTextEntryOpts(o) {
   return { ...o, onSubmit: void 0 };
@@ -25733,7 +26419,7 @@ var AUTOCOMPLETE_CATALOGUE_ENTRY = {
       description: 'Open suggestion list while typing partial prefix ("orb") showing ranked suggestions alongside live free-text editing.',
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex8().id("scene-autocomplete-ranked").w_full().p(tokens.space.s12).gap(tokens.space.s8).children([
+        return v_flex9().id("scene-autocomplete-ranked").w_full().p(tokens.space.s12).gap(tokens.space.s8).children([
           renderAutocomplete(ctx, {
             id: "sink-autocomplete-ranked",
             ariaLabel: "Target relay endpoint",
@@ -25757,7 +26443,7 @@ var AUTOCOMPLETE_CATALOGUE_ENTRY = {
       description: 'Custom unmatched free text ("custom-probe-09") with zero matching suggestions explicitly accepted and submittable without error.',
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex8().id("scene-autocomplete-custom-free-text").w_full().p(tokens.space.s12).gap(tokens.space.s8).children([
+        return v_flex9().id("scene-autocomplete-custom-free-text").w_full().p(tokens.space.s12).gap(tokens.space.s8).children([
           renderAutocomplete(ctx, {
             id: "sink-autocomplete-custom",
             ariaLabel: "Custom probe destination",
@@ -25779,7 +26465,7 @@ var AUTOCOMPLETE_CATALOGUE_ENTRY = {
       description: "Compare disabled, read-only, and compact density free-text autocomplete inputs.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex8().id("scene-autocomplete-states").w_full().p(tokens.space.s12).gap(tokens.space.s8).children([
+        return v_flex9().id("scene-autocomplete-states").w_full().p(tokens.space.s12).gap(tokens.space.s8).children([
           renderAutocomplete(ctx, {
             id: "sink-autocomplete-disabled",
             ariaLabel: "Archived relay target",
@@ -25813,11 +26499,11 @@ var AUTOCOMPLETE_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/avatar/scene.ts
-import { h_flex as h_flex10 } from "gpui-base";
-import { div as div19 } from "gpui-kit";
+import { h_flex as h_flex11 } from "gpui-base";
+import { div as div20 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/avatar/avatar.ts
-import { div as div18, image, svg as svg7 } from "gpui-kit";
+import { div as div19, image as image2, svg as svg7 } from "gpui-kit";
 var avatarPrimitive = definePrimitive({
   name: "avatar",
   options: {
@@ -25903,7 +26589,7 @@ function renderAvatar(context, options) {
       renderPart({
         ...shared,
         part: imagePart,
-        children: imagePart.present && s.src !== null ? [image(s.src).size_full()] : []
+        children: imagePart.present && s.src !== null ? [image2(s.src).size_full()] : []
       }),
       renderPart({
         ...shared,
@@ -25917,7 +26603,7 @@ function renderAvatar(context, options) {
         children: s.statusMark ? [s.statusMark] : []
       })
     ]
-  }) ?? div18().id(options.id);
+  }) ?? div19().id(options.id);
 }
 function buildStoreState(options, current2) {
   const src = options.src?.trim() || null;
@@ -25983,7 +26669,7 @@ var AVATAR_CATALOGUE_ENTRY = {
       description: "Compare a loaded portrait with missing and unavailable images.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex10().id("scene-avatar-alignment").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex11().id("scene-avatar-alignment").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderLabeledSample(
             ctx,
             "sink-avatar-row-loaded",
@@ -26039,7 +26725,7 @@ var AVATAR_CATALOGUE_ENTRY = {
       description: "Compare six colors and an alert symbol.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex10().id("scene-avatar-status-marks").gap(tokens.space.s12).items_center().flex_wrap().children([
+        return h_flex11().id("scene-avatar-status-marks").gap(tokens.space.s12).items_center().flex_wrap().children([
           ...AVATAR_TONES.map(
             (tone) => renderLabeledSample(
               ctx,
@@ -26072,7 +26758,7 @@ var AVATAR_CATALOGUE_ENTRY = {
       description: "Compare both densities, square and round frames, and four sizes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex10().id("scene-avatar-density-shapes").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex11().id("scene-avatar-density-shapes").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderLabeledSample(
             ctx,
             "sink-avatar-density-compact-row",
@@ -26137,18 +26823,18 @@ var AVATAR_CATALOGUE_ENTRY = {
 };
 function renderLabeledSample(ctx, id, caption, avatarEl) {
   const { tokens } = resolveRenderEnvironment(ctx);
-  return h_flex10().id(id).gap(tokens.space.s6).items_center().children([
+  return h_flex11().id(id).gap(tokens.space.s6).items_center().children([
     avatarEl,
-    div19().text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child(caption)
+    div20().text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child(caption)
   ]);
 }
 
 // src/lib/simian-herdr-ui/components/badge/scene.ts
-import { h_flex as h_flex11, v_flex as v_flex9 } from "gpui-base";
-import { div as div21 } from "gpui-kit";
+import { h_flex as h_flex12, v_flex as v_flex10 } from "gpui-base";
+import { div as div22 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/badge/badge.ts
-import { div as div20, svg as svg8 } from "gpui-kit";
+import { div as div21, svg as svg8 } from "gpui-kit";
 var badgePrimitive = definePrimitive({
   name: "badge",
   options: {
@@ -26246,7 +26932,7 @@ function renderBadge(context, options) {
       }),
       renderPart({ ...shared, part: instance.part("spinner"), pendingIndicator: true })
     ]
-  }) ?? div20().id(options.id);
+  }) ?? div21().id(options.id);
 }
 function buildBadgeState(options) {
   const raw = options.count;
@@ -26291,8 +26977,8 @@ var BADGE_CATALOGUE_ENTRY = {
       description: "Compare zero, one, 100, and an unknown count in the same space.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex9().id("scene-badge-counts-and-unknown").w_full().gap(tokens.space.s8).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
-          h_flex11().id("sink-badge-scale-row").gap(tokens.space.s8).items_center().children([
+        return v_flex10().id("scene-badge-counts-and-unknown").w_full().gap(tokens.space.s8).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+          h_flex12().id("sink-badge-scale-row").gap(tokens.space.s8).items_center().children([
             renderBadge(ctx, {
               id: "sink-badge-zero",
               symbolText: "•",
@@ -26325,8 +27011,8 @@ var BADGE_CATALOGUE_ENTRY = {
               ariaLabel: "Job count unknown"
             })
           ]),
-          h_flex11().id("sink-badge-width-row").gap(tokens.space.s8).items_center().children([
-            div21().id("sink-badge-width-caption").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Unreserved vs reserved:"),
+          h_flex12().id("sink-badge-width-row").gap(tokens.space.s8).items_center().children([
+            div22().id("sink-badge-width-caption").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Unreserved vs reserved:"),
             renderBadge(ctx, {
               id: "sink-badge-unreserved",
               count: 1,
@@ -26347,7 +27033,7 @@ var BADGE_CATALOGUE_ENTRY = {
       description: "Each shape identifies a status even without color.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex11().id("scene-badge-semantic-tones").w_full().gap(tokens.space.s8).p(tokens.space.s12).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children(
+        return h_flex12().id("scene-badge-semantic-tones").w_full().gap(tokens.space.s8).p(tokens.space.s12).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children(
           TONE_SPECIMENS.map(
             (item) => renderBadge(ctx, {
               id: `sink-badge-tone-${item.id}`,
@@ -26366,9 +27052,9 @@ var BADGE_CATALOGUE_ENTRY = {
       description: "Compare pending and disabled counts at both sizes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex9().id("scene-badge-density-and-states").w_full().gap(tokens.space.s8).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
-          h_flex11().id("sink-badge-density-compact-row").gap(tokens.space.s8).items_center().children([
-            div21().id("sink-badge-compact-label").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Compact"),
+        return v_flex10().id("scene-badge-density-and-states").w_full().gap(tokens.space.s8).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+          h_flex12().id("sink-badge-density-compact-row").gap(tokens.space.s8).items_center().children([
+            div22().id("sink-badge-compact-label").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Compact"),
             renderBadge(ctx, {
               id: "sink-badge-compact-ready",
               density: "compact",
@@ -26393,8 +27079,8 @@ var BADGE_CATALOGUE_ENTRY = {
               disabled: true
             })
           ]),
-          h_flex11().id("sink-badge-density-regular-row").gap(tokens.space.s8).items_center().children([
-            div21().id("sink-badge-regular-label").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Regular"),
+          h_flex12().id("sink-badge-density-regular-row").gap(tokens.space.s8).items_center().children([
+            div22().id("sink-badge-regular-label").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Regular"),
             renderBadge(ctx, {
               id: "sink-badge-regular-ready",
               density: "regular",
@@ -26426,11 +27112,11 @@ var BADGE_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/bar-chart/scene.ts
-import { h_flex as h_flex13 } from "gpui-base";
+import { h_flex as h_flex14 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/bar-chart/bar-chart.ts
-import { h_flex as h_flex12 } from "gpui-base";
-import { div as div22 } from "gpui-kit";
+import { h_flex as h_flex13 } from "gpui-base";
+import { div as div23 } from "gpui-kit";
 var PRESSED_BAR_BY_SURFACE = /* @__PURE__ */ new Map();
 var DEFAULT_CHART_WIDTH2 = 500;
 var DEFAULT_CHART_HEIGHT2 = 220;
@@ -26693,7 +27379,7 @@ function renderBarChart(context, options) {
     const vertical = state.orientation === "vertical";
     const step = (vertical ? plotBox.width : plotBox.height) / Math.max(1, geom.categoryAnchors.length);
     for (const { index } of geom.categoryAnchors) {
-      const region = div22().id(`${options.id}-hint-${index}`).absolute().left(plotBox.x + (vertical ? step * index : 0)).top(plotBox.y + (vertical ? 0 : step * index)).w(vertical ? step : plotBox.width).h(vertical ? plotBox.height : step);
+      const region = div23().id(`${options.id}-hint-${index}`).absolute().left(plotBox.x + (vertical ? step * index : 0)).top(plotBox.y + (vertical ? 0 : step * index)).w(vertical ? step : plotBox.width).h(vertical ? plotBox.height : step);
       if (categoryTooltip) region.tooltip(categoryTooltip(index));
       if (onCategoryClick)
         onPressClick(
@@ -26873,7 +27559,7 @@ function renderValueLabels(options) {
   return valuesAtBars(options).map(({ id: valueId, value, categoryIndex, middle, end }) => {
     const left = vertical ? middle - VALUE_LABEL_WIDTH / 2 : end + VALUE_LABEL_GAP;
     const top = vertical ? end - VALUE_LABEL_HEIGHT - VALUE_LABEL_GAP : middle - VALUE_LABEL_HEIGHT / 2;
-    const label2 = h_flex12().id(`${id}-val-${valueId}`).absolute().left(Math.max(tokens.space.s0, Math.min(maxLeft, Math.round(left)))).top(Math.max(tokens.space.s0, Math.round(top))).w(VALUE_LABEL_WIDTH).h(VALUE_LABEL_HEIGHT).items_center().font_family(READOUT_FONT).text_size(tokens.fontSize.nano).line_height(`${tokens.lineHeight.tight}px`).text_color(
+    const label2 = h_flex13().id(`${id}-val-${valueId}`).absolute().left(Math.max(tokens.space.s0, Math.min(maxLeft, Math.round(left)))).top(Math.max(tokens.space.s0, Math.round(top))).w(VALUE_LABEL_WIDTH).h(VALUE_LABEL_HEIGHT).items_center().font_family(READOUT_FONT).text_size(tokens.fontSize.nano).line_height(`${tokens.lineHeight.tight}px`).text_color(
       categoryIndex === activeCategoryIndex ? tokens.colors.foreground : tokens.colors.soft
     );
     if (vertical) label2.justify_center();
@@ -27002,7 +27688,7 @@ var BAR_CHART_CATALOGUE_ENTRY = {
       description: "Pairs a stacked vertical allocation breakdown with a horizontal latency ranking chart, both displaying direct numeric value labels.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex13().id("scene-bar-chart-stacked-horizontal-row").gap(tokens.space.s12).items_start().flex_wrap().children([
+        return h_flex14().id("scene-bar-chart-stacked-horizontal-row").gap(tokens.space.s12).items_start().flex_wrap().children([
           renderBarChart(ctx, {
             id: "scene-bar-chart-stacked",
             title: "Resource Allocation",
@@ -27039,7 +27725,7 @@ var BAR_CHART_CATALOGUE_ENTRY = {
       description: "Compares the polite empty-state placeholder against a compact density stacked bar chart for dense telemetry strips.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex13().id("scene-bar-chart-empty-compact-row").gap(tokens.space.s12).items_start().flex_wrap().children([
+        return h_flex14().id("scene-bar-chart-empty-compact-row").gap(tokens.space.s12).items_start().flex_wrap().children([
           renderBarChart(ctx, {
             id: "scene-bar-chart-empty",
             title: "Pending Dispatch Feed",
@@ -27067,11 +27753,11 @@ var BAR_CHART_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/breadcrumb/scene.ts
-import { v_flex as v_flex10 } from "gpui-base";
-import { div as div24 } from "gpui-kit";
+import { v_flex as v_flex11 } from "gpui-base";
+import { div as div25 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/breadcrumb/breadcrumb.ts
-import { div as div23 } from "gpui-kit";
+import { div as div24 } from "gpui-kit";
 var ELLIPSIS_GLYPH = "…";
 var NODE_SCHEMA = { id: "string", disabled: "boolean" };
 var breadcrumbPrimitive = definePrimitive({
@@ -27220,7 +27906,7 @@ function renderBreadcrumb(context, options) {
     });
   });
   const listEl = renderPart({ ...shared, part: instance.part("list"), children: items });
-  return renderPart({ ...shared, part: instance.part("root"), children: [listEl] }) ?? div23().id(options.id);
+  return renderPart({ ...shared, part: instance.part("root"), children: [listEl] }) ?? div24().id(options.id);
 }
 function syncTrailState(options) {
   const trail = resolveTrail(options.items, options.maxItems);
@@ -27308,12 +27994,12 @@ var BREADCRUMB_CATALOGUE_ENTRY = {
         const { tokens, host } = resolveRenderEnvironment(ctx);
         const liveInst = host?.getInstance("breadcrumb", "sink-bc-normal");
         const lastActivated = liveInst?.getState()?.lastActivatedId ?? null;
-        return v_flex10().id("scene-breadcrumb-normal").w_full().gap(tokens.space.s8).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return v_flex11().id("scene-breadcrumb-normal").w_full().gap(tokens.space.s8).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           renderBreadcrumb(ctx, {
             id: "sink-bc-normal",
             items: NORMAL_TRAIL_ITEMS
           }),
-          div24().id("sink-bc-normal-status").text_size(tokens.fontSize.xs).text_color(tokens.colors.muted).child(
+          div25().id("sink-bc-normal-status").text_size(tokens.fontSize.xs).text_color(tokens.colors.muted).child(
             lastActivated !== null ? `You chose ${lastActivated}.` : "Click a link or focus it and press Enter."
           )
         ]);
@@ -27325,7 +28011,7 @@ var BREADCRUMB_CATALOGUE_ENTRY = {
       description: "Hover over the ellipsis to see the full path.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex10().id("scene-breadcrumb-collapsed-pressure").w_full().gap(tokens.space.s10).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return v_flex11().id("scene-breadcrumb-collapsed-pressure").w_full().gap(tokens.space.s10).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           renderBreadcrumb(ctx, {
             id: "sink-bc-pressure-four",
             ariaLabel: "Deep workspace path",
@@ -27347,7 +28033,7 @@ var BREADCRUMB_CATALOGUE_ENTRY = {
       description: "Projects has keyboard focus. Archived Branch is unavailable.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex10().id("scene-breadcrumb-states").w_full().gap(tokens.space.s8).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return v_flex11().id("scene-breadcrumb-states").w_full().gap(tokens.space.s8).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           renderBreadcrumb(ctx, {
             id: "sink-bc-states",
             items: STATE_TRAIL_ITEMS
@@ -27361,7 +28047,7 @@ var BREADCRUMB_CATALOGUE_ENTRY = {
       description: "Compare the same path at both densities.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex10().id("scene-breadcrumb-density").w_full().gap(tokens.space.s10).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return v_flex11().id("scene-breadcrumb-density").w_full().gap(tokens.space.s10).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           renderBreadcrumb(ctx, {
             id: "sink-bc-compact",
             ariaLabel: "Compact breadcrumb",
@@ -27381,7 +28067,7 @@ var BREADCRUMB_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/button/scene.ts
-import { h_flex as h_flex14 } from "gpui-base";
+import { h_flex as h_flex15 } from "gpui-base";
 var BUTTON_VARIANTS = [
   "default",
   "solid",
@@ -27412,7 +28098,7 @@ var BUTTON_CATALOGUE_ENTRY = {
       description: "Compare the same action across six treatments.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex14().id("scene-button-variants").gap(tokens.space.s8).items_center().flex_wrap().children(
+        return h_flex15().id("scene-button-variants").gap(tokens.space.s8).items_center().flex_wrap().children(
           BUTTON_VARIANTS.map(
             (variant) => renderButton(ctx, {
               id: `sink-btn-variant-${variant}`,
@@ -27429,7 +28115,7 @@ var BUTTON_CATALOGUE_ENTRY = {
       description: "Use color and a clear verb together.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex14().id("scene-button-tones").gap(tokens.space.s8).items_center().flex_wrap().children(
+        return h_flex15().id("scene-button-tones").gap(tokens.space.s8).items_center().flex_wrap().children(
           BUTTON_TONES.map(
             (tone) => renderButton(ctx, {
               id: `sink-btn-tone-${tone}`,
@@ -27447,7 +28133,7 @@ var BUTTON_CATALOGUE_ENTRY = {
       description: "Compare a text button, a circular command, and an icon alone.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex14().id("scene-button-sizes").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return h_flex15().id("scene-button-sizes").gap(tokens.space.s8).items_center().flex_wrap().children([
           ...BUTTON_SIZES.map(
             (size2) => renderButton(ctx, {
               id: `sink-btn-size-${size2}`,
@@ -27506,7 +28192,7 @@ var BUTTON_CATALOGUE_ENTRY = {
         const { tokens, host } = resolveRenderEnvironment(ctx);
         const liveInst = host?.getInstance("button", "sink-btn-live");
         const liveCount = liveInst?.getState()?.pressCount ?? 0;
-        return h_flex14().id("scene-button-states").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return h_flex15().id("scene-button-states").gap(tokens.space.s8).items_center().flex_wrap().children([
           renderButton(ctx, {
             id: "sink-btn-live",
             label: `Press me (${liveCount})`,
@@ -27542,11 +28228,11 @@ var BUTTON_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/calendar/scene.ts
-import { v_flex as v_flex11 } from "gpui-base";
-import { div as div26 } from "gpui-kit";
+import { v_flex as v_flex12 } from "gpui-base";
+import { div as div27 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/calendar/calendar.ts
-import { div as div25 } from "gpui-kit";
+import { div as div26 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/calendar-month.ts
 var CALENDAR_MONTH_NAMES = [
@@ -28125,7 +28811,7 @@ function renderCalendar(context, options) {
     container: "column",
     children: [headerEl, gridEl, footerEl]
   });
-  return rootEl ?? div25().id(options.id);
+  return rootEl ?? div26().id(options.id);
 }
 function syncFlags(o) {
   return {
@@ -28190,9 +28876,9 @@ var CALENDAR_CATALOGUE_ENTRY = {
       description: "Select an open launch day. Weekends and blackout dates are unavailable while today and the committed selection stay distinct.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        const legend = v_flex11().id("sink-cal-launch-legend").gap(tokens.space.s4).children([
-          div26().text_color(tokens.colors.accent).child("Today: 2026-12-30"),
-          div26().text_color(tokens.colors.soft).child("Weekends and blackout days disabled")
+        const legend = v_flex12().id("sink-cal-launch-legend").gap(tokens.space.s4).children([
+          div27().text_color(tokens.colors.accent).child("Today: 2026-12-30"),
+          div27().text_color(tokens.colors.soft).child("Weekends and blackout days disabled")
         ]);
         return renderCalendar(ctx, {
           id: "sink-cal-launch",
@@ -28236,11 +28922,11 @@ var CALENDAR_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/card/scene.ts
-import { h_flex as h_flex16, v_flex as v_flex12 } from "gpui-base";
+import { h_flex as h_flex17, v_flex as v_flex13 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/card/card.ts
-import { h_flex as h_flex15 } from "gpui-base";
-import { div as div27, image as image2 } from "gpui-kit";
+import { h_flex as h_flex16 } from "gpui-base";
+import { div as div28, image as image3 } from "gpui-kit";
 var cardPrimitive = definePrimitive({
   name: "card",
   options: {
@@ -28365,7 +29051,7 @@ function renderCard(context, options) {
     subtitle: _s,
     tooltip: tooltip2,
     artSrc: _a,
-    artZone,
+    artZone: artZone2,
     rows: _r,
     bodyZone: _b,
     footerZone: _f,
@@ -28385,14 +29071,14 @@ function renderCard(context, options) {
     ...extra
   });
   const artAlt = options.artAlt?.trim();
-  const artEl = artZone ?? (artSrc ? artAlt ? image2(artSrc).w_full().flex_none().accessibility_label(artAlt) : image2(artSrc).w_full().flex_none() : null);
+  const artEl = artZone2 ?? (artSrc ? artAlt ? image3(artSrc).w_full().flex_none().accessibility_label(artAlt) : image3(artSrc).w_full().flex_none() : null);
   const heading = [put("title", [title]), put("subtitle", [subtitle])];
   const { interactive } = instance.getState();
   const headerChildren = interactive ? [put("selectTrigger", heading, "column", { focused, tooltip: tooltip2 })] : heading;
   return put(
     "root",
     [
-      put("art", [artEl], artZone ? void 0 : "column"),
+      put("art", [artEl], artZone2 ? void 0 : "column"),
       put("identity", headerChildren, "column", {
         variant: interactive ? "interactive" : "static"
       }),
@@ -28400,7 +29086,7 @@ function renderCard(context, options) {
       put("footer", footer, "row")
     ],
     "column"
-  ) ?? div27().id(options.id);
+  ) ?? div28().id(options.id);
 }
 function cardFlags(o, prevSelected) {
   const selectable = o.selectable === true;
@@ -28433,9 +29119,9 @@ function toList(zone) {
 function buildCardRows(t, cardId, rows, bodyZone) {
   return [
     ...(rows ?? []).map(
-      (entry, i) => "label" in entry && "value" in entry && typeof entry.label === "string" ? h_flex15().id(`${cardId}-row-${entry.id ?? i}`).w_full().items_center().justify_between().gap(t.space.s8).children([
-        div27().text_size(t.fontSize.sm).text_color(t.colors.soft).child(entry.label),
-        div27().text_size(t.fontSize.sm).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(entry.value)
+      (entry, i) => "label" in entry && "value" in entry && typeof entry.label === "string" ? h_flex16().id(`${cardId}-row-${entry.id ?? i}`).w_full().items_center().justify_between().gap(t.space.s8).children([
+        div28().text_size(t.fontSize.sm).text_color(t.colors.soft).child(entry.label),
+        div28().text_size(t.fontSize.sm).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(entry.value)
       ]) : entry
     ),
     ...toList(bodyZone)
@@ -28456,7 +29142,7 @@ var CARD_CATALOGUE_ENTRY = {
       description: "Compare a card with an image and one with just a title.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex16().id("scene-card-art-vs-plain").w_full().gap(tokens.space.s12).items_start().children([
+        return h_flex17().id("scene-card-art-vs-plain").w_full().gap(tokens.space.s12).items_start().children([
           renderCard(ctx, {
             id: "sink-card-with-art",
             artSrc: "mods/simian-space/galaxy.webp",
@@ -28488,7 +29174,7 @@ var CARD_CATALOGUE_ENTRY = {
       description: "Click a heading or press Enter or Space to toggle selection.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex12().id("scene-card-interactive-selected").w_full().gap(tokens.space.s10).children([
+        return v_flex13().id("scene-card-interactive-selected").w_full().gap(tokens.space.s10).children([
           renderCard(ctx, {
             id: "sink-card-selectable-rest",
             title: "Standby cluster",
@@ -28572,7 +29258,7 @@ var CARD_CATALOGUE_ENTRY = {
       description: "Compare the margins around the title, rows, and footer.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex16().id("scene-card-density").w_full().gap(tokens.space.s12).items_start().children([
+        return h_flex17().id("scene-card-density").w_full().gap(tokens.space.s12).items_start().children([
           renderCard(ctx, {
             id: "sink-card-compact",
             title: "Compact view",
@@ -28612,11 +29298,11 @@ var CARD_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/carousel/scene.ts
-import { h_flex as h_flex18, v_flex as v_flex14 } from "gpui-base";
-import { div as div31 } from "gpui-kit";
+import { h_flex as h_flex19, v_flex as v_flex15 } from "gpui-base";
+import { div as div32 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/tabs/tabs.ts
-import { div as div28 } from "gpui-kit";
+import { div as div29 } from "gpui-kit";
 var TRIGGER_PROPS_SCHEMA = {
   value: "string",
   disabled: "boolean",
@@ -28833,7 +29519,7 @@ function renderTabs(context, options) {
     children: triggers
   });
   const panels = options.items.map((item) => {
-    const bodyNode = item.contentZone ?? (item.content !== void 0 ? div28().child(item.content) : null);
+    const bodyNode = item.contentZone ?? (item.content !== void 0 ? div29().child(item.content) : null);
     return renderPart({
       ...shared,
       part: instance.part("panel", { value: item.value, keepMounted: item.keepMounted }),
@@ -28847,7 +29533,7 @@ function renderTabs(context, options) {
     container: orientation === "vertical" ? "row" : "column",
     children: [listEl, ...panels]
   });
-  return rootEl ?? div28().id(options.id);
+  return rootEl ?? div29().id(options.id);
 }
 function toTriggerSlotProps(item) {
   return {
@@ -28879,8 +29565,8 @@ function resolveInitialTabValue(items) {
 }
 
 // src/lib/simian-herdr-ui/components/carousel/card-row.ts
-import { h_flex as h_flex17, v_flex as v_flex13 } from "gpui-base";
-import { div as div29, svg as svg9 } from "gpui-kit";
+import { h_flex as h_flex18, v_flex as v_flex14 } from "gpui-base";
+import { div as div30, svg as svg9 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/mark-geometry.ts
 var CIRCLE_POINTS = 24;
@@ -29259,7 +29945,7 @@ var cardRowPrimitive = definePrimitive({
 });
 function renderCardRow(context, options) {
   const { rowZone, marksZone } = cardRowZones(context, options);
-  return v_flex13().w_full().children(marksZone === null ? [rowZone] : [rowZone, marksZone]);
+  return v_flex14().w_full().children(marksZone === null ? [rowZone] : [rowZone, marksZone]);
 }
 function cardRowZones(context, options) {
   const env = resolveRenderEnvironment(context);
@@ -29292,7 +29978,7 @@ function cardRowZones(context, options) {
   const near = drawnCards(s, drawAhead ?? DRAW_AHEAD_PX);
   const seen = drawnCards(s, 0 - (cardEdge ?? 0));
   const cards = items.map(
-    (item, at) => near[at] === true ? div29().flex_none().w(item.width).child(item.cardZone(seen[at] === true)) : div29().id(`${options.id}-place-${item.id}`).flex_none().w(item.width)
+    (item, at) => near[at] === true ? div30().flex_none().w(item.width).child(item.cardZone(seen[at] === true)) : div30().id(`${options.id}-place-${item.id}`).flex_none().w(item.width)
   );
   const track = renderPart({
     ...base,
@@ -29361,14 +30047,14 @@ function cardRowZones(context, options) {
     });
     if (button3 === null) return null;
     const size2 = typeof style.height === "number" ? style.height : 0;
-    const place = h_flex17().absolute().items_center();
+    const place = h_flex18().absolute().items_center();
     if (arrowCenter === void 0) place.top(0).bottom(0);
     else place.top(arrowCenter - size2 / 2);
     if (slot === "previous") place.left(env.tokens.space.s8);
     else place.right(env.tokens.space.s8);
     return place.child(button3);
   };
-  const stage = div29().relative().flex_none();
+  const stage = div30().relative().flex_none();
   if (options.viewWidth === void 0) stage.w_full();
   else stage.w(options.viewWidth);
   for (const part of [
@@ -29386,7 +30072,7 @@ function cardRowZones(context, options) {
       // Clipped content has no height of its own to a layout: a page around it would squeeze it.
       styleOverride: { flexShrink: 0 },
       children: [stage]
-    }) ?? div29().id(options.id),
+    }) ?? div30().id(options.id),
     marksZone: rowEnd(row3) > 0 ? renderMarks(context, instance, items, options.marksVariant) : null
   };
 }
@@ -29540,7 +30226,7 @@ function sidewaysOf(event) {
 }
 
 // src/lib/simian-herdr-ui/components/carousel/carousel.ts
-import { div as div30, image as image3 } from "gpui-kit";
+import { div as div31, image as image4 } from "gpui-kit";
 var SLIDE_SCHEMA = {
   value: "string",
   index: "number",
@@ -29760,7 +30446,7 @@ function renderCarousel(context, options) {
   const slides = items.map((item, i) => {
     const props = toSlideProps(item, i);
     const unavailable = props.unavailable === true;
-    const mediaChild = !unavailable && typeof item.src === "string" ? image3(item.src).size_full() : item.unavailableLabel ?? "Media unavailable";
+    const mediaChild = !unavailable && typeof item.src === "string" ? image4(item.src).size_full() : item.unavailableLabel ?? "Media unavailable";
     const slide = instance.part("slide", props);
     const visible = inView(i);
     const tabindex = i === stop && !s.disabled ? "0" : "-1";
@@ -29831,7 +30517,7 @@ function renderCarousel(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [controls, position]
-  }) ?? div30().id(options.id);
+  }) ?? div31().id(options.id);
 }
 function syncState(o, fallbackIndex) {
   const count = o.count !== void 0 && Number.isFinite(o.count) ? Math.max(0, Math.trunc(o.count)) : 0;
@@ -29973,7 +30659,7 @@ var CAROUSEL_CATALOGUE_ENTRY = {
           ["Lost contact", "Relay", "planet-0", "Failed"]
         ];
         const visibleSlides = (ctx.canvasWidth ?? 0) >= 800 ? 4 : 2;
-        return v_flex14().w_full().max_w(t.space.s32 * 21 + t.space.s8).child(
+        return v_flex15().w_full().max_w(t.space.s32 * 21 + t.space.s8).child(
           renderTabs(ctx, {
             id: "sink-mission-tabs",
             label: "Mission status",
@@ -29991,12 +30677,12 @@ var CAROUSEL_CATALOGUE_ENTRY = {
                   caption: name,
                   ariaLabel: `${name}, ${kind}, ${state}`,
                   src: `mods/simian-space/${src}.webp`,
-                  captionZone: h_flex18().items_center().w_full().justify_between().child(
-                    v_flex14().min_w(t.space.s0).child(div31().truncate().child(name)).child(
-                      div31().text_size(t.fontSize.xs).text_color(t.colors.soft).child(kind.toUpperCase())
+                  captionZone: h_flex19().items_center().w_full().justify_between().child(
+                    v_flex15().min_w(t.space.s0).child(div32().truncate().child(name)).child(
+                      div32().text_size(t.fontSize.xs).text_color(t.colors.soft).child(kind.toUpperCase())
                     )
                   ).child(
-                    div31().text_color(
+                    div32().text_color(
                       state === "Failed" ? t.colors.danger : state === "Complete" ? t.colors.success : t.colors.accent
                     ).child(state === "Complete" ? "✓" : state === "Failed" ? "!" : "◎")
                   )
@@ -30013,7 +30699,7 @@ var CAROUSEL_CATALOGUE_ENTRY = {
       description: "Choose a slide. The cyan line stays under its title as you browse.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex14().id("scene-carousel-gallery").gap(tokens.space.s12).w_full().children([
+        return v_flex15().id("scene-carousel-gallery").gap(tokens.space.s12).w_full().children([
           renderCarousel(ctx, {
             id: "sink-carousel-regular",
             label: "Sector imagery",
@@ -30039,7 +30725,7 @@ var CAROUSEL_CATALOGUE_ENTRY = {
       description: "Compare the arrows for a single image and the last image in a set.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex14().id("scene-carousel-boundaries").gap(tokens.space.s12).w_full().children([
+        return v_flex15().id("scene-carousel-boundaries").gap(tokens.space.s12).w_full().children([
           renderCarousel(ctx, {
             id: "sink-carousel-single",
             label: "Single survey slide",
@@ -30126,14 +30812,14 @@ function yardCards(ctx) {
       color: t.colors.danger,
       label: "needs attention"
     } : void 0,
-    cardZone: () => v_flex14().w_full().gap(t.space.s4).p(t.space.s12).bg(t.colors.plate).border(t.stroke.hairline).border_color(t.colors.rule).child(div31().text_size(t.fontSize.title).text_color(t.colors.foreground).child(name)).child(
-      div31().text_size(t.fontSize.xs).text_color(t.colors.soft).child(`${width} pixels wide`)
+    cardZone: () => v_flex15().w_full().gap(t.space.s4).p(t.space.s12).bg(t.colors.plate).border(t.stroke.hairline).border_color(t.colors.rule).child(div32().text_size(t.fontSize.title).text_color(t.colors.foreground).child(name)).child(
+      div32().text_size(t.fontSize.xs).text_color(t.colors.soft).child(`${width} pixels wide`)
     )
   }));
 }
 
 // src/lib/simian-herdr-ui/components/chart-tooltip/scene.ts
-import { h_flex as h_flex19 } from "gpui-base";
+import { h_flex as h_flex20 } from "gpui-base";
 var CHART_TOOLTIP_CATALOGUE_ENTRY = {
   id: "chart-tooltip",
   title: "Chart Tooltip",
@@ -30202,7 +30888,7 @@ var CHART_TOOLTIP_CATALOGUE_ENTRY = {
       description: "Compares regular and compact callout framing side by side for tight sparkline and multi-chart dashboards.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex19().id("scene-chart-tooltip-densities-row").gap(tokens.space.s12).items_start().flex_wrap().children([
+        return h_flex20().id("scene-chart-tooltip-densities-row").gap(tokens.space.s12).items_start().flex_wrap().children([
           renderChartTooltip(ctx, {
             id: "scene-chart-tooltip-regular",
             density: "regular",
@@ -30228,11 +30914,11 @@ var CHART_TOOLTIP_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/checkbox/scene.ts
-import { h_flex as h_flex20, v_flex as v_flex16 } from "gpui-base";
+import { h_flex as h_flex21, v_flex as v_flex17 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/checkbox/checkbox.ts
-import { v_flex as v_flex15 } from "gpui-base";
-import { div as div32 } from "gpui-kit";
+import { v_flex as v_flex16 } from "gpui-base";
+import { div as div33 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/toggle.ts
 var SPACE_KEYS = /* @__PURE__ */ new Set(["Space", "space", " "]);
@@ -30450,7 +31136,7 @@ function renderCheckbox(context, options) {
     part: instance.part("spinner"),
     pendingIndicator: true
   });
-  const textColumn = labelEl !== null && descEl !== null ? v_flex15().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
+  const textColumn = labelEl !== null && descEl !== null ? v_flex16().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
@@ -30459,7 +31145,7 @@ function renderCheckbox(context, options) {
     tooltip: tooltip2,
     children: [boxEl, textColumn, spinnerEl]
   });
-  return rootEl?.max_w_full() ?? div32().id(options.id);
+  return rootEl?.max_w_full() ?? div33().id(options.id);
 }
 function projectCheckboxPartState(s) {
   return {
@@ -30500,7 +31186,7 @@ var CHECKBOX_CATALOGUE_ENTRY = {
         const initialParent = deriveParentCheckboxState(
           GROUP_CHILDREN.map((child) => child.defaultChecked)
         );
-        return v_flex16().id("scene-checkbox-parent-child").gap(tokens.space.s4).children([
+        return v_flex17().id("scene-checkbox-parent-child").gap(tokens.space.s4).children([
           renderCheckbox(ctx, {
             id: PARENT_GROUP_ID,
             label: "Telemetry Streams",
@@ -30514,7 +31200,7 @@ var CHECKBOX_CATALOGUE_ENTRY = {
               }
             }
           }),
-          v_flex16().id("scene-checkbox-parent-child-list").pl(tokens.space.s20).gap(tokens.space.s2).children(
+          v_flex17().id("scene-checkbox-parent-child-list").pl(tokens.space.s20).gap(tokens.space.s2).children(
             GROUP_CHILDREN.map(
               (child) => renderCheckbox(ctx, {
                 id: child.id,
@@ -30541,7 +31227,7 @@ var CHECKBOX_CATALOGUE_ENTRY = {
       description: "A dash means part of the group is selected.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex20().id("scene-checkbox-states").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex21().id("scene-checkbox-states").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderCheckbox(ctx, {
             id: "sink-cb-unchecked",
             label: "Unchecked",
@@ -30622,7 +31308,7 @@ var CHECKBOX_CATALOGUE_ENTRY = {
       description: "Compare the three states at both sizes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex20().id("scene-checkbox-density").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex21().id("scene-checkbox-density").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderCheckbox(ctx, {
             id: "sink-cb-compact-unchecked",
             label: "Compact Unchecked",
@@ -30679,11 +31365,11 @@ function readChildChecked(host, child) {
 }
 
 // src/lib/simian-herdr-ui/components/collapsible/scene.ts
-import { v_flex as v_flex17 } from "gpui-base";
+import { v_flex as v_flex18 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/collapsible/collapsible.ts
-import { h_flex as h_flex21 } from "gpui-base";
-import { div as div33 } from "gpui-kit";
+import { h_flex as h_flex22 } from "gpui-base";
+import { div as div34 } from "gpui-kit";
 var collapsiblePrimitive = definePrimitive({
   name: "collapsible",
   options: {
@@ -30810,11 +31496,11 @@ function renderCollapsible(context, options) {
     tooltip: options.tooltip,
     children: [
       titleEl,
-      h_flex21().gap(env.tokens.space.s6).items_center().flex_none().children(trail)
+      h_flex22().gap(env.tokens.space.s6).items_center().flex_none().children(trail)
     ]
   });
   const panel2 = instance.part("body");
-  const bodyNode = options.contentZone ?? (options.content !== void 0 ? div33().child(options.content) : null);
+  const bodyNode = options.contentZone ?? (options.content !== void 0 ? div34().child(options.content) : null);
   const renderPanel2 = createDisclosureRenderer(
     env.host === void 0 ? options.instance : instance,
     env
@@ -30831,7 +31517,7 @@ function renderCollapsible(context, options) {
     container: "column",
     children: [triggerEl, bodyEl]
   });
-  return rootEl ?? div33().id(options.id);
+  return rootEl ?? div34().id(options.id);
 }
 function extractCollapsibleFlags(options) {
   return {
@@ -30870,7 +31556,7 @@ var COLLAPSIBLE_CATALOGUE_ENTRY = {
       description: "The count stays visible when the title shortens.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex17().id("scene-collapsible-long-card").gap(tokens.space.s8).w_full().children([
+        return v_flex18().id("scene-collapsible-long-card").gap(tokens.space.s8).w_full().children([
           renderCollapsible(ctx, {
             id: "sink-col-long-collapsed",
             title: "Regional Relay Telemetry And Historical Queue Latency Summary Requiring End Truncation",
@@ -30894,7 +31580,7 @@ var COLLAPSIBLE_CATALOGUE_ENTRY = {
       description: "Check the heading as the panel refreshes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex17().id("scene-collapsible-states").gap(tokens.space.s8).w_full().children([
+        return v_flex18().id("scene-collapsible-states").gap(tokens.space.s8).w_full().children([
           renderCollapsible(ctx, {
             id: "sink-col-focused",
             title: "Focused Trigger",
@@ -30936,7 +31622,7 @@ var COLLAPSIBLE_CATALOGUE_ENTRY = {
       description: "Compare heading height and panel spacing.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex17().id("scene-collapsible-density").gap(tokens.space.s8).w_full().children([
+        return v_flex18().id("scene-collapsible-density").gap(tokens.space.s8).w_full().children([
           renderCollapsible(ctx, {
             id: "sink-col-compact",
             title: "Compact Density Block",
@@ -30960,13 +31646,13 @@ var COLLAPSIBLE_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/color-picker/scene.ts
-import { h_flex as h_flex22 } from "gpui-base";
+import { h_flex as h_flex23 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/color-picker/color-picker.ts
-import { div as div36 } from "gpui-kit";
+import { div as div37 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/input/input.ts
-import { div as div34, svg as svg10 } from "gpui-kit";
+import { div as div35, svg as svg10 } from "gpui-kit";
 var inputPrimitive = definePrimitive({
   name: "input",
   options: {
@@ -31159,7 +31845,7 @@ function renderInput(context, opts) {
     part: instance.part("root"),
     container: "column",
     children: [fieldEl, messageEl]
-  }) ?? div34().id(opts.id);
+  }) ?? div35().id(opts.id);
 }
 function fieldDataAttrs(s) {
   return {
@@ -31212,7 +31898,7 @@ function resolveAdornment(zone, icon, text, iconSize) {
 }
 
 // src/lib/simian-herdr-ui/components/slider/slider.ts
-import { div as div35 } from "gpui-kit";
+import { div as div36 } from "gpui-kit";
 var sliderPrimitive = definePrimitive({
   name: "slider",
   options: {
@@ -31458,7 +32144,7 @@ function renderSlider(context, options) {
       renderPart({ ...shared, part: instance.part("spinner"), pendingIndicator: true })
     ]
   });
-  return rootEl ?? div35().id(options.id);
+  return rootEl ?? div36().id(options.id);
 }
 function handleSliderKeyDown(event, state, api) {
   const details = { reason: "step-key", source: "keyboard" };
@@ -32004,7 +32690,7 @@ function renderColorPicker(context, options) {
       partEl(instance.part("hostNote"), { children: s.hostNote.length > 0 ? [s.hostNote] : [] }),
       footerZone
     ]
-  }) ?? div36().id(options.id);
+  }) ?? div37().id(options.id);
 }
 function syncColorMeta(o) {
   return {
@@ -32199,7 +32885,7 @@ var COLOR_PICKER_CATALOGUE_ENTRY = {
       description: "Compares compact read-only swatch inspection with regular disabled color-picker state.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex22().id("scene-color-picker-states").gap(tokens.space.s16).items_start().flex_wrap().children([
+        return h_flex23().id("scene-color-picker-states").gap(tokens.space.s16).items_start().flex_wrap().children([
           renderColorPicker(ctx, {
             id: "sink-color-readonly-compact",
             ariaLabel: "Read-only status color",
@@ -32221,11 +32907,11 @@ var COLOR_PICKER_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/combobox/scene.ts
-import { v_flex as v_flex19 } from "gpui-base";
+import { v_flex as v_flex20 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/combobox/combobox.ts
-import { v_flex as v_flex18 } from "gpui-base";
-import { div as div37 } from "gpui-kit";
+import { v_flex as v_flex19 } from "gpui-base";
+import { div as div38 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/selection.ts
 function initialSelectionState(options) {
@@ -32852,8 +33538,8 @@ function renderCombobox(context, options) {
   if (!(showCommitted || s.inputValue)) {
     const selected = instance.api.getCommittedOption();
     hostedInput.min_h(env.tokens.fontSize.lg).relative().child(
-      div37().absolute().inset_0().flex().items_center().text_color(selected ? env.tokens.colors.foreground : env.tokens.colors.dim).child(
-        div37().truncate().child(selected?.label ?? s.placeholder)
+      div38().absolute().inset_0().flex().items_center().text_color(selected ? env.tokens.colors.foreground : env.tokens.colors.dim).child(
+        div38().truncate().child(selected?.label ?? s.placeholder)
       )
     );
   }
@@ -32913,7 +33599,7 @@ function renderCombobox(context, options) {
       const descEl = paint(instance.part("optionDescription", slotProps), {
         children: opt.description !== void 0 ? [opt.description] : []
       });
-      const textCol = labelEl && descEl ? v_flex18().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl?.flex_1().min_w(env.tokens.space.s0) ?? descEl;
+      const textCol = labelEl && descEl ? v_flex19().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl?.flex_1().min_w(env.tokens.space.s0) ?? descEl;
       const optEl = paint(instance.part("option", slotProps), {
         container: "row",
         focused: activeKey === opt.value,
@@ -32953,14 +33639,14 @@ function renderCombobox(context, options) {
   const anchoredEl = renderAnchoredPopup({
     motion: { owner: instance, env },
     id: `${instance.id}-popup`,
-    trigger: controlEl ?? div37().id(`${instance.id}-control-fallback`),
+    trigger: controlEl ?? div38().id(`${instance.id}-control-fallback`),
     open: s.open,
     surface: surfaceEl,
     anchor: s.anchor,
     dismissOnOutsidePress: s.dismissOnOutsidePress,
     onOutsidePress: () => instance.api.handleOutsidePress()
   });
-  return paint(instance.part("root"), { container: "column", children: [committedEl, anchoredEl] }) ?? div37().id(options.id);
+  return paint(instance.part("root"), { container: "column", children: [committedEl, anchoredEl] }) ?? div38().id(options.id);
 }
 function extractMeta(o) {
   return {
@@ -33192,7 +33878,7 @@ var COMBOBOX_CATALOGUE_ENTRY = {
       description: "Clearable regular combobox alongside compact read-only and disabled combobox states.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex19().id("scene-combobox-states").gap(tokens.space.s12).w_full().children([
+        return v_flex20().id("scene-combobox-states").gap(tokens.space.s12).w_full().children([
           renderCombobox(ctx, {
             id: "sink-combobox-clearable",
             ariaLabel: "Clearable destination",
@@ -33226,14 +33912,14 @@ var COMBOBOX_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/command/scene.ts
-import { v_flex as v_flex21 } from "gpui-base";
+import { v_flex as v_flex22 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/command/command.ts
-import { v_flex as v_flex20 } from "gpui-base";
-import { div as div39 } from "gpui-kit";
+import { v_flex as v_flex21 } from "gpui-base";
+import { div as div40 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/keyboard-hint/keyboard-hint.ts
-import { div as div38 } from "gpui-kit";
+import { div as div39 } from "gpui-kit";
 var keyboardHintPrimitive = definePrimitive({
   name: "keyboard-hint",
   options: {
@@ -33330,7 +34016,7 @@ function renderKeyboardHint(context, options) {
     tooltip: tooltip2,
     children: [keysEl, actionEl]
   });
-  return rootEl ?? div38().id(options.id);
+  return rootEl ?? div39().id(options.id);
 }
 function buildKeyboardHintState(options) {
   const keys = options.keys.map((k) => k.trim()).filter((k) => k.length > 0);
@@ -33819,7 +34505,7 @@ function renderCommand(context, options) {
       const desc = paint(instance.part("itemDescription", ip), {
         children: item.description !== void 0 ? [item.description] : []
       });
-      const textCol = lbl && desc ? v_flex20().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([lbl, desc]) : lbl?.flex_1().min_w(env.tokens.space.s0) ?? desc;
+      const textCol = lbl && desc ? v_flex21().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([lbl, desc]) : lbl?.flex_1().min_w(env.tokens.space.s0) ?? desc;
       const scPart = instance.part("itemShortcut", ip);
       return paint(instance.part("item", ip), {
         container: "row",
@@ -33873,7 +34559,7 @@ function renderCommand(context, options) {
     container: "column",
     tooltip: tooltip2,
     children: [searchBar, listEl, footerEl]
-  }) ?? div39().id(options.id);
+  }) ?? div40().id(options.id);
 }
 function buildMeta2(o) {
   return {
@@ -34073,7 +34759,7 @@ var COMMAND_CATALOGUE_ENTRY = {
       description: "Zero-match status feedback paired with a compact density palette using tight row heights and shortcut hints.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex21().id("scene-command-empty-and-compact").gap(tokens.space.s12).w_full().children([
+        return v_flex22().id("scene-command-empty-and-compact").gap(tokens.space.s12).w_full().children([
           renderCommand(ctx, {
             id: "sink-command-empty",
             ariaLabel: "Empty command search",
@@ -34096,10 +34782,10 @@ var COMMAND_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/date-input/scene.ts
-import { h_flex as h_flex23, v_flex as v_flex22 } from "gpui-base";
+import { h_flex as h_flex24, v_flex as v_flex23 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/date-input/date-input.ts
-import { div as div40 } from "gpui-kit";
+import { div as div41 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/date-time-segments.ts
 var DATE_SEGMENT_ORDER = ["year", "month", "day"];
@@ -34675,7 +35361,7 @@ function renderDateInput(context, options) {
     tooltip: tooltip2,
     children: [fieldEl, statusEl]
   });
-  return rootEl ?? div40().id(options.id);
+  return rootEl ?? div41().id(options.id);
 }
 function syncDateFlags(options) {
   return {
@@ -34740,7 +35426,7 @@ var DATE_INPUT_CATALOGUE_ENTRY = {
       description: "Live segmented date input with roving ArrowLeft/ArrowRight navigation, ArrowUp/ArrowDown stepping, and optional clear control.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex23().id("scene-date-input-interactive").gap(tokens.space.s16).items_start().flex_wrap().children([
+        return h_flex24().id("scene-date-input-interactive").gap(tokens.space.s16).items_start().flex_wrap().children([
           renderDateInput(ctx, {
             id: "sink-date-live",
             ariaLabel: "Release date",
@@ -34767,7 +35453,7 @@ var DATE_INPUT_CATALOGUE_ENTRY = {
       description: "2026-02-30 flags only the day segment invalid; 2026-14-10 flags only the month segment invalid.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex22().id("scene-date-input-invalid").gap(tokens.space.s10).children([
+        return v_flex23().id("scene-date-input-invalid").gap(tokens.space.s10).children([
           renderDateInput(ctx, {
             id: "sink-date-invalid-day",
             ariaLabel: "Invalid February day",
@@ -34787,7 +35473,7 @@ var DATE_INPUT_CATALOGUE_ENTRY = {
       description: "Shows min/max range violation, read-only and disabled states with value intact, and compact vs regular density.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex23().id("scene-date-input-states").gap(tokens.space.s16).items_start().flex_wrap().children([
+        return h_flex24().id("scene-date-input-states").gap(tokens.space.s16).items_start().flex_wrap().children([
           renderDateInput(ctx, {
             id: "sink-date-out-of-bounds",
             ariaLabel: "Bounded date",
@@ -34820,11 +35506,11 @@ var DATE_INPUT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/date-picker/scene.ts
-import { h_flex as h_flex24 } from "gpui-base";
-import { div as div42 } from "gpui-kit";
+import { h_flex as h_flex25 } from "gpui-base";
+import { div as div43 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/date-picker/date-picker.ts
-import { div as div41 } from "gpui-kit";
+import { div as div42 } from "gpui-kit";
 var DEFAULT_TRIGGER_ARIA_LABEL = "Choose date from calendar";
 var DEFAULT_TRIGGER_GLYPH = "▦";
 var datePickerPrimitive = definePrimitive({
@@ -35149,7 +35835,7 @@ function renderDatePicker(context, options) {
   const anchoredPopupEl = renderAnchoredPopup({
     motion: { owner: instance, env },
     id: `${instance.id}-popup`,
-    trigger: triggerEl ?? div41().id(`${instance.id}-trigger-fallback`),
+    trigger: triggerEl ?? div42().id(`${instance.id}-trigger-fallback`),
     open: s.open,
     surface: surfaceEl,
     anchor: s.anchor,
@@ -35173,7 +35859,7 @@ function renderDatePicker(context, options) {
     container: "column",
     tooltip: tooltip2,
     children: [fieldRowEl, statusEl]
-  }) ?? div41().id(options.id);
+  }) ?? div42().id(options.id);
 }
 function syncPickerFlags(o) {
   return {
@@ -35250,9 +35936,9 @@ var DATE_PICKER_CATALOGUE_ENTRY = {
       description: "Segmented Date Input and anchored Calendar both reflect 2026-12-18 alongside today (2026-12-30), weekends, and blackout dates.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        const legend = h_flex24().id("sink-dp-open-legend").gap(tokens.space.s8).items_center().children([
-          div42().text_color(tokens.colors.accent).child("Today: 2026-12-30"),
-          div42().text_color(tokens.colors.soft).child("Blackout: Dec 24, 25, and 31")
+        const legend = h_flex25().id("sink-dp-open-legend").gap(tokens.space.s8).items_center().children([
+          div43().text_color(tokens.colors.accent).child("Today: 2026-12-30"),
+          div43().text_color(tokens.colors.soft).child("Blackout: Dec 24, 25, and 31")
         ]);
         return renderDatePicker(ctx, {
           id: "sink-dp-open",
@@ -35274,7 +35960,7 @@ var DATE_PICKER_CATALOGUE_ENTRY = {
       description: "Closed min/max bounded date picker alongside a picker showing per-segment invalid draft recovery without corrupting the calendar month.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex24().id("scene-date-picker-bounded").gap(tokens.space.s16).items_start().flex_wrap().children([
+        return h_flex25().id("scene-date-picker-bounded").gap(tokens.space.s16).items_start().flex_wrap().children([
           renderDatePicker(ctx, {
             id: "sink-dp-bounded",
             ariaLabel: "Bounded release date",
@@ -35301,7 +35987,7 @@ var DATE_PICKER_CATALOGUE_ENTRY = {
       description: "Shows read-only and disabled date pickers across regular and compact densities while keeping committed dates legible.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex24().id("scene-date-picker-states").gap(tokens.space.s16).items_start().flex_wrap().children([
+        return h_flex25().id("scene-date-picker-states").gap(tokens.space.s16).items_start().flex_wrap().children([
           renderDatePicker(ctx, {
             id: "sink-dp-readonly-regular",
             ariaLabel: "Read-only regular date",
@@ -35341,14 +36027,14 @@ var DATE_PICKER_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/dialog/scene.ts
-import { v_flex as v_flex24 } from "gpui-base";
-import { div as div47 } from "gpui-kit";
+import { v_flex as v_flex25 } from "gpui-base";
+import { div as div48 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/field/field.ts
-import { div as div44 } from "gpui-kit";
+import { div as div45 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/label/label.ts
-import { div as div43 } from "gpui-kit";
+import { div as div44 } from "gpui-kit";
 var labelPrimitive = definePrimitive({
   name: "label",
   options: {
@@ -35438,7 +36124,7 @@ function renderLabel(context, options) {
     rootEl.items_baseline();
     return rootEl;
   }
-  return div43().id(options.id);
+  return div44().id(options.id);
 }
 function buildLabelState(options) {
   const trimmedFor = options.forId?.trim();
@@ -35549,13 +36235,13 @@ function renderField(context, options) {
     density,
     size: size2
   }) : null;
-  const optionalEl = !s.required && s.optionalText ? div44().id(`${id}-optional`).whitespace_nowrap().child(s.optionalText) : null;
+  const optionalEl = !s.required && s.optionalText ? div45().id(`${id}-optional`).whitespace_nowrap().child(s.optionalText) : null;
   const helpEl = put("help", s.hasHelp ? [s.help] : []);
   helpEl?.whitespace_normal();
   const { space, fontWeight, colors } = env.tokens;
   const glyphColor = s.disabled ? colors.disabled : colors.danger;
-  const errGlyph = div44().id(`${id}-error-glyph`).flex_shrink(space.s0);
-  const errText = div44().id(`${id}-error-text`).flex_1().min_w(space.s0).whitespace_normal();
+  const errGlyph = div45().id(`${id}-error-glyph`).flex_shrink(space.s0);
+  const errText = div45().id(`${id}-error-text`).flex_1().min_w(space.s0).whitespace_normal();
   const errorEl = put(
     "error",
     s.hasError ? [
@@ -35569,7 +36255,7 @@ function renderField(context, options) {
   const metaEl = put("meta", [optionalEl, metaZone], "row");
   const headerEl = put("header", [labelEl, metaEl], "row");
   const controlEl = put("control", controlZone ? [controlZone] : [], "column");
-  return put("root", [headerEl, controlEl, helpEl, errorEl], "column", void 0, tooltip2) ?? div44().id(id);
+  return put("root", [headerEl, controlEl, helpEl, errorEl], "column", void 0, tooltip2) ?? div45().id(id);
 }
 function buildFieldAria(id, s) {
   const described = [...s.hasHelp ? [`${id}-help`] : [], ...s.hasError ? [`${id}-error`] : []];
@@ -35614,13 +36300,13 @@ function fieldDataAttrs2(s) {
 }
 
 // src/lib/simian-herdr-ui/components/progress/progress.ts
-import { div as div45 } from "gpui-kit";
+import { div as div46 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/track-width.ts
-import { h_flex as h_flex25 } from "gpui-base";
+import { h_flex as h_flex26 } from "gpui-base";
 var widths = /* @__PURE__ */ new WeakMap();
 function measuredTrack(instance, id, renderFill) {
-  const rail = h_flex25().id(`${id}-track-inner`).size_full().overflow_hidden();
+  const rail = h_flex26().id(`${id}-track-inner`).size_full().overflow_hidden();
   rail.on_size_change(({ width }, cx) => {
     if (!Number.isFinite(width) || width <= 0 || widths.get(instance) === width) return;
     widths.set(instance, width);
@@ -35746,7 +36432,7 @@ function renderProgress(context, options) {
     });
     return width === void 0 && snapshot.mode === "determinate" && snapshot.fraction < 1 ? [
       fill,
-      div45().h_full().flex_grow(1 - snapshot.fraction)
+      div46().h_full().flex_grow(1 - snapshot.fraction)
     ] : [fill];
   };
   const measure = snapshot.mode === "determinate" && !env.reducedMotion && reducedMotion !== true && (env.host !== void 0 || explicitInstance !== void 0);
@@ -35762,7 +36448,7 @@ function renderProgress(context, options) {
     container: "column",
     tooltip: tooltip2,
     children: [headerEl, trackEl]
-  }) ?? div45().id(options.id);
+  }) ?? div46().id(options.id);
 }
 function projectProgressPartState(s) {
   const { label: _l, valueText: _vt, showValue: _sv, ariaLabel: _al, ...partState5 } = s;
@@ -35799,8 +36485,8 @@ function resolveFillStyleOverride(state) {
 }
 
 // src/lib/simian-herdr-ui/components/switch/switch.ts
-import { v_flex as v_flex23 } from "gpui-base";
-import { div as div46 } from "gpui-kit";
+import { v_flex as v_flex24 } from "gpui-base";
+import { div as div47 } from "gpui-kit";
 var switchPrimitive = definePrimitive({
   name: "switch",
   options: {
@@ -35932,7 +36618,7 @@ function renderSwitch(context, options) {
     part: instance.part("spinner"),
     pendingIndicator: true
   });
-  const textColumn = labelEl !== null && descEl !== null ? v_flex23().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
+  const textColumn = labelEl !== null && descEl !== null ? v_flex24().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
@@ -35942,7 +36628,7 @@ function renderSwitch(context, options) {
     tooltip: options.tooltip,
     children: [trackEl, textColumn, spinnerEl]
   });
-  return rootEl?.max_w_full() ?? div46().id(options.id);
+  return rootEl?.max_w_full() ?? div47().id(options.id);
 }
 function projectSwitchPartState(s) {
   return {
@@ -35980,8 +36666,8 @@ var DIALOG_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const controller = createDialogController();
-        return div47().id("scene-dialog-mission-config").relative().w_full().rounded(tokens.radius.sm).overflow_hidden().children([
-          v_flex24().id("sink-dialog-underlay").absolute().inset_0().h_full().w_full().p(tokens.space.s16).gap(tokens.space.s12).bg(tokens.colors.well).children([
+        return div48().id("scene-dialog-mission-config").relative().w_full().rounded(tokens.radius.sm).overflow_hidden().children([
+          v_flex25().id("sink-dialog-underlay").absolute().inset_0().h_full().w_full().p(tokens.space.s16).gap(tokens.space.s12).bg(tokens.colors.well).children([
             renderPanel(ctx, {
               id: "sink-dialog-underlay-panel",
               title: "Active workspace",
@@ -35991,10 +36677,10 @@ var DIALOG_CATALOGUE_ENTRY = {
                 buildContextRow(ctx, "sink-dialog-ctx-2", "Target region", "us-west-2"),
                 buildContextRow(ctx, "sink-dialog-ctx-3", "Telemetry stream", "Connected")
               ],
-              footerZone: div47().id("sink-dialog-underlay-note").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Underlying view dimmed behind the modal veil")
+              footerZone: div48().id("sink-dialog-underlay-note").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Underlying view dimmed behind the modal veil")
             })
           ]),
-          v_flex24().id("sink-dialog-overlay-layer").w_full().min_h(tokens.density.regular.rowH * 8).children([
+          v_flex25().id("sink-dialog-overlay-layer").w_full().min_h(tokens.density.regular.rowH * 8).children([
             renderDialog(ctx, {
               id: "sink-dialog-config",
               defaultOpen: true,
@@ -36050,8 +36736,8 @@ var DIALOG_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const controller = createDialogController();
-        return v_flex24().id("scene-dialog-trigger-flow").w_full().p(tokens.space.s16).gap(tokens.space.s10).bg(tokens.colors.well).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
-          div47().id("sink-dialog-trigger-note").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child(
+        return v_flex25().id("scene-dialog-trigger-flow").w_full().p(tokens.space.s16).gap(tokens.space.s10).bg(tokens.colors.well).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+          div48().id("sink-dialog-trigger-note").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child(
             "Activate the button to open the task dialog. Press Escape or Close to restore focus."
           ),
           renderDialog(ctx, {
@@ -36095,7 +36781,7 @@ var DIALOG_CATALOGUE_ENTRY = {
       description: "Escape and backdrop clicks stay locked until the active operation completes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex24().id("scene-dialog-locked-busy").w_full().bg(tokens.colors.well).rounded(tokens.radius.sm).children([
+        return v_flex25().id("scene-dialog-locked-busy").w_full().bg(tokens.colors.well).rounded(tokens.radius.sm).children([
           renderDialog(ctx, {
             id: "sink-dialog-locked",
             defaultOpen: true,
@@ -36114,7 +36800,7 @@ var DIALOG_CATALOGUE_ENTRY = {
               showValue: true
             }),
             footerZone: [
-              div47().id("sink-dialog-locked-status").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Locked until migration completes"),
+              div48().id("sink-dialog-locked-status").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Locked until migration completes"),
               renderButton(ctx, {
                 id: "sink-dialog-locked-action",
                 label: "Working…",
@@ -36131,12 +36817,12 @@ var DIALOG_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/drawer/scene.ts
-import { h_flex as h_flex27, v_flex as v_flex26 } from "gpui-base";
-import { div as div49 } from "gpui-kit";
+import { h_flex as h_flex28, v_flex as v_flex27 } from "gpui-base";
+import { div as div50 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/drawer/drawer.ts
-import { h_flex as h_flex26, v_flex as v_flex25 } from "gpui-base";
-import { div as div48 } from "gpui-kit";
+import { h_flex as h_flex27, v_flex as v_flex26 } from "gpui-base";
+import { div as div49 } from "gpui-kit";
 var drawerPrimitive = definePrimitive({
   name: "drawer",
   options: {
@@ -36356,7 +37042,7 @@ function renderDrawer(context, options) {
     container: "column",
     children: [
       ...contextChildren,
-      triggerEl !== null ? h_flex26().flex_none().child(triggerEl) : null
+      triggerEl !== null ? h_flex27().flex_none().child(triggerEl) : null
     ]
   });
   const headingParts = [
@@ -36371,7 +37057,7 @@ function renderDrawer(context, options) {
       children: [descriptionZone ?? (s.description.length > 0 ? s.description : null)]
     })
   ].filter((n) => n !== null);
-  const headingBlock = headingParts.length > 0 ? v_flex25().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children(headingParts) : null;
+  const headingBlock = headingParts.length > 0 ? v_flex26().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children(headingParts) : null;
   const panelSizeOverride = s.size !== void 0 ? s.side === "bottom" ? { height: s.size } : { width: s.size } : void 0;
   const headerEl = renderPart({
     ...base,
@@ -36457,7 +37143,7 @@ function renderDrawer(context, options) {
     variant,
     container: s.modal || s.side === "bottom" ? "column" : "row",
     children: rootChildren
-  }) ?? div48().id(options.id);
+  }) ?? div49().id(options.id);
 }
 function buildInitialDrawerState(options) {
   const popupSlice = initialPopupState(options);
@@ -36494,7 +37180,7 @@ function projectDrawerPartState(s) {
 }
 function dockModalPanel(panel2, side, tokens) {
   const z = tokens.space.s0;
-  const anchor = div48().absolute();
+  const anchor = div49().absolute();
   if (side === "left") return anchor.top(z).bottom(z).left(z).child(panel2);
   if (side === "bottom") return anchor.left(z).right(z).bottom(z).child(panel2);
   return anchor.top(z).bottom(z).right(z).child(panel2);
@@ -36583,7 +37269,7 @@ var DRAWER_CATALOGUE_ENTRY = {
         const bottomFrameH = tokens.space.s32 * 8;
         const railW = tokens.space.s32 * 7;
         const trayH = tokens.space.s32 * 4;
-        return v_flex26().id("scene-drawer-left-and-bottom").w_full().gap(tokens.space.s12).children([
+        return v_flex27().id("scene-drawer-left-and-bottom").w_full().gap(tokens.space.s12).children([
           frameWorkspace(
             tokens,
             "sink-drawer-left-frame",
@@ -36702,31 +37388,31 @@ var DRAWER_CATALOGUE_ENTRY = {
   ]
 };
 function frameWorkspace(t, id, height, content) {
-  return div49().id(id).w_full().h(height).bg(t.colors.well).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).overflow_hidden().child(content);
+  return div50().id(id).w_full().h(height).bg(t.colors.well).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).overflow_hidden().child(content);
 }
 function buildTelemetryCanvas(t, id, heading, rows) {
-  return v_flex26().id(id).w_full().flex_1().p(t.space.s12).gap(t.space.s8).children([
-    div49().id(`${id}-heading`).font_family(HEADING_FONT).text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child(heading),
+  return v_flex27().id(id).w_full().flex_1().p(t.space.s12).gap(t.space.s8).children([
+    div50().id(`${id}-heading`).font_family(HEADING_FONT).text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child(heading),
     buildMetricList(t, `${id}-rows`, rows)
   ]);
 }
 function buildMetricList(t, id, rows) {
-  return v_flex26().id(id).w_full().gap(t.space.s6).children(
+  return v_flex27().id(id).w_full().gap(t.space.s6).children(
     rows.map(
-      ([label2, value], index) => h_flex27().id(`${id}-row-${index}`).w_full().items_center().justify_between().gap(t.space.s8).children([
-        div49().id(`${id}-label-${index}`).text_size(t.fontSize.xs).text_color(t.colors.soft).child(label2),
-        div49().id(`${id}-value-${index}`).text_size(t.fontSize.xs).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(value)
+      ([label2, value], index) => h_flex28().id(`${id}-row-${index}`).w_full().items_center().justify_between().gap(t.space.s8).children([
+        div50().id(`${id}-label-${index}`).text_size(t.fontSize.xs).text_color(t.colors.soft).child(label2),
+        div50().id(`${id}-value-${index}`).text_size(t.fontSize.xs).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(value)
       ])
     )
   );
 }
 
 // src/lib/simian-herdr-ui/components/empty-state/scene.ts
-import { h_flex as h_flex28, v_flex as v_flex27 } from "gpui-base";
-import { div as div51 } from "gpui-kit";
+import { h_flex as h_flex29, v_flex as v_flex28 } from "gpui-base";
+import { div as div52 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/empty-state/empty-state.ts
-import { div as div50 } from "gpui-kit";
+import { div as div51 } from "gpui-kit";
 var emptyStatePrimitive = definePrimitive({
   name: "empty-state",
   options: {
@@ -36810,7 +37496,7 @@ function renderEmptyState(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [headingEl, reasonEl, actionEl]
-  }) ?? div50().id(options.id);
+  }) ?? div51().id(options.id);
 }
 function buildEmptyState(options) {
   return {
@@ -36856,11 +37542,11 @@ var EMPTY_STATE_CATALOGUE_ENTRY = {
       description: "Compare a new workspace list, a filtered search, and an offline feed.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        const frameBackdrop = (id, caption, content) => v_flex27().id(id).w_full().gap(tokens.space.s6).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
-          div51().id(`${id}-caption`).text_size(tokens.fontSize.xs).text_color(tokens.colors.muted).child(caption),
+        const frameBackdrop = (id, caption, content) => v_flex28().id(id).w_full().gap(tokens.space.s6).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+          div52().id(`${id}-caption`).text_size(tokens.fontSize.xs).text_color(tokens.colors.muted).child(caption),
           content
         ]);
-        return v_flex27().id("scene-empty-state-kinds").w_full().gap(tokens.space.s12).children([
+        return v_flex28().id("scene-empty-state-kinds").w_full().gap(tokens.space.s12).children([
           frameBackdrop(
             "sink-empty-state-card-empty",
             "Empty",
@@ -36906,11 +37592,11 @@ var EMPTY_STATE_CATALOGUE_ENTRY = {
       description: "Compare the space around the message and action at both densities.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        const densityCard = (id, label2, content) => v_flex27().id(id).flex_1().gap(tokens.space.s6).p(tokens.space.s10).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
-          div51().id(`${id}-label`).text_size(tokens.fontSize.xs).text_color(tokens.colors.muted).child(label2),
+        const densityCard = (id, label2, content) => v_flex28().id(id).flex_1().gap(tokens.space.s6).p(tokens.space.s10).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+          div52().id(`${id}-label`).text_size(tokens.fontSize.xs).text_color(tokens.colors.muted).child(label2),
           content
         ]);
-        return h_flex28().id("scene-empty-state-density").w_full().gap(tokens.space.s12).children([
+        return h_flex29().id("scene-empty-state-density").w_full().gap(tokens.space.s12).children([
           densityCard(
             "sink-empty-state-density-compact-card",
             "Compact density",
@@ -36946,8 +37632,8 @@ var EMPTY_STATE_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/field/scene.ts
-import { h_flex as h_flex29, v_flex as v_flex28 } from "gpui-base";
-import { div as div52 } from "gpui-kit";
+import { h_flex as h_flex30, v_flex as v_flex29 } from "gpui-base";
+import { div as div53 } from "gpui-kit";
 var FIELD_CATALOGUE_ENTRY = {
   id: "field",
   title: "Field",
@@ -36969,7 +37655,7 @@ var FIELD_CATALOGUE_ENTRY = {
           label: "Sample interval",
           help: "Controls how often background telemetry frames are recorded."
         });
-        return v_flex28().id("scene-field-valid-help").w_full().gap(tokens.space.s16).children([
+        return v_flex29().id("scene-field-valid-help").w_full().gap(tokens.space.s16).children([
           renderField(ctx, {
             id: "sink-field-endpoint",
             label: "Telemetry relay URL",
@@ -37015,8 +37701,8 @@ var FIELD_CATALOGUE_ENTRY = {
           label: "Release summary",
           help: "Shown beside the artifact checksum in build logs."
         });
-        return h_flex29().id("scene-field-validation-meta").w_full().gap(tokens.space.s16).items_start().children([
-          v_flex28().id("sink-field-validation-col").flex_1().children([
+        return h_flex30().id("scene-field-validation-meta").w_full().gap(tokens.space.s16).items_start().children([
+          v_flex29().id("sink-field-validation-col").flex_1().children([
             renderField(ctx, {
               id: "sink-field-token",
               label: "Signing key alias",
@@ -37026,12 +37712,12 @@ var FIELD_CATALOGUE_ENTRY = {
               controlZone: renderControlBox(tokens, tokenAria.id, "", false, tokenAria.invalid)
             })
           ]),
-          v_flex28().id("sink-field-optional-col").flex_1().children([
+          v_flex29().id("sink-field-optional-col").flex_1().children([
             renderField(ctx, {
               id: "sink-field-notes",
               label: "Release summary",
               optionalText: "Optional",
-              metaZone: div52().id("sink-field-notes-count").text_size(tokens.fontSize.xs).text_color(tokens.colors.muted).child("18 / 64"),
+              metaZone: div53().id("sink-field-notes-count").text_size(tokens.fontSize.xs).text_color(tokens.colors.muted).child("18 / 64"),
               help: "Shown beside the artifact checksum in build logs.",
               controlZone: renderControlBox(
                 tokens,
@@ -37065,7 +37751,7 @@ var FIELD_CATALOGUE_ENTRY = {
           label: "Background indexing",
           help: "Regular density preserves standard 4px vertical rhythm."
         });
-        return v_flex28().id("scene-field-disabled-density").w_full().gap(tokens.space.s16).children([
+        return v_flex29().id("scene-field-disabled-density").w_full().gap(tokens.space.s16).children([
           renderField(ctx, {
             id: "sink-field-locked",
             label: "Locked target platform",
@@ -37080,8 +37766,8 @@ var FIELD_CATALOGUE_ENTRY = {
               disabledAria.invalid
             )
           }),
-          h_flex29().id("sink-field-density-row").w_full().gap(tokens.space.s16).items_start().children([
-            v_flex28().id("sink-field-density-compact-col").flex_1().children([
+          h_flex30().id("sink-field-density-row").w_full().gap(tokens.space.s16).items_start().children([
+            v_flex29().id("sink-field-density-compact-col").flex_1().children([
               renderField(ctx, {
                 id: "sink-field-compact",
                 label: "Background indexing",
@@ -37095,7 +37781,7 @@ var FIELD_CATALOGUE_ENTRY = {
                 })
               })
             ]),
-            v_flex28().id("sink-field-density-regular-col").flex_1().children([
+            v_flex29().id("sink-field-density-regular-col").flex_1().children([
               renderField(ctx, {
                 id: "sink-field-regular",
                 label: "Background indexing",
@@ -37116,17 +37802,17 @@ var FIELD_CATALOGUE_ENTRY = {
   ]
 };
 function renderControlBox(tokens, id, value, disabled, invalid) {
-  return div52().id(id).w_full().min_h(tokens.density.compact.hitH).px(tokens.space.s8).py(tokens.space.s4).bg(tokens.colors.well).border(tokens.stroke.hairline).border_color(
+  return div53().id(id).w_full().min_h(tokens.density.compact.hitH).px(tokens.space.s8).py(tokens.space.s4).bg(tokens.colors.well).border(tokens.stroke.hairline).border_color(
     invalid ? tokens.colors.danger : disabled ? tokens.colors.rule : tokens.colors.edge
   ).rounded(tokens.radius.sm).text_size(tokens.fontSize.sm).text_color(disabled ? tokens.colors.disabled : tokens.colors.foreground).child(value.length > 0 ? value : "Enter value...");
 }
 
 // src/lib/simian-herdr-ui/components/file-input/scene.ts
-import { v_flex as v_flex30 } from "gpui-base";
+import { v_flex as v_flex31 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/file-input/file-input.ts
-import { v_flex as v_flex29 } from "gpui-base";
-import { div as div53 } from "gpui-kit";
+import { v_flex as v_flex30 } from "gpui-base";
+import { div as div54 } from "gpui-kit";
 var HOST_UNAVAILABLE_NOTICE = "Host file dialog unavailable; drop path or inject picker";
 var fileInputPrimitive = definePrimitive({
   name: "file-input",
@@ -37383,8 +38069,8 @@ function renderFileInput(context, options) {
       tooltip: filePath,
       children: [filePath]
     });
-    const nameEl = div53().w_full().min_w(t.space.s0).truncate().text_color(s.disabled ? t.colors.disabled : t.colors.foreground).text_size(t.fontSize.sm).font_weight(t.fontWeight.medium).child(name);
-    const meta = v_flex29().flex_grow(t.space.s1).min_w(t.space.s0).gap(t.space.s2).overflow_hidden().children(pathEl !== null ? [nameEl, pathEl] : [nameEl]);
+    const nameEl = div54().w_full().min_w(t.space.s0).truncate().text_color(s.disabled ? t.colors.disabled : t.colors.foreground).text_size(t.fontSize.sm).font_weight(t.fontWeight.medium).child(name);
+    const meta = v_flex30().flex_grow(t.space.s1).min_w(t.space.s0).gap(t.space.s2).overflow_hidden().children(pathEl !== null ? [nameEl, pathEl] : [nameEl]);
     const removeEl = renderPart({
       ...base,
       part: instance.part("remove", props),
@@ -37416,7 +38102,7 @@ function renderFileInput(context, options) {
       errorEl
     ]
   });
-  return rootEl ?? div53().id(options.id);
+  return rootEl ?? div54().id(options.id);
 }
 function syncFlags2(o) {
   return {
@@ -37503,7 +38189,7 @@ var FILE_INPUT_CATALOGUE_ENTRY = {
       description: "Compare empty choose, single-file replacement with start-ellipsis path, and multi-file removal.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex30().id("scene-file-input-selection-and-replacement").w_full().gap(tokens.space.s12).children([
+        return v_flex31().id("scene-file-input-selection-and-replacement").w_full().gap(tokens.space.s12).children([
           renderFileInput(ctx, {
             id: "sink-file-empty",
             ariaLabel: "Configuration file",
@@ -37537,7 +38223,7 @@ var FILE_INPUT_CATALOGUE_ENTRY = {
       description: "Show a rejected file extension, a picker error, and a host-unavailable notice.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex30().id("scene-file-input-failure-states").w_full().gap(tokens.space.s12).children([
+        return v_flex31().id("scene-file-input-failure-states").w_full().gap(tokens.space.s12).children([
           renderFileInput(ctx, {
             id: "sink-file-invalid-ext",
             ariaLabel: "Validated config picker",
@@ -37566,7 +38252,7 @@ var FILE_INPUT_CATALOGUE_ENTRY = {
       description: "Compare compact and regular spacing with selected files.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex30().id("scene-file-input-density-comparison").w_full().gap(tokens.space.s12).children([
+        return v_flex31().id("scene-file-input-density-comparison").w_full().gap(tokens.space.s12).children([
           renderFileInput(ctx, {
             id: "sink-file-compact",
             ariaLabel: "Compact file input",
@@ -37588,11 +38274,11 @@ var FILE_INPUT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/flow-graph/scene.ts
-import { v_flex as v_flex32 } from "gpui-base";
+import { v_flex as v_flex33 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/flow-graph/flow-graph.ts
-import { h_flex as h_flex30, v_flex as v_flex31 } from "gpui-base";
-import { div as div54 } from "gpui-kit";
+import { h_flex as h_flex31, v_flex as v_flex32 } from "gpui-base";
+import { div as div55 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/connect.ts
 var DEFAULT_HEADER_OFFSET = 28;
@@ -38159,7 +38845,7 @@ function applyArrowKeyAction(ev, targetNodeId, state, api) {
 }
 
 // src/lib/simian-herdr-ui/components/flow-graph/flow-graph.ts
-var DEFAULT_WIDTH = 520;
+var DEFAULT_WIDTH2 = 520;
 var DEFAULT_HEIGHT = 280;
 var DEFAULT_SNAP_STEP = 8;
 var EDGE_CURVE_SAMPLES = 16;
@@ -38632,8 +39318,8 @@ function renderFlowGraph(context, options) {
   const tokens = env.tokens;
   const effDensity = density ?? env.density ?? "regular";
   const shared = { instance, context, density: effDensity };
-  const toolbarReadout = div54().id(`${options.id}-toolbar-readout`).font_family(READOUT_FONT).text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child(formatToolbarSummary(state));
-  const toolbarControls = h_flex30().id(`${options.id}-toolbar-actions`).items_center().gap(tokens.space.s4).children([
+  const toolbarReadout = div55().id(`${options.id}-toolbar-readout`).font_family(READOUT_FONT).text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child(formatToolbarSummary(state));
+  const toolbarControls = h_flex31().id(`${options.id}-toolbar-actions`).items_center().gap(tokens.space.s4).children([
     renderButton(context, {
       id: `${options.id}-zoom-out`,
       label: "-",
@@ -38756,7 +39442,7 @@ function renderFlowGraph(context, options) {
       width: state.width
     },
     children: [toolbarEl, stageEl]
-  }) ?? div54().id(options.id);
+  }) ?? div55().id(options.id);
 }
 function resolveInitialState(opts) {
   const nodes = opts.nodes ?? opts.defaultNodes ?? EMPTY_NODES;
@@ -38766,7 +39452,7 @@ function resolveInitialState(opts) {
   return {
     nodes,
     edges,
-    width: resolvePositive(opts.width, DEFAULT_WIDTH),
+    width: resolvePositive(opts.width, DEFAULT_WIDTH2),
     height: resolvePositive(opts.height, DEFAULT_HEIGHT),
     transform,
     selectedNodeId,
@@ -38883,14 +39569,14 @@ function buildNodeElements(graphId, state, instance, context, density, tokens) {
     const screenPos = worldToScreen({ x: node.x, y: node.y }, state.transform);
     const screenW = Math.max(MIN_NODE_SCREEN_WIDTH, Math.round(node.width * zoom));
     const screenH = Math.max(MIN_NODE_SCREEN_HEIGHT, Math.round(node.height * zoom));
-    const headerRow = h_flex30().id(`${graphId}-node-${node.id}-header`).w_full().items_center().gap(tokens.space.s4).children([
-      div54().id(`${graphId}-node-${node.id}-status`).flex_shrink(tokens.space.s0).font_family(READOUT_FONT).text_size(tokens.fontSize.xs).text_color(resolveStatusColor(status, tokens)).child(STATUS_GLYPH[status]),
-      div54().id(`${graphId}-node-${node.id}-title`).flex_grow(tokens.space.s1).min_w(tokens.space.s0).truncate().font_family(HEADING_FONT).text_size(tokens.fontSize.xs).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.foreground).child(node.label)
+    const headerRow = h_flex31().id(`${graphId}-node-${node.id}-header`).w_full().items_center().gap(tokens.space.s4).children([
+      div55().id(`${graphId}-node-${node.id}-status`).flex_shrink(tokens.space.s0).font_family(READOUT_FONT).text_size(tokens.fontSize.xs).text_color(resolveStatusColor(status, tokens)).child(STATUS_GLYPH[status]),
+      div55().id(`${graphId}-node-${node.id}-title`).flex_grow(tokens.space.s1).min_w(tokens.space.s0).truncate().font_family(HEADING_FONT).text_size(tokens.fontSize.xs).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.foreground).child(node.label)
     ]);
     const nodeBody = [headerRow];
     if (node.subtitle !== void 0 && node.subtitle.length > 0) {
       nodeBody.push(
-        div54().id(`${graphId}-node-${node.id}-subtitle`).w_full().truncate().font_family(READOUT_FONT).text_size(tokens.fontSize.nano).text_color(tokens.colors.soft).child(node.subtitle)
+        div55().id(`${graphId}-node-${node.id}-subtitle`).w_full().truncate().font_family(READOUT_FONT).text_size(tokens.fontSize.nano).text_color(tokens.colors.soft).child(node.subtitle)
       );
     }
     const inputs = node.inputs ?? [];
@@ -38899,15 +39585,15 @@ function buildNodeElements(graphId, state, instance, context, density, tokens) {
       const portColumns = [];
       if (inputs.length > 0) {
         portColumns.push(
-          v_flex31().id(`${graphId}-node-${node.id}-inputs`).gap(tokens.space.s2).items_start().children(renderNodePortButtons(node.id, inputs, state, instance, context, density))
+          v_flex32().id(`${graphId}-node-${node.id}-inputs`).gap(tokens.space.s2).items_start().children(renderNodePortButtons(node.id, inputs, state, instance, context, density))
         );
       }
       if (outputs.length > 0) {
         portColumns.push(
-          v_flex31().id(`${graphId}-node-${node.id}-outputs`).gap(tokens.space.s2).items_end().children(renderNodePortButtons(node.id, outputs, state, instance, context, density))
+          v_flex32().id(`${graphId}-node-${node.id}-outputs`).gap(tokens.space.s2).items_end().children(renderNodePortButtons(node.id, outputs, state, instance, context, density))
         );
       }
-      const portsRow = h_flex30().id(`${graphId}-node-${node.id}-ports`).w_full().items_start().gap(tokens.space.s6);
+      const portsRow = h_flex31().id(`${graphId}-node-${node.id}-ports`).w_full().items_start().gap(tokens.space.s6);
       if (inputs.length > 0 && outputs.length > 0) {
         portsRow.justify_between();
       } else if (outputs.length > 0) {
@@ -39202,7 +39888,7 @@ var FLOW_GRAPH_CATALOGUE_ENTRY = {
       description: "Pairs an empty canvas state with a locked read-only graph whose nodes and ports cannot be moved or rewired while viewport inspection remains available.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex32().id("scene-flow-graph-empty-readonly-stack").gap(tokens.space.s12).children([
+        return v_flex33().id("scene-flow-graph-empty-readonly-stack").gap(tokens.space.s12).children([
           renderFlowGraph(ctx, {
             id: "scene-flow-graph-empty",
             ariaLabel: "Empty workflow graph",
@@ -39226,11 +39912,11 @@ var FLOW_GRAPH_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/scene.ts
-import { h_flex as h_flex31, v_flex as v_flex33 } from "gpui-base";
-import { div as div56 } from "gpui-kit";
+import { h_flex as h_flex32, v_flex as v_flex34 } from "gpui-base";
+import { div as div57 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts
-import { div as div55, image as image4 } from "gpui-kit";
+import { div as div56, image as image5 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/glint-table.ts
 var PRECOMPUTED_SKY_GLINT_STARS = {
@@ -42033,7 +42719,7 @@ function renderGalacticBackdrop(context, options) {
     density: options.density,
     reducedMotion: effectiveReducedMotion,
     children
-  }) ?? div55().id(options.id);
+  }) ?? div56().id(options.id);
   if (options.viewportWidth === void 0 || options.viewportHeight === void 0) {
     attachSizeObserver(root, (sz, cx) => {
       const prevW = instance.getState().viewportWidth;
@@ -42049,11 +42735,11 @@ function renderGalacticBackdrop(context, options) {
 }
 function buildStaticPlaneElement(input) {
   const { cover } = input;
-  return image4(input.assetPath).id(`${input.domPrefix}-img`).absolute().left(cover.centerLeft).top(cover.centerTop).w(cover.width).h(cover.height);
+  return image5(input.assetPath).id(`${input.domPrefix}-img`).absolute().left(cover.centerLeft).top(cover.centerTop).w(cover.width).h(cover.height);
 }
 function buildGlintElement(input) {
   const { box } = input;
-  const el = image4(input.glintAssetPath).id(input.domId).absolute().left(box.left).top(box.top).w(box.size).h(box.size).opacity(input.glint.fromOpacity);
+  const el = image5(input.glintAssetPath).id(input.domId).absolute().left(box.left).top(box.top).w(box.size).h(box.size).opacity(input.glint.fromOpacity);
   if (input.animate) {
     el.loop("opacity", {
       from: input.glint.fromOpacity,
@@ -42067,11 +42753,11 @@ function buildGlintElement(input) {
 function buildShootingStarElement(input) {
   const { plan, phase, onMounted } = input.meteor;
   const flying = phase === "flying";
-  const sprite = image4(input.assetPath).id(`${input.domPrefix}-sprite`).w(plan.width).h(plan.height).opacity(flying ? OPACITY_VISIBLE : OPACITY_HIDDEN).transition("opacity", {
+  const sprite = image5(input.assetPath).id(`${input.domPrefix}-sprite`).w(plan.width).h(plan.height).opacity(flying ? OPACITY_VISIBLE : OPACITY_HIDDEN).transition("opacity", {
     duration: plan.fadeInMs,
     easing: "ease-out"
   });
-  const carrier = div55().id(input.domPrefix).absolute().left(flying ? plan.endLeft : plan.startLeft).top(flying ? plan.endTop : plan.startTop).w(plan.width).h(plan.height).opacity(flying ? OPACITY_HIDDEN : OPACITY_VISIBLE).transition("left", { duration: plan.flightMs, easing: "ease-out" }).transition("top", { duration: plan.flightMs, easing: "ease-out" }).transition("opacity", {
+  const carrier = div56().id(input.domPrefix).absolute().left(flying ? plan.endLeft : plan.startLeft).top(flying ? plan.endTop : plan.startTop).w(plan.width).h(plan.height).opacity(flying ? OPACITY_HIDDEN : OPACITY_VISIBLE).transition("left", { duration: plan.flightMs, easing: "ease-out" }).transition("top", { duration: plan.flightMs, easing: "ease-out" }).transition("opacity", {
     duration: plan.fadeOutMs,
     delay: plan.fadeOutDelayMs,
     easing: "ease-in"
@@ -42189,8 +42875,8 @@ var GALACTIC_BACKDROP_CATALOGUE_ENTRY = {
         });
         const telemetry = instance.api.getTelemetry();
         const api = instance.api;
-        return v_flex33().id("scene-galactic-backdrop-interactive").gap(t.space.s8).w_full().child(
-          h_flex31().id("scene-galactic-backdrop-controls").gap(t.space.s6).items_center().children([
+        return v_flex34().id("scene-galactic-backdrop-interactive").gap(t.space.s8).w_full().child(
+          h_flex32().id("scene-galactic-backdrop-controls").gap(t.space.s6).items_center().children([
             renderButton(ctx, {
               id: "sink-gb-preset-cinder",
               label: "Cinder Veil",
@@ -42236,7 +42922,7 @@ var GALACTIC_BACKDROP_CATALOGUE_ENTRY = {
             })
           ])
         ).child(
-          div56().id("scene-galactic-backdrop-stage-box").w(stageW).h(stageH).child(
+          div57().id("scene-galactic-backdrop-stage-box").w(stageW).h(stageH).child(
             renderGalacticBackdrop(ctx, {
               id: LIVE_BACKDROP_ID,
               instance,
@@ -42258,7 +42944,7 @@ var GALACTIC_BACKDROP_CATALOGUE_ENTRY = {
         const { tokens: t } = resolveRenderEnvironment(ctx);
         const stageW = t.space.s32 * 20;
         const stageH = t.space.s32 * 11 + t.space.s8;
-        return div56().id("scene-galactic-backdrop-cinder-box").w(stageW).h(stageH).child(
+        return div57().id("scene-galactic-backdrop-cinder-box").w(stageW).h(stageH).child(
           renderGalacticBackdrop(ctx, {
             id: "sink-galactic-backdrop-cinder",
             scene: "cinder",
@@ -42279,8 +42965,8 @@ var GALACTIC_BACKDROP_CATALOGUE_ENTRY = {
         const { tokens: t } = resolveRenderEnvironment(ctx);
         const halfW = t.space.s32 * 10;
         const halfH = t.space.s32 * 6;
-        return h_flex31().id("scene-galactic-backdrop-motion-compare").gap(t.space.s12).w_full().children([
-          div56().id("scene-galactic-backdrop-static-box").w(halfW).h(halfH).child(
+        return h_flex32().id("scene-galactic-backdrop-motion-compare").gap(t.space.s12).w_full().children([
+          div57().id("scene-galactic-backdrop-static-box").w(halfW).h(halfH).child(
             renderGalacticBackdrop(ctx, {
               id: "sink-galactic-backdrop-static",
               scene: "cinder",
@@ -42293,7 +42979,7 @@ var GALACTIC_BACKDROP_CATALOGUE_ENTRY = {
               viewportHeight: halfH
             })
           ),
-          div56().id("scene-galactic-backdrop-live-box").w(halfW).h(halfH).child(
+          div57().id("scene-galactic-backdrop-live-box").w(halfW).h(halfH).child(
             renderGalacticBackdrop(ctx, {
               id: "sink-galactic-backdrop-quiet",
               scene: "cygnus",
@@ -42313,11 +42999,11 @@ var GALACTIC_BACKDROP_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/hover-card/scene.ts
-import { h_flex as h_flex32, v_flex as v_flex35 } from "gpui-base";
-import { div as div59 } from "gpui-kit";
+import { h_flex as h_flex33, v_flex as v_flex36 } from "gpui-base";
+import { div as div60 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/label-value/label-value.ts
-import { div as div57, svg as svg11 } from "gpui-kit";
+import { div as div58, svg as svg11 } from "gpui-kit";
 var labelValuePrimitive = definePrimitive({
   name: "label-value",
   options: {
@@ -42427,7 +43113,7 @@ function renderLabelValue(context, options) {
         ]
       })
     ]
-  }) ?? div57().id(options.id);
+  }) ?? div58().id(options.id);
 }
 function buildLabelValueState(options) {
   const label2 = options.label?.trim() ?? "";
@@ -42458,8 +43144,8 @@ function projectPartState3(s) {
 }
 
 // src/lib/simian-herdr-ui/components/hover-card/hover-card.ts
-import { v_flex as v_flex34 } from "gpui-base";
-import { div as div58, svg as svg12 } from "gpui-kit";
+import { v_flex as v_flex35 } from "gpui-base";
+import { div as div59, svg as svg12 } from "gpui-kit";
 var DEFAULT_OPEN_DELAY_MS = 180;
 var DEFAULT_CLOSE_DELAY_MS = 140;
 var EMPTY_PRESENCE = {
@@ -42762,7 +43448,7 @@ function renderHoverCard(context, options) {
     focused: triggerFocused,
     notifyOnActivation: true,
     children: triggerChild !== void 0 && triggerChild !== null ? [triggerChild] : []
-  }) ?? div58().id(`${options.id}-trigger`);
+  }) ?? div59().id(`${options.id}-trigger`);
   wireHover(triggerEl, "trigger");
   let surfaceEl = null;
   if (visible) {
@@ -42797,13 +43483,13 @@ function renderHoverCard(context, options) {
               container: "row",
               children: glyphChild !== void 0 && glyphChild !== null ? [glyphChild] : []
             }),
-            headings.length > 0 ? v_flex34().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children(headings) : null
+            headings.length > 0 ? v_flex35().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children(headings) : null
           ]
         }),
         put("body", {
           container: "column",
           children: [
-            description.length > 0 ? div58().whitespace_normal().child(description) : null,
+            description.length > 0 ? div59().whitespace_normal().child(description) : null,
             ...bodyItems
           ]
         }),
@@ -42825,7 +43511,7 @@ function renderHoverCard(context, options) {
     dismissOnOutsidePress: s.dismissOnOutsidePress,
     onOutsidePress: () => instance.api.handleOutsidePress()
   });
-  return put("root", { container: "row", children: [anchored] }) ?? div58().id(options.id);
+  return put("root", { container: "row", children: [anchored] }) ?? div59().id(options.id);
 }
 function extractConfig(o) {
   return {
@@ -42920,17 +43606,17 @@ var HOVER_CARD_CATALOGUE_ENTRY = {
       description: "Open preview anchored to a row trigger with identity, telemetry rows, and an Inspect subject route.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex35().id("scene-hover-card-subject-preview").w_full().p(tokens.space.s16).gap(tokens.space.s12).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return v_flex36().id("scene-hover-card-subject-preview").w_full().p(tokens.space.s16).gap(tokens.space.s12).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderHoverCard(ctx, {
             id: "sink-hover-card-subject",
             defaultOpen: true,
             anchor: "bottom_left",
             tone: "accent",
             triggerAriaLabel: "Preview Kepler-442b relay node",
-            triggerZone: h_flex32().id("sink-hover-card-subject-row").gap(tokens.space.s8).items_center().children([
-              div59().text_size(tokens.fontSize.sm).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.accent).child("◉"),
-              div59().text_size(tokens.fontSize.sm).font_weight(tokens.fontWeight.medium).text_color(tokens.colors.foreground).child("Kepler-442b"),
-              div59().text_size(tokens.fontSize.xs).text_color(tokens.colors.muted).child("Sector 04 · Nominal")
+            triggerZone: h_flex33().id("sink-hover-card-subject-row").gap(tokens.space.s8).items_center().children([
+              div60().text_size(tokens.fontSize.sm).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.accent).child("◉"),
+              div60().text_size(tokens.fontSize.sm).font_weight(tokens.fontWeight.medium).text_color(tokens.colors.foreground).child("Kepler-442b"),
+              div60().text_size(tokens.fontSize.xs).text_color(tokens.colors.muted).child("Sector 04 · Nominal")
             ]),
             glyphText: "◉",
             eyebrow: "PLANETARY NODE",
@@ -42971,7 +43657,7 @@ var HOVER_CARD_CATALOGUE_ENTRY = {
       description: "Hover or focus compact glyph badge triggers to preview the subject across anchor placements.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex32().id("scene-hover-card-glyph-anchors").w_full().p(tokens.space.s16).gap(tokens.space.s12).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children(
+        return h_flex33().id("scene-hover-card-glyph-anchors").w_full().p(tokens.space.s16).gap(tokens.space.s12).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children(
           ANCHOR_PLACEMENTS.map(
             (item) => renderHoverCard(ctx, {
               id: `sink-hover-card-anchor-${item.id}`,
@@ -43001,7 +43687,7 @@ var HOVER_CARD_CATALOGUE_ENTRY = {
       description: "Disabled triggers stay closed, and pressing Escape closes an open preview while restoring trigger focus.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex32().id("scene-hover-card-disabled-escape").w_full().p(tokens.space.s16).gap(tokens.space.s20).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return h_flex33().id("scene-hover-card-disabled-escape").w_full().p(tokens.space.s16).gap(tokens.space.s20).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderHoverCard(ctx, {
             id: "sink-hover-card-disabled",
             disabled: true,
@@ -43032,10 +43718,10 @@ var HOVER_CARD_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/image-cropper/image-cropper.ts
-import { div as div61, image as image5 } from "gpui-kit";
+import { div as div62, image as image6 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/segmented-control/segmented-control.ts
-import { div as div60, svg as svg13 } from "gpui-kit";
+import { div as div61, svg as svg13 } from "gpui-kit";
 var SEGMENT_PROPS = {
   value: "string",
   disabled: "boolean",
@@ -43237,7 +43923,7 @@ function renderSegmentedControl(context, options) {
     container: "row",
     styleOverride: fullWidth === true ? { width: "full" } : void 0,
     children
-  }) ?? div60().id(options.id);
+  }) ?? div61().id(options.id);
 }
 function readFlags(o) {
   return {
@@ -43641,7 +44327,7 @@ function renderImageCropper(context, options) {
     part: instance.part("stage"),
     styleOverride: { width: s.sourceWidth, height: s.sourceHeight },
     children: [
-      image5(s.src).id(`${options.id}-source-image`).w(s.sourceWidth).h(s.sourceHeight).accessibility_label(s.alt),
+      image6(s.src).id(`${options.id}-source-image`).w(s.sourceWidth).h(s.sourceHeight).accessibility_label(s.alt),
       ...buildMaskBands(options.id, s.crop, s.sourceWidth, s.sourceHeight, t),
       renderPart({
         ...shared,
@@ -43676,7 +44362,7 @@ function renderImageCropper(context, options) {
     part: instance.part("previewViewport"),
     styleOverride: { width: preview.width, height: preview.height },
     children: [
-      image5(s.src).id(`${options.id}-preview-image`).absolute().left(preview.offsetX).top(preview.offsetY).w(preview.scaledImageW).h(preview.scaledImageH).accessibility_label(`Cropped preview of ${s.alt}`)
+      image6(s.src).id(`${options.id}-preview-image`).absolute().left(preview.offsetX).top(preview.offsetY).w(preview.scaledImageW).h(preview.scaledImageH).accessibility_label(`Cropped preview of ${s.alt}`)
     ]
   });
   const readoutText = `${s.crop.x}, ${s.crop.y} · ${s.crop.width} × ${s.crop.height}`;
@@ -43738,7 +44424,7 @@ function renderImageCropper(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [toolbarEl, workspaceEl, footerEl]
-  }) ?? div61().id(options.id);
+  }) ?? div62().id(options.id);
 }
 function buildAspectControl(context, env, cropperId, state, api, density) {
   const segOpts = {
@@ -43776,10 +44462,10 @@ function buildMaskBands(id, crop, sourceW, sourceH, t) {
   const cropRight = crop.x + crop.width;
   const rightW = Math.max(zero, sourceW - cropRight);
   return [
-    div61().id(`${id}-mask-top`).absolute().left(zero).top(zero).w(sourceW).h(crop.y).bg(veil),
-    div61().id(`${id}-mask-bottom`).absolute().left(zero).top(cropBottom).w(sourceW).h(bottomH).bg(veil),
-    div61().id(`${id}-mask-left`).absolute().left(zero).top(crop.y).w(crop.x).h(crop.height).bg(veil),
-    div61().id(`${id}-mask-right`).absolute().left(cropRight).top(crop.y).w(rightW).h(crop.height).bg(veil)
+    div62().id(`${id}-mask-top`).absolute().left(zero).top(zero).w(sourceW).h(crop.y).bg(veil),
+    div62().id(`${id}-mask-bottom`).absolute().left(zero).top(cropBottom).w(sourceW).h(bottomH).bg(veil),
+    div62().id(`${id}-mask-left`).absolute().left(zero).top(crop.y).w(crop.x).h(crop.height).bg(veil),
+    div62().id(`${id}-mask-right`).absolute().left(cropRight).top(crop.y).w(rightW).h(crop.height).bg(veil)
   ];
 }
 function buildRuleOfThirdsGrid(id, crop, t) {
@@ -43792,14 +44478,14 @@ function buildRuleOfThirdsGrid(id, crop, t) {
   const h1Y = Math.round(crop.height / 3);
   const h2Y = Math.round(crop.height * 2 / 3);
   return [
-    div61().id(`${id}-grid-v1`).absolute().left(v1X).top(zero).w(hairline).h(crop.height).bg(lineColor).opacity(lineOpacity),
-    div61().id(`${id}-grid-v2`).absolute().left(v2X).top(zero).w(hairline).h(crop.height).bg(lineColor).opacity(lineOpacity),
-    div61().id(`${id}-grid-h1`).absolute().left(zero).top(h1Y).w(crop.width).h(hairline).bg(lineColor).opacity(lineOpacity),
-    div61().id(`${id}-grid-h2`).absolute().left(zero).top(h2Y).w(crop.width).h(hairline).bg(lineColor).opacity(lineOpacity)
+    div62().id(`${id}-grid-v1`).absolute().left(v1X).top(zero).w(hairline).h(crop.height).bg(lineColor).opacity(lineOpacity),
+    div62().id(`${id}-grid-v2`).absolute().left(v2X).top(zero).w(hairline).h(crop.height).bg(lineColor).opacity(lineOpacity),
+    div62().id(`${id}-grid-h1`).absolute().left(zero).top(h1Y).w(crop.width).h(hairline).bg(lineColor).opacity(lineOpacity),
+    div62().id(`${id}-grid-h2`).absolute().left(zero).top(h2Y).w(crop.width).h(hairline).bg(lineColor).opacity(lineOpacity)
   ];
 }
 function buildAcceptedBadge(id, t) {
-  return div61().id(`${id}-accepted-badge`).px(t.space.s6).py(t.space.s1).bg(t.colors.successSubtle).border(t.stroke.hairline).border_color(t.colors.success).rounded(t.radius.xs).text_size(t.fontSize.nano).font_weight(t.fontWeight.semibold).text_color(t.colors.success).child("Accepted");
+  return div62().id(`${id}-accepted-badge`).px(t.space.s6).py(t.space.s1).bg(t.colors.successSubtle).border(t.stroke.hairline).border_color(t.colors.success).rounded(t.radius.xs).text_size(t.fontSize.nano).font_weight(t.fontWeight.semibold).text_color(t.colors.success).child("Accepted");
 }
 function resolveCropperState(options, prev) {
   const sourceWidth = resolvePositiveInt(options.sourceWidth, DEFAULT_SOURCE_WIDTH);
@@ -44081,7 +44767,7 @@ var IMAGE_CROPPER_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/input/scene.ts
-import { v_flex as v_flex36 } from "gpui-base";
+import { v_flex as v_flex37 } from "gpui-base";
 var INPUT_CATALOGUE_ENTRY = {
   id: "input",
   title: "Input",
@@ -44095,7 +44781,7 @@ var INPUT_CATALOGUE_ENTRY = {
       description: "Single-line text fields showing a focused caret, an active selection range, and placeholder text.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex36().id("scene-input-editing").gap(tokens.space.s8).children([
+        return v_flex37().id("scene-input-editing").gap(tokens.space.s8).children([
           renderInput(ctx, {
             id: "sink-input-caret",
             ariaLabel: "Relay name",
@@ -44122,7 +44808,7 @@ var INPUT_CATALOGUE_ENTRY = {
       description: "Compare invalid alert feedback, required, read-only, and disabled inputs.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex36().id("scene-input-validation").gap(tokens.space.s8).children([
+        return v_flex37().id("scene-input-validation").gap(tokens.space.s8).children([
           renderInput(ctx, {
             id: "sink-input-invalid",
             ariaLabel: "Port address",
@@ -44159,7 +44845,7 @@ var INPUT_CATALOGUE_ENTRY = {
       description: "Leading and trailing adornments, clearable text, pending spinner, and compact vs regular density.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex36().id("scene-input-adornments").gap(tokens.space.s8).children([
+        return v_flex37().id("scene-input-adornments").gap(tokens.space.s8).children([
           renderInput(ctx, {
             id: "sink-input-clearable",
             ariaLabel: "Search hosts",
@@ -44198,7 +44884,7 @@ var INPUT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/keyboard-hint/scene.ts
-import { h_flex as h_flex33, v_flex as v_flex37 } from "gpui-base";
+import { h_flex as h_flex34, v_flex as v_flex38 } from "gpui-base";
 var KEYBOARD_HINT_CATALOGUE_ENTRY = {
   id: "keyboard-hint",
   title: "Keyboard Hint",
@@ -44212,7 +44898,7 @@ var KEYBOARD_HINT_CATALOGUE_ENTRY = {
       description: "Compare key combinations, long key names, and an unavailable command.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex37().id("scene-keyboard-hint-chords").gap(tokens.space.s8).children([
+        return v_flex38().id("scene-keyboard-hint-chords").gap(tokens.space.s8).children([
           renderKeyboardHint(ctx, {
             id: "sink-kh-command-palette",
             keys: ["Ctrl", "Shift", "P"],
@@ -44245,7 +44931,7 @@ var KEYBOARD_HINT_CATALOGUE_ENTRY = {
       description: "Use a short caption when the command needs context.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex33().id("scene-keyboard-hint-densities").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex34().id("scene-keyboard-hint-densities").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderKeyboardHint(ctx, {
             id: "sink-kh-compact",
             keys: ["Escape"],
@@ -44269,8 +44955,8 @@ var KEYBOARD_HINT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/label/scene.ts
-import { h_flex as h_flex34, v_flex as v_flex38 } from "gpui-base";
-import { div as div62 } from "gpui-kit";
+import { h_flex as h_flex35, v_flex as v_flex39 } from "gpui-base";
+import { div as div63 } from "gpui-kit";
 var LABEL_CATALOGUE_ENTRY = {
   id: "label",
   title: "Label",
@@ -44285,8 +44971,8 @@ var LABEL_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const narrowEditorW = tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s20;
-        return h_flex34().id("scene-label-narrow-wrap").gap(tokens.space.s16).items_start().children([
-          v_flex38().id("sink-label-narrow-required-field").w(narrowEditorW).children([
+        return h_flex35().id("scene-label-narrow-wrap").gap(tokens.space.s16).items_start().children([
+          v_flex39().id("sink-label-narrow-required-field").w(narrowEditorW).children([
             renderLabel(ctx, {
               id: "sink-label-narrow-required",
               text: "Primary telemetry endpoint path for sync",
@@ -44300,7 +44986,7 @@ var LABEL_CATALOGUE_ENTRY = {
               false
             )
           ]),
-          v_flex38().id("sink-label-narrow-optional-field").w(narrowEditorW).children([
+          v_flex39().id("sink-label-narrow-optional-field").w(narrowEditorW).children([
             renderLabel(ctx, {
               id: "sink-label-narrow-optional",
               text: "Fallback archive target name",
@@ -44317,8 +45003,8 @@ var LABEL_CATALOGUE_ENTRY = {
       description: "Compare required marks, a locked field, and a pending check.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex38().id("scene-label-states").w_full().gap(tokens.space.s12).children([
-          v_flex38().id("sink-label-state-optional-row").w_full().children([
+        return v_flex39().id("scene-label-states").w_full().gap(tokens.space.s12).children([
+          v_flex39().id("sink-label-state-optional-row").w_full().children([
             renderLabel(ctx, {
               id: "sink-label-optional",
               text: "Workspace alias",
@@ -44326,7 +45012,7 @@ var LABEL_CATALOGUE_ENTRY = {
             }),
             renderEditorBox(tokens, "sink-label-optional-box", "primary-dev", false)
           ]),
-          v_flex38().id("sink-label-state-required-row").w_full().children([
+          v_flex39().id("sink-label-state-required-row").w_full().children([
             renderLabel(ctx, {
               id: "sink-label-required",
               text: "Deployment branch",
@@ -44335,7 +45021,7 @@ var LABEL_CATALOGUE_ENTRY = {
             }),
             renderEditorBox(tokens, "sink-label-required-box", "release/v2", false)
           ]),
-          v_flex38().id("sink-label-state-disabled-row").w_full().children([
+          v_flex39().id("sink-label-state-disabled-row").w_full().children([
             renderLabel(ctx, {
               id: "sink-label-disabled",
               text: "Locked build target",
@@ -44345,7 +45031,7 @@ var LABEL_CATALOGUE_ENTRY = {
             }),
             renderEditorBox(tokens, "sink-label-disabled-box", "linux-x86_64", true)
           ]),
-          v_flex38().id("sink-label-state-pending-row").w_full().children([
+          v_flex39().id("sink-label-state-pending-row").w_full().children([
             renderLabel(ctx, {
               id: "sink-label-pending",
               text: "Signing certificate",
@@ -44365,8 +45051,8 @@ var LABEL_CATALOGUE_ENTRY = {
       description: "The gap before the required mark stays the same at both sizes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex34().id("scene-label-density").w_full().gap(tokens.space.s16).items_start().children([
-          v_flex38().id("sink-label-density-compact-col").flex_1().children([
+        return h_flex35().id("scene-label-density").w_full().gap(tokens.space.s16).items_start().children([
+          v_flex39().id("sink-label-density-compact-col").flex_1().children([
             renderLabel(ctx, {
               id: "sink-label-compact",
               text: "Compact field caption",
@@ -44376,7 +45062,7 @@ var LABEL_CATALOGUE_ENTRY = {
             }),
             renderEditorBox(tokens, "sink-label-compact-box", "compact-value", false)
           ]),
-          v_flex38().id("sink-label-density-regular-col").flex_1().children([
+          v_flex39().id("sink-label-density-regular-col").flex_1().children([
             renderLabel(ctx, {
               id: "sink-label-regular",
               text: "Regular field caption",
@@ -44392,12 +45078,12 @@ var LABEL_CATALOGUE_ENTRY = {
   ]
 };
 function renderEditorBox(tokens, id, value, disabled) {
-  return div62().id(id).w_full().min_h(tokens.density.compact.hitH).px(tokens.space.s8).py(tokens.space.s4).bg(tokens.colors.well).border(tokens.stroke.hairline).border_color(disabled ? tokens.colors.rule : tokens.colors.edge).rounded(tokens.radius.sm).text_size(tokens.fontSize.sm).text_color(disabled ? tokens.colors.disabled : tokens.colors.foreground).child(value);
+  return div63().id(id).w_full().min_h(tokens.density.compact.hitH).px(tokens.space.s8).py(tokens.space.s4).bg(tokens.colors.well).border(tokens.stroke.hairline).border_color(disabled ? tokens.colors.rule : tokens.colors.edge).rounded(tokens.radius.sm).text_size(tokens.fontSize.sm).text_color(disabled ? tokens.colors.disabled : tokens.colors.foreground).child(value);
 }
 
 // src/lib/simian-herdr-ui/components/label-value/scene.ts
-import { h_flex as h_flex35, v_flex as v_flex39 } from "gpui-base";
-import { div as div63 } from "gpui-kit";
+import { h_flex as h_flex36, v_flex as v_flex40 } from "gpui-base";
+import { div as div64 } from "gpui-kit";
 var LABEL_VALUE_CATALOGUE_ENTRY = {
   id: "label-value",
   title: "Label Value",
@@ -44412,7 +45098,7 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const panelWidth = tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s24;
-        return v_flex39().id("scene-label-value-telemetry-stack").w(panelWidth).gap(tokens.space.s2).p(tokens.space.s12).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
+        return v_flex40().id("scene-label-value-telemetry-stack").w(panelWidth).gap(tokens.space.s2).p(tokens.space.s12).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
           renderLabelValue(ctx, {
             id: "sink-lv-positive",
             glyphText: "◆",
@@ -44469,8 +45155,8 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
         const { tokens } = resolveRenderEnvironment(ctx);
         const wideWidth = tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s16;
         const narrowWidth = tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s24;
-        const inlineColumn = v_flex39().id("scene-label-value-inline-col").w(wideWidth).gap(tokens.space.s2).p(tokens.space.s12).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
-          div63().id("sink-lv-inline-heading").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Inline"),
+        const inlineColumn = v_flex40().id("scene-label-value-inline-col").w(wideWidth).gap(tokens.space.s2).p(tokens.space.s12).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
+          div64().id("sink-lv-inline-heading").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Inline"),
           renderLabelValue(ctx, {
             id: "sink-lv-inline-pos",
             layout: "inline",
@@ -44495,8 +45181,8 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
             value: null
           })
         ]);
-        const stackedColumn = v_flex39().id("scene-label-value-stacked-col").w(narrowWidth).gap(tokens.space.s6).p(tokens.space.s10).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
-          div63().id("sink-lv-stacked-heading").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Narrow Stacked"),
+        const stackedColumn = v_flex40().id("scene-label-value-stacked-col").w(narrowWidth).gap(tokens.space.s6).p(tokens.space.s10).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
+          div64().id("sink-lv-stacked-heading").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Narrow Stacked"),
           renderLabelValue(ctx, {
             id: "sink-lv-stacked-pos",
             layout: "stacked",
@@ -44521,7 +45207,7 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
             value: null
           })
         ]);
-        return h_flex35().id("scene-label-value-inline-vs-stacked").gap(tokens.space.s16).items_start().flex_wrap().children([inlineColumn, stackedColumn]);
+        return h_flex36().id("scene-label-value-inline-vs-stacked").gap(tokens.space.s16).items_start().flex_wrap().children([inlineColumn, stackedColumn]);
       }
     },
     {
@@ -44531,8 +45217,8 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const colWidth = tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s24;
-        const compactCol = v_flex39().id("scene-label-value-compact-col").w(colWidth).gap(tokens.space.s2).p(tokens.space.s10).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
-          div63().id("sink-lv-compact-heading").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Compact"),
+        const compactCol = v_flex40().id("scene-label-value-compact-col").w(colWidth).gap(tokens.space.s2).p(tokens.space.s10).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
+          div64().id("sink-lv-compact-heading").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Compact"),
           renderLabelValue(ctx, {
             id: "sink-lv-compact-1",
             density: "compact",
@@ -44550,8 +45236,8 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
             unit: "ms"
           })
         ]);
-        const regularCol = v_flex39().id("scene-label-value-regular-col").w(colWidth).gap(tokens.space.s4).p(tokens.space.s12).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
-          div63().id("sink-lv-regular-heading").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Regular"),
+        const regularCol = v_flex40().id("scene-label-value-regular-col").w(colWidth).gap(tokens.space.s4).p(tokens.space.s12).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
+          div64().id("sink-lv-regular-heading").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Regular"),
           renderLabelValue(ctx, {
             id: "sink-lv-regular-1",
             density: "regular",
@@ -44569,17 +45255,17 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
             unit: "ms"
           })
         ]);
-        return h_flex35().id("scene-label-value-densities").gap(tokens.space.s16).items_start().flex_wrap().children([compactCol, regularCol]);
+        return h_flex36().id("scene-label-value-densities").gap(tokens.space.s16).items_start().flex_wrap().children([compactCol, regularCol]);
       }
     }
   ]
 };
 
 // src/lib/simian-herdr-ui/components/lane-chart/scene.ts
-import { div as div66 } from "gpui-kit";
+import { div as div67 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/lane-chart/lane-chart.ts
-import { div as div65 } from "gpui-kit";
+import { div as div66 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/lane-geometry.ts
 var MARK_DISTANCE = 11;
@@ -44799,7 +45485,7 @@ function lastMarkBefore(marks, limit) {
 }
 
 // src/lib/simian-herdr-ui/components/lane-chart/drawing.ts
-import { Background as Background3, div as div64 } from "gpui-kit";
+import { Background as Background3, div as div65 } from "gpui-kit";
 var MARK_ROW_Y = 13;
 var STRETCH_ROW_FROM_BOTTOM = 18;
 var MARK_RADIUS = 4;
@@ -44867,12 +45553,12 @@ function renderTrackPicture(id, drawing, lines, size2, tokens, fade) {
       layers.push(renderCounts(`${id}-counts`, litMarks.marks, size2.width, tokens));
     }
   }
-  return div64().absolute().inset_0().children(layers);
+  return div65().absolute().inset_0().children(layers);
 }
 function renderLaneSwatch(id, swatch, tokens) {
   const middle = SWATCH_HEIGHT / 2;
   const center2 = SWATCH_WIDTH / 2;
-  const box = div64().id(id).relative().flex_none().w(SWATCH_WIDTH).h(SWATCH_HEIGHT);
+  const box = div65().id(id).relative().flex_none().w(SWATCH_WIDTH).h(SWATCH_HEIGHT);
   const size2 = { width: SWATCH_WIDTH, height: SWATCH_HEIGHT };
   if (swatch.kind === "stretch") {
     const band = { tone: swatch.tone, x0: 1, x1: SWATCH_WIDTH - 1 };
@@ -44882,7 +45568,7 @@ function renderLaneSwatch(id, swatch, tokens) {
   }
   if (swatch.kind === "last-visit") {
     return box.child(
-      div64().absolute().left(center2).top(tokens.space.s0).w(tokens.stroke.hairline).h(SWATCH_HEIGHT).bg(tokens.colors.foreground)
+      div65().absolute().left(center2).top(tokens.space.s0).w(tokens.stroke.hairline).h(SWATCH_HEIGHT).bg(tokens.colors.foreground)
     );
   }
   const { shape } = swatch;
@@ -45017,7 +45703,7 @@ function diamondOutline(x, y) {
   ];
 }
 function layer(id) {
-  return div64().id(id).absolute().inset_0();
+  return div65().id(id).absolute().inset_0();
 }
 function renderPaths(id, shapes, size2) {
   return layer(`${id}-layer`).child(
@@ -45027,7 +45713,7 @@ function renderPaths(id, shapes, size2) {
 function renderBand({ tone, x0, x1 }, y, tokens) {
   const { colors } = tokens;
   const height = STRETCH_HEIGHT[tone];
-  const box = div64().absolute().left(x0).top(y - Math.floor(height / 2)).w(x1 - x0).h(height);
+  const box = div65().absolute().left(x0).top(y - Math.floor(height / 2)).w(x1 - x0).h(height);
   switch (tone) {
     case "solid":
       return box.bg(colors.accent);
@@ -45050,7 +45736,7 @@ function renderMarks2(id, { marks, diamonds }, size2, tokens) {
 }
 function renderRoundMark(shape, tone, x, y, tokens) {
   const color2 = markColor(tone, tokens);
-  const box = div64().absolute().left(x - MARK_RADIUS).top(y - MARK_RADIUS).size(MARK_SIZE).rounded(MARK_RADIUS);
+  const box = div65().absolute().left(x - MARK_RADIUS).top(y - MARK_RADIUS).size(MARK_SIZE).rounded(MARK_RADIUS);
   return shape === "dot" ? box.bg(color2) : box.border(tokens.stroke.medium).border_color(color2);
 }
 function fillShape(id, outlines, fill) {
@@ -45069,7 +45755,7 @@ function renderCounts(id, marks, width, tokens) {
     const isLeft = x + room > width && x - room >= free;
     free = x + room;
     if (moments.length < 2) continue;
-    const count = div64().absolute().top(MARK_ROW_Y - COUNT_OFFSET_Y).child(String(moments.length));
+    const count = div65().absolute().top(MARK_ROW_Y - COUNT_OFFSET_Y).child(String(moments.length));
     const near = Math.round(x);
     counts.child(
       isLeft ? count.right(width - near + COUNT_OFFSET_X) : count.left(near + COUNT_OFFSET_X)
@@ -45342,7 +46028,7 @@ function renderChartPart(chart, part, layout) {
     styleOverride: layout.style,
     notifyOnActivation: true,
     children: layout.children ?? []
-  }) ?? div65();
+  }) ?? div66();
 }
 function renderAxisRow(chart, zones) {
   const { instance, options, size: size2, tokens } = chart;
@@ -45362,7 +46048,7 @@ function renderAxisRow(chart, zones) {
         style: isHeadAbove ? { width: options.width, height: size2.headHeight } : { width: size2.headWidth, height: AXIS_HEIGHT },
         children: [zones.headZone]
       }),
-      div65().relative().flex_none().w(size2.trackWidth).h(AXIS_HEIGHT).children(labels),
+      div66().relative().flex_none().w(size2.trackWidth).h(AXIS_HEIGHT).children(labels),
       zones.tailZone
     ]
   });
@@ -45408,7 +46094,7 @@ function renderLaneRow(chart, lane, zones) {
 }
 function renderHeadLine(chart, id, { headZone, tailZone }) {
   const { headHeight } = chart.size;
-  const line = div65().flex().flex_none().w_full().h(headHeight);
+  const line = div66().flex().flex_none().w_full().h(headHeight);
   line.child(
     renderChartPart(chart, chart.instance.part("head", { id }), {
       style: { flexGrow: 1, flexShrink: 1, height: headHeight },
@@ -45622,7 +46308,7 @@ var LANE_CHART_CATALOGUE_ENTRY = {
       id: "lane-chart-night",
       title: "A night in three lanes",
       description: "Lanes with every stretch tone, counted marks, midnight, the last visit, and a legend. Arrow keys read a lane; Up and Down keep the time.",
-      render: (ctx) => div66().flex().flex_col().w(SCENE_WIDTH).children([
+      render: (ctx) => div67().flex().flex_col().w(SCENE_WIDTH).children([
         renderLaneChart(ctx, {
           id: "scene-lane-chart-night",
           axis: NIGHT,
@@ -45685,7 +46371,7 @@ function momentsOf(laneId, hours) {
 }
 function laneZones(ctx, lane) {
   const { tokens } = resolveRenderEnvironment(ctx);
-  const line = (text, color2) => div66().text_size(tokens.fontSize.sm).line_height(`${tokens.lineHeight.sm}px`).text_color(color2).truncate().child(text);
+  const line = (text, color2) => div67().text_size(tokens.fontSize.sm).line_height(`${tokens.lineHeight.sm}px`).text_color(color2).truncate().child(text);
   return {
     headZone: line(lane.label, tokens.colors.foreground),
     tailZone: line(`${lane.moments.length} moments`, tokens.colors.soft)
@@ -45693,7 +46379,7 @@ function laneZones(ctx, lane) {
 }
 
 // src/lib/simian-herdr-ui/components/line-chart/scene.ts
-import { h_flex as h_flex36 } from "gpui-base";
+import { h_flex as h_flex37 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/line-chart/line-chart.ts
 var DEFAULT_CHART_WIDTH3 = 500;
@@ -46035,7 +46721,7 @@ var LINE_CHART_CATALOGUE_ENTRY = {
       description: "Compares the polite empty-state fallback against a compact density line chart for tight side-by-side instrumentation panels.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex36().id("scene-line-chart-empty-compact-row").gap(tokens.space.s12).items_start().flex_wrap().children([
+        return h_flex37().id("scene-line-chart-empty-compact-row").gap(tokens.space.s12).items_start().flex_wrap().children([
           renderLineChart(ctx, {
             id: "scene-line-chart-empty",
             title: "Pending Telemetry Feed",
@@ -46063,12 +46749,12 @@ var LINE_CHART_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/list-item/scene.ts
-import { h_flex as h_flex38, v_flex as v_flex41 } from "gpui-base";
-import { div as div68 } from "gpui-kit";
+import { h_flex as h_flex39, v_flex as v_flex42 } from "gpui-base";
+import { div as div69 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/list-item/list-item.ts
-import { h_flex as h_flex37, v_flex as v_flex40 } from "gpui-base";
-import { div as div67, image as image6, svg as svg14 } from "gpui-kit";
+import { h_flex as h_flex38, v_flex as v_flex41 } from "gpui-base";
+import { div as div68, image as image7, svg as svg14 } from "gpui-kit";
 var listItemPrimitive = definePrimitive({
   name: "list-item",
   options: {
@@ -46195,7 +46881,7 @@ function renderListItem(context, o) {
     container: "column",
     children: [title, sub]
   });
-  const illustration = art ? v_flex40().w(density === "compact" ? space.s32 * 3 : space.s32 * 4).h(density === "compact" ? space.s32 * 2 : space.s32 * 2 + space.s16).flex_none().justify_center().overflow_hidden().bg(colors.well).opacity(s.disabled ? opacity.disabled : opacity.full).child(image6(art.src).w_full().flex_none().accessibility_label(art.alt)) : null;
+  const illustration = art ? v_flex41().w(density === "compact" ? space.s32 * 3 : space.s32 * 4).h(density === "compact" ? space.s32 * 2 : space.s32 * 2 + space.s16).flex_none().justify_center().overflow_hidden().bg(colors.well).opacity(s.disabled ? opacity.disabled : opacity.full).child(image7(art.src).w_full().flex_none().accessibility_label(art.alt)) : null;
   const mainEl = row3("main", {
     variant: s.interactive ? rowVar : `passive-${rowVar}`,
     tone: o.tone,
@@ -46205,14 +46891,14 @@ function renderListItem(context, o) {
     styleOverride: art ? { padding: space.s0, gap: space.s0 } : void 0,
     container: art ? "column" : "row",
     children: art ? [
-      h_flex37().w_full().items_center().child(illustration ?? div67()).child(content ?? div67()).children(
+      h_flex38().w_full().items_center().child(illustration ?? div68()).child(content ?? div68()).children(
         [
           row3("glyph", { tone: o.glyphTone ?? o.tone, children: [glyph] }),
           row3("metadata", { tone: o.metadataTone ?? o.tone, children: [meta] }),
           row3("spinner", { pendingIndicator: true })
         ].filter((node) => node !== null)
       ),
-      art.footer ? h_flex37().w_full().bg(colors.glass).px(space.s8).py(space.s4).border_t(stroke.hairline).border_color(colors.rule).text_size(fontSize.sm).opacity(s.disabled ? opacity.muted : opacity.full).child(art.footer) : null
+      art.footer ? h_flex38().w_full().bg(colors.glass).px(space.s8).py(space.s4).border_t(stroke.hairline).border_color(colors.rule).text_size(fontSize.sm).opacity(s.disabled ? opacity.muted : opacity.full).child(art.footer) : null
     ] : [
       row3("glyph", { tone: o.glyphTone ?? o.tone, children: [glyph] }),
       content,
@@ -46221,7 +46907,7 @@ function renderListItem(context, o) {
     ]
   });
   const trail = row3("trailingAction", { children: [o.trailingActionZone] });
-  return row3("root", { variant: rowVar, children: [mainEl, trail] }) ?? div67().id(o.id);
+  return row3("root", { variant: rowVar, children: [mainEl, trail] }) ?? div68().id(o.id);
 }
 function extractFields(o) {
   return {
@@ -46279,7 +46965,7 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens: t } = resolveRenderEnvironment(ctx);
         const c = t.colors;
-        return v_flex41().w_full().max_w(t.space.s32 * 19).gap(t.space.s8).children(
+        return v_flex42().w_full().max_w(t.space.s32 * 19).gap(t.space.s8).children(
           [
             {
               id: "survey",
@@ -46321,12 +47007,12 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
               artwork: {
                 src: `mods/simian-space/${item.image}`,
                 alt: item.title,
-                footer: h_flex38().w_full().items_center().justify_between().text_color(c.soft).child(
-                  h_flex38().gap(t.space.s6).child(item.locked ? "Locked" : "Impact").child(
-                    div68().text_color(item.locked ? c.warning : c.success).child(`◇ ${item.impact}`)
+                footer: h_flex39().w_full().items_center().justify_between().text_color(c.soft).child(
+                  h_flex39().gap(t.space.s6).child(item.locked ? "Locked" : "Impact").child(
+                    div69().text_color(item.locked ? c.warning : c.success).child(`◇ ${item.impact}`)
                   )
                 ).child(
-                  h_flex38().gap(t.space.s6).child("Cost").child(div68().text_color(c.warning).child(`${item.cost} ◆`))
+                  h_flex39().gap(t.space.s6).child("Cost").child(div69().text_color(c.warning).child(`${item.cost} ◆`))
                 )
               }
             })
@@ -46340,7 +47026,7 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
       description: "Select the storage row or use Inspect. The first row also shows a warning.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex41().id("scene-list-item-selection-warning").w_full().gap(tokens.space.s2).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return v_flex42().id("scene-list-item-selection-warning").w_full().gap(tokens.space.s2).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           renderListItem(ctx, {
             id: "sink-li-selected-warning",
             title: "Telemetry relay",
@@ -46394,7 +47080,7 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const narrowWidth = tokens.space.s32 * 8;
-        return div68().id("scene-list-item-truncation").w(narrowWidth).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return div69().id("scene-list-item-truncation").w(narrowWidth).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           renderListItem(ctx, {
             id: "sink-li-narrow-path",
             title: "Station diagnostics and recent signal readings",
@@ -46424,7 +47110,7 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
       description: "Compare one and two lines at both densities.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex41().id("scene-list-item-densities").w_full().gap(tokens.space.s4).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return v_flex42().id("scene-list-item-densities").w_full().gap(tokens.space.s4).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           renderListItem(ctx, {
             id: "sink-li-single-compact",
             title: "Compact",
@@ -46468,7 +47154,7 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
       description: "The summary is read-only. Disabled rows keep their values.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex41().id("scene-list-item-passive-disabled").w_full().gap(tokens.space.s2).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return v_flex42().id("scene-list-item-passive-disabled").w_full().gap(tokens.space.s2).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           renderListItem(ctx, {
             id: "sink-li-passive",
             title: "Version",
@@ -46502,11 +47188,11 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/listbox/scene.ts
-import { v_flex as v_flex43 } from "gpui-base";
+import { v_flex as v_flex44 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/listbox/listbox.ts
-import { v_flex as v_flex42 } from "gpui-base";
-import { div as div69, svg as svg15 } from "gpui-kit";
+import { v_flex as v_flex43 } from "gpui-base";
+import { div as div70, svg as svg15 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/typeahead.ts
 function extractTypeaheadChar(event, bufferActive) {
@@ -46853,7 +47539,7 @@ function renderListbox(context, options) {
     const descEl = paint(instance.part("description", slotProps), {
       children: opt.description !== void 0 ? [opt.description] : []
     });
-    const textCol = labelEl && descEl ? v_flex42().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl?.flex_1().min_w(env.tokens.space.s0) ?? descEl;
+    const textCol = labelEl && descEl ? v_flex43().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl?.flex_1().min_w(env.tokens.space.s0) ?? descEl;
     const optEl = paint(instance.part("option", slotProps), {
       container: "row",
       focused: opt.focused,
@@ -46886,7 +47572,7 @@ function renderListbox(context, options) {
     container: s.orientation === "horizontal" ? "row" : "column",
     notifyOnActivation: true,
     children: rows
-  }) ?? div69().id(options.id);
+  }) ?? div70().id(options.id);
 }
 function syncListboxFields(o) {
   return {
@@ -47014,7 +47700,7 @@ var LISTBOX_CATALOGUE_ENTRY = {
       description: "Multi-select options with descriptions, trailing counts, disabled rows, and compact density comparison.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex43().id("scene-listbox-multi").gap(tokens.space.s12).w_full().children([
+        return v_flex44().id("scene-listbox-multi").gap(tokens.space.s12).w_full().children([
           renderListbox(ctx, {
             id: "sink-listbox-checklist",
             ariaLabel: "Telemetry feeds",
@@ -47048,7 +47734,7 @@ var LISTBOX_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/menu/menu.ts
-import { div as div70 } from "gpui-kit";
+import { div as div71 } from "gpui-kit";
 var MENU_KEYS = [
   "ArrowDown",
   "ArrowUp",
@@ -47145,8 +47831,8 @@ var menuPrimitive = definePrimitive({
       if (props.kind === "checkbox") {
         const cur = change.latest("checkedIds");
         const next = !cur.includes(itemId);
-        const list = next ? [...cur, itemId] : cur.filter((id) => id !== itemId);
-        if (change("checkedIds", list, details)) {
+        const list2 = next ? [...cur, itemId] : cur.filter((id) => id !== itemId);
+        if (change("checkedIds", list2, details)) {
           props.onCheckedChange?.(next);
           context.options().onCheckedChange?.(itemId, next);
         }
@@ -47407,7 +48093,7 @@ function renderMenu(context, options) {
     notifyOnActivation: true,
     children: rowNodes
   });
-  return rootEl ?? div70().id(options.id);
+  return rootEl ?? div71().id(options.id);
 }
 function syncFlags3(options) {
   return {
@@ -47586,7 +48272,7 @@ var MENU_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/menubar/menubar.ts
-import { div as div71 } from "gpui-kit";
+import { div as div72 } from "gpui-kit";
 var MENUBAR_KEYS = [
   "ArrowLeft",
   "ArrowRight",
@@ -47894,7 +48580,7 @@ function renderMenubar(context, options) {
           glyphOrientation: isOpen ? "up" : "down"
         })
       ]
-    }) ?? div71().id(triggerDomId);
+    }) ?? div72().id(triggerDomId);
     let surfaceEl = null;
     if (isOpen && env.anchorVisible) {
       const menuEl = renderMenu(context, {
@@ -47968,7 +48654,7 @@ function renderMenubar(context, options) {
     notifyOnActivation: true,
     children: wrapperNodes
   });
-  return rootEl ?? div71().id(options.id);
+  return rootEl ?? div72().id(options.id);
 }
 function syncFlags4(options) {
   return {
@@ -48177,12 +48863,12 @@ var MENUBAR_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/meter/scene.ts
-import { h_flex as h_flex40, v_flex as v_flex44 } from "gpui-base";
-import { div as div73 } from "gpui-kit";
+import { h_flex as h_flex41, v_flex as v_flex45 } from "gpui-base";
+import { div as div74 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/meter/meter.ts
-import { h_flex as h_flex39 } from "gpui-base";
-import { div as div72, svg as svg16 } from "gpui-kit";
+import { h_flex as h_flex40 } from "gpui-base";
+import { div as div73, svg as svg16 } from "gpui-kit";
 var meterPrimitive = definePrimitive({
   name: "meter",
   options: {
@@ -48390,18 +49076,18 @@ function renderMeter(context, options) {
     pendingIndicator: true
   });
   if (variant === "standalone") {
-    const header = h_flex39().w_full().items_center().justify_between().gap(t.space.s8).children([
-      h_flex39().items_center().gap(t.space.s6).children(nonNull(glyphEl, labelEl)),
-      h_flex39().items_center().gap(t.space.s6).children(nonNull(valueEl, statusEl, spinnerEl))
+    const header = h_flex40().w_full().items_center().justify_between().gap(t.space.s8).children([
+      h_flex40().items_center().gap(t.space.s6).children(nonNull(glyphEl, labelEl)),
+      h_flex40().items_center().gap(t.space.s6).children(nonNull(valueEl, statusEl, spinnerEl))
     ]);
-    const ends = options.minLabel !== void 0 || options.maxLabel !== void 0 ? h_flex39().w_full().items_center().justify_between().text_size(t.fontSize.xs).line_height(`${t.lineHeight.sm}px`).text_color(t.colors.muted).children([div72().child(options.minLabel ?? ""), div72().child(options.maxLabel ?? "")]) : null;
+    const ends = options.minLabel !== void 0 || options.maxLabel !== void 0 ? h_flex40().w_full().items_center().justify_between().text_size(t.fontSize.xs).line_height(`${t.lineHeight.sm}px`).text_color(t.colors.muted).children([div73().child(options.minLabel ?? ""), div73().child(options.maxLabel ?? "")]) : null;
     return renderPart({
       ...shared,
       part: instance.part("root"),
       container: "column",
       tooltip: tooltip2,
       children: [header, trackEl ?? missingEl, ends]
-    }) ?? div72().id(options.id);
+    }) ?? div73().id(options.id);
   }
   return renderPart({
     ...shared,
@@ -48409,14 +49095,14 @@ function renderMeter(context, options) {
     container: "row",
     tooltip: tooltip2,
     children: [glyphEl, labelEl, trackEl ?? missingEl, valueEl, statusEl, spinnerEl]
-  }) ?? div72().id(options.id);
+  }) ?? div73().id(options.id);
 }
 function buildTrackFill(instance, shared, s, t, seriesColor, tone, measure) {
   if (s.scale === "segmented") {
     const partialColor = seriesColor ?? resolveToneColor(t, tone);
     return Array.from({ length: s.segmentCount }, (_u, index) => {
       const fillFraction = clamp(s.ratio * s.segmentCount - index, 0, 1);
-      const partial = fillFraction > 0 && fillFraction < 1 ? div72().h_full().w(formatPercent(fillFraction)).bg(partialColor) : null;
+      const partial = fillFraction > 0 && fillFraction < 1 ? div73().h_full().w(formatPercent(fillFraction)).bg(partialColor) : null;
       const segOverride = {
         opacity: fillFraction > 0 ? t.opacity.full : t.opacity.muted,
         ...fillFraction >= 1 && seriesColor ? { bg: seriesColor } : {}
@@ -48560,7 +49246,7 @@ var METER_CATALOGUE_ENTRY = {
       description: "Follow each glyph across both groups.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        const inspectorStack = v_flex44().id("scene-meter-inspector-col").gap(tokens.space.s4).p(tokens.space.s12).bg(tokens.colors.plate).children([
+        const inspectorStack = v_flex45().id("scene-meter-inspector-col").gap(tokens.space.s4).p(tokens.space.s12).bg(tokens.colors.plate).children([
           renderMeter(ctx, {
             id: "sink-meter-stack-1",
             variant: "inspector",
@@ -48601,7 +49287,7 @@ var METER_CATALOGUE_ENTRY = {
             series: 4
           })
         ]);
-        const compactStack = v_flex44().id("scene-meter-compact-col").gap(tokens.space.s4).p(tokens.space.s12).bg(tokens.colors.plate).children([
+        const compactStack = v_flex45().id("scene-meter-compact-col").gap(tokens.space.s4).p(tokens.space.s12).bg(tokens.colors.plate).children([
           renderMeter(ctx, {
             id: "sink-meter-compact-1",
             variant: "compact",
@@ -48641,7 +49327,7 @@ var METER_CATALOGUE_ENTRY = {
             series: 4
           })
         ]);
-        return h_flex40().id("scene-meter-inspector-stack").gap(tokens.space.s16).items_start().flex_wrap().children([inspectorStack, compactStack]);
+        return h_flex41().id("scene-meter-inspector-stack").gap(tokens.space.s16).items_start().flex_wrap().children([inspectorStack, compactStack]);
       }
     },
     {
@@ -48650,7 +49336,7 @@ var METER_CATALOGUE_ENTRY = {
       description: "Compare a measured zero with a missing reading.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex44().id("scene-meter-boundaries").gap(tokens.space.s6).p(tokens.space.s12).bg(tokens.colors.plate).children([
+        return v_flex45().id("scene-meter-boundaries").gap(tokens.space.s6).p(tokens.space.s12).bg(tokens.colors.plate).children([
           renderMeter(ctx, {
             id: "sink-meter-zero",
             label: "Known Zero",
@@ -48706,7 +49392,7 @@ var METER_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const standaloneWidth = tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32;
-        return v_flex44().id("scene-meter-states-standalone").gap(tokens.space.s10).p(tokens.space.s12).bg(tokens.colors.plate).children([
+        return v_flex45().id("scene-meter-states-standalone").gap(tokens.space.s10).p(tokens.space.s12).bg(tokens.colors.plate).children([
           renderMeter(ctx, {
             id: "sink-meter-threshold",
             label: "Thermal Headroom",
@@ -48741,7 +49427,7 @@ var METER_CATALOGUE_ENTRY = {
             disabled: true,
             series: 1
           }),
-          div73().w(standaloneWidth).child(
+          div74().w(standaloneWidth).child(
             renderMeter(ctx, {
               id: "sink-meter-standalone",
               variant: "standalone",
@@ -48764,7 +49450,7 @@ var METER_CATALOGUE_ENTRY = {
       description: "The mark across each bar is the usual value; hover a row to read it.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex44().id("scene-meter-reference-col").gap(tokens.space.s4).children(
+        return v_flex45().id("scene-meter-reference-col").gap(tokens.space.s4).children(
           SHIFTS.map(
             ({ label: label2, value, usual }, index) => renderMeter(ctx, {
               id: `sink-meter-reference-${index}`,
@@ -48782,10 +49468,10 @@ var METER_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/moment-rows/moment-rows.ts
-import { div as div74 } from "gpui-kit";
-var DEFAULT_WIDTH2 = 560;
-var MIN_WIDTH = 200;
-var MAX_WIDTH = 1400;
+import { div as div75 } from "gpui-kit";
+var DEFAULT_WIDTH3 = 560;
+var MIN_WIDTH2 = 200;
+var MAX_WIDTH2 = 1400;
 var DEFAULT_ROW = 38;
 var MIN_ROW = 30;
 var MAX_ROW = 80;
@@ -48985,7 +49671,7 @@ function renderMomentRows(context, options) {
     container: "column",
     styleOverride: { width },
     children: [area]
-  }) ?? div74().id(options.id);
+  }) ?? div75().id(options.id);
 }
 function buildSlice(options) {
   const { min, max } = options.domain;
@@ -48995,7 +49681,7 @@ function buildSlice(options) {
       (sum, { moments }) => sum + moments.filter(({ x }) => x >= min && x <= max).length,
       0
     ),
-    width: chartDimension(options.width, DEFAULT_WIDTH2, MIN_WIDTH, MAX_WIDTH),
+    width: chartDimension(options.width, DEFAULT_WIDTH3, MIN_WIDTH2, MAX_WIDTH2),
     rowHeight: chartDimension(options.rowHeight, DEFAULT_ROW, MIN_ROW, MAX_ROW)
   };
 }
@@ -49180,8 +49866,8 @@ function row(context, look, label2, times) {
 }
 
 // src/lib/simian-herdr-ui/components/navigation-menu/navigation-menu.ts
-import { h_flex as h_flex41 } from "gpui-base";
-import { div as div75 } from "gpui-kit";
+import { h_flex as h_flex42 } from "gpui-base";
+import { div as div76 } from "gpui-kit";
 var TOP_SLOTS = ["link", "trigger"];
 var HORIZONTAL_KEYS2 = [
   "ArrowRight",
@@ -49691,7 +50377,7 @@ function renderNavigationMenu(context, options) {
       children: [...headChildren, indicatorEl]
     });
     const subItemNodes = (item.items ?? []).map((sub) => {
-      const subRow = h_flex41().w_full().items_center().gap(env.tokens.space.s6).children(
+      const subRow = h_flex42().w_full().items_center().gap(env.tokens.space.s6).children(
         renderItemDecorations(shared, instance, sub, s.value === sub.id).filter(
           (n) => n !== null
         )
@@ -49745,7 +50431,7 @@ function renderNavigationMenu(context, options) {
       renderAnchoredPopup({
         motion: { owner: instance, env },
         id: `${instance.id}-popup-${idPart(item.id)}`,
-        trigger: triggerEl ?? div75().id(`${instance.id}-trigger-fallback-${idPart(item.id)}`),
+        trigger: triggerEl ?? div76().id(`${instance.id}-trigger-fallback-${idPart(item.id)}`),
         open,
         surface: viewportEl,
         anchor: "bottom_left",
@@ -49771,7 +50457,7 @@ function renderNavigationMenu(context, options) {
     part: instance.part("root"),
     container: s.orientation === "vertical" ? "column" : "row",
     children: [listEl]
-  }) ?? div75().id(options.id);
+  }) ?? div76().id(options.id);
 }
 function renderItemDecorations(shared, instance, entry, selected) {
   const badgeText = entry.badge !== void 0 && String(entry.badge).trim().length > 0 ? String(entry.badge).trim() : void 0;
@@ -49985,10 +50671,10 @@ var NAVIGATION_MENU_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/number-input/scene.ts
-import { v_flex as v_flex45 } from "gpui-base";
+import { v_flex as v_flex46 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/number-input/number-input.ts
-import { div as div76 } from "gpui-kit";
+import { div as div77 } from "gpui-kit";
 var SPIN_KEYS = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", "Enter"];
 var numberInputPrimitive = definePrimitive({
   name: "number-input",
@@ -50247,7 +50933,7 @@ function renderNumberInput(context, options) {
       renderPart({ ...shared, part: instance.part("message"), children: [resolveMessage(s)] })
     ]
   });
-  return rootEl ?? div76().id(options.id);
+  return rootEl ?? div77().id(options.id);
 }
 function handleSpinKeyDown(ev, state, api) {
   const details = { reason: "step-key", source: "keyboard" };
@@ -50345,7 +51031,7 @@ var NUMBER_INPUT_CATALOGUE_ENTRY = {
       description: "Numeric fields with units and step buttons, including disabled boundaries at minimum and maximum values.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex45().id("scene-number-input-bounded").gap(tokens.space.s8).children([
+        return v_flex46().id("scene-number-input-bounded").gap(tokens.space.s8).children([
           renderNumberInput(ctx, {
             id: "sink-number-timeout",
             ariaLabel: "Request timeout",
@@ -50383,7 +51069,7 @@ var NUMBER_INPUT_CATALOGUE_ENTRY = {
       description: "Controls hidden for keyboard stepping alongside invalid draft and nullable empty feedback.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex45().id("scene-number-input-keyboard-invalid").gap(tokens.space.s8).children([
+        return v_flex46().id("scene-number-input-keyboard-invalid").gap(tokens.space.s8).children([
           renderNumberInput(ctx, {
             id: "sink-number-keyboard-only",
             ariaLabel: "Memory quota",
@@ -50424,7 +51110,7 @@ var NUMBER_INPUT_CATALOGUE_ENTRY = {
       description: "Compare focused, disabled, read-only, compact, and regular layouts.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex45().id("scene-number-input-states-density").gap(tokens.space.s8).children([
+        return v_flex46().id("scene-number-input-states-density").gap(tokens.space.s8).children([
           renderNumberInput(ctx, {
             id: "sink-number-focused",
             ariaLabel: "Focused threshold",
@@ -50477,10 +51163,10 @@ var NUMBER_INPUT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/pagination/scene.ts
-import { h_flex as h_flex42, v_flex as v_flex46 } from "gpui-base";
+import { h_flex as h_flex43, v_flex as v_flex47 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/pagination/pagination.ts
-import { div as div77 } from "gpui-kit";
+import { div as div78 } from "gpui-kit";
 var PAGINATION_KEYS = ["ArrowLeft", "ArrowRight", "Home", "End"];
 function computePaginationItems(page, totalPages, siblingCount = 1, boundaryCount = 1) {
   const total = normalizeTotalPages(totalPages);
@@ -50707,7 +51393,7 @@ function renderPagination(context, options) {
     ...shared,
     part: instance.part("caption"),
     container: "row",
-    children: [currentEl, div77().child(options.captionSeparator ?? " of "), totalEl]
+    children: [currentEl, div78().child(options.captionSeparator ?? " of "), totalEl]
   });
   const pageEls = s.mode === "pages" ? computePaginationItems(s.page, s.totalPages, s.siblingCount, s.boundaryCount).map(
     (item) => item.kind === "ellipsis" ? renderPart({
@@ -50757,7 +51443,7 @@ function renderPagination(context, options) {
     container: "row",
     children: [prevEl, listEl, captionEl, nextEl, spinnerEl]
   });
-  return rootEl ?? div77().id(options.id);
+  return rootEl ?? div78().id(options.id);
 }
 function syncPaginationFlags(options) {
   const mode = options.mode ?? "compact";
@@ -50814,7 +51500,7 @@ var PAGINATION_CATALOGUE_ENTRY = {
       description: "Compare pages 9 and 10. Both arrows stay in place at either end.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex46().id("scene-pagination-boundaries").gap(tokens.space.s8).children([
+        return v_flex47().id("scene-pagination-boundaries").gap(tokens.space.s8).children([
           renderPagination(ctx, {
             id: "sink-page-first",
             ariaLabel: "First page",
@@ -50848,7 +51534,7 @@ var PAGINATION_CATALOGUE_ENTRY = {
       description: "Choose a page in the first row. The underline follows your selection.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex46().id("scene-pagination-pages").gap(tokens.space.s10).children([
+        return v_flex47().id("scene-pagination-pages").gap(tokens.space.s10).children([
           renderPagination(ctx, {
             id: "sink-page-list-live",
             ariaLabel: "Selectable pages",
@@ -50874,7 +51560,7 @@ var PAGINATION_CATALOGUE_ENTRY = {
       description: "Try the first set of arrows. The others are disabled or waiting for an update.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex42().id("scene-pagination-states").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex43().id("scene-pagination-states").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderPagination(ctx, {
             id: "sink-page-live-compact",
             ariaLabel: "Interactive compact pagination",
@@ -50903,11 +51589,11 @@ var PAGINATION_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/panel/scene.ts
-import { h_flex as h_flex43, v_flex as v_flex47 } from "gpui-base";
-import { div as div79 } from "gpui-kit";
+import { h_flex as h_flex44, v_flex as v_flex48 } from "gpui-base";
+import { div as div80 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/separator/separator.ts
-import { div as div78 } from "gpui-kit";
+import { div as div79 } from "gpui-kit";
 var separatorPrimitive = definePrimitive({
   name: "separator",
   options: {
@@ -50986,7 +51672,7 @@ function renderSeparator(context, options) {
     variant: rootVariant,
     children: [leadingRuleEl, captionEl, trailingRuleEl]
   });
-  return rootEl ?? div78().id(options.id);
+  return rootEl ?? div79().id(options.id);
 }
 function buildSeparatorState(options) {
   return {
@@ -51020,9 +51706,9 @@ var PANEL_CATALOGUE_ENTRY = {
       description: "Compare a solid overlay on a bright background with a translucent docked panel.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex47().id("scene-panel-overlay-vs-docked").w_full().gap(tokens.space.s12).children([
-          v_flex47().id("sink-panel-bright-backdrop").w_full().p(tokens.space.s12).gap(tokens.space.s8).bg(tokens.colors.warning).rounded(tokens.radius.sm).children([
-            div79().id("sink-panel-bright-label").text_size(tokens.fontSize.xs).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.accentForeground).child("Bright background"),
+        return v_flex48().id("scene-panel-overlay-vs-docked").w_full().gap(tokens.space.s12).children([
+          v_flex48().id("sink-panel-bright-backdrop").w_full().p(tokens.space.s12).gap(tokens.space.s8).bg(tokens.colors.warning).rounded(tokens.radius.sm).children([
+            div80().id("sink-panel-bright-label").text_size(tokens.fontSize.xs).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.accentForeground).child("Bright background"),
             renderPanel(ctx, {
               id: "sink-panel-overlay",
               title: "Relay status",
@@ -51053,7 +51739,7 @@ var PANEL_CATALOGUE_ENTRY = {
                 ])
               ],
               footerZone: [
-                div79().id("sink-panel-overlay-status").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Updated just now"),
+                div80().id("sink-panel-overlay-status").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Updated just now"),
                 renderButton(ctx, {
                   id: "sink-panel-overlay-apply",
                   label: "Sync now",
@@ -51063,8 +51749,8 @@ var PANEL_CATALOGUE_ENTRY = {
               ]
             })
           ]),
-          v_flex47().id("sink-panel-docked-backdrop").w_full().p(tokens.space.s12).gap(tokens.space.s8).bg(tokens.colors.well).rounded(tokens.radius.sm).children([
-            div79().id("sink-panel-docked-label").text_size(tokens.fontSize.xs).font_weight(tokens.fontWeight.medium).text_color(tokens.colors.soft).child("Docked view"),
+          v_flex48().id("sink-panel-docked-backdrop").w_full().p(tokens.space.s12).gap(tokens.space.s8).bg(tokens.colors.well).rounded(tokens.radius.sm).children([
+            div80().id("sink-panel-docked-label").text_size(tokens.fontSize.xs).font_weight(tokens.fontWeight.medium).text_color(tokens.colors.soft).child("Docked view"),
             renderPanel(ctx, {
               id: "sink-panel-docked",
               title: "Workspace",
@@ -51088,7 +51774,7 @@ var PANEL_CATALOGUE_ENTRY = {
                   ["Layout", "Docked"]
                 ])
               ],
-              footerZone: div79().id("sink-panel-docked-footer-note").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Last refreshed a minute ago")
+              footerZone: div80().id("sink-panel-docked-footer-note").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Last refreshed a minute ago")
             })
           ])
         ]);
@@ -51132,7 +51818,7 @@ var PANEL_CATALOGUE_ENTRY = {
           ])
         ],
         footerZone: [
-          div79().id("sink-panel-dense-summary").child("All checks passed"),
+          div80().id("sink-panel-dense-summary").child("All checks passed"),
           renderButton(ctx, {
             id: "sink-panel-dense-run",
             label: "Run checks",
@@ -51149,7 +51835,7 @@ var PANEL_CATALOGUE_ENTRY = {
       description: "The compact panel has a cyan edge to show selection.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex47().id("scene-panel-density-and-selection").w_full().gap(tokens.space.s10).children([
+        return v_flex48().id("scene-panel-density-and-selection").w_full().gap(tokens.space.s10).children([
           renderPanel(ctx, {
             id: "sink-panel-compact-selected",
             title: "Compact panel",
@@ -51176,21 +51862,21 @@ var PANEL_CATALOGUE_ENTRY = {
 };
 function buildMetricGroup(ctx, idPrefix, rows) {
   const { tokens } = resolveRenderEnvironment(ctx);
-  return v_flex47().id(idPrefix).w_full().gap(tokens.space.s6).children(
+  return v_flex48().id(idPrefix).w_full().gap(tokens.space.s6).children(
     rows.map(
-      ([label2, value], index) => h_flex43().id(`${idPrefix}-row-${index}`).w_full().items_center().justify_between().gap(tokens.space.s8).children([
-        div79().id(`${idPrefix}-label-${index}`).text_size(tokens.fontSize.sm).text_color(tokens.colors.soft).child(label2),
-        div79().id(`${idPrefix}-value-${index}`).text_size(tokens.fontSize.sm).font_weight(tokens.fontWeight.medium).text_color(tokens.colors.foreground).child(value)
+      ([label2, value], index) => h_flex44().id(`${idPrefix}-row-${index}`).w_full().items_center().justify_between().gap(tokens.space.s8).children([
+        div80().id(`${idPrefix}-label-${index}`).text_size(tokens.fontSize.sm).text_color(tokens.colors.soft).child(label2),
+        div80().id(`${idPrefix}-value-${index}`).text_size(tokens.fontSize.sm).font_weight(tokens.fontWeight.medium).text_color(tokens.colors.foreground).child(value)
       ])
     )
   );
 }
 
 // src/lib/simian-herdr-ui/components/password-input/scene.ts
-import { v_flex as v_flex48 } from "gpui-base";
+import { v_flex as v_flex49 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/password-input/password-input.ts
-import { div as div80 } from "gpui-kit";
+import { div as div81 } from "gpui-kit";
 var passwordInputPrimitive = definePrimitive({
   name: "password-input",
   options: {
@@ -51357,7 +52043,7 @@ function renderPasswordInput(context, opts) {
   const messageEl = partEl(s.invalid ? { ...msgPart, role: "alert" } : msgPart, {
     children: s.validationMessage.length > 0 ? [s.validationMessage] : []
   });
-  return partEl(instance.part("root"), { container: "column", children: [fieldEl, messageEl] }) ?? div80().id(opts.id);
+  return partEl(instance.part("root"), { container: "column", children: [fieldEl, messageEl] }) ?? div81().id(opts.id);
 }
 function isRevealedState(s) {
   return s.revealable && !s.disabled && s.revealed;
@@ -51415,7 +52101,7 @@ var PASSWORD_INPUT_CATALOGUE_ENTRY = {
       description: "Default bullet masking beside an active reveal toggle and a non-revealable field with the reveal control omitted.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex48().id("scene-password-input-masking").gap(tokens.space.s8).children([
+        return v_flex49().id("scene-password-input-masking").gap(tokens.space.s8).children([
           renderPasswordInput(ctx, {
             id: "sink-password-masked",
             ariaLabel: "Access passphrase",
@@ -51443,7 +52129,7 @@ var PASSWORD_INPUT_CATALOGUE_ENTRY = {
       description: "Invalid alert feedback, read-only secret inspection, and a disabled secret that stays masked.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex48().id("scene-password-input-validation").gap(tokens.space.s8).children([
+        return v_flex49().id("scene-password-input-validation").gap(tokens.space.s8).children([
           renderPasswordInput(ctx, {
             id: "sink-password-invalid",
             ariaLabel: "Signing key",
@@ -51474,7 +52160,7 @@ var PASSWORD_INPUT_CATALOGUE_ENTRY = {
       description: "Compare compact and regular password field geometry with reveal controls.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex48().id("scene-password-input-density").gap(tokens.space.s8).children([
+        return v_flex49().id("scene-password-input-density").gap(tokens.space.s8).children([
           renderPasswordInput(ctx, {
             id: "sink-password-compact",
             ariaLabel: "Compact passphrase",
@@ -51494,11 +52180,11 @@ var PASSWORD_INPUT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/pie-chart/scene.ts
-import { h_flex as h_flex45 } from "gpui-base";
+import { h_flex as h_flex46 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/pie-chart/pie-chart.ts
-import { h_flex as h_flex44, v_flex as v_flex49 } from "gpui-base";
-import { div as div81 } from "gpui-kit";
+import { h_flex as h_flex45, v_flex as v_flex50 } from "gpui-base";
+import { div as div82 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/round-geometry.ts
 function computePieChartGeometry(slices, options) {
@@ -52119,15 +52805,15 @@ function buildPieOverlayNodes(id, geom, variant, cx, cy, innerRadius, centerLabe
     const centerTotalText = formatTotalWithUnit(geom.total, unit, formatValue2);
     const resolvedCenterLabel = centerLabel === void 0 ? DEFAULT_CENTER_LABEL : centerLabel;
     const centerChildren = [
-      div81().id(`${id}-center-total`).font_family(READOUT_FONT).text_size(tokens.fontSize.title).line_height(smLineHeight).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.foreground).child(centerTotalText)
+      div82().id(`${id}-center-total`).font_family(READOUT_FONT).text_size(tokens.fontSize.title).line_height(smLineHeight).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.foreground).child(centerTotalText)
     ];
     if (resolvedCenterLabel.length > 0) {
       centerChildren.push(
-        div81().id(`${id}-center-label`).font_family(READOUT_FONT).text_size(tokens.fontSize.nano).line_height(tightLineHeight).text_color(tokens.colors.muted).child(resolvedCenterLabel)
+        div82().id(`${id}-center-label`).font_family(READOUT_FONT).text_size(tokens.fontSize.nano).line_height(tightLineHeight).text_color(tokens.colors.muted).child(resolvedCenterLabel)
       );
     }
     overlays.push(
-      v_flex49().id(`${id}-center`).absolute().left(centerLeft).top(centerTop).w(centerBoxSize).h(centerBoxSize).items_center().justify_center().gap(tokens.space.s1).children(centerChildren)
+      v_flex50().id(`${id}-center`).absolute().left(centerLeft).top(centerTop).w(centerBoxSize).h(centerBoxSize).items_center().justify_center().gap(tokens.space.s1).children(centerChildren)
     );
   }
   for (const slice of geom.slices) {
@@ -52138,7 +52824,7 @@ function buildPieOverlayNodes(id, geom, variant, cx, cy, innerRadius, centerLabe
     const leftPos = Math.round(slice.labelAnchor.x - SLICE_MARKER_HALF_SIZE);
     const topPos = Math.round(slice.labelAnchor.y - SLICE_MARKER_HALF_SIZE);
     overlays.push(
-      h_flex44().id(`${id}-marker-${slice.id}`).absolute().left(leftPos).top(topPos).w(SLICE_MARKER_BOX_SIZE).h(SLICE_MARKER_BOX_SIZE).items_center().justify_center().font_family(READOUT_FONT).text_size(isActive ? tokens.fontSize.sm : tokens.fontSize.xs).line_height(tightLineHeight).text_color(tokens.colors.accentForeground).child(slice.marker)
+      h_flex45().id(`${id}-marker-${slice.id}`).absolute().left(leftPos).top(topPos).w(SLICE_MARKER_BOX_SIZE).h(SLICE_MARKER_BOX_SIZE).items_center().justify_center().font_family(READOUT_FONT).text_size(isActive ? tokens.fontSize.sm : tokens.fontSize.xs).line_height(tightLineHeight).text_color(tokens.colors.accentForeground).child(slice.marker)
     );
   }
   return overlays;
@@ -52147,9 +52833,9 @@ function buildLegendNode2(id, slices, activeSliceIndex, unit, formatValue2, inst
   const tightHeight = `${tokens.lineHeight.tight}px`;
   const items = slices.map((slice) => {
     const isActive = activeSliceIndex === slice.seriesIndex;
-    const labelNode = div81().id(`${id}-legend-label-${slice.id}`).flex_grow(tokens.space.s1).min_w(tokens.space.s0).truncate().child(slice.label);
-    const valueNode = div81().id(`${id}-legend-value-${slice.id}`).font_family(READOUT_FONT).text_size(tokens.fontSize.xs).line_height(tightHeight).text_color(isActive ? tokens.colors.foreground : tokens.colors.soft).child(formatTotalWithUnit(slice.value, unit, formatValue2));
-    const percentNode = div81().id(`${id}-legend-percent-${slice.id}`).font_family(READOUT_FONT).text_size(tokens.fontSize.xs).line_height(tightHeight).min_w(LEGEND_PERCENT_MIN_WIDTH).text_color(isActive ? tokens.colors.accent : tokens.colors.muted).child(formatPercent2(slice.percent));
+    const labelNode = div82().id(`${id}-legend-label-${slice.id}`).flex_grow(tokens.space.s1).min_w(tokens.space.s0).truncate().child(slice.label);
+    const valueNode = div82().id(`${id}-legend-value-${slice.id}`).font_family(READOUT_FONT).text_size(tokens.fontSize.xs).line_height(tightHeight).text_color(isActive ? tokens.colors.foreground : tokens.colors.soft).child(formatTotalWithUnit(slice.value, unit, formatValue2));
+    const percentNode = div82().id(`${id}-legend-percent-${slice.id}`).font_family(READOUT_FONT).text_size(tokens.fontSize.xs).line_height(tightHeight).min_w(LEGEND_PERCENT_MIN_WIDTH).text_color(isActive ? tokens.colors.accent : tokens.colors.muted).child(formatPercent2(slice.percent));
     return renderPart({
       instance,
       context,
@@ -52262,7 +52948,7 @@ var PIE_CHART_CATALOGUE_ENTRY = {
       description: "Compares the polite zero-total empty fallback against a compact density donut chart suited for narrow telemetry panels.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex45().id("scene-pie-chart-empty-compact-row").gap(tokens.space.s12).items_start().flex_wrap().children([
+        return h_flex46().id("scene-pie-chart-empty-compact-row").gap(tokens.space.s12).items_start().flex_wrap().children([
           renderPieChart(ctx, {
             id: "scene-pie-chart-empty",
             title: "Unallocated Pool",
@@ -52286,11 +52972,11 @@ var PIE_CHART_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/popover/scene.ts
-import { h_flex as h_flex46, v_flex as v_flex50 } from "gpui-base";
-import { div as div83 } from "gpui-kit";
+import { h_flex as h_flex47, v_flex as v_flex51 } from "gpui-base";
+import { div as div84 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/popover/popover.ts
-import { div as div82 } from "gpui-kit";
+import { div as div83 } from "gpui-kit";
 var popoverPrimitive = definePrimitive({
   name: "popover",
   options: {
@@ -52432,7 +53118,7 @@ function renderPopover(context, options) {
   const env = resolveRenderEnvironment(context);
   const bodyChildren = normalizeZone(options.contentZone);
   if (bodyChildren.length === 0 && options.content) {
-    bodyChildren.push(div82().whitespace_normal().child(options.content));
+    bodyChildren.push(div83().whitespace_normal().child(options.content));
   }
   const footerChildren = normalizeZone(options.footerZone);
   const instance = mountPrimitive(
@@ -52491,14 +53177,14 @@ function renderPopover(context, options) {
   const anchoredEl = renderAnchoredPopup({
     motion: { owner: instance, env },
     id: `${instance.id}-popup`,
-    trigger: triggerEl ?? div82().id(`${instance.id}-trigger-fallback`),
+    trigger: triggerEl ?? div83().id(`${instance.id}-trigger-fallback`),
     open: s.open,
     surface: surfaceEl,
     anchor: s.anchor,
     dismissOnOutsidePress: s.dismissOnOutsidePress,
     onOutsidePress: () => instance.api.handleOutsidePress()
   });
-  return emit("root", { container: "row", children: [anchoredEl] }) ?? div82().id(options.id);
+  return emit("root", { container: "row", children: [anchoredEl] }) ?? div83().id(options.id);
 }
 function extractContentFlags(options) {
   const title = options.title?.trim() ?? "";
@@ -52565,7 +53251,7 @@ var POPOVER_CATALOGUE_ENTRY = {
       description: "Open an anchored panel with numeric telemetry facts and a close control while keeping the trigger visible.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex46().id("scene-popover-system-summary").w_full().p(tokens.space.s16).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return h_flex47().id("scene-popover-system-summary").w_full().p(tokens.space.s16).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderPopover(ctx, {
             id: "sink-popover-summary",
             defaultOpen: true,
@@ -52574,7 +53260,7 @@ var POPOVER_CATALOGUE_ENTRY = {
             triggerLabel: "Node telemetry",
             title: "Cluster node 04",
             description: "Live status metrics for the active compute worker.",
-            contentZone: v_flex50().id("sink-popover-summary-facts").w_full().gap(tokens.space.s4).children([
+            contentZone: v_flex51().id("sink-popover-summary-facts").w_full().gap(tokens.space.s4).children([
               renderLabelValue(ctx, {
                 id: "sink-popover-fact-latency",
                 label: "Latency",
@@ -52593,7 +53279,7 @@ var POPOVER_CATALOGUE_ENTRY = {
                 value: 8
               })
             ]),
-            footerZone: div83().id("sink-popover-summary-timestamp").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Updated 2 s ago")
+            footerZone: div84().id("sink-popover-summary-timestamp").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Updated 2 s ago")
           })
         ]);
       }
@@ -52604,7 +53290,7 @@ var POPOVER_CATALOGUE_ENTRY = {
       description: "Activate each trigger to compare bottom_left, bottom_right, top_center, and right_center anchors.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex46().id("scene-popover-placements").w_full().gap(tokens.space.s12).p(tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children(
+        return h_flex47().id("scene-popover-placements").w_full().gap(tokens.space.s12).p(tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children(
           PLACEMENT_ANCHORS.map(
             (item) => renderPopover(ctx, {
               id: `sink-popover-place-${item.anchor}`,
@@ -52624,7 +53310,7 @@ var POPOVER_CATALOGUE_ENTRY = {
       description: "Compare a disabled trigger with a custom-trigger popover that ignores outside presses.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex46().id("scene-popover-guards").w_full().gap(tokens.space.s16).p(tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return h_flex47().id("scene-popover-guards").w_full().gap(tokens.space.s16).p(tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderPopover(ctx, {
             id: "sink-popover-disabled",
             disabled: true,
@@ -52638,7 +53324,7 @@ var POPOVER_CATALOGUE_ENTRY = {
             anchor: "bottom_left",
             dismissOnOutsidePress: false,
             triggerAriaLabel: "Pinned inspection summary",
-            triggerZone: h_flex46().id("sink-popover-custom-trigger-badge").px(tokens.space.s10).py(tokens.space.s6).gap(tokens.space.s6).items_center().bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.edge).text_size(tokens.fontSize.sm).text_color(tokens.colors.foreground).child("Pinned summary"),
+            triggerZone: h_flex47().id("sink-popover-custom-trigger-badge").px(tokens.space.s10).py(tokens.space.s6).gap(tokens.space.s6).items_center().bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.edge).text_size(tokens.fontSize.sm).text_color(tokens.colors.foreground).child("Pinned summary"),
             title: "Persistent popover",
             description: "Outside presses are ignored. Press Escape or use the close button.",
             contentZone: renderLabelValue(ctx, {
@@ -52654,11 +53340,11 @@ var POPOVER_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/preferences/preferences.ts
-import { h_flex as h_flex47 } from "gpui-base";
-import { div as div85 } from "gpui-kit";
+import { h_flex as h_flex48 } from "gpui-base";
+import { div as div86 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/select/select.ts
-import { div as div84, svg as svg17 } from "gpui-kit";
+import { div as div85, svg as svg17 } from "gpui-kit";
 var SELECT_KEYS = [
   "ArrowDown",
   "ArrowUp",
@@ -53010,7 +53696,7 @@ function renderSelect(context, options) {
   const anchoredEl = renderAnchoredPopup({
     motion: { owner: instance, env },
     id: `${instance.id}-popup`,
-    trigger: controlRowEl ?? div84().id(`${instance.id}-control-fallback`),
+    trigger: controlRowEl ?? div85().id(`${instance.id}-control-fallback`),
     open: s.open,
     surface: surfaceEl,
     anchor: s.anchor,
@@ -53023,7 +53709,7 @@ function renderSelect(context, options) {
       anchoredEl,
       emit("status", { children: s.invalidMessage ? [s.invalidMessage] : [] })
     ]
-  }) ?? div84().id(options.id);
+  }) ?? div85().id(options.id);
 }
 function renderOpenSurface(context, host, instance, s, options, density, tone, emptyLabel, emptyZone, emit) {
   const bridge = getListboxBridge(instance);
@@ -53488,7 +54174,7 @@ function renderPreferences(context, options) {
     return {
       value: group2.id,
       label: gDirty > 0 ? `${group2.title} (${gDirty})` : group2.title,
-      contentZone: isActive ? buildActiveGroupBody(context, env, instance, s, group2, id, density) : div85().id(`${id}-tab-placeholder-${safeGroup}`)
+      contentZone: isActive ? buildActiveGroupBody(context, env, instance, s, group2, id, density) : div86().id(`${id}-tab-placeholder-${safeGroup}`)
     };
   });
   const tabsEl = renderTabs(context, {
@@ -53498,9 +54184,9 @@ function renderPreferences(context, options) {
     instance: tabsInst
   });
   const footerSummaryText = dirtyCount === 0 ? "All changes saved" : `${dirtyCount === 1 ? "1 unsaved change" : `${dirtyCount} unsaved changes`}${hasErrors ? " · Fix validation errors to apply" : ""}`;
-  const footerSummaryEl = div85().id(`${id}-footer-status`).text_size(env.tokens.fontSize.xs).text_color(hasErrors ? env.tokens.colors.danger : env.tokens.colors.soft).child(footerSummaryText);
+  const footerSummaryEl = div86().id(`${id}-footer-status`).text_size(env.tokens.fontSize.xs).text_color(hasErrors ? env.tokens.colors.danger : env.tokens.colors.soft).child(footerSummaryText);
   const actionsDisabled = dirtyCount === 0 || s.disabled || s.readOnly;
-  const footerActionsEl = h_flex47().id(`${id}-footer-actions`).items_center().gap(env.tokens.space.s8).children([
+  const footerActionsEl = h_flex48().id(`${id}-footer-actions`).items_center().gap(env.tokens.space.s8).children([
     renderButton(context, {
       id: `${id}-discard`,
       label: "Discard changes",
@@ -53537,7 +54223,7 @@ function renderPreferences(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [panelEl]
-  }) ?? div85().id(id);
+  }) ?? div86().id(id);
 }
 function buildActiveGroupBody(context, env, instance, s, group2, id, density) {
   const safeGroup = idPart(group2.id);
@@ -53545,7 +54231,7 @@ function buildActiveGroupBody(context, env, instance, s, group2, id, density) {
   const bodyChildren = [];
   if (group2.description !== void 0 && group2.description.trim().length > 0) {
     bodyChildren.push(
-      div85().id(`${id}-group-desc-${safeGroup}`).text_size(env.tokens.fontSize.xs).text_color(env.tokens.colors.soft).whitespace_normal().child(group2.description.trim())
+      div86().id(`${id}-group-desc-${safeGroup}`).text_size(env.tokens.fontSize.xs).text_color(env.tokens.colors.soft).whitespace_normal().child(group2.description.trim())
     );
   }
   for (let i = 0; i < group2.settings.length; i += 1) {
@@ -53598,7 +54284,7 @@ function buildActiveGroupBody(context, env, instance, s, group2, id, density) {
       const metaItems = [];
       if (dirtyIndicatorEl !== null) metaItems.push(dirtyIndicatorEl);
       metaItems.push(revertBtn);
-      metaZone = h_flex47().id(`${id}-meta-${safeSetting}`).items_center().gap(env.tokens.space.s6).children(metaItems);
+      metaZone = h_flex48().id(`${id}-meta-${safeSetting}`).items_center().gap(env.tokens.space.s6).children(metaItems);
     }
     const fieldEl = renderField(context, {
       id: `${id}-field-${safeSetting}`,
@@ -53636,7 +54322,7 @@ function buildActiveGroupBody(context, env, instance, s, group2, id, density) {
     part: instance.part("groupBody"),
     container: "column",
     children: bodyChildren
-  }) ?? div85().id(`${id}-group-${safeGroup}`);
+  }) ?? div86().id(`${id}-group-${safeGroup}`);
 }
 function renderSettingControl(context, env, instance, s, setting, controlId, draft, invalid, density) {
   switch (setting.kind) {
@@ -54055,7 +54741,7 @@ function validateHttpsEndpoint(value) {
 }
 
 // src/lib/simian-herdr-ui/components/progress/scene.ts
-import { v_flex as v_flex51 } from "gpui-base";
+import { v_flex as v_flex52 } from "gpui-base";
 var PROGRESS_TONES = [
   "accent",
   "success",
@@ -54077,7 +54763,7 @@ var PROGRESS_CATALOGUE_ENTRY = {
       description: "Compare queued, active, completed, and unavailable tasks.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex51().id("scene-progress-core-states").gap(tokens.space.s12).w_full().children([
+        return v_flex52().id("scene-progress-core-states").gap(tokens.space.s12).w_full().children([
           renderProgress(ctx, {
             id: "sink-progress-zero",
             label: "Queued transfer",
@@ -54113,7 +54799,7 @@ var PROGRESS_CATALOGUE_ENTRY = {
       description: "Check the value at the end of each track.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex51().id("scene-progress-density-and-tones").gap(tokens.space.s10).w_full().children([
+        return v_flex52().id("scene-progress-density-and-tones").gap(tokens.space.s10).w_full().children([
           renderProgress(ctx, {
             id: "sink-progress-compact",
             label: "Compact track (4px)",
@@ -54154,7 +54840,7 @@ var PROGRESS_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/radar-chart/scene.ts
-import { h_flex as h_flex48 } from "gpui-base";
+import { h_flex as h_flex49 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/radar-chart/radar-chart.ts
 var MIN_RADAR_AXES = 3;
@@ -54641,7 +55327,7 @@ var RADAR_CHART_CATALOGUE_ENTRY = {
       description: "Compares the polite insufficient-axes fallback against a compact density radar chart sized for side-by-side instrumentation panels.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex48().id("scene-radar-chart-empty-compact-row").gap(tokens.space.s12).items_start().flex_wrap().children([
+        return h_flex49().id("scene-radar-chart-empty-compact-row").gap(tokens.space.s12).items_start().flex_wrap().children([
           renderRadarChart(ctx, {
             id: "scene-radar-chart-empty",
             title: "Pending Polar Metrics",
@@ -54666,11 +55352,11 @@ var RADAR_CHART_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/radial-chart/scene.ts
-import { h_flex as h_flex49 } from "gpui-base";
+import { h_flex as h_flex50 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/radial-chart/radial-chart.ts
-import { v_flex as v_flex52 } from "gpui-base";
-import { div as div86 } from "gpui-kit";
+import { v_flex as v_flex53 } from "gpui-base";
+import { div as div87 } from "gpui-kit";
 var DEFAULT_CHART_SIZE2 = 188;
 var MIN_CHART_SIZE2 = 100;
 var DEFAULT_RING_THICKNESS = 12;
@@ -55062,9 +55748,9 @@ function buildCenterOverlayNodes(id, rings, activeRing, centerLabel, unit, forma
     primaryText = formatPercent3(meanPercent);
     secondaryText = centerLabel !== void 0 && centerLabel.length > 0 ? centerLabel : "Average";
   }
-  const centerNode = v_flex52().id(`${id}-center`).absolute().inset_0().items_center().justify_center().gap(tokens.space.s1).children([
-    div86().id(`${id}-center-value`).font_family(READOUT_FONT).text_size(tokens.fontSize.lg).line_height(headingHeight).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.foreground).child(primaryText),
-    div86().id(`${id}-center-label`).font_family(READOUT_FONT).text_size(tokens.fontSize.nano).line_height(tightHeight).text_color(tokens.colors.soft).child(secondaryText)
+  const centerNode = v_flex53().id(`${id}-center`).absolute().inset_0().items_center().justify_center().gap(tokens.space.s1).children([
+    div87().id(`${id}-center-value`).font_family(READOUT_FONT).text_size(tokens.fontSize.lg).line_height(headingHeight).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.foreground).child(primaryText),
+    div87().id(`${id}-center-label`).font_family(READOUT_FONT).text_size(tokens.fontSize.nano).line_height(tightHeight).text_color(tokens.colors.soft).child(secondaryText)
   ]);
   return [centerNode];
 }
@@ -55077,8 +55763,8 @@ function buildLegendNode3(id, rings, activeRingIndex, unit, formatValue2, instan
     const maxText = formatChartValue(ring.max, formatValue2);
     const percentText = formatPercent3(ring.percent);
     const readoutText = `${valueText} / ${maxText}${unitSuffix} (${percentText})`;
-    const labelNode = div86().id(`${id}-legend-label-${ring.id}`).flex_1().text_size(tokens.fontSize.xs).line_height(smHeight).font_weight(isActive ? tokens.fontWeight.semibold : tokens.fontWeight.regular).text_color(isActive ? tokens.colors.foreground : tokens.colors.soft).child(ring.label);
-    const readoutNode = div86().id(`${id}-legend-value-${ring.id}`).font_family(READOUT_FONT).text_size(tokens.fontSize.xs).line_height(smHeight).text_color(isActive ? tokens.colors.foreground : tokens.colors.muted).child(readoutText);
+    const labelNode = div87().id(`${id}-legend-label-${ring.id}`).flex_1().text_size(tokens.fontSize.xs).line_height(smHeight).font_weight(isActive ? tokens.fontWeight.semibold : tokens.fontWeight.regular).text_color(isActive ? tokens.colors.foreground : tokens.colors.soft).child(ring.label);
+    const readoutNode = div87().id(`${id}-legend-value-${ring.id}`).font_family(READOUT_FONT).text_size(tokens.fontSize.xs).line_height(smHeight).text_color(isActive ? tokens.colors.foreground : tokens.colors.muted).child(readoutText);
     return renderPart({
       instance,
       context,
@@ -55184,7 +55870,7 @@ var RADIAL_CHART_CATALOGUE_ENTRY = {
       description: "Compares the polite empty-state fallback against a compact density radial dial for tight side-by-side instrumentation panels.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex49().id("scene-radial-chart-empty-compact-row").gap(tokens.space.s12).items_start().flex_wrap().children([
+        return h_flex50().id("scene-radial-chart-empty-compact-row").gap(tokens.space.s12).items_start().flex_wrap().children([
           renderRadialChart(ctx, {
             id: "scene-radial-chart-empty",
             title: "Pending Ring Feed",
@@ -55211,11 +55897,11 @@ var RADIAL_CHART_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/radio/scene.ts
-import { h_flex as h_flex50, v_flex as v_flex54 } from "gpui-base";
+import { h_flex as h_flex51, v_flex as v_flex55 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/radio/radio.ts
-import { v_flex as v_flex53 } from "gpui-base";
-import { div as div87 } from "gpui-kit";
+import { v_flex as v_flex54 } from "gpui-base";
+import { div as div88 } from "gpui-kit";
 var ITEM_PROPS3 = {
   value: "string",
   disabled: "boolean",
@@ -55405,7 +56091,7 @@ function renderRadio(context, options) {
       part: instance.part("description", props),
       children: item.description !== void 0 ? [item.description] : []
     });
-    const text = labelEl && descEl ? v_flex53().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
+    const text = labelEl && descEl ? v_flex54().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
     return renderPart({
       ...shared,
       part: instance.part("item", props),
@@ -55421,7 +56107,7 @@ function renderRadio(context, options) {
     container: orientation === "horizontal" ? "row" : "column",
     children
   });
-  return rootEl?.max_w_full() ?? div87().id(options.id);
+  return rootEl?.max_w_full() ?? div88().id(options.id);
 }
 function syncFields(o) {
   return {
@@ -55479,7 +56165,7 @@ var RADIO_CATALOGUE_ENTRY = {
       description: "Use the arrow keys to change the selection in either group.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex54().id("scene-radio-interactive").gap(tokens.space.s16).children([
+        return v_flex55().id("scene-radio-interactive").gap(tokens.space.s16).children([
           renderRadio(ctx, {
             id: "sink-radio-vertical",
             ariaLabel: "Synchronization mode",
@@ -55502,7 +56188,7 @@ var RADIO_CATALOGUE_ENTRY = {
       description: "The frame shows focus. The dot shows the current choice, even when disabled.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex50().id("scene-radio-focus-and-disabled").gap(tokens.space.s24).items_start().flex_wrap().children([
+        return h_flex51().id("scene-radio-focus-and-disabled").gap(tokens.space.s24).items_start().flex_wrap().children([
           renderRadio(ctx, {
             id: "sink-radio-unselected-focus",
             ariaLabel: "Inspection focus comparison",
@@ -55553,7 +56239,7 @@ var RADIO_CATALOGUE_ENTRY = {
       description: "Compare the circle size and spacing in compact and regular groups.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex50().id("scene-radio-density").gap(tokens.space.s24).items_start().flex_wrap().children([
+        return h_flex51().id("scene-radio-density").gap(tokens.space.s24).items_start().flex_wrap().children([
           renderRadio(ctx, {
             id: "sink-radio-compact",
             ariaLabel: "Compact radio options",
@@ -55583,10 +56269,10 @@ var RADIO_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/range-strip/range-strip.ts
-import { div as div88 } from "gpui-kit";
-var DEFAULT_WIDTH3 = 560;
-var MIN_WIDTH2 = 120;
-var MAX_WIDTH2 = 1400;
+import { div as div89 } from "gpui-kit";
+var DEFAULT_WIDTH4 = 560;
+var MIN_WIDTH3 = 120;
+var MAX_WIDTH3 = 1400;
 var DEFAULT_HEIGHT2 = 32;
 var MIN_HEIGHT = 20;
 var MAX_HEIGHT = 96;
@@ -55787,7 +56473,7 @@ function renderRangeStrip(context, options) {
     container: "row",
     styleOverride: { width },
     children: [strip]
-  }) ?? div88().id(options.id);
+  }) ?? div89().id(options.id);
 }
 function buildSlice2(options) {
   const { min } = options.domain;
@@ -55799,7 +56485,7 @@ function buildSlice2(options) {
     max: min + length - span,
     span,
     step: step !== void 0 && Number.isFinite(step) && step > 0 ? step : span / STEPS_PER_SPAN || 1,
-    width: chartDimension(options.width, DEFAULT_WIDTH3, MIN_WIDTH2, MAX_WIDTH2),
+    width: chartDimension(options.width, DEFAULT_WIDTH4, MIN_WIDTH3, MAX_WIDTH3),
     height: chartDimension(options.height, DEFAULT_HEIGHT2, MIN_HEIGHT, MAX_HEIGHT),
     label: options.label
   };
@@ -55895,10 +56581,10 @@ var RANGE_STRIP_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/rating/scene.ts
-import { h_flex as h_flex51, v_flex as v_flex55 } from "gpui-base";
+import { h_flex as h_flex52, v_flex as v_flex56 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/rating/rating.ts
-import { div as div89 } from "gpui-kit";
+import { div as div90 } from "gpui-kit";
 var RATING_KEYS = [
   "ArrowLeft",
   "ArrowRight",
@@ -56206,7 +56892,7 @@ function renderRating(context, options) {
     tooltip: options.tooltip,
     children: [marksEl, captionEl, clearEl, spinnerEl]
   });
-  return rootEl ?? div89().id(options.id);
+  return rootEl ?? div90().id(options.id);
 }
 function syncRatingFlags(options) {
   return {
@@ -56295,7 +56981,7 @@ var RATING_CATALOGUE_ENTRY = {
       description: "The first row previews two stars while four remain saved. Compare an unrated item with a score of zero.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex55().id("scene-rating-comparison").gap(tokens.space.s8).children([
+        return v_flex56().id("scene-rating-comparison").gap(tokens.space.s8).children([
           renderRating(ctx, {
             id: "sink-rating-preview-below",
             ariaLabel: "Preview below committed score",
@@ -56328,7 +57014,7 @@ var RATING_CATALOGUE_ENTRY = {
       description: "Hover over a star to preview it. Click to save or choose Clear to reset.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex51().id("scene-rating-interactive").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex52().id("scene-rating-interactive").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderRating(ctx, {
             id: "sink-rating-live",
             ariaLabel: "Interactive rating",
@@ -56357,7 +57043,7 @@ var RATING_CATALOGUE_ENTRY = {
       description: "The score stays visible while a change is pending.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex51().id("scene-rating-states").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex52().id("scene-rating-states").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderRating(ctx, {
             id: "sink-rating-disabled",
             ariaLabel: "Disabled rating",
@@ -56377,11 +57063,11 @@ var RATING_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/resizable/scene.ts
-import { v_flex as v_flex56 } from "gpui-base";
-import { div as div91 } from "gpui-kit";
+import { v_flex as v_flex57 } from "gpui-base";
+import { div as div92 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/resizable/resizable.ts
-import { div as div90 } from "gpui-kit";
+import { div as div91 } from "gpui-kit";
 var resizablePrimitive = definePrimitive({
   name: "resizable",
   options: {
@@ -56518,7 +57204,7 @@ function renderResizable(context, options) {
       }),
       pane("secondPane", clamp4(1 - s.ratio, 0.5, 0, 1), secondPane)
     ]
-  }) ?? div90().id(options.id);
+  }) ?? div91().id(options.id);
 }
 function resolveState(o, prev) {
   const minRatio = clamp4(o.minRatio, 0.2, 0, 1);
@@ -56601,7 +57287,7 @@ var RESIZABLE_CATALOGUE_ENTRY = {
         const { tokens } = resolveRenderEnvironment(ctx);
         const horizontalH = tokens.space.s32 * 4;
         const verticalH = tokens.space.s32 * 5;
-        return v_flex56().id("scene-resizable-orientations").w_full().gap(tokens.space.s12).children([
+        return v_flex57().id("scene-resizable-orientations").w_full().gap(tokens.space.s12).children([
           frameSplit(
             tokens,
             "sink-resizable-frame-h",
@@ -56638,7 +57324,7 @@ var RESIZABLE_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const boxH = tokens.space.s32 * 3 + tokens.space.s16;
-        return v_flex56().id("scene-resizable-bounds").w_full().gap(tokens.space.s12).children([
+        return v_flex57().id("scene-resizable-bounds").w_full().gap(tokens.space.s12).children([
           frameSplit(
             tokens,
             "sink-resizable-frame-min",
@@ -56679,7 +57365,7 @@ var RESIZABLE_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const boxH = tokens.space.s32 * 3;
-        return v_flex56().id("scene-resizable-states").w_full().gap(tokens.space.s12).children([
+        return v_flex57().id("scene-resizable-states").w_full().gap(tokens.space.s12).children([
           frameSplit(
             tokens,
             "sink-resizable-frame-focused",
@@ -56729,7 +57415,7 @@ var RESIZABLE_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const boxH = tokens.space.s32 * 3;
-        return v_flex56().id("scene-resizable-density").w_full().gap(tokens.space.s12).children([
+        return v_flex57().id("scene-resizable-density").w_full().gap(tokens.space.s12).children([
           frameSplit(
             tokens,
             "sink-resizable-frame-compact",
@@ -56762,21 +57448,21 @@ var RESIZABLE_CATALOGUE_ENTRY = {
   ]
 };
 function frameSplit(t, id, height, content) {
-  return div91().id(id).w_full().h(height).bg(t.colors.surface).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).overflow_hidden().child(content);
+  return div92().id(id).w_full().h(height).bg(t.colors.surface).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).overflow_hidden().child(content);
 }
 function paneBody(t, title, detail) {
-  return v_flex56().w_full().gap(t.space.s4).children([
-    div91().truncate().font_family(HEADING_FONT).text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child(title),
-    div91().text_size(t.fontSize.xs).text_color(t.colors.soft).child(detail)
+  return v_flex57().w_full().gap(t.space.s4).children([
+    div92().truncate().font_family(HEADING_FONT).text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child(title),
+    div92().text_size(t.fontSize.xs).text_color(t.colors.soft).child(detail)
   ]);
 }
 
 // src/lib/simian-herdr-ui/components/scroll-area/scene.ts
-import { h_flex as h_flex52, v_flex as v_flex57 } from "gpui-base";
-import { div as div93 } from "gpui-kit";
+import { h_flex as h_flex53, v_flex as v_flex58 } from "gpui-base";
+import { div as div94 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/scroll-area/scroll-area.ts
-import { div as div92 } from "gpui-kit";
+import { div as div93 } from "gpui-kit";
 var VERTICAL_KEYS3 = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"];
 var HORIZONTAL_KEYS3 = ["ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"];
 function computeScrollThumbMetrics(params) {
@@ -57003,7 +57689,7 @@ function renderScrollArea(context, options) {
     tooltip: tooltip2,
     children: [viewportEl, railEl, spinnerEl]
   });
-  return rootEl ?? div92().id(options.id);
+  return rootEl ?? div93().id(options.id);
 }
 function buildScrollAreaState(options, rawOffset, prevHovered) {
   const viewportSize = Math.max(1, finiteOr(options.viewportSize, 160));
@@ -57069,14 +57755,14 @@ var SCROLL_AREA_CATALOGUE_ENTRY = {
       description: "Compare the start, middle, and end of the file list. Hover to reveal the rail.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        const list = sampleList(ctx, SAMPLE_LINES);
+        const list2 = sampleList(ctx, SAMPLE_LINES);
         const viewportSize = 120;
-        const end = list.contentSize - viewportSize;
-        return v_flex57().id("scene-scroll-area-comparison").gap(tokens.space.s10).w_full().children([
+        const end = list2.contentSize - viewportSize;
+        return v_flex58().id("scene-scroll-area-comparison").gap(tokens.space.s10).w_full().children([
           renderScrollArea(ctx, {
             id: "sink-scroll-rest",
             ariaLabel: "Resting scroll area",
-            ...list,
+            ...list2,
             viewportSize,
             defaultScrollOffset: 0
           }),
@@ -57106,7 +57792,7 @@ var SCROLL_AREA_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const lines = SAMPLE_LINES.slice(0, 5);
-        return h_flex52().id("scene-scroll-area-states").gap(tokens.space.s12).w_full().children([
+        return h_flex53().id("scene-scroll-area-states").gap(tokens.space.s12).w_full().children([
           renderScrollArea(ctx, {
             id: "sink-scroll-active",
             ariaLabel: "Active dragging scroll area",
@@ -57138,17 +57824,17 @@ function sampleList(ctx, lines, density = ctx.density ?? "regular") {
   const inset = typeof padding === "number" ? 2 * padding : (padding?.top ?? padding?.y ?? 0) + (padding?.bottom ?? padding?.y ?? 0);
   const height = tokens.space.s24;
   const children = lines.map(
-    (line) => div93().h(height).flex_shrink(0).truncate().text_ellipsis_start().child(line)
+    (line) => div94().h(height).flex_shrink(0).truncate().text_ellipsis_start().child(line)
   );
   const contentSize = children.length * height + (children.length - 1) * gap + inset;
   return { children, contentSize, density };
 }
 
 // src/lib/simian-herdr-ui/components/search/scene.ts
-import { v_flex as v_flex58 } from "gpui-base";
+import { v_flex as v_flex59 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/search/search.ts
-import { div as div94 } from "gpui-kit";
+import { div as div95 } from "gpui-kit";
 var searchPrimitive = definePrimitive({
   name: "search",
   controlled: ["value"],
@@ -57310,7 +57996,7 @@ function renderSearch(context, options) {
       }),
       row3(shortcutPart, { children: hint })
     ]
-  }) ?? div94().id(options.id);
+  }) ?? div95().id(options.id);
 }
 function buildMeta3(options) {
   const rawCount = options.resultCount;
@@ -57365,7 +58051,7 @@ var SEARCH_CATALOGUE_ENTRY = {
       description: "Compare an idle search bar with a keyboard hint against a focused query with a match count, caret, and clear action.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex58().id("scene-search-empty-and-active").gap(tokens.space.s8).children([
+        return v_flex59().id("scene-search-empty-and-active").gap(tokens.space.s8).children([
           renderSearch(ctx, {
             id: "sink-search-empty",
             placeholder: "Filter lanes, workers, or logs...",
@@ -57389,7 +58075,7 @@ var SEARCH_CATALOGUE_ENTRY = {
       description: "Inspect empty result feedback, async loading spinners, and disabled fields.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex58().id("scene-search-zero-pending-disabled").gap(tokens.space.s8).children([
+        return v_flex59().id("scene-search-zero-pending-disabled").gap(tokens.space.s8).children([
           renderSearch(ctx, {
             id: "sink-search-zero",
             defaultValue: "missing-route",
@@ -57418,7 +58104,7 @@ var SEARCH_CATALOGUE_ENTRY = {
       description: "Compare 28px compact and 32px regular bar heights with chord hints.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex58().id("scene-search-densities").gap(tokens.space.s8).children([
+        return v_flex59().id("scene-search-densities").gap(tokens.space.s8).children([
           renderSearch(ctx, {
             id: "sink-search-compact",
             placeholder: "Compact roster filter...",
@@ -57441,7 +58127,7 @@ var SEARCH_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/segmented-control/scene.ts
-import { h_flex as h_flex53, v_flex as v_flex59 } from "gpui-base";
+import { h_flex as h_flex54, v_flex as v_flex60 } from "gpui-base";
 var INTERACTIVE_CHOICES = [
   { value: "overview", label: "Overview" },
   { value: "telemetry", label: "Telemetry" },
@@ -57491,7 +58177,7 @@ var SEGMENTED_CONTROL_CATALOGUE_ENTRY = {
       description: "Compare the two rows. The focus frame leaves each segment the same width.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex59().id("scene-segmented-control-long-focus").gap(tokens.space.s8).items_start().children([
+        return v_flex60().id("scene-segmented-control-long-focus").gap(tokens.space.s8).items_start().children([
           renderSegmentedControl(ctx, {
             id: "sink-seg-long-focused",
             ariaLabel: "Diagnostic stream with focused middle segment",
@@ -57517,7 +58203,7 @@ var SEGMENTED_CONTROL_CATALOGUE_ENTRY = {
       description: "Arrow keys skip Maintenance. The disabled row keeps Locked selected.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex59().id("scene-segmented-control-disabled").gap(tokens.space.s8).items_start().children([
+        return v_flex60().id("scene-segmented-control-disabled").gap(tokens.space.s8).items_start().children([
           renderSegmentedControl(ctx, {
             id: "sink-seg-disabled-item",
             ariaLabel: "Channel with disabled choice",
@@ -57564,7 +58250,7 @@ var SEGMENTED_CONTROL_CATALOGUE_ENTRY = {
       description: "Compare the compact and regular date controls.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex53().id("scene-segmented-control-density").gap(tokens.space.s12).items_center().flex_wrap().children([
+        return h_flex54().id("scene-segmented-control-density").gap(tokens.space.s12).items_center().flex_wrap().children([
           renderSegmentedControl(ctx, {
             id: "sink-seg-density-compact",
             ariaLabel: "Compact range",
@@ -57586,7 +58272,7 @@ var SEGMENTED_CONTROL_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/select/scene.ts
-import { v_flex as v_flex60 } from "gpui-base";
+import { v_flex as v_flex61 } from "gpui-base";
 var REGION_OPTIONS = [
   {
     value: "us-east",
@@ -57651,7 +58337,7 @@ var SELECT_CATALOGUE_ENTRY = {
       description: "Compares a collapsed committed selector, an uncommitted placeholder selector, and an open grouped popup where keyboard highlight stays distinct from the committed choice.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex60().id("scene-select-collapsed-open").gap(tokens.space.s12).w_full().children([
+        return v_flex61().id("scene-select-collapsed-open").gap(tokens.space.s12).w_full().children([
           renderSelect(ctx, {
             id: "sink-select-committed",
             ariaLabel: "Committed deployment region",
@@ -57682,7 +58368,7 @@ var SELECT_CATALOGUE_ENTRY = {
       description: "Shows sibling clear control, invalid border with alert message, locked read-only display, and non-interactive disabled styling.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex60().id("scene-select-states").gap(tokens.space.s10).w_full().children([
+        return v_flex61().id("scene-select-states").gap(tokens.space.s10).w_full().children([
           renderSelect(ctx, {
             id: "sink-select-clearable",
             ariaLabel: "Clearable release channel",
@@ -57724,7 +58410,7 @@ var SELECT_CATALOGUE_ENTRY = {
       description: "Contrasts compact and regular closed-set selector footprints with matching clear actions.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex60().id("scene-select-density").gap(tokens.space.s10).w_full().children([
+        return v_flex61().id("scene-select-density").gap(tokens.space.s10).w_full().children([
           renderSelect(ctx, {
             id: "sink-select-regular",
             ariaLabel: "Regular density channel",
@@ -57748,8 +58434,8 @@ var SELECT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/separator/scene.ts
-import { h_flex as h_flex54, v_flex as v_flex61 } from "gpui-base";
-import { div as div95 } from "gpui-kit";
+import { h_flex as h_flex55, v_flex as v_flex62 } from "gpui-base";
+import { div as div96 } from "gpui-kit";
 var SEPARATOR_CATALOGUE_ENTRY = {
   id: "separator",
   title: "Separator",
@@ -57763,7 +58449,7 @@ var SEPARATOR_CATALOGUE_ENTRY = {
       description: "Compare full and inset dividers between commands.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex54().id("scene-separator-vertical-toolbar").h(tokens.density.regular.hitH).gap(tokens.space.s8).px(tokens.space.s10).items_center().bg(tokens.colors.plate).children([
+        return h_flex55().id("scene-separator-vertical-toolbar").h(tokens.density.regular.hitH).gap(tokens.space.s8).px(tokens.space.s10).items_center().bg(tokens.colors.plate).children([
           renderButton(ctx, {
             id: "sink-sep-tool-build",
             label: "Build",
@@ -57807,27 +58493,27 @@ var SEPARATOR_CATALOGUE_ENTRY = {
       description: "Compare full and inset rules.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex61().id("scene-separator-horizontal-sections").w_full().gap(tokens.space.s10).py(tokens.space.s10).bg(tokens.colors.plate).children([
-          div95().id("sink-sep-panel-section-top").px(tokens.space.s12).text_size(tokens.fontSize.sm).text_color(tokens.colors.foreground).child("Active Sessions"),
+        return v_flex62().id("scene-separator-horizontal-sections").w_full().gap(tokens.space.s10).py(tokens.space.s10).bg(tokens.colors.plate).children([
+          div96().id("sink-sep-panel-section-top").px(tokens.space.s12).text_size(tokens.fontSize.sm).text_color(tokens.colors.foreground).child("Active Sessions"),
           renderSeparator(ctx, {
             id: "sink-sep-horizontal-plain",
             orientation: "horizontal"
           }),
-          div95().id("sink-sep-panel-section-mid").px(tokens.space.s12).text_size(tokens.fontSize.sm).text_color(tokens.colors.foreground).child("Pinned Workspaces"),
+          div96().id("sink-sep-panel-section-mid").px(tokens.space.s12).text_size(tokens.fontSize.sm).text_color(tokens.colors.foreground).child("Pinned Workspaces"),
           renderSeparator(ctx, {
             id: "sink-sep-horizontal-inset-regular",
             orientation: "horizontal",
             inset: true,
             density: "regular"
           }),
-          div95().id("sink-sep-panel-section-low").px(tokens.space.s12).text_size(tokens.fontSize.sm).text_color(tokens.colors.foreground).child("Compact Inset Section"),
+          div96().id("sink-sep-panel-section-low").px(tokens.space.s12).text_size(tokens.fontSize.sm).text_color(tokens.colors.foreground).child("Compact Inset Section"),
           renderSeparator(ctx, {
             id: "sink-sep-horizontal-inset-compact",
             orientation: "horizontal",
             inset: true,
             density: "compact"
           }),
-          div95().id("sink-sep-panel-section-end").px(tokens.space.s12).text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Recent diagnostics")
+          div96().id("sink-sep-panel-section-end").px(tokens.space.s12).text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Recent diagnostics")
         ]);
       }
     },
@@ -57837,7 +58523,7 @@ var SEPARATOR_CATALOGUE_ENTRY = {
       description: "A caption sits between the two lines.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex61().id("scene-separator-captioned").w_full().gap(tokens.space.s12).p(tokens.space.s12).bg(tokens.colors.plate).children([
+        return v_flex62().id("scene-separator-captioned").w_full().gap(tokens.space.s12).p(tokens.space.s12).bg(tokens.colors.plate).children([
           renderSeparator(ctx, {
             id: "sink-sep-captioned-plain",
             caption: "Secondary Controls"
@@ -57855,11 +58541,11 @@ var SEPARATOR_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/skeleton/scene.ts
-import { h_flex as h_flex55, v_flex as v_flex63 } from "gpui-base";
+import { h_flex as h_flex56, v_flex as v_flex64 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/skeleton/skeleton.ts
-import { v_flex as v_flex62 } from "gpui-base";
-import { div as div96 } from "gpui-kit";
+import { v_flex as v_flex63 } from "gpui-base";
+import { div as div97 } from "gpui-kit";
 var skeletonPrimitive = definePrimitive({
   name: "skeleton",
   options: {
@@ -57962,7 +58648,7 @@ function renderSkeleton(context, options) {
     part: instance.part("empty"),
     children: [emptyLabel ?? "No records"]
   });
-  const textStack = titleEl !== null || valueEl !== null ? v_flex62().gap(env.tokens.space.s4).flex_1().min_w(env.tokens.space.s0).children([titleEl, valueEl].filter((n) => n !== null)) : null;
+  const textStack = titleEl !== null || valueEl !== null ? v_flex63().gap(env.tokens.space.s4).flex_1().min_w(env.tokens.space.s0).children([titleEl, valueEl].filter((n) => n !== null)) : null;
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
@@ -57970,7 +58656,7 @@ function renderSkeleton(context, options) {
     tooltip: tooltip2,
     children: s.status === "empty" ? [emptyEl] : [imageEl, textStack]
   });
-  return rootEl ?? div96().id(options.id);
+  return rootEl ?? div97().id(options.id);
 }
 function buildSkeletonState(options, status) {
   return {
@@ -58008,8 +58694,8 @@ var SKELETON_CATALOGUE_ENTRY = {
       description: "Compare the position of Inspect before and after the data arrives.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex63().id("scene-skeleton-swap").gap(tokens.space.s8).w_full().children([
-          h_flex55().id("scene-skeleton-loading-row").gap(tokens.space.s8).items_center().w_full().children([
+        return v_flex64().id("scene-skeleton-swap").gap(tokens.space.s8).w_full().children([
+          h_flex56().id("scene-skeleton-loading-row").gap(tokens.space.s8).items_center().w_full().children([
             renderSkeleton(ctx, {
               id: "sink-skeleton-loading",
               status: "loading",
@@ -58022,7 +58708,7 @@ var SKELETON_CATALOGUE_ENTRY = {
               size: "sm"
             })
           ]),
-          h_flex55().id("scene-skeleton-loaded-row").gap(tokens.space.s8).items_center().w_full().children([
+          h_flex56().id("scene-skeleton-loaded-row").gap(tokens.space.s8).items_center().w_full().children([
             renderSkeleton(ctx, {
               id: "sink-skeleton-loaded",
               status: "loaded",
@@ -58046,7 +58732,7 @@ var SKELETON_CATALOGUE_ENTRY = {
       description: "Compare an empty result with a compact row and a card that are still loading.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex63().id("scene-skeleton-empty").gap(tokens.space.s8).w_full().children([
+        return v_flex64().id("scene-skeleton-empty").gap(tokens.space.s8).w_full().children([
           renderSkeleton(ctx, {
             id: "sink-skeleton-empty",
             status: "empty",
@@ -58071,7 +58757,7 @@ var SKELETON_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/slider/scene.ts
-import { v_flex as v_flex64 } from "gpui-base";
+import { v_flex as v_flex65 } from "gpui-base";
 var SLIDER_CATALOGUE_ENTRY = {
   id: "slider",
   title: "Slider",
@@ -58085,7 +58771,7 @@ var SLIDER_CATALOGUE_ENTRY = {
       description: "Compare the thumb at the start, middle, and end of the track.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex64().id("scene-slider-extremes").gap(tokens.space.s8).children([
+        return v_flex65().id("scene-slider-extremes").gap(tokens.space.s8).children([
           renderSlider(ctx, {
             id: "sink-slider-min",
             label: "Minimum",
@@ -58119,7 +58805,7 @@ var SLIDER_CATALOGUE_ENTRY = {
       description: "Drag the thumb, click the track, or use the arrow keys. Audio gain moves in steps of 5%.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex64().id("scene-slider-interactive").gap(tokens.space.s8).children([
+        return v_flex65().id("scene-slider-interactive").gap(tokens.space.s8).children([
           renderSlider(ctx, {
             id: "sink-slider-live-gain",
             label: "Audio gain",
@@ -58154,7 +58840,7 @@ var SLIDER_CATALOGUE_ENTRY = {
       description: "Compare the thumb and value across both sizes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex64().id("scene-slider-states-density").gap(tokens.space.s8).children([
+        return v_flex65().id("scene-slider-states-density").gap(tokens.space.s8).children([
           renderSlider(ctx, {
             id: "sink-slider-focused",
             label: "Focused",
@@ -58201,10 +58887,10 @@ function formatPercent4(value) {
 }
 
 // src/lib/simian-herdr-ui/components/sparkline/scene.ts
-import { h_flex as h_flex56, v_flex as v_flex65 } from "gpui-base";
+import { h_flex as h_flex57, v_flex as v_flex66 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/sparkline/sparkline.ts
-import { div as div97 } from "gpui-kit";
+import { div as div98 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/sparkline-geometry.ts
 function computeSparklineGeometry(values, bounds) {
@@ -58469,7 +59155,7 @@ function renderSparkline(context, options) {
     container: "row",
     part: instance.part("root"),
     children: [labelNode, plotFrameNode, readoutNode, emptyNode]
-  }) ?? div97().id(options.id);
+  }) ?? div98().id(options.id);
 }
 function buildSparklineState(options) {
   return computeSparklineState(options, options.values, options.values);
@@ -58603,7 +59289,7 @@ function buildPlotOverlays(input) {
   );
 }
 function buildDotNode(id, left, top, color2, radius2) {
-  return div97().id(id).absolute().left(left).top(top).w(SPARKLINE_EXTREME_DOT_SIZE).h(SPARKLINE_EXTREME_DOT_SIZE).rounded(radius2).bg(color2);
+  return div98().id(id).absolute().left(left).top(top).w(SPARKLINE_EXTREME_DOT_SIZE).h(SPARKLINE_EXTREME_DOT_SIZE).rounded(radius2).bg(color2);
 }
 function buildAriaLabel(label2, latest, min, max, unit, trend) {
   const latestText = formatWithUnit(latest, unit);
@@ -58689,7 +59375,7 @@ var SPARKLINE_CATALOGUE_ENTRY = {
       description: "Compares four series with rising, falling, and flat trend glyphs, aligned monospace units, and subtle translucent area fills.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex65().id("scene-sparkline-telemetry-list").gap(tokens.space.s6).children([
+        return v_flex66().id("scene-sparkline-telemetry-list").gap(tokens.space.s6).children([
           renderSparkline(ctx, {
             id: "scene-sparkline-cpu",
             label: "CPU load",
@@ -58731,7 +59417,7 @@ var SPARKLINE_CATALOGUE_ENTRY = {
       description: "Highlights min, max, and latest sample markers alongside a constant non-zero baseline and an explicit zero-value reading.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex65().id("scene-sparkline-extremes-list").gap(tokens.space.s6).children([
+        return v_flex66().id("scene-sparkline-extremes-list").gap(tokens.space.s6).children([
           renderSparkline(ctx, {
             id: "scene-sparkline-extremes",
             label: "Dispatch jitter",
@@ -58766,7 +59452,7 @@ var SPARKLINE_CATALOGUE_ENTRY = {
       description: "Pairs the empty fallback state with regular and compact density sparklines side by side.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex56().id("scene-sparkline-density-row").gap(tokens.space.s12).items_start().flex_wrap().children([
+        return h_flex57().id("scene-sparkline-density-row").gap(tokens.space.s12).items_start().flex_wrap().children([
           renderSparkline(ctx, {
             id: "scene-sparkline-empty",
             label: "Standby probe",
@@ -58800,10 +59486,10 @@ var SPARKLINE_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/spinner/scene.ts
-import { h_flex as h_flex57 } from "gpui-base";
+import { h_flex as h_flex58 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/spinner/spinner.ts
-import { div as div98 } from "gpui-kit";
+import { div as div99 } from "gpui-kit";
 var spinnerPrimitive = definePrimitive({
   name: "spinner",
   options: {
@@ -58882,7 +59568,7 @@ function renderSpinner(context, options) {
     tooltip: tooltip2,
     children: [arcEl, labelEl]
   });
-  return rootEl ?? div98().id(options.id);
+  return rootEl ?? div99().id(options.id);
 }
 function buildSpinnerState(options) {
   const active = options.active !== false;
@@ -58919,7 +59605,7 @@ var SPINNER_CATALOGUE_ENTRY = {
       description: "With reduced motion, the arc stays still beside the label.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex57().id("scene-spinner-verbs").gap(tokens.space.s12).items_center().flex_wrap().children([
+        return h_flex58().id("scene-spinner-verbs").gap(tokens.space.s12).items_center().flex_wrap().children([
           renderSpinner(ctx, {
             id: "sink-spinner-syncing",
             label: "Syncing board"
@@ -58947,7 +59633,7 @@ var SPINNER_CATALOGUE_ENTRY = {
       description: "Compare an inline spinner with a retry and a paused task.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex57().id("scene-spinner-variants").gap(tokens.space.s12).items_center().flex_wrap().children([
+        return h_flex58().id("scene-spinner-variants").gap(tokens.space.s12).items_center().flex_wrap().children([
           renderSpinner(ctx, {
             id: "sink-spinner-inline",
             label: "Connecting",
@@ -58970,11 +59656,11 @@ var SPINNER_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/stat/scene.ts
-import { h_flex as h_flex58, v_flex as v_flex66 } from "gpui-base";
-import { div as div100 } from "gpui-kit";
+import { h_flex as h_flex59, v_flex as v_flex67 } from "gpui-base";
+import { div as div101 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/stat/stat.ts
-import { div as div99 } from "gpui-kit";
+import { div as div100 } from "gpui-kit";
 var TONES2 = {
   better: { tone: "success", mark: "✓", word: "better" },
   worse: { tone: "warning", mark: "!", word: "worse" },
@@ -59055,7 +59741,7 @@ function renderStat(context, options) {
   return part("root", {
     container: "column",
     children: [headline?.flex_wrap() ?? null, part("note", { children: [options.note] })]
-  }) ?? div99().id(options.id);
+  }) ?? div100().id(options.id);
 }
 function buildStatState(options) {
   const { label: label2, value, comparison } = options;
@@ -59079,7 +59765,7 @@ function buildStatState(options) {
 
 // src/lib/simian-herdr-ui/components/stat/scene.ts
 var WIDE = 320;
-var NARROW = 160;
+var NARROW2 = 160;
 var TONE_EXAMPLES = [
   {
     label: "Orders finished",
@@ -59124,7 +59810,7 @@ var STAT_CATALOGUE_ENTRY = {
       id: "stat-compared",
       title: "Compared with usual",
       description: "The number, its unit, how it compares, and what it is compared with.",
-      render: (ctx) => div100().w(WIDE).child(
+      render: (ctx) => div101().w(WIDE).child(
         renderStat(ctx, {
           id: "scene-stat-compared",
           label: "Orders finished this week",
@@ -59142,7 +59828,7 @@ var STAT_CATALOGUE_ENTRY = {
       description: "A mark and words carry the tone; the color repeats them.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex66().id("scene-stat-tones").gap(tokens.space.s12).w(WIDE).children(
+        return v_flex67().id("scene-stat-tones").gap(tokens.space.s12).w(WIDE).children(
           TONE_EXAMPLES.map(
             (example, index) => renderStat(ctx, { ...example, id: `scene-stat-tone-${index}` })
           )
@@ -59155,7 +59841,7 @@ var STAT_CATALOGUE_ENTRY = {
       description: "A missing number says why it is missing. It is never shown as zero.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex58().id("scene-stat-missing").gap(tokens.space.s32).items_start().children([
+        return h_flex59().id("scene-stat-missing").gap(tokens.space.s32).items_start().children([
           renderStat(ctx, {
             id: "scene-stat-unknown",
             label: "Orders finished this week",
@@ -59179,7 +59865,7 @@ var STAT_CATALOGUE_ENTRY = {
       id: "stat-narrow",
       title: "Narrow",
       description: "Without room beside the number, the comparison moves below it.",
-      render: (ctx) => div100().w(NARROW).child(
+      render: (ctx) => div101().w(NARROW2).child(
         renderStat(ctx, {
           id: "scene-stat-narrow",
           label: "Waiting time",
@@ -59196,11 +59882,11 @@ var STAT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/stepper/scene.ts
-import { v_flex as v_flex68 } from "gpui-base";
+import { v_flex as v_flex69 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/stepper/stepper.ts
-import { v_flex as v_flex67 } from "gpui-base";
-import { div as div101 } from "gpui-kit";
+import { v_flex as v_flex68 } from "gpui-base";
+import { div as div102 } from "gpui-kit";
 var STEP_SLOT_PROPS_SCHEMA = {
   id: "string",
   index: "number",
@@ -59446,7 +60132,7 @@ function renderStepper(context, options) {
       part: instance.part("spinner", sp),
       pendingIndicator: true
     });
-    const textBlock = descEl !== null ? v_flex67().gap(env.tokens.space.s2).children([labelEl, descEl].filter(isPresentNode)) : labelEl;
+    const textBlock = descEl !== null ? v_flex68().gap(env.tokens.space.s2).children([labelEl, descEl].filter(isPresentNode)) : labelEl;
     const innerContent = s.interactive ? [
       renderPart({
         ...shared,
@@ -59481,7 +60167,7 @@ function renderStepper(context, options) {
     container,
     children: rootChildren
   });
-  return rootEl ?? div101().id(options.id);
+  return rootEl ?? div102().id(options.id);
 }
 function syncStepperFlags(options) {
   return {
@@ -59532,7 +60218,7 @@ var STEPPER_CATALOGUE_ENTRY = {
       description: "Select an unlocked step in the second row. A check marks each completed step.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex68().id("scene-stepper-stages").gap(tokens.space.s12).w_full().children([
+        return v_flex69().id("scene-stepper-stages").gap(tokens.space.s12).w_full().children([
           renderStepper(ctx, {
             id: "sink-stepper-passive",
             ariaLabel: "Release pipeline stages",
@@ -59565,7 +60251,7 @@ var STEPPER_CATALOGUE_ENTRY = {
       description: "Compare a compact row with a vertical list that includes step details.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex68().id("scene-stepper-orientations").gap(tokens.space.s12).w_full().children([
+        return v_flex69().id("scene-stepper-orientations").gap(tokens.space.s12).w_full().children([
           renderStepper(ctx, {
             id: "sink-stepper-compact",
             ariaLabel: "Compact stage strip",
@@ -59611,7 +60297,7 @@ var STEPPER_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/switch/scene.ts
-import { h_flex as h_flex59 } from "gpui-base";
+import { h_flex as h_flex60 } from "gpui-base";
 var SWITCH_TONES = ["accent", "neutral", "success", "warning", "danger"];
 var SWITCH_CATALOGUE_ENTRY = {
   id: "switch",
@@ -59626,7 +60312,7 @@ var SWITCH_CATALOGUE_ENTRY = {
       description: "Try Live Alerts or Auto Refresh.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex59().id("scene-switch-interactive").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex60().id("scene-switch-interactive").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderSwitch(ctx, {
             id: "sink-switch-live-off",
             label: "Live Alerts",
@@ -59659,7 +60345,7 @@ var SWITCH_CATALOGUE_ENTRY = {
       description: "Read-only switches retain their value. Disabled switches show their last setting.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex59().id("scene-switch-constraints").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex60().id("scene-switch-constraints").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderSwitch(ctx, {
             id: "sink-switch-focused",
             label: "Focused",
@@ -59699,7 +60385,7 @@ var SWITCH_CATALOGUE_ENTRY = {
       description: "The thumb marks the active end even without color.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex59().id("scene-switch-tones").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex60().id("scene-switch-tones").gap(tokens.space.s16).items_center().flex_wrap().children([
           ...SWITCH_TONES.map(
             (tone) => renderSwitch(ctx, {
               id: `sink-switch-tone-${tone}`,
@@ -59727,8 +60413,8 @@ var SWITCH_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/table/table.ts
-import { h_flex as h_flex60, v_flex as v_flex69 } from "gpui-base";
-import { div as div102, image as image7 } from "gpui-kit";
+import { h_flex as h_flex61, v_flex as v_flex70 } from "gpui-base";
+import { div as div103, image as image8 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/table/table-cells.ts
 function sortTableRows(rows, columns, sortKey, sortDirection) {
@@ -60273,7 +60959,7 @@ function renderTable(context, options) {
           tooltip: tip,
           children: [
             hdrGlyph,
-            div102().truncate().child(col.label),
+            div103().truncate().child(col.label),
             put(instance.part("sortIndicator", colProps), {
               container: "row",
               ...sorted ? { glyphOrientation: sorted === "asc" ? "up" : "down" } : { children: [" "] }
@@ -60282,7 +60968,7 @@ function renderTable(context, options) {
         }),
         align
       )
-    ] : [hdrGlyph, div102().truncate().child(col.label)];
+    ] : [hdrGlyph, div103().truncate().child(col.label)];
     return applyColSizing(
       put(instance.part("columnHeader", colProps), {
         container: "row",
@@ -60370,8 +61056,8 @@ function renderTable(context, options) {
   const emptyEl = sortedRows.length === 0 ? put(instance.part("empty"), {
     container: "column",
     children: emptyZone != null ? [emptyZone] : [
-      div102().text_color(env.tokens.colors.foreground).child(s.emptyMessage),
-      emptyDescription ? div102().text_size(env.tokens.fontSize.xs).text_color(env.tokens.colors.soft).child(emptyDescription) : null
+      div103().text_color(env.tokens.colors.foreground).child(s.emptyMessage),
+      emptyDescription ? div103().text_size(env.tokens.fontSize.xs).text_color(env.tokens.colors.soft).child(emptyDescription) : null
     ]
   }) : null;
   const bodyEl = put(instance.part("body"), {
@@ -60395,7 +61081,7 @@ function renderTable(context, options) {
     container: "column",
     styleOverride: width !== void 0 || maxWidth !== void 0 ? { width, maxWidth } : void 0,
     children: [viewportEl]
-  }) ?? div102().id(options.id);
+  }) ?? div103().id(options.id);
 }
 function buildCellNodes(context, tokens, shared, instance, rowId, col, cellKey, cell, rowDisabled) {
   if (cell.customZone) return [cell.customZone];
@@ -60421,7 +61107,7 @@ function buildCellNodes(context, tokens, shared, instance, rowId, col, cellKey, 
     part: instance.part("thumbnail", { value: cellKey, disabled: rowDisabled }),
     container: "row",
     children: [
-      cell.imageAlt ? image7(cell.imageSrc).size_full().accessibility_label(cell.imageAlt) : image7(cell.imageSrc).size_full()
+      cell.imageAlt ? image8(cell.imageSrc).size_full().accessibility_label(cell.imageAlt) : image8(cell.imageSrc).size_full()
     ]
   }) : null;
   const glyph = cell.glyph ? renderPart({
@@ -60447,7 +61133,7 @@ function buildCellNodes(context, tokens, shared, instance, rowId, col, cellKey, 
     part: instance.part("secondaryText", { value: cellKey, disabled: rowDisabled }),
     children: [cell.secondary]
   }) : null;
-  const textBlock = secondary ? v_flex69().min_w(tokens.space.s0).flex_grow(tokens.space.s1).overflow_hidden().gap(tokens.space.s2).children([primary, secondary].filter((n) => n !== null)) : primary;
+  const textBlock = secondary ? v_flex70().min_w(tokens.space.s0).flex_grow(tokens.space.s1).overflow_hidden().gap(tokens.space.s2).children([primary, secondary].filter((n) => n !== null)) : primary;
   const unit = cell.unit ?? col.unit;
   const unitEl = unit ? renderPart({
     ...shared,
@@ -60458,7 +61144,7 @@ function buildCellNodes(context, tokens, shared, instance, rowId, col, cellKey, 
   return [thumb, glyph, textBlock, unitEl];
 }
 function wrapCheckCell(id, width, child) {
-  return h_flex60().id(id).w(width).flex_none().items_center().justify_center().children(child ? [child] : []);
+  return h_flex61().id(id).w(width).flex_none().items_center().justify_center().children(child ? [child] : []);
 }
 function renderCheck(shared, part) {
   const checked = part.attrs["aria-checked"];
@@ -60806,7 +61492,7 @@ var TABLE_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/tabs/scene.ts
-import { v_flex as v_flex70 } from "gpui-base";
+import { v_flex as v_flex71 } from "gpui-base";
 var STANDARD_ITEMS = [
   {
     value: "overview",
@@ -60838,7 +61524,7 @@ var TABS_CATALOGUE_ENTRY = {
       description: "Use the arrow keys to skip Archived.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex70().id("scene-tabs-edge-selection").gap(tokens.space.s12).w_full().children([
+        return v_flex71().id("scene-tabs-edge-selection").gap(tokens.space.s12).w_full().children([
           renderTabs(ctx, {
             id: "sink-tabs-first",
             label: "Selected first tab",
@@ -60878,7 +61564,7 @@ var TABS_CATALOGUE_ENTRY = {
       description: "In manual mode, press Enter or Space after moving focus.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex70().id("scene-tabs-activation").gap(tokens.space.s12).w_full().children([
+        return v_flex71().id("scene-tabs-activation").gap(tokens.space.s12).w_full().children([
           renderTabs(ctx, {
             id: "sink-tabs-auto",
             label: "Automatic activation tabs",
@@ -60963,7 +61649,7 @@ var TABS_CATALOGUE_ENTRY = {
       description: "Compare the space around each label.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex70().id("scene-tabs-density").gap(tokens.space.s12).w_full().children([
+        return v_flex71().id("scene-tabs-density").gap(tokens.space.s12).w_full().children([
           renderTabs(ctx, {
             id: "sink-tabs-compact",
             label: "Compact tabs",
@@ -60991,11 +61677,11 @@ var TABS_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/tag/scene.ts
-import { h_flex as h_flex61, v_flex as v_flex71 } from "gpui-base";
-import { div as div104 } from "gpui-kit";
+import { h_flex as h_flex62, v_flex as v_flex72 } from "gpui-base";
+import { div as div105 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/tag/tag.ts
-import { div as div103, svg as svg18 } from "gpui-kit";
+import { div as div104, svg as svg18 } from "gpui-kit";
 var tagPrimitive = definePrimitive({
   name: "tag",
   options: {
@@ -61143,7 +61829,7 @@ function renderTag(context, options) {
   return row3("root", interactive ? [actionEl, removeEl] : [glyphEl, labelEl, spinnerEl, removeEl], {
     variant,
     tooltip: interactive ? void 0 : options.tooltip
-  }) ?? div103().id(options.id);
+  }) ?? div104().id(options.id);
 }
 function tagFlags(o) {
   return {
@@ -61188,7 +61874,7 @@ var TAG_CATALOGUE_ENTRY = {
       description: "Pair a short label with a symbol to show status.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex61().id("scene-tag-passive").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return h_flex62().id("scene-tag-passive").gap(tokens.space.s8).items_center().flex_wrap().children([
           renderTag(ctx, {
             id: "sink-tag-passive-plain",
             label: "Telemetry"
@@ -61226,7 +61912,7 @@ var TAG_CATALOGUE_ENTRY = {
       description: "Select Logs or Errors. The cyan edge marks each active filter.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex61().id("scene-tag-selectable").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return h_flex62().id("scene-tag-selectable").gap(tokens.space.s8).items_center().flex_wrap().children([
           renderTag(ctx, {
             id: "sink-tag-select-off",
             glyphText: "○",
@@ -61267,8 +61953,8 @@ var TAG_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const narrowWidth = tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32;
-        return v_flex71().id("scene-tag-removable").gap(tokens.space.s8).items_start().children([
-          h_flex61().id("scene-tag-removable-row").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return v_flex72().id("scene-tag-removable").gap(tokens.space.s8).items_start().children([
+          h_flex62().id("scene-tag-removable-row").gap(tokens.space.s8).items_center().flex_wrap().children([
             renderTag(ctx, {
               id: "sink-tag-remove-passive",
               glyphText: "◇",
@@ -61290,7 +61976,7 @@ var TAG_CATALOGUE_ENTRY = {
               removeFocused: true
             })
           ]),
-          div104().id("scene-tag-truncate-box").max_w(narrowWidth).child(
+          div105().id("scene-tag-truncate-box").max_w(narrowWidth).child(
             renderTag(ctx, {
               id: "sink-tag-long-removable",
               glyphText: "◆",
@@ -61307,8 +61993,8 @@ var TAG_CATALOGUE_ENTRY = {
       description: "Compare locked and pending filters, then check the two tag sizes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex71().id("scene-tag-states-density").gap(tokens.space.s8).items_start().children([
-          h_flex61().id("scene-tag-disabled-row").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return v_flex72().id("scene-tag-states-density").gap(tokens.space.s8).items_start().children([
+          h_flex62().id("scene-tag-disabled-row").gap(tokens.space.s8).items_center().flex_wrap().children([
             renderTag(ctx, {
               id: "sink-tag-disabled-passive",
               label: "Archived",
@@ -61337,7 +62023,7 @@ var TAG_CATALOGUE_ENTRY = {
               pending: true
             })
           ]),
-          h_flex61().id("scene-tag-density-row").gap(tokens.space.s8).items_center().flex_wrap().children([
+          h_flex62().id("scene-tag-density-row").gap(tokens.space.s8).items_center().flex_wrap().children([
             renderTag(ctx, {
               id: "sink-tag-compact-passive",
               glyphText: "◆",
@@ -61376,10 +62062,10 @@ var TAG_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/textarea/scene.ts
-import { h_flex as h_flex62, v_flex as v_flex72 } from "gpui-base";
+import { h_flex as h_flex63, v_flex as v_flex73 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/textarea/textarea.ts
-import { div as div105 } from "gpui-kit";
+import { div as div106 } from "gpui-kit";
 var DEFAULT_ROWS = 3;
 var KEYS2 = [
   "ArrowLeft",
@@ -61567,7 +62253,7 @@ function renderTextarea(context, options) {
     container: "column",
     tooltip: tooltip2,
     children: [fieldEl, footerEl, messageEl]
-  }) ?? div105().id(options.id);
+  }) ?? div106().id(options.id);
 }
 function buildTextareaFields(options) {
   const validationMessage = options.validationMessage ?? "";
@@ -61601,11 +62287,11 @@ function computeFieldHeightStyle(tokens, density, s) {
   };
 }
 function buildFooterChildren(id, s) {
-  const items = s.hint ? [div105().id(`${id}-hint`).child(s.hint)] : [];
+  const items = s.hint ? [div106().id(`${id}-hint`).child(s.hint)] : [];
   if (s.showCount || s.maxLength !== null) {
-    if (!s.hint) items.push(div105().flex_1());
+    if (!s.hint) items.push(div106().flex_1());
     const count = s.maxLength !== null ? `${s.value.length} / ${s.maxLength}` : `${s.value.length} chars`;
-    items.push(div105().id(`${id}-count`).child(count));
+    items.push(div106().id(`${id}-count`).child(count));
   }
   return items;
 }
@@ -61636,7 +62322,7 @@ var TEXTAREA_CATALOGUE_ENTRY = {
       description: "Multiline soft-wrapping prose with an active selection range alongside a focused caret.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex72().id("scene-textarea-wrapping").gap(tokens.space.s10).w_full().children([
+        return v_flex73().id("scene-textarea-wrapping").gap(tokens.space.s10).w_full().children([
           renderTextarea(ctx, {
             id: "sink-textarea-selection",
             ariaLabel: "Release brief with selection",
@@ -61665,7 +62351,7 @@ var TEXTAREA_CATALOGUE_ENTRY = {
       description: "Nine lines inside a 4-row bounded viewport with vertical scroll and live count.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex72().id("scene-textarea-overflow").gap(tokens.space.s8).w_full().children([
+        return v_flex73().id("scene-textarea-overflow").gap(tokens.space.s8).w_full().children([
           renderTextarea(ctx, {
             id: "sink-textarea-overflow",
             ariaLabel: "Bounded multiline log",
@@ -61685,7 +62371,7 @@ var TEXTAREA_CATALOGUE_ENTRY = {
       description: "Compare invalid feedback, read-only, disabled, and compact versus regular density.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex72().id("scene-textarea-states").gap(tokens.space.s10).w_full().children([
+        return v_flex73().id("scene-textarea-states").gap(tokens.space.s10).w_full().children([
           renderTextarea(ctx, {
             id: "sink-textarea-invalid",
             ariaLabel: "Summary with validation error",
@@ -61698,7 +62384,7 @@ var TEXTAREA_CATALOGUE_ENTRY = {
             defaultValue: "Short draft",
             validationMessage: "Enter at least 24 characters before submitting."
           }),
-          h_flex62().id("scene-textarea-readonly-disabled").gap(tokens.space.s10).w_full().children([
+          h_flex63().id("scene-textarea-readonly-disabled").gap(tokens.space.s10).w_full().children([
             renderTextarea(ctx, {
               id: "sink-textarea-readonly",
               ariaLabel: "Read-only transcript",
@@ -61716,7 +62402,7 @@ var TEXTAREA_CATALOGUE_ENTRY = {
               hint: "Disabled"
             })
           ]),
-          h_flex62().id("scene-textarea-density").gap(tokens.space.s10).w_full().children([
+          h_flex63().id("scene-textarea-density").gap(tokens.space.s10).w_full().children([
             renderTextarea(ctx, {
               id: "sink-textarea-compact",
               ariaLabel: "Compact textarea",
@@ -61741,10 +62427,10 @@ var TEXTAREA_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/tick-strip/scene.ts
-import { v_flex as v_flex73 } from "gpui-base";
+import { v_flex as v_flex74 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/tick-strip/tick-strip.ts
-import { div as div106 } from "gpui-kit";
+import { div as div107 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/tick-geometry.ts
 function clusterTickMoments(moments, domain, options) {
@@ -61806,9 +62492,9 @@ function resolveTickStep(weight, maxWeight, steps) {
 }
 
 // src/lib/simian-herdr-ui/components/tick-strip/tick-strip.ts
-var DEFAULT_WIDTH4 = 560;
-var MIN_WIDTH3 = 160;
-var MAX_WIDTH3 = 1400;
+var DEFAULT_WIDTH5 = 560;
+var MIN_WIDTH4 = 160;
+var MAX_WIDTH4 = 1400;
 var DEFAULT_HEIGHT3 = 24;
 var MIN_HEIGHT2 = 16;
 var MAX_HEIGHT2 = 64;
@@ -61819,7 +62505,7 @@ var TICK_WIDTH = 1.5;
 var PIXEL_SHIFT = 0.25;
 var MERGED_WIDTH = 3;
 var REACH = 8;
-var INSET = 2;
+var INSET2 = 2;
 var LABEL_GAP = 16;
 var WORD_GAP = 12;
 var LABEL_CHAR = 7.3;
@@ -62015,7 +62701,7 @@ function renderTickStrip(context, options) {
       label2,
       hasMoments ? renderStrip(instance, context, options, plot, env.tokens) : renderPart({ ...shared, part: instance.part("empty"), children: [options.emptyLabel] })
     ]
-  }) ?? div106().id(options.id);
+  }) ?? div107().id(options.id);
 }
 function buildTickStripSlice(options) {
   const { min, max } = options.domain;
@@ -62024,7 +62710,7 @@ function buildTickStripSlice(options) {
     hasMoments: max > min && count > 0,
     count,
     label: options.label,
-    width: chartDimension(options.width, DEFAULT_WIDTH4, MIN_WIDTH3, MAX_WIDTH3),
+    width: chartDimension(options.width, DEFAULT_WIDTH5, MIN_WIDTH4, MAX_WIDTH4),
     height: chartDimension(options.height, DEFAULT_HEIGHT3, MIN_HEIGHT2, MAX_HEIGHT2)
   };
 }
@@ -62035,7 +62721,7 @@ function buildTickStripPlot(options, width, height) {
     chartDimension(options.labelWidth, Math.ceil(words), 0)
   );
   const stripWidth = width - labelWidth - LABEL_GAP;
-  const inner = { left: INSET, width: stripWidth - 2 * INSET };
+  const inner = { left: INSET2, width: stripWidth - 2 * INSET2 };
   return {
     labelWidth,
     width: stripWidth,
@@ -62044,7 +62730,7 @@ function buildTickStripPlot(options, width, height) {
       ...inner,
       minGap: MIN_TICK_GAP,
       steps: options.steps ?? DEFAULT_STEPS,
-      countRoom: (digits) => MERGED_WIDTH + INSET + digits * SMALL_CHAR2
+      countRoom: (digits) => MERGED_WIDTH + INSET2 + digits * SMALL_CHAR2
     }),
     gapBands: computeGapBands(options.gaps ?? [], options.domain, {
       x: inner.left,
@@ -62055,7 +62741,7 @@ function buildTickStripPlot(options, width, height) {
 function buildTickShapes(id, plot, color2, tokens) {
   const middle = plot.height / 2;
   const line = [];
-  let start = INSET;
+  let start = INSET2;
   for (const { left, right } of [...plot.gapBands].sort((a, b) => a.left - b.left)) {
     if (left > start)
       line.push([
@@ -62064,10 +62750,10 @@ function buildTickShapes(id, plot, color2, tokens) {
       ]);
     start = Math.max(start, right);
   }
-  if (start < plot.width - INSET) {
+  if (start < plot.width - INSET2) {
     line.push([
       [start, middle],
-      [plot.width - INSET, middle]
+      [plot.width - INSET2, middle]
     ]);
   }
   const ticksWhere = (merged) => plot.ticks.filter((tick) => tick.count > 1 === merged).map((tick) => tickLine(tick, plot));
@@ -62145,7 +62831,7 @@ function renderPlate(shared, options, plot, tick) {
   const text = nameTick(tick, options);
   const width = Math.min(plot.width, Math.ceil(text.length * SMALL_CHAR2) + PLATE_PADDING);
   const left = Math.max(0, Math.min(plot.width - width, tick.x - width / 2));
-  const above = -PLATE_HEIGHT - INSET;
+  const above = -PLATE_HEIGHT - INSET2;
   return renderPart({
     ...shared,
     part: shared.instance.part("reading"),
@@ -62206,7 +62892,7 @@ var TICK_STRIP_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const colors = [tokens.colors.series1, tokens.colors.series2, tokens.colors.series3];
-        return v_flex73().id("scene-tick-strip-rows").gap(tokens.space.s8).children(
+        return v_flex74().id("scene-tick-strip-rows").gap(tokens.space.s8).children(
           ROWS.map(
             ({ label: label2, moments }, index) => renderTickStrip(ctx, {
               id: `scene-tick-strip-row-${index}`,
@@ -62269,10 +62955,10 @@ function dayName(at) {
 }
 
 // src/lib/simian-herdr-ui/components/time-input/scene.ts
-import { h_flex as h_flex63, v_flex as v_flex74 } from "gpui-base";
+import { h_flex as h_flex64, v_flex as v_flex75 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/time-input/time-input.ts
-import { div as div107 } from "gpui-kit";
+import { div as div108 } from "gpui-kit";
 var TIME_SEGMENT_KEYS = [
   "ArrowLeft",
   "ArrowRight",
@@ -62611,7 +63297,7 @@ function renderTimeInput(context, options) {
     tooltip: tooltip2,
     children: [fieldEl, errorEl]
   });
-  return rootEl ?? div107().id(options.id);
+  return rootEl ?? div108().id(options.id);
 }
 function syncTimeFlags(options) {
   const hourCycle = options.hourCycle === 12 ? 12 : 24;
@@ -62674,7 +63360,7 @@ var TIME_INPUT_CATALOGUE_ENTRY = {
       description: 'Shows HH:MM and HH:MM:SS with explicit "24h UTC" units beside a 12-hour AM/PM input with interactive period toggle.',
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex63().id("scene-time-input-cycles").gap(tokens.space.s16).items_start().flex_wrap().children([
+        return h_flex64().id("scene-time-input-cycles").gap(tokens.space.s16).items_start().flex_wrap().children([
           renderTimeInput(ctx, {
             id: "sink-time-24h",
             ariaLabel: "Scheduled UTC time",
@@ -62705,7 +63391,7 @@ var TIME_INPUT_CATALOGUE_ENTRY = {
       description: "26:15 flags only the hour segment invalid; 14:75 flags only the minute segment invalid.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex74().id("scene-time-input-invalid").gap(tokens.space.s10).children([
+        return v_flex75().id("scene-time-input-invalid").gap(tokens.space.s10).children([
           renderTimeInput(ctx, {
             id: "sink-time-invalid-hour",
             ariaLabel: "Invalid hour input",
@@ -62727,7 +63413,7 @@ var TIME_INPUT_CATALOGUE_ENTRY = {
       description: "Compares read-only and disabled time inputs (preserving value and units) alongside compact density.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex63().id("scene-time-input-states").gap(tokens.space.s16).items_start().flex_wrap().children([
+        return h_flex64().id("scene-time-input-states").gap(tokens.space.s16).items_start().flex_wrap().children([
           renderTimeInput(ctx, {
             id: "sink-time-readonly",
             ariaLabel: "Read-only time",
@@ -62756,10 +63442,10 @@ var TIME_INPUT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/timeline/scene.ts
-import { v_flex as v_flex75 } from "gpui-base";
+import { v_flex as v_flex76 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/timeline/timeline.ts
-import { div as div108 } from "gpui-kit";
+import { div as div109 } from "gpui-kit";
 var ITEM_SCHEMA = {
   value: "string",
   disabled: "boolean",
@@ -62965,7 +63651,7 @@ function renderTimeline(context, options) {
     part: inst.part("root"),
     container: "column",
     children: rows
-  }) ?? div108().id(options.id);
+  }) ?? div109().id(options.id);
 }
 function extractFlags2(o) {
   const hasSelection = o.value !== void 0 || o.defaultValue !== void 0 || o.onValueChange !== void 0;
@@ -63113,7 +63799,7 @@ var TIMELINE_CATALOGUE_ENTRY = {
       description: "Compare the spacing of the same three events.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex75().id("scene-timeline-density").gap(tokens.space.s16).w_full().children([
+        return v_flex76().id("scene-timeline-density").gap(tokens.space.s16).w_full().children([
           renderTimeline(ctx, {
             id: "sink-timeline-compact",
             label: "Compact timeline",
@@ -63137,12 +63823,12 @@ var TIMELINE_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/toast/scene.ts
-import { h_flex as h_flex65, v_flex as v_flex77 } from "gpui-base";
-import { div as div110 } from "gpui-kit";
+import { h_flex as h_flex66, v_flex as v_flex78 } from "gpui-base";
+import { div as div111 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/toast/toast.ts
-import { h_flex as h_flex64, v_flex as v_flex76 } from "gpui-base";
-import { div as div109 } from "gpui-kit";
+import { h_flex as h_flex65, v_flex as v_flex77 } from "gpui-base";
+import { div as div110 } from "gpui-kit";
 var toastPrimitive = definePrimitive({
   name: "toast",
   options: {
@@ -63340,7 +64026,7 @@ function renderToast(context, options) {
     children: s.hasTimestamp ? [s.timestamp] : []
   });
   const contentChildren = titleEl !== null && timestampEl !== null ? [
-    h_flex64().id(`${options.id}-header`).w_full().items_center().justify_between().gap(env.tokens.space.s8).children([titleEl, timestampEl]),
+    h_flex65().id(`${options.id}-header`).w_full().items_center().justify_between().gap(env.tokens.space.s8).children([titleEl, timestampEl]),
     descriptionEl
   ] : [titleEl, descriptionEl, timestampEl];
   const rootEl = renderPart({
@@ -63375,7 +64061,7 @@ function renderToast(context, options) {
     rootEl,
     "toast"
   );
-  if (rootEl === null) return div109().id(`${options.id}-closed`);
+  if (rootEl === null) return div110().id(`${options.id}-closed`);
   rootEl.on_hover((hovered, cx) => {
     const revBefore = instance.store.version();
     instance.api.setHovered(hovered);
@@ -63400,7 +64086,7 @@ function renderToastRegion(context, options) {
     { component: "toast", part: "region", variant, density },
     NEUTRAL_SKIN
   );
-  const container = v_flex76().id(options.id).role("region").accessibility_label(options.ariaLabel ?? "Notifications");
+  const container = v_flex77().id(options.id).role("region").accessibility_label(options.ariaLabel ?? "Notifications");
   applySkinStyle(container, regionStyle, options.id, {
     reducedMotion: options.reducedMotion ?? env.reducedMotion
   });
@@ -63491,10 +64177,10 @@ var TOAST_CATALOGUE_ENTRY = {
       description: "Success, warning with Undo, and failure outcomes announce beside an active task without taking focus.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex65().id("scene-toast-non-interrupting-stack").w_full().gap(tokens.space.s16).items_start().children([
-          v_flex77().id("sink-toast-active-task").flex_grow(tokens.space.s1).p(tokens.space.s12).gap(tokens.space.s8).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
-            div110().id("sink-toast-task-heading").text_size(tokens.fontSize.title).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.foreground).child("Active workspace task"),
-            div110().id("sink-toast-task-copy").text_size(tokens.fontSize.sm).text_color(tokens.colors.soft).whitespace_normal().child(
+        return h_flex66().id("scene-toast-non-interrupting-stack").w_full().gap(tokens.space.s16).items_start().children([
+          v_flex78().id("sink-toast-active-task").flex_grow(tokens.space.s1).p(tokens.space.s12).gap(tokens.space.s8).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+            div111().id("sink-toast-task-heading").text_size(tokens.fontSize.title).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.foreground).child("Active workspace task"),
+            div111().id("sink-toast-task-copy").text_size(tokens.fontSize.sm).text_color(tokens.colors.soft).whitespace_normal().child(
               "Focus stays on this task control while transient outcomes appear beside it."
             ),
             renderButton(ctx, {
@@ -63563,8 +64249,8 @@ var TOAST_CATALOGUE_ENTRY = {
         const dismissById = (targetId) => {
           state.items = state.items.filter((entry) => entry.id !== targetId);
         };
-        return v_flex77().id("scene-toast-interactive-queue").w_full().gap(tokens.space.s12).children([
-          h_flex65().id("sink-toast-queue-triggers").gap(tokens.space.s8).items_center().children([
+        return v_flex78().id("scene-toast-interactive-queue").w_full().gap(tokens.space.s12).children([
+          h_flex66().id("sink-toast-queue-triggers").gap(tokens.space.s8).items_center().children([
             renderButton(ctx, {
               id: "sink-toast-trigger-info",
               label: "Announce status",
@@ -63624,7 +64310,7 @@ var TOAST_CATALOGUE_ENTRY = {
       description: "Compare compact density with a persistent non-dismissible status toast.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex77().id("scene-toast-compact-and-persistent").w_full().gap(tokens.space.s10).children([
+        return v_flex78().id("scene-toast-compact-and-persistent").w_full().gap(tokens.space.s10).children([
           renderToast(ctx, {
             id: "sink-toast-compact",
             tone: "info",
@@ -63674,10 +64360,10 @@ function resolveQueueState(host) {
 }
 
 // src/lib/simian-herdr-ui/components/toggle/scene.ts
-import { h_flex as h_flex66 } from "gpui-base";
+import { h_flex as h_flex67 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/toggle/toggle.ts
-import { div as div111, svg as svg19 } from "gpui-kit";
+import { div as div112, svg as svg19 } from "gpui-kit";
 var togglePrimitive = definePrimitive({
   name: "toggle",
   options: {
@@ -63858,7 +64544,7 @@ function renderToggle(context, options) {
     extraStates: options.held === true ? ["active"] : void 0,
     tooltip: options.tooltip,
     children: [glyphEl, labelEl, spinnerEl, markEl]
-  }) ?? div111().id(options.id);
+  }) ?? div112().id(options.id);
 }
 function projectTogglePartState(s) {
   return {
@@ -63893,7 +64579,7 @@ var TOGGLE_CATALOGUE_ENTRY = {
       description: "Try Grid or Live Sync.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex66().id("scene-toggle-interactive").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return h_flex67().id("scene-toggle-interactive").gap(tokens.space.s8).items_center().flex_wrap().children([
           renderToggle(ctx, {
             id: "sink-toggle-icon-off",
             glyphText: "◎",
@@ -63938,7 +64624,7 @@ var TOGGLE_CATALOGUE_ENTRY = {
       description: "A selected toggle stays on after release.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex66().id("scene-toggle-states").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return h_flex67().id("scene-toggle-states").gap(tokens.space.s8).items_center().flex_wrap().children([
           renderToggle(ctx, {
             id: "sink-toggle-unlatched",
             glyphText: "○",
@@ -64011,7 +64697,7 @@ var TOGGLE_CATALOGUE_ENTRY = {
       description: "Compare icon buttons with labeled pairs.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex66().id("scene-toggle-density").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return h_flex67().id("scene-toggle-density").gap(tokens.space.s8).items_center().flex_wrap().children([
           renderToggle(ctx, {
             id: "sink-toggle-compact-icon-off",
             glyphText: "◎",
@@ -64061,11 +64747,11 @@ var TOGGLE_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/token-input/scene.ts
-import { v_flex as v_flex78 } from "gpui-base";
+import { v_flex as v_flex79 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/token-input/token-input.ts
-import { h_flex as h_flex67 } from "gpui-base";
-import { div as div112 } from "gpui-kit";
+import { h_flex as h_flex68 } from "gpui-base";
+import { div as div113 } from "gpui-kit";
 var DEFAULT_DELIMITERS = ["Enter", ","];
 var EDITOR_KEYS3 = ["Enter", "Backspace", "Delete", "Escape"];
 var tokenInputPrimitive = definePrimitive({
@@ -64434,14 +65120,14 @@ function renderTokenInput(context, options) {
     part: instance.part("count"),
     children: [countText]
   });
-  const footer = messageEl !== null || countEl !== null ? h_flex67().w_full().gap(env.tokens.space.s8).justify_between().items_center().children([messageEl ?? div112(), countEl].filter((n) => n !== null)) : null;
+  const footer = messageEl !== null || countEl !== null ? h_flex68().w_full().gap(env.tokens.space.s8).justify_between().items_center().children([messageEl ?? div113(), countEl].filter((n) => n !== null)) : null;
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
     container: "column",
     children: [fieldEl, footer]
   });
-  return rootEl ?? div112().id(options.id);
+  return rootEl ?? div113().id(options.id);
 }
 function syncTokenFlags(o) {
   return {
@@ -64500,7 +65186,7 @@ var TOKEN_INPUT_CATALOGUE_ENTRY = {
       description: "Committed tag chips with individual × remove buttons beside a focused trailing draft editor showing the active caret.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex78().id("scene-token-input-live").gap(tokens.space.s10).w_full().children([
+        return v_flex79().id("scene-token-input-live").gap(tokens.space.s10).w_full().children([
           renderTokenInput(ctx, {
             id: "sink-token-live",
             ariaLabel: "Filter tags",
@@ -64519,7 +65205,7 @@ var TOKEN_INPUT_CATALOGUE_ENTRY = {
       description: "Shows duplicate/limit validation alert beside a count indicator and an empty token input displaying its placeholder.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex78().id("scene-token-input-validation").gap(tokens.space.s10).w_full().children([
+        return v_flex79().id("scene-token-input-validation").gap(tokens.space.s10).w_full().children([
           renderTokenInput(ctx, {
             id: "sink-token-invalid",
             ariaLabel: "Limited tags",
@@ -64545,7 +65231,7 @@ var TOKEN_INPUT_CATALOGUE_ENTRY = {
       description: "Read-only hides chip removal buttons while keeping values intact; disabled preserves tokens in muted ink; compact tightens row spacing.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex78().id("scene-token-input-states").gap(tokens.space.s10).w_full().children([
+        return v_flex79().id("scene-token-input-states").gap(tokens.space.s10).w_full().children([
           renderTokenInput(ctx, {
             id: "sink-token-readonly",
             ariaLabel: "Read-only tags",
@@ -64572,10 +65258,10 @@ var TOKEN_INPUT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/toolbar/scene.ts
-import { h_flex as h_flex68, v_flex as v_flex79 } from "gpui-base";
+import { h_flex as h_flex69, v_flex as v_flex80 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/toolbar/toolbar.ts
-import { div as div113, svg as svg20 } from "gpui-kit";
+import { div as div114, svg as svg20 } from "gpui-kit";
 var ITEM_PROPS_SCHEMA = {
   id: "string",
   kind: "string",
@@ -64812,7 +65498,7 @@ function renderToolbar(context, options) {
     container,
     children: rootChildren
   });
-  return rootEl ?? div113().id(options.id);
+  return rootEl ?? div114().id(options.id);
 }
 function syncToolbarFlags(options) {
   return {
@@ -64953,8 +65639,8 @@ var TOOLBAR_CATALOGUE_ENTRY = {
       description: "Use left and right in the compact row, or up and down in the column.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex68().id("scene-toolbar-orientations").gap(tokens.space.s16).items_start().flex_wrap().children([
-          v_flex79().gap(tokens.space.s8).children([
+        return h_flex69().id("scene-toolbar-orientations").gap(tokens.space.s16).items_start().flex_wrap().children([
+          v_flex80().gap(tokens.space.s8).children([
             renderToolbar(ctx, {
               id: "sink-toolbar-compact",
               ariaLabel: "Compact icon actions",
@@ -65042,11 +65728,11 @@ var TOOLBAR_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/tooltip/scene.ts
-import { h_flex as h_flex69, v_flex as v_flex80 } from "gpui-base";
-import { div as div115 } from "gpui-kit";
+import { h_flex as h_flex70, v_flex as v_flex81 } from "gpui-base";
+import { div as div116 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/tooltip/tooltip.ts
-import { div as div114 } from "gpui-kit";
+import { div as div115 } from "gpui-kit";
 var tooltipPrimitive = definePrimitive({
   name: "tooltip",
   options: {
@@ -65190,7 +65876,7 @@ function renderTooltip(context, options) {
     part: instance.part("root"),
     container: "row",
     children: [anchorEl, surfaceEl]
-  }) ?? div114().id(options.id);
+  }) ?? div115().id(options.id);
 }
 function extractConfig2(o) {
   return {
@@ -65215,7 +65901,7 @@ function applyPlacementAnchor(el, placement) {
 }
 function buildSurfaceLines(text) {
   return text.includes("\n") ? text.split("\n").map(
-    (l) => div114().whitespace_normal().child(l.length > 0 ? l : " ")
+    (l) => div115().whitespace_normal().child(l.length > 0 ? l : " ")
   ) : [text];
 }
 
@@ -65234,7 +65920,7 @@ var TOOLTIP_CATALOGUE_ENTRY = {
       description: "Hover or press Tab to show help. Press Escape to dismiss it.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex69().id("scene-tooltip-interactive").w_full().gap(tokens.space.s16).p(tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return h_flex70().id("scene-tooltip-interactive").w_full().gap(tokens.space.s16).p(tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderTooltip(ctx, {
             id: "sink-tooltip-hover-btn",
             text: "Sync files with the active workspace.",
@@ -65260,15 +65946,15 @@ var TOOLTIP_CATALOGUE_ENTRY = {
       description: "Compare the gap on each side of the control.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex80().id("scene-tooltip-placements").w_full().gap(tokens.space.s32).px(tokens.space.s16).py(tokens.space.s32 + tokens.space.s16).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
-          h_flex69().id("scene-tooltip-placements-row").w_full().px(tokens.space.s32 + tokens.space.s24).gap(tokens.space.s6).justify_around().items_center().children(
+        return v_flex81().id("scene-tooltip-placements").w_full().gap(tokens.space.s32).px(tokens.space.s16).py(tokens.space.s32 + tokens.space.s16).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+          h_flex70().id("scene-tooltip-placements-row").w_full().px(tokens.space.s32 + tokens.space.s24).gap(tokens.space.s6).justify_around().items_center().children(
             PLACEMENT_ORDER.map(
               (side) => renderTooltip(ctx, {
                 id: `sink-tooltip-side-${side}`,
                 placement: side,
                 defaultOpen: true,
                 text: `6 px`,
-                anchorZone: div115().id(`sink-tooltip-anchor-box-${side}`).px(tokens.space.s6).py(tokens.space.s6).bg(tokens.colors.raised).border(tokens.stroke.hairline).border_color(tokens.colors.edge).text_size(tokens.fontSize.sm).text_color(tokens.colors.foreground).child(side.toUpperCase())
+                anchorZone: div116().id(`sink-tooltip-anchor-box-${side}`).px(tokens.space.s6).py(tokens.space.s6).bg(tokens.colors.raised).border(tokens.stroke.hairline).border_color(tokens.colors.edge).text_size(tokens.fontSize.sm).text_color(tokens.colors.foreground).child(side.toUpperCase())
               })
             )
           )
@@ -65281,7 +65967,7 @@ var TOOLTIP_CATALOGUE_ENTRY = {
       description: "Element.tooltip(str) fits one line. The kit also wraps paths and preserves line breaks.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex80().id("scene-tooltip-multiline").w_full().gap(tokens.space.s32 * 3).px(tokens.space.s16).pt(tokens.space.s16).pb(tokens.space.s32 * 3).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return v_flex81().id("scene-tooltip-multiline").w_full().gap(tokens.space.s32 * 3).px(tokens.space.s16).pt(tokens.space.s16).pb(tokens.space.s32 * 3).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderTooltip(ctx, {
             id: "sink-tooltip-long-path",
             placement: "bottom",
@@ -65305,7 +65991,7 @@ var TOOLTIP_CATALOGUE_ENTRY = {
       description: "Explain how to enable the action.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex69().id("scene-tooltip-disabled-reason").w_full().gap(tokens.space.s24).px(tokens.space.s16).py(tokens.space.s32 + tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return h_flex70().id("scene-tooltip-disabled-reason").w_full().gap(tokens.space.s24).px(tokens.space.s16).py(tokens.space.s32 + tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderTooltip(ctx, {
             id: "sink-tooltip-disabled-action",
             placement: "right",
@@ -65327,7 +66013,7 @@ var TOOLTIP_CATALOGUE_ENTRY = {
       description: "Compare the padding and line length of the same hint.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex80().id("scene-tooltip-density").w_full().gap(tokens.space.s32 * 3).px(tokens.space.s16).pt(tokens.space.s16).pb(tokens.space.s32 * 3).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return v_flex81().id("scene-tooltip-density").w_full().gap(tokens.space.s32 * 3).px(tokens.space.s16).pt(tokens.space.s16).pb(tokens.space.s32 * 3).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderTooltip(ctx, {
             id: "sink-tooltip-compact",
             density: "compact",
@@ -65351,10 +66037,10 @@ var TOOLTIP_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/tree/scene.ts
-import { v_flex as v_flex81 } from "gpui-base";
+import { v_flex as v_flex82 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/tree/tree.ts
-import { div as div116, svg as svg21 } from "gpui-kit";
+import { div as div117, svg as svg21 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/tree.ts
 function flattenVisibleTree(roots, expandedIds) {
@@ -65915,7 +66601,7 @@ function renderTree(context, options) {
       detailText.length > 0 ? paint(instance.part("ancestryDetail"), { container: "row", children: [detailText] }) : null
     ]
   });
-  return paint(instance.part("root"), { container: "column", children: [ancestryBarEl, treeEl] }) ?? div116().id(options.id);
+  return paint(instance.part("root"), { container: "column", children: [ancestryBarEl, treeEl] }) ?? div117().id(options.id);
 }
 function toSelOpts(o, mode) {
   return {
@@ -65979,9 +66665,9 @@ function buildAncestryTrail(labels, emptyFallback, fg, soft) {
     if (seg === void 0) continue;
     const isLast = i === labels.length - 1;
     out.push(
-      div116().text_color(isLast ? fg : soft).child(seg)
+      div117().text_color(isLast ? fg : soft).child(seg)
     );
-    if (!isLast) out.push(div116().text_color(soft).child(" › "));
+    if (!isLast) out.push(div117().text_color(soft).child(" › "));
   }
   return out;
 }
@@ -66204,7 +66890,7 @@ var TREE_CATALOGUE_ENTRY = {
       description: "Compact density source module hierarchy paired with an empty tree status state.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex81().id("scene-tree-compact-empty").gap(tokens.space.s12).w_full().children([
+        return v_flex82().id("scene-tree-compact-empty").gap(tokens.space.s12).w_full().children([
           renderTree(ctx, {
             id: "sink-tree-modules",
             ariaLabel: "Module hierarchy",
@@ -66228,7 +66914,7 @@ var TREE_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/trend-chart/trend-chart.ts
-import { div as div117 } from "gpui-kit";
+import { div as div118 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/label-placement.ts
 var NO_OBSTACLES = { boxes: [], lines: [] };
@@ -66780,8 +67466,8 @@ function placeFlag(x, y, room, taken) {
 
 // src/lib/simian-herdr-ui/components/trend-chart/trend-reading.ts
 var OFFSET = 12;
-var MIN_WIDTH4 = 120;
-var MAX_WIDTH4 = 280;
+var MIN_WIDTH5 = 120;
+var MAX_WIDTH5 = 280;
 var BORDERS = 2;
 var PADDING = 16;
 var COLUMN_SPACE = 4;
@@ -66819,8 +67505,8 @@ function renderTrendReading(context, options, plot, shapes, x, onRowPress) {
   const width = Math.floor(
     Math.min(
       plot.width,
-      MAX_WIDTH4,
-      Math.max(MIN_WIDTH4, BORDERS + PADDING + Math.ceil(Math.max(rowWidth, titleWidth)))
+      MAX_WIDTH5,
+      Math.max(MIN_WIDTH5, BORDERS + PADDING + Math.ceil(Math.max(rowWidth, titleWidth)))
     )
   );
   const coversGuide = width > Math.max(guideX, plot.width - guideX) - OFFSET;
@@ -67298,9 +67984,9 @@ function circleAround([x, y], radius2) {
 }
 
 // src/lib/simian-herdr-ui/components/trend-chart/trend-chart.ts
-var DEFAULT_WIDTH5 = 640;
-var MIN_WIDTH5 = 200;
-var MAX_WIDTH5 = 1400;
+var DEFAULT_WIDTH6 = 640;
+var MIN_WIDTH6 = 200;
+var MAX_WIDTH6 = 1400;
 var DEFAULT_HEIGHT4 = 280;
 var MIN_HEIGHT3 = 160;
 var MAX_HEIGHT3 = 960;
@@ -67575,7 +68261,7 @@ function renderTrendChart(context, options) {
 }
 function buildTrendSlice(options) {
   return {
-    width: chartDimension(options.width, DEFAULT_WIDTH5, MIN_WIDTH5, MAX_WIDTH5),
+    width: chartDimension(options.width, DEFAULT_WIDTH6, MIN_WIDTH6, MAX_WIDTH6),
     height: chartDimension(options.height, DEFAULT_HEIGHT4, MIN_HEIGHT3, MAX_HEIGHT3),
     hasData: hasTrendData(
       options.lines.map((line) => line.points),
@@ -67671,7 +68357,7 @@ function renderNames(shared, options, plot, raisedLine) {
     const aroundMark = 2 * markRoomOf(line);
     const node = renderName(shared, options, line, value, at.side, at.width, [
       label2,
-      at.side === "around" ? div117().id(`${options.id}-mark-room-${line.id}`).w(aroundMark).flex_none() : null,
+      at.side === "around" ? div118().id(`${options.id}-mark-room-${line.id}`).w(aroundMark).flex_none() : null,
       renderEndValue(shared, line, value, variant)
     ]);
     return node === null ? [] : [
@@ -68195,10 +68881,10 @@ function wave(x, seed) {
 }
 
 // src/lib/simian-herdr-ui/components/trigger-menu/scene.ts
-import { h_flex as h_flex70 } from "gpui-base";
+import { h_flex as h_flex71 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/trigger-menu/trigger-menu.ts
-import { div as div118 } from "gpui-kit";
+import { div as div119 } from "gpui-kit";
 var menuControllers = /* @__PURE__ */ new WeakMap();
 var triggerMenuPrimitive = definePrimitive({
   name: "trigger-menu",
@@ -68464,14 +69150,14 @@ function renderTriggerMenu(context, options) {
   const anchoredEl = renderAnchoredPopup({
     motion: { owner: instance, env },
     id: `${instance.id}-popup`,
-    trigger: triggerEl ?? div118().id(`${instance.id}-trigger-fallback`),
+    trigger: triggerEl ?? div119().id(`${instance.id}-trigger-fallback`),
     open: visible,
     surface: surfaceEl,
     anchor: s.anchor,
     dismissOnOutsidePress: s.dismissOnOutsidePress,
     onOutsidePress: () => instance.api.handleOutsidePress()
   });
-  return emit("root", { container: "row", children: [anchoredEl] }) ?? div118().id(options.id);
+  return emit("root", { container: "row", children: [anchoredEl] }) ?? div119().id(options.id);
 }
 function extractConfig3(options) {
   return {
@@ -68565,7 +69251,7 @@ var TRIGGER_MENU_CATALOGUE_ENTRY = {
       description: "Open action menu anchored beside an active highlighted trigger button with grouped commands, shortcuts, and unavailable rows.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex70().id("scene-trigger-menu-open-actions").w_full().p(tokens.space.s16).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return h_flex71().id("scene-trigger-menu-open-actions").w_full().p(tokens.space.s16).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderTriggerMenu(ctx, {
             id: "sink-trigger-menu-actions",
             defaultOpen: true,
@@ -68583,7 +69269,7 @@ var TRIGGER_MENU_CATALOGUE_ENTRY = {
       description: "Closed trigger controls across anchor placements and button variants demonstrating open, item selection, and focus return.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex70().id("scene-trigger-menu-placements").w_full().gap(tokens.space.s12).p(tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children(
+        return h_flex71().id("scene-trigger-menu-placements").w_full().gap(tokens.space.s12).p(tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children(
           PLACEMENT_VARIANTS.map(
             (entry) => renderTriggerMenu(ctx, {
               id: `sink-trigger-menu-${entry.anchor}`,
@@ -68602,7 +69288,7 @@ var TRIGGER_MENU_CATALOGUE_ENTRY = {
       description: "Checkable display toggles and radio sort options paired with a disabled trigger control.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex70().id("scene-trigger-menu-view-options").w_full().gap(tokens.space.s16).p(tokens.space.s16).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return h_flex71().id("scene-trigger-menu-view-options").w_full().gap(tokens.space.s16).p(tokens.space.s16).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderTriggerMenu(ctx, {
             id: "sink-trigger-menu-view-opts",
             defaultOpen: false,
@@ -68626,13 +69312,13 @@ var TRIGGER_MENU_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/viewport/scene.ts
-import { h_flex as h_flex72, v_flex as v_flex82 } from "gpui-base";
-import { div as div120 } from "gpui-kit";
+import { h_flex as h_flex73, v_flex as v_flex83 } from "gpui-base";
+import { div as div121 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/viewport/viewport.ts
-import { h_flex as h_flex71 } from "gpui-base";
-import { div as div119 } from "gpui-kit";
-var DEFAULT_WIDTH6 = 460;
+import { h_flex as h_flex72 } from "gpui-base";
+import { div as div120 } from "gpui-kit";
+var DEFAULT_WIDTH7 = 460;
 var DEFAULT_HEIGHT5 = 240;
 var DEFAULT_MIN_ZOOM2 = 0.25;
 var DEFAULT_MAX_ZOOM2 = 4;
@@ -68924,7 +69610,7 @@ function renderViewport(context, options) {
     part: instance.part("toolbar"),
     container: "row",
     children: [
-      h_flex71().id(`${options.id}-toolbar-actions`).gap(env.tokens.space.s4).items_center().children([
+      h_flex72().id(`${options.id}-toolbar-actions`).gap(env.tokens.space.s4).items_center().children([
         renderButton(context, {
           id: `${options.id}-zoom-out`,
           label: "-",
@@ -68990,18 +69676,18 @@ function renderViewport(context, options) {
     const zero = env.tokens.space.s0;
     if (originY >= 0 && originY <= state.height) {
       stageChildren.push(
-        div119().id(`${options.id}-axis-x`).absolute().left(zero).top(originY).w_full().h(hairline).bg(env.tokens.colors.rule)
+        div120().id(`${options.id}-axis-x`).absolute().left(zero).top(originY).w_full().h(hairline).bg(env.tokens.colors.rule)
       );
     }
     if (originX >= 0 && originX <= state.width) {
       stageChildren.push(
-        div119().id(`${options.id}-axis-y`).absolute().left(originX).top(zero).w(hairline).h_full().bg(env.tokens.colors.rule)
+        div120().id(`${options.id}-axis-y`).absolute().left(originX).top(zero).w(hairline).h_full().bg(env.tokens.colors.rule)
       );
     }
   }
   if (items.length === 0) {
     stageChildren.push(
-      div119().id(`${options.id}-empty`).absolute().inset_0().flex().items_center().justify_center().font_family(READOUT_FONT).text_size(env.tokens.fontSize.xs).text_color(env.tokens.colors.dim).child("Empty spatial stage")
+      div120().id(`${options.id}-empty`).absolute().inset_0().flex().items_center().justify_center().font_family(READOUT_FONT).text_size(env.tokens.fontSize.xs).text_color(env.tokens.colors.dim).child("Empty spatial stage")
     );
   } else {
     for (const item of items) {
@@ -69017,8 +69703,8 @@ function renderViewport(context, options) {
         ...item.height !== void 0 ? { height: item.height } : {}
       };
       const itemChildren = item.contentZone !== void 0 ? [item.contentZone] : item.badge !== void 0 && item.badge.length > 0 ? [
-        div119().truncate().child(item.label),
-        div119().font_family(READOUT_FONT).text_size(env.tokens.fontSize.nano).text_color(env.tokens.colors.muted).child(item.badge)
+        div120().truncate().child(item.label),
+        div120().font_family(READOUT_FONT).text_size(env.tokens.fontSize.nano).text_color(env.tokens.colors.muted).child(item.badge)
       ] : [item.label];
       stageChildren.push(
         renderPart({
@@ -69053,7 +69739,7 @@ function renderViewport(context, options) {
     container: "column",
     styleOverride: { width: state.width },
     children: [toolbarEl, standaloneHud, stageEl]
-  }) ?? div119().id(options.id);
+  }) ?? div120().id(options.id);
 }
 function handleStageKeyDown2(event, state, api) {
   if (state.disabled) return;
@@ -69097,7 +69783,7 @@ function buildViewportSlice(options) {
   const minZoom = resolvePositive(options.minZoom, DEFAULT_MIN_ZOOM2);
   const maxZoom = Math.max(minZoom, resolvePositive(options.maxZoom, DEFAULT_MAX_ZOOM2));
   return {
-    width: Math.round(resolvePositive(options.width, DEFAULT_WIDTH6)),
+    width: Math.round(resolvePositive(options.width, DEFAULT_WIDTH7)),
     height: Math.round(resolvePositive(options.height, DEFAULT_HEIGHT5)),
     minZoom,
     maxZoom,
@@ -69204,9 +69890,9 @@ var VIEWPORT_CATALOGUE_ENTRY = {
           (item) => item.id === "c-primary" ? {
             ...item,
             selected: true,
-            contentZone: v_flex82().id("scene-viewport-cluster-card").gap(tokens.space.s2).children([
-              div120().text_size(tokens.fontSize.xs).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.foreground).child("Relay Alpha · Primary"),
-              div120().font_family(READOUT_FONT).text_size(tokens.fontSize.nano).text_color(tokens.colors.accent).child("link 98% · 14 ms")
+            contentZone: v_flex83().id("scene-viewport-cluster-card").gap(tokens.space.s2).children([
+              div121().text_size(tokens.fontSize.xs).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.foreground).child("Relay Alpha · Primary"),
+              div121().font_family(READOUT_FONT).text_size(tokens.fontSize.nano).text_color(tokens.colors.accent).child("link 98% · 14 ms")
             ])
           } : item
         );
@@ -69225,7 +69911,7 @@ var VIEWPORT_CATALOGUE_ENTRY = {
       description: "Shows an empty spatial stage alongside a disabled read-only viewport with locked controls and crosshair.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex72().id("scene-viewport-empty-disabled-row").gap(tokens.space.s12).items_start().flex_wrap().children([
+        return h_flex73().id("scene-viewport-empty-disabled-row").gap(tokens.space.s12).items_start().flex_wrap().children([
           renderViewport(ctx, {
             id: "scene-viewport-empty",
             ariaLabel: "Empty spatial stage",
@@ -69248,8 +69934,8 @@ var VIEWPORT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/virtual-list/virtual-list.ts
-import { Scrollbar, v_flex as v_flex83, v_virtual_list } from "gpui-base";
-import { div as div121 } from "gpui-kit";
+import { Scrollbar, v_flex as v_flex84, v_virtual_list } from "gpui-base";
+import { div as div122 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/virtualizer.ts
 function computeVirtualWindow(input) {
@@ -69749,7 +70435,7 @@ function renderVirtualList(context, options) {
       container: "div",
       children: [desc.meta]
     }) : null;
-    const textCol = v_flex83().flex_1().min_w(env.tokens.space.s0).overflow_hidden().children([titleEl, subtitleEl].filter((n) => n !== null));
+    const textCol = v_flex84().flex_1().min_w(env.tokens.space.s0).overflow_hidden().children([titleEl, subtitleEl].filter((n) => n !== null));
     return renderPart({
       ...shared,
       part: instance.part("row", { value: key, index, disabled: rowDisabled }),
@@ -69757,7 +70443,7 @@ function renderVirtualList(context, options) {
       tone: desc.tone,
       styleOverride: { height: h },
       children: [glyphEl, textCol, metaEl]
-    }) ?? div121().id(`${options.id}-row-${key}`);
+    }) ?? div122().id(`${options.id}-row-${key}`);
   };
   const vpChildren = [];
   if (items.length === 0) {
@@ -69809,8 +70495,8 @@ function renderVirtualList(context, options) {
     part: instance.part("header"),
     container: "row",
     children: [
-      options.headerLabel !== void 0 ? div121().child(options.headerLabel) : null,
-      div121().child(formatReadout(s, computeHeaderWindowBounds(s)))
+      options.headerLabel !== void 0 ? div122().child(options.headerLabel) : null,
+      div122().child(formatReadout(s, computeHeaderWindowBounds(s)))
     ]
   });
   const viewportEl = renderPart({
@@ -69827,7 +70513,7 @@ function renderVirtualList(context, options) {
     container: "column",
     tooltip: options.tooltip,
     children: [headerEl, viewportEl]
-  }) ?? div121().id(options.id);
+  }) ?? div122().id(options.id);
 }
 function resolveMode(mode) {
   return mode === "none" || mode === "multiple" ? mode : "single";
@@ -70067,6 +70753,7 @@ var KIT_CATALOGUE = [
   TOOLTIP_CATALOGUE_ENTRY,
   CARD_CATALOGUE_ENTRY,
   LIST_ITEM_CATALOGUE_ENTRY,
+  ART_ROW_CATALOGUE_ENTRY,
   RESIZABLE_CATALOGUE_ENTRY,
   CAROUSEL_CATALOGUE_ENTRY,
   TIMELINE_CATALOGUE_ENTRY,
@@ -70392,7 +71079,7 @@ function buildCatalogueIndex(entries) {
     all: entries,
     ...buckets
   };
-  const sortAlphabetical = (list) => [...list].sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }));
+  const sortAlphabetical = (list2) => [...list2].sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }));
   const alphabeticalEntriesByCategory = {
     all: sortAlphabetical(entries),
     basics: sortAlphabetical(buckets.basics),
@@ -70422,11 +71109,11 @@ function buildCatalogueIndex(entries) {
       if (cached !== void 0) {
         return cached;
       }
-      const list = entriesByCategory[category] ?? [];
-      const pages = Math.max(1, Math.ceil(list.length / safeSize));
+      const list2 = entriesByCategory[category] ?? [];
+      const pages = Math.max(1, Math.ceil(list2.length / safeSize));
       const titles2 = Array.from(
         { length: pages },
-        (_unused, idx) => list.slice(idx * safeSize, (idx + 1) * safeSize).map((e) => e.title).join(" · ")
+        (_unused, idx) => list2.slice(idx * safeSize, (idx + 1) * safeSize).map((e) => e.title).join(" · ")
       );
       pageTitleCache.set(key, titles2);
       return titles2;
@@ -70435,14 +71122,14 @@ function buildCatalogueIndex(entries) {
 }
 
 // src/mods/simian-space/views/components/space.ts
-import { h_flex as h_flex73, v_flex as v_flex84 } from "gpui-base";
-import { div as div123, svg as svg23 } from "gpui-kit";
+import { h_flex as h_flex74, v_flex as v_flex85 } from "gpui-base";
+import { div as div124, svg as svg23 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/spatial.ts
-import { div as div122, image as image8, svg as svg22 } from "gpui-kit";
+import { div as div123, image as image9, svg as svg22 } from "gpui-kit";
 
 // src/mods/simian-space/model/assets.ts
-var ART = {
+var ART2 = {
   sky: "mods/simian-space/sky.svg",
   galaxy: "mods/simian-space/galaxy.webp",
   system: "mods/simian-space/system.png",
@@ -70858,16 +71545,16 @@ var LARGE_FROM = 384;
 function drawWorld(worlds, body, diameter, t, zone, animated, selected = false, helpers) {
   const size2 = Math.max(4, Math.round(diameter));
   const tier = zone === "tree" && body.role === "planet" ? 96 : zone === "detail" && size2 >= 96 ? 256 : zone === "planet" && size2 > LARGE_FROM ? 512 : pictureTier(size2);
-  const picture = worlds.lookup(body, animated, tier, selected, size2);
-  const motion = picture.motion;
-  const path = motion?.path ?? picture.path;
-  const disk = div122().relative().size(size2).flex_none().accessibility_label(bodyWords(body));
+  const picture2 = worlds.lookup(body, animated, tier, selected, size2);
+  const motion = picture2.motion;
+  const path = motion?.path ?? picture2.path;
+  const disk = div123().relative().size(size2).flex_none().accessibility_label(bodyWords(body));
   if (body.moonIds.length > 0 && zone !== "cards" && zone !== "detail" && zone !== "planet")
-    disk.child(orbitLayer(ART.orbit, size2).text_color(t.cyanMuted));
-  if (path) disk.child(image8(path).size(size2));
+    disk.child(orbitLayer(ART2.orbit, size2).text_color(t.cyanMuted));
+  if (path) disk.child(image9(path).size(size2));
   else
     disk.child(
-      div122().size(size2).rounded_full().border(RULE.hairline).border_color(t.textMuted).bg(t.cardBg)
+      div123().size(size2).rounded_full().border(RULE.hairline).border_color(t.textMuted).bg(t.cardBg)
     );
   if (helpers) {
     for (const [i, moon] of helpers.entries()) {
@@ -70881,9 +71568,9 @@ function drawWorld(worlds, body, diameter, t, zone, animated, selected = false, 
   if (motion)
     for (const frame2 of motion.pending) {
       disk.child(
-        div122().absolute().top(0).left(0).id(`${zone}-buffer-${body.id}${frame2}`).opacity(1e-3).on_size_change((s) => {
+        div123().absolute().top(0).left(0).id(`${zone}-buffer-${body.id}${frame2}`).opacity(1e-3).on_size_change((s) => {
           if (s.width > 0) motion.loaded(frame2);
-        }).child(image8(frame2))
+        }).child(image9(frame2))
       );
     }
   return disk;
@@ -72952,8 +73639,8 @@ function buildDemoMachines(bodies, systems, machineSpecs) {
 }
 
 // src/mods/simian-space/views/components/space.ts
-var row2 = () => h_flex73().flex_wrap().items_center().gap(SPACE.s12);
-var stack = () => v_flex84().gap(SPACE.s8);
+var row2 = () => h_flex74().flex_wrap().items_center().gap(SPACE.s12);
+var stack = () => v_flex85().gap(SPACE.s8);
 var moving = (ctx) => ctx.anchorVisible !== false && !ctx.reducedMotion;
 function withSpaceCatalogue(kitEntries, worlds, meter2) {
   const rehomed = kitEntries.map(
@@ -72987,7 +73674,7 @@ function spaceEntries(worlds, meter2) {
     };
   }
   function sample(id, size2, label2, index = 0, used = 40, animate = false) {
-    return stack().items_center().child(drawWorld(worlds, body(id, index, used), size2, uiTokens(), id, animate)).child(div123().child(label2));
+    return stack().items_center().child(drawWorld(worlds, body(id, index, used), size2, uiTokens(), id, animate)).child(div124().child(label2));
   }
   return [
     {
@@ -73011,7 +73698,7 @@ function spaceEntries(worlds, meter2) {
                 meter2.isFpsHudEnabled()
               )
             );
-            if (ctx.reducedMotion) controls.child(div123().child("Motion off"));
+            if (ctx.reducedMotion) controls.child(div124().child("Motion off"));
             else
               controls.child(
                 button(
@@ -73093,7 +73780,7 @@ function spaceEntries(worlds, meter2) {
           render(ctx) {
             const t = uiTokens();
             return stack().items_start().child(
-              ctx.reducedMotion ? div123().child("Motion off") : button(
+              ctx.reducedMotion ? div124().child("Motion off") : button(
                 ctx,
                 "orbit",
                 orbiting ? "Pause orbits" : "Start orbits",
@@ -73103,10 +73790,10 @@ function spaceEntries(worlds, meter2) {
                 orbiting
               )
             ).child(
-              h_flex73().w_full().flex_wrap().gap(SPACE.s8).children(
+              h_flex74().w_full().flex_wrap().gap(SPACE.s8).children(
                 [1, 2, 4].map((n) => {
-                  const disk = h_flex73().relative().size(132).items_center().justify_center().child(
-                    svg23(ART.orbit).absolute().size(132).left(0).top(0).text_color(t.cyanMuted)
+                  const disk = h_flex74().relative().size(132).items_center().justify_center().child(
+                    svg23(ART2.orbit).absolute().size(132).left(0).top(0).text_color(t.cyanMuted)
                   ).child(drawWorld(worlds, body(`orbit-${n}`), 96, t, "orbit", false));
                   for (let i = 0; i < n; i++) {
                     const id = `space-satellite-${n}-${i}`;
@@ -73114,7 +73801,7 @@ function spaceEntries(worlds, meter2) {
                     const period = orbiting && moving(ctx) ? orbitalPeriodMs(48) : null;
                     disk.child(period === null ? marker : marker.spin(period));
                   }
-                  return stack().items_center().flex_none().child(disk).child(div123().child(n === 1 ? "1 helper" : `${n} helpers`));
+                  return stack().items_center().flex_none().child(disk).child(div124().child(n === 1 ? "1 helper" : `${n} helpers`));
                 })
               )
             );
@@ -73140,7 +73827,7 @@ function spaceEntries(worlds, meter2) {
                 button(ctx, "prev", "Previous", () => {
                   page = (page + pages - 1) % pages;
                 })
-              ).child(div123().child(`${page + 1} / ${pages}`)).child(
+              ).child(div124().child(`${page + 1} / ${pages}`)).child(
                 button(ctx, "next", "Next", () => {
                   page = (page + 1) % pages;
                 })
@@ -73149,7 +73836,7 @@ function spaceEntries(worlds, meter2) {
               row2().children(
                 AGENT_CATALOG.slice(start, start + pageSize).map(
                   (agent, i) => sample(`identity-${agent.family}`, 96, agent.label, start + i).child(
-                    div123().text_color(uiTokens().textMuted).child(agent.providerLabel)
+                    div124().text_color(uiTokens().textMuted).child(agent.providerLabel)
                   )
                 )
               )
@@ -73727,6 +74414,20 @@ function areaChart(t) {
     plotFrame: { ...square, bg: t.colors.veil },
     tooltipSlot: label2,
     empty: caption
+  });
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/art-row.ts
+function artRow(t) {
+  const { square, title } = surfacePaint(t);
+  return paintParts(buildNeutralArtRowSkin(t), {
+    root: square,
+    start: square,
+    end: square,
+    lines: square,
+    toggle: square,
+    title: { fontFamily: title.fontFamily },
+    line: { fontFamily: title.fontFamily }
   });
 }
 
@@ -75924,7 +76625,7 @@ function skeleton(t) {
     space: s,
     density: { compact, regular }
   } = t;
-  const image9 = (size2) => ({ width: size2, height: size2 });
+  const image10 = (size2) => ({ width: size2, height: size2 });
   const line = { truncate: true, lineHeight: t.lineHeight.sm };
   const band = (width, height) => ({ bg: c.rule, width, height });
   return {
@@ -75946,14 +76647,14 @@ function skeleton(t) {
     },
     image: {
       base: {
-        ...image9(regular.discSize),
+        ...image10(regular.discSize),
         flexShrink: 0,
         alignItems: "center",
         justifyContent: "center",
         textColor: c.accent,
         textSize: t.fontSize.title
       },
-      densities: { compact: image9(compact.discSize) },
+      densities: { compact: image10(compact.discSize) },
       states: { busy: { bg: c.rule } }
     },
     title: {
@@ -77073,6 +77774,7 @@ var SIMIAN_SPACE_SKIN = defineSkin({
     "scroll-area": scrollArea,
     card,
     "list-item": listItem,
+    "art-row": artRow,
     resizable,
     carousel,
     timeline,
@@ -77081,17 +77783,17 @@ var SIMIAN_SPACE_SKIN = defineSkin({
 });
 
 // src/mods/simian-space/views/components/index.ts
-import { h_flex as h_flex78, v_flex as v_flex90 } from "gpui-base";
-import { div as div128 } from "gpui-kit";
+import { h_flex as h_flex79, v_flex as v_flex91 } from "gpui-base";
+import { div as div129 } from "gpui-kit";
 
 // src/mods/simian-space/views/components/layout.ts
-import { v_flex as v_flex86 } from "gpui-base";
+import { v_flex as v_flex87 } from "gpui-base";
 
 // src/mods/simian-space/ui/scroll-area.ts
-import { h_flex as h_flex74, v_flex as v_flex85 } from "gpui-base";
+import { h_flex as h_flex75, v_flex as v_flex86 } from "gpui-base";
 var CONTAINER_FACTORY = {
-  y: () => v_flex85(),
-  x: () => h_flex74()
+  y: () => v_flex86(),
+  x: () => h_flex75()
 };
 var OVERFLOW_APPLIER = {
   y: {
@@ -77201,7 +77903,7 @@ function componentsScreenLayout(zones) {
     zones.paginationZone,
     zones.entriesZone
   ].filter((zone) => zone !== null);
-  const root = v_flex86().id("components-screen-root").relative().size_full().child(
+  const root = v_flex87().id("components-screen-root").relative().size_full().child(
     scrollArea2({
       id: "components-screen-scroll",
       handle: zones.scrollHandle,
@@ -77233,7 +77935,7 @@ function componentsScreenLayout(zones) {
 }
 
 // src/mods/simian-space/ui/display-title.ts
-import { div as div124, svg as svg24 } from "gpui-kit";
+import { div as div125, svg as svg24 } from "gpui-kit";
 var titles = /* @__PURE__ */ new Map([
   ["SETTINGS", ["settings", 8.5623]],
   ["Guide", ["guide", 5.4081]],
@@ -77333,28 +78035,28 @@ var titles = /* @__PURE__ */ new Map([
 function displayTitle(label2, height, color2) {
   const asset = titles.get(label2);
   if (!asset)
-    return div124().font_family(HEADING_FONT2).text_size(height + 3).text_color(color2).truncate().child(label2);
+    return div125().font_family(HEADING_FONT2).text_size(height + 3).text_color(color2).truncate().child(label2);
   const [slug, ratio] = asset;
   return svg24(`mods/simian-space/title-${slug}.svg`).accessibility_label(label2).flex_none().w(Math.round(height * ratio)).h(height).text_color(color2);
 }
 
 // src/mods/simian-space/views/components/parts/entry-card.ts
-import { h_flex as h_flex75, v_flex as v_flex87 } from "gpui-base";
-import { div as div125 } from "gpui-kit";
+import { h_flex as h_flex76, v_flex as v_flex88 } from "gpui-base";
+import { div as div126 } from "gpui-kit";
 function renderComponentsEntryCard(props) {
   const { ctx, tokens: t, skin, entry, scrollTracker, scrollHandle } = props;
   const skinStatus = entry.category === "custom:Space" ? { skinned: true, label: "Simian Space" } : resolveEntrySkinStatus(skin, entry.id);
   scrollTracker?.advance(t.stroke.hairline);
-  const cardHeaderEl = v_flex87().id(`components-entry-header-${entry.id}`).gap(t.space.s4).bg(t.colors.plate).px(t.space.s16).py(t.space.s12).child(
-    h_flex75().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
-      h_flex75().flex_wrap().gap(t.space.s8).items_center().child(displayTitle(entry.title, 12, t.colors.foreground)).child(
-        div125().id(`components-skin-badge-${entry.id}`).px(t.space.s6).py(t.space.s2).bg(skinStatus.skinned ? t.colors.accentSubtle : t.colors.raised).text_size(t.fontSize.xs).text_color(skinStatus.skinned ? t.colors.accent : t.colors.soft).child(skinStatus.label)
+  const cardHeaderEl = v_flex88().id(`components-entry-header-${entry.id}`).gap(t.space.s4).bg(t.colors.plate).px(t.space.s16).py(t.space.s12).child(
+    h_flex76().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
+      h_flex76().flex_wrap().gap(t.space.s8).items_center().child(displayTitle(entry.title, 12, t.colors.foreground)).child(
+        div126().id(`components-skin-badge-${entry.id}`).px(t.space.s6).py(t.space.s2).bg(skinStatus.skinned ? t.colors.accentSubtle : t.colors.raised).text_size(t.fontSize.xs).text_color(skinStatus.skinned ? t.colors.accent : t.colors.soft).child(skinStatus.label)
       )
     ).child(
-      div125().text_size(t.fontSize.xs).text_color(t.colors.dim).id(`components-parts-${entry.id}`).tooltip(entry.parts.join(" · ")).child(`${categoryLabel(entry.category)} · ${entry.parts.length} parts`)
+      div126().text_size(t.fontSize.xs).text_color(t.colors.dim).id(`components-parts-${entry.id}`).tooltip(entry.parts.join(" · ")).child(`${categoryLabel(entry.category)} · ${entry.parts.length} parts`)
     )
   ).child(
-    div125().font_family(HEADING_FONT).text_size(t.fontSize.md).text_color(t.colors.soft).child(entry.summary)
+    div126().font_family(HEADING_FONT).text_size(t.fontSize.md).text_color(t.colors.soft).child(entry.summary)
   );
   scrollTracker?.observeChromeBand(
     `entry-head:${entry.id}`,
@@ -77368,7 +78070,7 @@ function renderComponentsEntryCard(props) {
   );
   if (props.onShowAll) {
     const n = entry.scenes.length - 1;
-    const footer = h_flex75().id(`components-footer-${entry.id}`).px(t.space.s16).py(t.space.s12).child(
+    const footer = h_flex76().id(`components-footer-${entry.id}`).px(t.space.s16).py(t.space.s12).child(
       renderButton(ctx, {
         id: `components-examples-${entry.id}`,
         label: `Show ${n} more ${n === 1 ? "example" : "examples"}`,
@@ -77381,7 +78083,7 @@ function renderComponentsEntryCard(props) {
     sceneElements.push(footer);
   }
   scrollTracker?.advance(t.stroke.hairline);
-  return v_flex87().id(`components-entry-${entry.id}`).w_full().bg(t.colors.glass).border(t.stroke.hairline).border_color(t.colors.border).child(cardHeaderEl).children(sceneElements);
+  return v_flex88().id(`components-entry-${entry.id}`).w_full().bg(t.colors.glass).border(t.stroke.hairline).border_color(t.colors.border).child(cardHeaderEl).children(sceneElements);
 }
 function renderEntryScene(ctx, t, scene, scrollTracker, scrollHandle) {
   const bandGeometry = {
@@ -77393,18 +78095,18 @@ function renderEntryScene(ctx, t, scene, scrollTracker, scrollHandle) {
   };
   const anchorVisible = scrollTracker !== void 0 ? scrollTracker.resolveAnchorBandVisible(bandGeometry) : true;
   const sceneCtx = anchorVisible ? ctx : { ...ctx, anchorVisible: false };
-  const sceneHeadEl = v_flex87().id(`components-scene-head-${scene.id}`).gap(t.space.s2).child(
-    div125().font_family(HEADING_FONT).text_size(t.fontSize.title).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(scene.title)
-  ).child(div125().text_size(t.fontSize.sm).text_color(t.colors.soft).child(scene.description));
+  const sceneHeadEl = v_flex88().id(`components-scene-head-${scene.id}`).gap(t.space.s2).child(
+    div126().font_family(HEADING_FONT).text_size(t.fontSize.title).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(scene.title)
+  ).child(div126().text_size(t.fontSize.sm).text_color(t.colors.soft).child(scene.description));
   scrollTracker?.attachAnchorHeaderObserver(bandGeometry, sceneHeadEl, scrollHandle);
-  const sceneEl = v_flex87().id(`components-scene-${scene.id}`).w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s10).border_t(t.stroke.hairline).border_color(t.colors.border).child(sceneHeadEl).child(scene.render(sceneCtx));
+  const sceneEl = v_flex88().id(`components-scene-${scene.id}`).w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s10).border_t(t.stroke.hairline).border_color(t.colors.border).child(sceneHeadEl).child(scene.render(sceneCtx));
   scrollTracker?.attachAnchorBandObserver(bandGeometry, sceneEl, scrollHandle);
   return sceneEl;
 }
 
 // src/mods/simian-space/views/components/parts/header.ts
-import { h_flex as h_flex76, v_flex as v_flex88 } from "gpui-base";
-import { div as div126 } from "gpui-kit";
+import { h_flex as h_flex77, v_flex as v_flex89 } from "gpui-base";
+import { div as div127 } from "gpui-kit";
 function renderComponentsHeader(props) {
   const { tokens: t, skin, host, density, reducedMotion, componentCount, sceneCount } = props;
   const tokenAudit = auditKitTokens(t);
@@ -77415,13 +78117,13 @@ function renderComponentsHeader(props) {
   const vectorStatus = vectorPaint ? "vector-paint: ok" : "vector-paint: unavailable";
   const motionStatus = reducedMotion ? "motion: reduced" : "motion: full";
   const interactionStatus = interactions !== void 0 ? `interactions: ${interactions.count}${interactions.lastTarget !== null ? ` (${interactions.lastTarget} via ${interactions.lastSource ?? "unknown"})` : ""}` : "interactions: stateless";
-  return v_flex88().id("components-screen-header").w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s4).bg(t.colors.glass).border_b(t.stroke.hairline).border_color(tokenAudit.ok ? t.colors.border : t.colors.danger).child(
-    h_flex76().justify_between().items_center().gap(t.space.s8).flex_wrap().child(displayTitle("Simian Herdr UI", 16, t.colors.foreground)).child(
-      div126().min_w(t.space.s0).whitespace_normal().text_size(t.fontSize.sm).text_color(t.colors.soft).child(
+  return v_flex89().id("components-screen-header").w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s4).bg(t.colors.glass).border_b(t.stroke.hairline).border_color(tokenAudit.ok ? t.colors.border : t.colors.danger).child(
+    h_flex77().justify_between().items_center().gap(t.space.s8).flex_wrap().child(displayTitle("Simian Herdr UI", 16, t.colors.foreground)).child(
+      div127().min_w(t.space.s0).whitespace_normal().text_size(t.fontSize.sm).text_color(t.colors.soft).child(
         `${componentCount} components · ${sceneCount} scenes · ${skin.name} · density: ${density}`
       )
     ).child(
-      div126().id("components-screen-host-status").text_size(t.fontSize.xs).text_color(tokenAudit.ok ? t.colors.muted : t.colors.danger).tooltip(
+      div127().id("components-screen-host-status").text_size(t.fontSize.xs).text_color(tokenAudit.ok ? t.colors.muted : t.colors.danger).tooltip(
         `host: ${platform3} · ${t.appearance} · ${tokenStatus} · ${vectorStatus} · ${motionStatus} · ${interactionStatus}`
       ).child("Diagnostics")
     )
@@ -77429,8 +78131,8 @@ function renderComponentsHeader(props) {
 }
 
 // src/mods/simian-space/views/components/parts/navigation.ts
-import { h_flex as h_flex77, v_flex as v_flex89 } from "gpui-base";
-import { div as div127 } from "gpui-kit";
+import { h_flex as h_flex78, v_flex as v_flex90 } from "gpui-base";
+import { div as div128 } from "gpui-kit";
 var SEARCH_ID = "components-search";
 var COMPONENTS_SEARCH_FIELD = {
   address: formatPartAddress(SEARCH_ID, "input", ""),
@@ -77442,8 +78144,8 @@ function renderComponentsToolbar(props) {
   const populatedCategories = catalogueIndex.populatedCategories;
   const allCount = props.totalMatchesCount ?? entries.length;
   const countsByCategory = props.matchCountsByCategory ?? catalogueIndex.categoryCounts;
-  const kindsRow = populatedCategories.length === 1 && activeCategory === "all" ? div127().text_color(t.colors.soft).text_size(t.fontSize.sm).child("Jump to component") : h_flex77().gap(t.space.s6).items_center().flex_wrap().child(
-    div127().when(isFiltering && allCount === 0, (el) => el.opacity(t.opacity.disabled)).child(
+  const kindsRow = populatedCategories.length === 1 && activeCategory === "all" ? div128().text_color(t.colors.soft).text_size(t.fontSize.sm).child("Jump to component") : h_flex78().gap(t.space.s6).items_center().flex_wrap().child(
+    div128().when(isFiltering && allCount === 0, (el) => el.opacity(t.opacity.disabled)).child(
       renderButton(ctx, {
         id: "components-cat-all",
         label: `All kinds (${allCount})`,
@@ -77457,7 +78159,7 @@ function renderComponentsToolbar(props) {
     populatedCategories.map((cat) => {
       const count = countsByCategory[cat];
       const dimmed = isFiltering && count === 0;
-      return div127().id(`components-cat-wrap-${cat}`).when(dimmed, (el) => el.opacity(t.opacity.disabled)).child(
+      return div128().id(`components-cat-wrap-${cat}`).when(dimmed, (el) => el.opacity(t.opacity.disabled)).child(
         renderButton(ctx, {
           id: `components-cat-${cat}`,
           label: `${categoryLabel(cat)} (${count})`,
@@ -77469,7 +78171,7 @@ function renderComponentsToolbar(props) {
       );
     })
   );
-  const densityControls = h_flex77().gap(t.space.s4).items_center().flex_shrink(t.space.s0).children([
+  const densityControls = h_flex78().gap(t.space.s4).items_center().flex_shrink(t.space.s0).children([
     renderButton(ctx, {
       id: "components-density-regular",
       label: "Regular",
@@ -77497,8 +78199,8 @@ function renderComponentsToolbar(props) {
     }))
   );
   const stacked = (props.canvasWidth ?? 880) < 510;
-  const searchWrap = (stacked ? v_flex89() : h_flex77().items_center()).id("components-search-wrap").gap(t.space.s8).w_full().child(
-    div127().flex_1().min_w(t.space.s0).when(stacked, (el) => el.w_full().flex_none()).child(
+  const searchWrap = (stacked ? v_flex90() : h_flex78().items_center()).id("components-search-wrap").gap(t.space.s8).w_full().child(
+    div128().flex_1().min_w(t.space.s0).when(stacked, (el) => el.w_full().flex_none()).child(
       renderSearch(ctx, {
         id: SEARCH_ID,
         ariaLabel: "Find a component",
@@ -77510,7 +78212,7 @@ function renderComponentsToolbar(props) {
       })
     )
   ).child(
-    div127().flex_1().min_w(t.space.s0).when(stacked, (el) => el.w_full().flex_none()).child(
+    div128().flex_1().min_w(t.space.s0).when(stacked, (el) => el.w_full().flex_none()).child(
       renderCombobox(ctx, {
         id: "components-jump",
         anchor: "top_left",
@@ -77539,8 +78241,8 @@ function renderComponentsToolbar(props) {
         }
       })
     );
-  return v_flex89().id("components-toolbar").w_full().gap(t.space.s8).child(
-    h_flex77().w_full().justify_between().items_center().gap(t.space.s8).flex_wrap().child(kindsRow).child(densityControls)
+  return v_flex90().id("components-toolbar").w_full().gap(t.space.s8).child(
+    h_flex78().w_full().justify_between().items_center().gap(t.space.s8).flex_wrap().child(kindsRow).child(densityControls)
   ).child(searchWrap);
 }
 function renderComponentsPagination(props) {
@@ -77554,7 +78256,7 @@ function renderComponentsPagination(props) {
     onPageChange,
     pageTitles
   } = props;
-  return h_flex77().id("components-pagination").w_full().justify_between().items_center().flex_wrap().gap(t.space.s8).child(
+  return h_flex78().id("components-pagination").w_full().justify_between().items_center().flex_wrap().gap(t.space.s8).child(
     renderPagination(ctx, {
       id: "components-page",
       ariaLabel: "Component pages",
@@ -77568,7 +78270,7 @@ function renderComponentsPagination(props) {
       onPageChange: onPageChange ? (page) => onPageChange(page - 1) : void 0
     })
   ).child(
-    div127().id("components-page-summary").text_size(t.fontSize.sm).text_color(t.colors.soft).child(
+    div128().id("components-page-summary").text_size(t.fontSize.sm).text_color(t.colors.soft).child(
       `Page ${pageIndex + 1} of ${totalPages} · ${mountedCount} of ${totalMatching} components`
     )
   );
@@ -77605,7 +78307,7 @@ function renderEmptyComponentsCatalogue(tokens, skin, host, props) {
     }),
     controlsZone: null,
     paginationZone: null,
-    entriesZone: div128().id("components-empty-state").w_full().p(tokens.space.s16).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).text_size(tokens.fontSize.sm).text_color(tokens.colors.muted).child("No components registered in the catalogue.")
+    entriesZone: div129().id("components-empty-state").w_full().p(tokens.space.s16).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).text_size(tokens.fontSize.sm).text_color(tokens.colors.muted).child("No components registered in the catalogue.")
   });
 }
 function renderHydratedComponentsCatalogue(entries, baseEnv, props) {
@@ -77749,7 +78451,7 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props) {
     otherKindsMatchCount: activeCategory !== "all" ? searchResult.allMatches.length : 0,
     onClear: onClearSearch,
     onShowAllKinds: onSelectCategory !== void 0 ? () => onSelectCategory("all") : void 0
-  }) : v_flex90().id("components-entries-list").w_full().gap(baseEnv.tokens.space.s12).children(
+  }) : v_flex91().id("components-entries-list").w_full().gap(baseEnv.tokens.space.s12).children(
     pageEntries.map((entry, idx) => {
       if (idx > 0) {
         scrollTracker?.advance(baseEnv.tokens.space.s12);
@@ -77782,7 +78484,7 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props) {
 }
 function renderNoMatchesState(params) {
   const { ctx, tokens: t, trimmedQuery, otherKindsMatchCount, onClear, onShowAllKinds } = params;
-  const actions = h_flex78().gap(t.space.s8).items_center().flex_wrap().child(
+  const actions = h_flex79().gap(t.space.s8).items_center().flex_wrap().child(
     renderButton(ctx, {
       id: "components-search-empty-clear",
       label: "Clear",
@@ -77804,8 +78506,8 @@ function renderNoMatchesState(params) {
       })
     );
   }
-  return v_flex90().id("components-search-empty").w_full().p(t.space.s16).gap(t.space.s10).bg(t.colors.surface).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).child(
-    div128().id("components-search-empty-message").text_size(t.fontSize.sm).text_color(t.colors.muted).child(`No component matches "${trimmedQuery}".`)
+  return v_flex91().id("components-search-empty").w_full().p(t.space.s16).gap(t.space.s10).bg(t.colors.surface).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).child(
+    div129().id("components-search-empty-message").text_size(t.fontSize.sm).text_color(t.colors.muted).child(`No component matches "${trimmedQuery}".`)
   ).child(actions);
 }
 
