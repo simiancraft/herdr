@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "b8589715318a6005" : "source";
+var BUILD_MARK = true ? "319a7273cfb13539" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -71233,10 +71233,10 @@ function mapOrbitPeriod(body) {
   return body.status === "working" ? mapPeriodMs(mapTokensPerMinute(body)) : null;
 }
 function mapPeriodMs(tokensPerMinute) {
-  if (tokensPerMinute === null) return 9e4;
+  if (tokensPerMinute === null) return 12e4;
   if (!Number.isFinite(tokensPerMinute) || tokensPerMinute <= 0) return null;
   const activity = Math.min(1, tokensPerMinute / 2e5);
-  const degreesPerSecond = 4 + 20 * activity;
+  const degreesPerSecond = 3 + 6 * activity;
   return 36e4 / degreesPerSecond;
 }
 

@@ -58,9 +58,9 @@ test('sparse frames still advance and the fastest visible orbit sets the interva
   const slow = { id: 'slow', status: 'working' as const };
   phases.phase(slow, 0, true, 35);
   expect(phases.stepMs).toBe(1000);
-  expect(phases.phase(slow, 1000, true, 35)).toBeCloseTo(Math.PI / 45);
+  expect(phases.phase(slow, 1000, true, 35)).toBeCloseTo(Math.PI / 60);
   phases.phase(slow, 1000, true, 70);
-  expect(phases.stepMs).toBe(610);
+  expect(phases.stepMs).toBe(810);
   phases.phase(slow, 1000, true, 2000);
   expect(phases.stepMs).toBe(33);
   phases.begin();
