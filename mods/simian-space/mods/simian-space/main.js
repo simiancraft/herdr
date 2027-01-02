@@ -497,8 +497,8 @@ function computeSystemRowLayout(opts) {
   const whole2 = Math.max(1, Math.floor((room + gap2 - connectors2(columns)) / stride));
   if (whole2 < opts.peerCount) {
     const frameBeside = (cards) => frameFor2(cards, room - 2 * (gap2 + SYSTEM_PEEK_W));
-    const fits = whole2 === 1 || frameBeside(whole2) >= SYSTEM_MIN_FRAME_SIZE;
-    const wanted = fits ? Math.min(frameSize, frameBeside(whole2)) : frameBeside(whole2 - 1);
+    const fits2 = whole2 === 1 || frameBeside(whole2) >= SYSTEM_MIN_FRAME_SIZE;
+    const wanted = fits2 ? Math.min(frameSize, frameBeside(whole2)) : frameBeside(whole2 - 1);
     frameSize = Math.max(SYSTEM_MIN_FRAME_SIZE, wanted);
   }
   return {
@@ -32947,11 +32947,11 @@ function renderLaneSwatch(id, swatch, tokens4) {
   );
   return box.child(renderPaths(`${id}-diamond`, diamond, size2));
 }
-function keptOrMade(cache, key, limit, fits, make) {
+function keptOrMade(cache, key, limit, fits2, make) {
   const kept2 = cache.get(key) ?? [];
   const [first] = kept2;
-  if (first !== void 0 && fits(first)) return first;
-  const item = kept2.find(fits) ?? make();
+  if (first !== void 0 && fits2(first)) return first;
+  const item = kept2.find(fits2) ?? make();
   cache.set(key, [item, ...kept2.filter((other) => other !== item).slice(0, limit - 1)]);
   return item;
 }
@@ -38499,7 +38499,19 @@ var AgentTurning = class {
   // Only the last picture actually shown is pinned, never a queue or a timer.
   still(id, drawn) {
     const frame3 = this.bodies.get(id);
-    return frame3 && (frame3.size >= 256 || drawn <= frame3.size * 4 / 3) ? frame3.path : void 0;
+    return frame3 && fits(frame3, drawn) ? frame3.path : void 0;
+  }
+  /**
+   * One picture for as long as the planet turns elsewhere, and the last one when it stops. It is a
+   * turning picture, too: the drawn planet has other continents.
+   */
+  quiet(id, drawn, working) {
+    const frame3 = this.bodies.get(id);
+    if (!frame3) return void 0;
+    const isTurning = working && this.enabled;
+    if (!(isTurning && frame3.quiet && fits(frame3.quiet, drawn)))
+      frame3.quiet = { path: frame3.path, size: frame3.size };
+    return fits(frame3.quiet, drawn) ? frame3.quiet.path : void 0;
   }
   prune(keep) {
     for (const id of this.bodies.keys()) if (!keep(id)) this.bodies.delete(id);
@@ -38559,7 +38571,8 @@ var AgentTurning = class {
         size: size2,
         path: stream.displayed,
         phase: stream.phase,
-        paths: stream.paths
+        paths: stream.paths,
+        quiet: held?.key === def.key ? held.quiet : void 0
       });
       if (this.bodies.size > MAX_FRAMES) {
         const first = this.bodies.keys().next();
@@ -38683,7 +38696,9 @@ var AgentTurning = class {
         }
       });
     }
-    const retained = new Set(Array.from(this.bodies.values(), (frame3) => frame3.path));
+    const retained = new Set(
+      [...this.bodies.values()].flatMap((frame3) => [frame3.path, frame3.quiet?.path])
+    );
     for (const path of this.retired)
       if (!retained.has(path)) {
         this.pipeline.store.unlinkTurningFrame(path);
@@ -38765,6 +38780,9 @@ var AgentTurning = class {
     this.streams.clear();
   }
 };
+function fits(picture, drawn) {
+  return picture.size >= 256 || drawn <= picture.size * 4 / 3;
+}
 function place(s, diameter, inSight) {
   s.diameter = Math.max(s.diameter, diameter);
   s.places.push(inSight);
@@ -38821,6 +38839,16 @@ var AgentWorlds = class {
     if (inSight === void 0) return this;
     return {
       lookup: (body, visible2, drawn, selected, diameter) => this.lookup(body, visible2, drawn, selected, diameter, inSight)
+    };
+  }
+  /** The same pictures for a list beside the turning planets: each stays while its planet turns. */
+  quiet() {
+    return {
+      lookup: (body, _visible, drawn = 96) => {
+        const picture = this.lookup(body, false, drawn);
+        const path = this.turning.quiet(body.id, drawn, body.status === "working");
+        return { ...picture, path: path ?? picture.path };
+      }
     };
   }
   lookup(body, visible2 = false, drawn = 96, selected = false, diameter = drawn, inSight) {
@@ -42210,6 +42238,7 @@ function renderAgentsRosterList(props2) {
   } = props2;
   const peak = index.usage === "off" ? void 0 : usageSummary(sorted);
   const rowHeight = agentRowHeight(layout, props2.stacked === true, index.usage !== "off");
+  const pictures = props2.worlds?.quiet?.() ?? props2.worlds;
   return virtualList2({
     id: "agents-list",
     viewportId: "agents-list-viewport",
@@ -42233,7 +42262,7 @@ function renderAgentsRosterList(props2) {
         t,
         body,
         reducedMotion: props2.reducedMotion,
-        world: props2.worlds?.lookup(body, false, 32),
+        world: pictures?.lookup(body, false, 32),
         moons: index.moonsByParent.get(body.id) ?? [],
         placedSystem: index.systemById.get(body.systemId) ?? null,
         hostUnavailable: isHostUnavailable(body, index),
@@ -54773,7 +54802,7 @@ function besideCandidates(request, area) {
   const candidates = [];
   const width = nameWidth3 + valueWidth2;
   const after = endX + markRoom2;
-  const fits = (side, left, centre) => {
+  const fits2 = (side, left, centre) => {
     const half = area.rowHeight / 2;
     if (left < 0 || left + width > area.right) return;
     if (centre !== endY && (centre - half < area.top || centre + half > area.bottom)) return;
@@ -54781,7 +54810,7 @@ function besideCandidates(request, area) {
   };
   const shift = area.rowHeight * BESIDE_SHIFT;
   const apart = area.rowHeight / 2 + markRoom2;
-  fits("after", after, endY);
+  fits2("after", after, endY);
   if (area.overflow === "inside" && valueWidth2 > 0 && after + valueWidth2 <= area.right) {
     const nameRight = endX - markRoom2;
     const left = nameRight - nameWidth3;
@@ -54796,14 +54825,14 @@ function besideCandidates(request, area) {
       });
     }
   }
-  fits("after", after, endY - shift);
-  fits("after", after, endY + shift);
-  fits("after", endX - width / 2, endY - apart);
-  fits("after", endX - width / 2, endY + apart);
+  fits2("after", after, endY - shift);
+  fits2("after", after, endY + shift);
+  fits2("after", endX - width / 2, endY - apart);
+  fits2("after", endX - width / 2, endY + apart);
   const before = endX - markRoom2 - width;
-  fits("before", before, endY - shift);
-  fits("before", before, endY + shift);
-  fits("before", before, endY);
+  fits2("before", before, endY - shift);
+  fits2("before", before, endY + shift);
+  fits2("before", before, endY);
   return candidates;
 }
 function boxOf({ left, width, centre }, rowHeight) {
@@ -55251,16 +55280,16 @@ function renderTrendReading(context, options, plot, shapes, x, onRowPress) {
   const room = plot.height - frame3;
   const eventText = events.join(" · ");
   const roomy = ranked2.length * ROW <= room - footerHeight(eventText);
-  const fits = roomy || ranked2.length * DENSE_ROW <= room - footerHeight(eventText);
+  const fits2 = roomy || ranked2.length * DENSE_ROW <= room - footerHeight(eventText);
   const footerFor = (hidden) => [hidden > 0 ? `${hidden} more` : "", eventText].filter((text3) => text3 !== "").join(" · ");
   const strong = ranked2.findIndex(({ line }) => line.emphasis === "strong");
-  const ranks = fits ? ranked2.map((_line, rank2) => rank2) : chooseReadingRows(
+  const ranks = fits2 ? ranked2.map((_line, rank2) => rank2) : chooseReadingRows(
     ranked2.length,
     (room - footerHeight(footerFor(ranked2.length))) / DENSE_ROW,
     strong === -1 ? null : strong
   );
   const footer = footerFor(ranked2.length - ranks.length);
-  const withRanks = options.readingRanks === true || !fits;
+  const withRanks = options.readingRanks === true || !fits2;
   const placement = placeReadingPanel({
     guideX,
     width,
@@ -57268,7 +57297,7 @@ function ofHelpers({ helpers, atLeast }) {
 function formatCount({ value, atLeast }) {
   return `${atLeast ? "≥" : ""}${formatTokens(value)}`;
 }
-function describeWorkHour(stretch, work, atMs, fits = () => true) {
+function describeWorkHour(stretch, work, atMs, fits2 = () => true) {
   const { pulls, issues } = workAt(work, atMs);
   const named = new Set(pulls.flatMap((pull) => pull.closed));
   const shorten = nameShortener();
@@ -57282,7 +57311,7 @@ function describeWorkHour(stretch, work, atMs, fits = () => true) {
   };
   if (items.length === 0) return `${formatHour(stretch, atMs)}: no pull request`;
   let shown = Math.min(items.length, NAMED_ITEMS);
-  while (shown > 1 && !fits(textOf(shown))) shown -= 1;
+  while (shown > 1 && !fits2(textOf(shown))) shown -= 1;
   return textOf(shown);
 }
 function describeMerged({ counts, elsewhere, atLeast }) {
@@ -72359,8 +72388,8 @@ function thinContext(all, resets) {
   return pick(context, (at) => keep[at] === 1);
 }
 function coarseStretch(spanMs) {
-  const fits = (ms) => spanMs <= ms * AGENT_TRAIL_MAX_COARSE;
-  return AGENT_TRAIL_COARSE_STRETCHES_MS.find(fits) ?? spanMs;
+  const fits2 = (ms) => spanMs <= ms * AGENT_TRAIL_MAX_COARSE;
+  return AGENT_TRAIL_COARSE_STRETCHES_MS.find(fits2) ?? spanMs;
 }
 function pick({ atMs, used }, wanted) {
   const isWanted = (_value, at) => wanted(at);
@@ -76932,7 +76961,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "d8e87531f7191494" : "source";
+var BUILD_MARK = true ? "5b9b2ba72984d6cd" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -89984,8 +90013,8 @@ var FactoryRecords = class {
     return this.running.size < MAX_RECORD_RUNS ? this.take(() => true, taken) : void 0;
   }
   /** Finds the first due factory that fits and is not in `taken`, and adds it there. */
-  take(fits, taken) {
-    const found2 = this.dueSlots(this.now()).find((slot) => fits(slot) && !taken?.has(slot));
+  take(fits2, taken) {
+    const found2 = this.dueSlots(this.now()).find((slot) => fits2(slot) && !taken?.has(slot));
     if (found2 !== void 0) taken?.add(found2);
     return found2;
   }

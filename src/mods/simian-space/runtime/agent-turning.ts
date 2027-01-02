@@ -26,6 +26,8 @@ interface HeldFrame {
   path: string;
   phase: number;
   paths: BakedPlanetFramePaths | undefined;
+  /** What a quiet picture of the same planet shows while this one goes on turning. */
+  quiet?: { path: string; size: number } | undefined;
 }
 
 /** What to show now, and the pictures to load behind it. */
@@ -100,8 +102,19 @@ export class AgentTurning {
   // Only the last picture actually shown is pinned, never a queue or a timer.
   still(id: string, drawn: number) {
     const frame = this.bodies.get(id);
-    // The turning planet shows the largest picture at any size, so its still twin may, too.
-    return frame && (frame.size >= 256 || drawn <= (frame.size * 4) / 3) ? frame.path : undefined;
+    return frame && fits(frame, drawn) ? frame.path : undefined;
+  }
+  /**
+   * One picture for as long as the planet turns elsewhere, and the last one when it stops. It is a
+   * turning picture, too: the drawn planet has other continents.
+   */
+  quiet(id: string, drawn: number, working: boolean) {
+    const frame = this.bodies.get(id);
+    if (!frame) return undefined;
+    const isTurning = working && this.enabled;
+    if (!(isTurning && frame.quiet && fits(frame.quiet, drawn)))
+      frame.quiet = { path: frame.path, size: frame.size };
+    return fits(frame.quiet, drawn) ? frame.quiet.path : undefined;
   }
   prune(keep: (id: string) => boolean) {
     for (const id of this.bodies.keys()) if (!keep(id)) this.bodies.delete(id);
@@ -184,6 +197,7 @@ export class AgentTurning {
         path: stream.displayed,
         phase: stream.phase,
         paths: stream.paths,
+        quiet: held?.key === def.key ? held.quiet : undefined,
       });
       if (this.bodies.size > MAX_FRAMES) {
         const first = this.bodies.keys().next();
@@ -319,7 +333,9 @@ export class AgentTurning {
         }
       });
     }
-    const retained = new Set(Array.from(this.bodies.values(), (frame) => frame.path));
+    const retained = new Set(
+      [...this.bodies.values()].flatMap((frame) => [frame.path, frame.quiet?.path]),
+    );
     for (const path of this.retired)
       if (!retained.has(path)) {
         this.pipeline.store.unlinkTurningFrame(path);
@@ -406,6 +422,11 @@ export class AgentTurning {
     this.bodies.clear();
     this.streams.clear();
   }
+}
+
+/** The turning planet shows the largest picture at any size, so its still twin may, too. */
+function fits(picture: { size: number }, drawn: number): boolean {
+  return picture.size >= 256 || drawn <= (picture.size * 4) / 3;
 }
 
 function place(s: Stream, diameter: number, inSight: InSight | undefined): void {

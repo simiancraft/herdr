@@ -74,6 +74,17 @@ export class AgentWorlds {
     };
   }
 
+  /** The same pictures for a list beside the turning planets: each stays while its planet turns. */
+  quiet(): Pick<AgentWorlds, 'lookup'> {
+    return {
+      lookup: (body, _visible, drawn = 96) => {
+        const picture = this.lookup(body, false, drawn);
+        const path = this.turning.quiet(body.id, drawn, body.status === 'working');
+        return { ...picture, path: path ?? picture.path };
+      },
+    };
+  }
+
   lookup(
     body: Body,
     visible = false,

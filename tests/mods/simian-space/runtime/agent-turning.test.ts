@@ -10,6 +10,7 @@ const { AgentTurning } = await importMod<{
   ) => {
     begin: (enabled: boolean) => void;
     still(id: string, drawn: number): string | undefined;
+    quiet(id: string, drawn: number, working: boolean): string | undefined;
     prune(keep: (id: string) => boolean): void;
     demand: (
       def: unknown,
@@ -846,4 +847,82 @@ test('a planet seen at one place turns, though another place of it is out of sig
   await run(2000);
   expect(state.written.length).toBeGreaterThan(8);
   await end();
+});
+
+test('a quiet picture stays while its planet turns, and takes the last one when it stops', async () => {
+  let tick = () => {};
+  let now = 1000;
+  let writes = 0;
+  const deleted: string[] = [];
+  const tasks: Promise<unknown>[] = [];
+  const cx = {
+    timer: {
+      every: (_ms: number, fn: (cx: unknown) => void) => {
+        tick = () => fn(cx);
+        return { cancel: () => {} };
+      },
+    },
+    notify: () => {},
+    sleep: async () => {},
+    spawn: (fn: (cx: unknown) => Promise<unknown>) => {
+      tasks.push(fn(cx));
+    },
+  };
+  const driver = new AgentTurning(
+    {
+      probeBakedTextures: async () => ({ surface: 's', water: 'w', clouds: 'c' }),
+      probeBakedSphere: async () => ({ map: 'm' }),
+      writeTurningFrame: () => Promise.resolve({ path: `frame-${++writes}` }),
+      unlinkTurningFrame: (path: string) => deleted.push(path),
+    },
+    () => now,
+  );
+  const ocean = { key: 'ocean', world: 'ocean', label: 'Ocean' };
+  const show = (def: object, working = true) => {
+    driver.begin(true);
+    const view = driver.demand(def, 96, working, 'agent');
+    for (const path of view.pending) view.loaded(path);
+  };
+  const turn = async (def: object, times: number) => {
+    for (let i = 0; i < times; i++) {
+      now += 200;
+      tick();
+      await Promise.all(tasks);
+      show(def);
+    }
+  };
+  driver.start(cx);
+  show(ocean);
+  // Until the first turning picture the list keeps the drawn planet.
+  expect(driver.quiet('agent', 32, true)).toBeUndefined();
+  await turn(ocean, 5);
+  const first = driver.still('agent', 32) ?? '';
+  expect(first).toStartWith('frame-');
+  expect(driver.quiet('agent', 32, true)).toBe(first);
+  await turn(ocean, 8);
+  const last = driver.still('agent', 32);
+  expect(last).not.toBe(first);
+  expect(driver.quiet('agent', 32, true)).toBe(first);
+  expect(deleted).not.toContain(first);
+  // The list stands still where the large planet stopped, and the old picture can go.
+  show(ocean, false);
+  expect(driver.quiet('agent', 32, false)).toBe(driver.still('agent', 32));
+  now += 200;
+  tick();
+  expect(deleted).toContain(first);
+  // When the work goes on, it stays there.
+  const stopped = driver.quiet('agent', 32, true);
+  await turn(ocean, 8);
+  expect(driver.still('agent', 32)).not.toBe(stopped);
+  expect(driver.quiet('agent', 32, true)).toBe(stopped);
+  // Without motion nothing turns, and a picture too large for it is never stretched.
+  driver.begin(false);
+  expect(driver.quiet('agent', 32, true)).toBe(driver.still('agent', 32));
+  expect(driver.quiet('agent', 129, true)).toBeUndefined();
+  // Another model is another planet.
+  show({ ...ocean, key: 'arid' });
+  expect(driver.quiet('agent', 32, true)).toBeUndefined();
+  await turn({ ...ocean, key: 'arid' }, 5);
+  expect(driver.quiet('agent', 32, true)).not.toBe(stopped);
+  driver.close();
 });

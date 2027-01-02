@@ -627,6 +627,27 @@ test('the list keeps the row of an ended agent, without a click', () => {
   expect(opened).toEqual(['c']);
 });
 
+test('the list shows the quiet picture of a planet that turns in the strip', () => {
+  const pictures = (path: string) => ({
+    lookup: (body: Body) => ({ identity: agentIdentity(body), path }),
+  });
+  const root = renderAgentsTab({
+    agentsView: new AgentRosterView(),
+    t: uiTokens(),
+    index: crew(agent('a', 'working')),
+    selection: { kind: 'none' },
+    nowMs: 120000,
+    canvasWidth: 1280,
+    canvasHeight: 900,
+    worlds: { ...pictures('turning'), quiet: () => pictures('quiet') },
+    handlers: { onClickAgentRow() {} },
+  });
+  const planets = (node: RecordedNode | null): (string | null)[] =>
+    node ? [node.srcPath, ...node.childNodes.flatMap(planets)].filter(isPlanet) : [];
+  const isPlanet = (path: string | null) => path === 'turning' || path === 'quiet';
+  expect(planets(findById(root, 'agents-list'))).toEqual(['quiet']);
+});
+
 describe('the list in a narrow window', () => {
   const draw = (canvasWidth: number, usage: 'on' | 'off') => {
     const state = new AgentRosterView();
