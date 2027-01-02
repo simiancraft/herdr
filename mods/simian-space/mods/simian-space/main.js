@@ -2249,11 +2249,11 @@ function publishDaySaved(text3, date, beside, maxBytes) {
     }
   }
 }
-function joinPart(day, found) {
-  if (found === null || found === "empty") return day;
-  const read = found === "rejected" || found.kind === "damaged" ? null : found.record;
+function joinPart(day, found2) {
+  if (found2 === null || found2 === "empty") return day;
+  const read = found2 === "rejected" || found2.kind === "damaged" ? null : found2.record;
   const record = day.record === null || read === null ? day.record ?? read : mergeDayRecords(day.record, read);
-  const isWhole3 = day.problem === null && found !== "rejected" && found.kind === "whole";
+  const isWhole3 = day.problem === null && found2 !== "rejected" && found2.kind === "whole";
   return { record, problem: isWhole3 ? null : problemOf(record) };
 }
 function problemOf(record) {
@@ -3229,14 +3229,14 @@ function resolveAttentionAnchorIndex(anchor, currentAddresses) {
   for (let i = anchorPrevIdx + 1; i < anchor.previousAddresses.length; i += 1) {
     const candidate = anchor.previousAddresses[i];
     if (candidate === void 0) continue;
-    const found = currentIndexByAddress.get(candidate);
-    if (found !== void 0) return found;
+    const found2 = currentIndexByAddress.get(candidate);
+    if (found2 !== void 0) return found2;
   }
   for (let i = anchorPrevIdx - 1; i >= 0; i -= 1) {
     const candidate = anchor.previousAddresses[i];
     if (candidate === void 0) continue;
-    const found = currentIndexByAddress.get(candidate);
-    if (found !== void 0) return found;
+    const found2 = currentIndexByAddress.get(candidate);
+    if (found2 !== void 0) return found2;
   }
   return null;
 }
@@ -3973,8 +3973,8 @@ function showsFactoryOverview(snapshot, tab, factoryId) {
 }
 function activeFactory(snapshot, index, factoryId) {
   if (factoryId !== null) {
-    const found = index.factoryById.get(factoryId);
-    if (found !== void 0) return found;
+    const found2 = index.factoryById.get(factoryId);
+    if (found2 !== void 0) return found2;
   }
   return factoryId === null && snapshot.mode === "live" && !snapshot.registered ? snapshot.factories[0] ?? null : null;
 }
@@ -5152,6 +5152,8 @@ var UNSEEN = { perMin: null, isLowerBound: true };
 var AGENT_USAGE_SWITCH_ID = "settings-agent-usage-switch";
 var AGENT_USAGE_SWITCH_LABEL = "Read session records";
 var AGENT_USAGE_OFF_TOOLTIP = `Turn on “${AGENT_USAGE_SWITCH_LABEL}” in Settings > Data for messages, token rates, and context.`;
+var AGENT_USAGE_OFF_LINES = `Turn on “${AGENT_USAGE_SWITCH_LABEL}”
+in Settings > Data.`;
 var AGENTS_USAGE_OFF_BANNER = [
   `${AGENT_USAGE_SWITCH_LABEL} · Off`,
   "Settings › Data"
@@ -6565,7 +6567,12 @@ function viewTitleFor(tab, scale) {
 }
 
 // src/mods/simian-space/model/mode.ts
-var LIVE_SCAN_IDS = /* @__PURE__ */ new Set(["activity", "attention"]);
+var LIVE_SCAN_IDS = /* @__PURE__ */ new Set([
+  "activity",
+  "attention",
+  "consumption",
+  "context"
+]);
 var DEMO_SCAN_IDS = /* @__PURE__ */ new Set([
   "activity",
   "attention",
@@ -6683,7 +6690,7 @@ var LIVE_SHELL_PRESENTATION = {
   modeToggleActive: false,
   returnFromEventLabel: "Back to live",
   allowedScanIds: LIVE_SCAN_IDS,
-  cycleScansOnNarrow: false,
+  cycleScansOnNarrow: true,
   preferDirectoriesWhenEmpty: true,
   footerEmptyText: LIVE_EVENTS_PRESENTATION.footerEmptyText,
   footerTimePrefix: LIVE_EVENTS_PRESENTATION.timePrefix
@@ -6706,8 +6713,15 @@ var SHELL_PRESENTATIONS = {
 function shellModePresentation(mode, place3 = "system") {
   return SHELL_PRESENTATIONS[mode][place3];
 }
-function drawnScan(shell, chosen) {
-  return shell.allowedScanIds.has(chosen) ? chosen : "activity";
+function drawnScan(shell, chosen, gaps) {
+  return shell.allowedScanIds.has(chosen) && !gaps.has(chosen) ? chosen : "activity";
+}
+function nextScan(shell, scan, gaps) {
+  const ids = [...shell.allowedScanIds].filter((id) => !gaps.has(id));
+  return ids[(ids.indexOf(scan) + 1) % ids.length] ?? scan;
+}
+function nextScanHint(label3, gaps) {
+  return [`Next scan · ${label3}`, ...new Set(gaps.values())].join("\n");
 }
 function atEveryPlace(shell) {
   const at = (place3) => {
@@ -7186,6 +7200,67 @@ function planetSteps(index, bodyId) {
     { id: "planet-prev", delta: -1, word: "Previous", key: "[", body: before },
     { id: "planet-next", delta: 1, word: "Next", key: "]", body: after }
   ];
+}
+
+// src/mods/simian-space/model/select/scan.ts
+function contextBand(used, capacity) {
+  if (used === null || capacity === null || !Number.isFinite(used) || !Number.isFinite(capacity) || capacity <= 0 || used < 0) {
+    return "unknown";
+  }
+  const ratio = used / capacity;
+  if (ratio >= 0.85) return "full";
+  if (ratio >= 0.65) return "warm";
+  return "ok";
+}
+function scanEmphasis(scan, body, hasBlockedMoon) {
+  switch (scan) {
+    case "attention":
+      return body.status === "blocked" || body.status === "error" || hasBlockedMoon ? "normal" : "quiet";
+    case "context": {
+      if (body.contextUsed === null || body.contextCapacity === null || !Number.isFinite(body.contextUsed) || !Number.isFinite(body.contextCapacity) || body.contextCapacity <= 0 || body.contextUsed < 0) {
+        return "unknown";
+      }
+      return body.contextUsed / body.contextCapacity >= 0.7 ? "normal" : "low";
+    }
+    case "activity":
+    case "communication":
+    case "consumption":
+    case "ownership":
+      return "normal";
+  }
+}
+
+// src/mods/simian-space/model/select/scan-gaps.ts
+var NO_SCAN_GAPS = /* @__PURE__ */ new Map();
+var MEASURES = [
+  {
+    scan: "consumption",
+    isKnown: hasTokenRate,
+    missing: "No agent here reports its token use yet."
+  },
+  {
+    scan: "context",
+    isKnown: (body) => contextBand(body.contextUsed, body.contextCapacity) !== "unknown",
+    missing: "No agent here reports its context yet."
+  }
+];
+var found = /* @__PURE__ */ new WeakMap();
+function scanGaps(snapshot, index, place3, systemId) {
+  if (place3 !== "system" || systemId === null) return NO_SCAN_GAPS;
+  const known = found.get(snapshot) ?? /* @__PURE__ */ new Map();
+  found.set(snapshot, known);
+  const gaps = known.get(systemId) ?? gapsOf(snapshot, index, systemId);
+  known.set(systemId, gaps);
+  return gaps;
+}
+function gapsOf(snapshot, index, systemId) {
+  const planets = index.peersBySystem.get(systemId) ?? [];
+  const gaps = /* @__PURE__ */ new Map();
+  for (const { scan, isKnown, missing } of MEASURES) {
+    if (!planets.some(isKnown))
+      gaps.set(scan, snapshot.usage === "off" ? AGENT_USAGE_OFF_LINES : missing);
+  }
+  return gaps;
 }
 
 // src/mods/simian-space/model/select/snapshot-index.ts
@@ -8140,8 +8215,8 @@ function appendBackAndScanStops(stops, input) {
     const idx = current2 ? factories.findIndex((item) => item.id === current2.id) : -1;
     if (idx >= 0) {
       const prev = factories[(idx - 1 + factories.length) % factories.length];
-      const next = factories[(idx + 1) % factories.length];
-      if (prev && next) {
+      const next2 = factories[(idx + 1) % factories.length];
+      if (prev && next2) {
         backCrumbMembers.push(
           {
             id: "factory-prev",
@@ -8150,8 +8225,8 @@ function appendBackAndScanStops(stops, input) {
           },
           {
             id: "factory-next",
-            target: { kind: "select-factory", factoryId: next.id },
-            hint: `Next: ${next.name}`
+            target: { kind: "select-factory", factoryId: next2.id },
+            hint: `Next: ${next2.name}`
           }
         );
       }
@@ -8167,7 +8242,9 @@ function appendBackAndScanStops(stops, input) {
   const visibleScans = SCAN_SPECS.filter((s) => modePresentation.allowedScanIds.has(s.id));
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = modePresentation.cycleScansOnNarrow && narrowWindow;
-  const nextScan = visibleScans.length > 0 ? visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length] : void 0;
+  const gaps = input.scanGaps ?? NO_SCAN_GAPS;
+  const next = nextScan(modePresentation, scan, gaps);
+  const nextLabel = visibleScans.find((s) => s.id === next)?.label ?? "";
   const renderedScans = visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id);
   if (renderedScans.length > 0) {
     stops.push({
@@ -8175,8 +8252,9 @@ function appendBackAndScanStops(stops, input) {
       orientation: renderedScans.length > 1 ? "horizontal" : "single",
       members: renderedScans.map((s) => ({
         id: `scan-${s.id}`,
-        target: { kind: "scan", scan: cycleScans && nextScan ? nextScan.id : s.id },
-        hint: cycleScans ? `Next scan · ${nextScan?.label ?? ""}` : s.legend
+        target: { kind: "scan", scan: cycleScans ? next : s.id },
+        ...gaps.has(s.id) ? { disabled: true } : {},
+        hint: cycleScans ? nextScanHint(nextLabel, gaps) : gaps.get(s.id) ?? s.legend
       }))
     });
   }
@@ -9825,17 +9903,17 @@ function createTabOrderCoordinator(deps) {
     }
   };
 }
-function collectRecorded(item, recorded, belowRecorded, found) {
-  if (item === null || typeof item !== "object") return found;
+function collectRecorded(item, recorded, belowRecorded, found2) {
+  if (item === null || typeof item !== "object") return found2;
   if (Array.isArray(item)) {
-    for (const entry of item) collectRecorded(entry, recorded, belowRecorded, found);
-    return found;
+    for (const entry of item) collectRecorded(entry, recorded, belowRecorded, found2);
+    return found2;
   }
   const own = recorded.get(item);
-  for (const value of own ?? []) found.add(value);
-  if (own !== void 0 && !belowRecorded) return found;
+  for (const value of own ?? []) found2.add(value);
+  if (own !== void 0 && !belowRecorded) return found2;
   const { childNodes } = item;
-  return Array.isArray(childNodes) ? collectRecorded(childNodes, recorded, belowRecorded, found) : found;
+  return Array.isArray(childNodes) ? collectRecorded(childNodes, recorded, belowRecorded, found2) : found2;
 }
 
 // src/lib/simian-herdr-ui/adapter/host.ts
@@ -31974,9 +32052,9 @@ function stepBack(track, cursor, here) {
   return stretch;
 }
 function lastMarkBefore(marks, limit) {
-  let found;
-  for (const mark of marks) if (Math.floor(mark.x) < limit) found = mark;
-  return found;
+  let found2;
+  for (const mark of marks) if (Math.floor(mark.x) < limit) found2 = mark;
+  return found2;
 }
 
 // src/lib/simian-herdr-ui/roles.ts
@@ -32463,8 +32541,8 @@ function definePrimitive(definition) {
         return matches.sort((a, b) => a.order - b.order);
       },
       partProps: (slotName, key = "") => {
-        const found = registeredParts.get(key.length > 0 ? `${slotName}:${key}` : slotName);
-        return found?.props;
+        const found2 = registeredParts.get(key.length > 0 ? `${slotName}:${key}` : slotName);
+        return found2?.props;
       }
     };
     const api = definition.api(context);
@@ -33716,16 +33794,16 @@ function shownMarks(entry, evidence, keys) {
   return entry.momentKeys.filter((key) => keys.has(key)).length;
 }
 function entriesOf(entries, keys) {
-  const found = [];
+  const found2 = [];
   let missing = keys.size;
   for (const entry of entries) {
     if (missing === 0) break;
     let held = 0;
     for (const key of entry.momentKeys) if (keys.has(key)) held += 1;
-    if (held > 0) found.push(entry);
+    if (held > 0) found2.push(entry);
     missing -= held;
   }
-  return found;
+  return found2;
 }
 function canBeBeforeRange({ axis, tiles }, evidence) {
   switch (evidence.kind) {
@@ -34358,9 +34436,9 @@ function firstEntryBefore(entries, atMs, from) {
   return lo;
 }
 function lastDay(list, holds) {
-  let found;
-  for (const day of list.days) if (holds(day)) found = day;
-  return found;
+  let found2;
+  for (const day of list.days) if (holds(day)) found2 = day;
+  return found2;
 }
 function rowTopPx(list, row) {
   if (row >= list.rowCount) return list.heightPx;
@@ -34431,13 +34509,13 @@ var EventsScreenState = class {
   content(view, notices) {
     const choice = this.held?.choice ?? this.choice();
     this.drawn = { view, choice };
-    const found = this.find(view, choice.evidence);
+    const found2 = this.find(view, choice.evidence);
     const noticeKey = notices.map((notice) => JSON.stringify(notice)).join();
-    const key = [found, choice.isExpanded, noticeKey];
+    const key = [found2, choice.isExpanded, noticeKey];
     if (this.shown === null || !this.shown.key.every((part2, index) => part2 === key[index])) {
-      this.shown = { key, value: arrange(view, found, choice, notices) };
+      this.shown = { key, value: arrange(view, found2, choice, notices) };
     }
-    return { ...this.chartOf(view), ...found, ...this.shown.value };
+    return { ...this.chartOf(view), ...found2, ...this.shown.value };
   }
   /** True once after evidence was chosen, when its entries are drawn. */
   takeReveal() {
@@ -34504,15 +34582,15 @@ var EventsScreenState = class {
     if (old !== void 0) return old;
     const marks = evidence === null ? null : findEvidence(view, evidence);
     const highlighted = marks?.keys ?? null;
-    const found = {
+    const found2 = {
       evidence,
       highlighted,
       beforeRange: marks?.beforeRange ?? 0,
       litLanes: new Set(view.agentLanes.filter((lane) => holdsAny(lane, highlighted))),
       entries: entryList(shownEntries(view, evidence, highlighted), view.axis.toMs)
     };
-    kept2.set(evidence, found);
-    return found;
+    kept2.set(evidence, found2);
+    return found2;
   }
 };
 function buildChart(view) {
@@ -34667,9 +34745,9 @@ var ActivityController = class {
     this.host.clearFocus();
   }
   focusBoundary(edge, cx) {
-    const found = this.host.focusBoundary(edge, cx);
+    const found2 = this.host.focusBoundary(edge, cx);
     this.reached = this.host.focusedPartAddress();
-    return found;
+    return found2;
   }
   moveFocus(direction, cx) {
     const result = this.host.moveFocus(direction, cx);
@@ -39026,7 +39104,9 @@ function buildFrameContext(params) {
     INSPECTOR_W,
     cam.tab === "universe" || cam.tab === "tree" && nav.selection.kind !== "none"
   );
-  const modePresentation = shellModePresentation(snapshot.mode, onMap ? "map" : cam.scale);
+  const place3 = onMap ? "map" : cam.scale;
+  const modePresentation = shellModePresentation(snapshot.mode, place3);
+  const gaps = scanGaps(snapshot, index, place3, cam.systemId);
   const physicalWidth = Math.max(0, viewportWidth - budget.railWidth - budget.inspectorWidth);
   if (cam.tab === "agents") budget.canvasWidth = physicalWidth;
   return {
@@ -39038,7 +39118,8 @@ function buildFrameContext(params) {
     factoryState,
     expandedSet: new Set(nav.expandedLists),
     modePresentation,
-    scan: drawnScan(modePresentation, nav.scan),
+    scan: drawnScan(modePresentation, nav.scan, gaps),
+    scanGaps: gaps,
     eventsPresentation: eventsModePresentation(snapshot.mode, {
       hasUnknownStatus: index.hasUnknownStatus
     }),
@@ -40309,12 +40390,12 @@ var menuPrimitive = definePrimitive({
       }
     );
     const activate = (itemId, source = "programmatic") => {
-      const found = findItem(itemId);
-      if (found === void 0 || context.store.get().disabled || found.props.disabled === true) {
+      const found2 = findItem(itemId);
+      if (found2 === void 0 || context.store.get().disabled || found2.props.disabled === true) {
         return false;
       }
       typeahead.reset();
-      const { props: props2 } = found;
+      const { props: props2 } = found2;
       const details = {
         reason: source === "programmatic" ? "imperative" : "item-press",
         source
@@ -40383,8 +40464,8 @@ var menuPrimitive = definePrimitive({
       roving,
       typeahead,
       isChecked: (id) => {
-        const found = findItem(id);
-        return found !== void 0 && isItemChecked(context.store.get(), id, found.props);
+        const found2 = findItem(id);
+        return found2 !== void 0 && isItemChecked(context.store.get(), id, found2.props);
       },
       getRadioValue: (groupKey) => change.latest("radioValues")[groupKey],
       slotOf: (id) => findItem(id)?.slot,
@@ -47467,13 +47548,13 @@ function activityChart(t, row, layout, maximum2, now, open, look) {
   );
 }
 function tokensFor(color2) {
-  let found = chartTokens.get(color2);
-  if (found === void 0) {
+  let found2 = chartTokens.get(color2);
+  if (found2 === void 0) {
     const series1 = color2 ?? tokens.colors.series1;
-    found = { ...tokens, colors: { ...tokens.colors, series1, series2: CLOSED_ISSUES_BAR_COLOR } };
-    chartTokens.set(color2, found);
+    found2 = { ...tokens, colors: { ...tokens.colors, series1, series2: CLOSED_ISSUES_BAR_COLOR } };
+    chartTokens.set(color2, found2);
   }
-  return found;
+  return found2;
 }
 function factoryCard(t, row, w, sky, now, focus2, open, retry, look) {
   const { factory: f, counts, line, phases } = row;
@@ -48419,34 +48500,6 @@ function renderAttentionPagination(props2, totalCount, hiddenCount, showAllAtten
 // src/mods/simian-space/views/inspector/subjects/body.ts
 import { h_flex as h_flex42, v_flex as v_flex35 } from "gpui-base";
 import { div as div60 } from "gpui-kit";
-
-// src/mods/simian-space/model/select/scan.ts
-function contextBand(used, capacity) {
-  if (used === null || capacity === null || !Number.isFinite(used) || !Number.isFinite(capacity) || capacity <= 0 || used < 0) {
-    return "unknown";
-  }
-  const ratio = used / capacity;
-  if (ratio >= 0.85) return "full";
-  if (ratio >= 0.65) return "warm";
-  return "ok";
-}
-function scanEmphasis(scan, body, hasBlockedMoon) {
-  switch (scan) {
-    case "attention":
-      return body.status === "blocked" || body.status === "error" || hasBlockedMoon ? "normal" : "quiet";
-    case "context": {
-      if (body.contextUsed === null || body.contextCapacity === null || !Number.isFinite(body.contextUsed) || !Number.isFinite(body.contextCapacity) || body.contextCapacity <= 0 || body.contextUsed < 0) {
-        return "unknown";
-      }
-      return body.contextUsed / body.contextCapacity >= 0.7 ? "normal" : "low";
-    }
-    case "activity":
-    case "communication":
-    case "consumption":
-    case "ownership":
-      return "normal";
-  }
-}
 
 // src/mods/simian-space/marks/context-meter.ts
 function contextMeter(t, used, capacity, compact = false, usage = "on") {
@@ -56458,8 +56511,8 @@ function expandObservedTurns(laneKey, events) {
 function attachBody(drafts, body) {
   const agent = parseHistoryAgentAddress(body.address, body.createdMs ?? null);
   if (agent === null) return;
-  const found = agent.startMs === null ? latestAtSlot(drafts, agent) : drafts.byKey.get(laneKeyFor(agent));
-  const target = found ?? terminalDraft(drafts, agent);
+  const found2 = agent.startMs === null ? latestAtSlot(drafts, agent) : drafts.byKey.get(laneKeyFor(agent));
+  const target = found2 ?? terminalDraft(drafts, agent);
   if (target.body === null) target.body = body;
 }
 function latestAtSlot(drafts, agent) {
@@ -57085,8 +57138,8 @@ function tokenSeries(trail2, kind, fromMs, toMs) {
 }
 
 // src/mods/simian-space/model/record/work-record.ts
-function workRecord(found, items, fromMs, toMs) {
-  if (found === null) return null;
+function workRecord(found2, items, fromMs, toMs) {
+  if (found2 === null) return null;
   const several = new Set(items.map((item) => item.repository.toLowerCase())).size > 1;
   const nameOf = ({ repository, number }) => `${several ? shortName(repository) : ""}#${number}`;
   const lastMs = toMs - 1;
@@ -57118,8 +57171,8 @@ function workRecord(found, items, fromMs, toMs) {
       ([id, { name, atMs }]) => atMs === null || atMs < fromMs ? [] : [{ id, name, atMs: Math.min(lastMs, atMs) }]
     ).sort((a, b) => a.atMs - b.atMs),
     counts,
-    elsewhere: found.elsewhere,
-    atLeast: found.atLeast,
+    elsewhere: found2.elsewhere,
+    atLeast: found2.atLeast,
     issueCount: issues.size
   };
 }
@@ -58247,9 +58300,9 @@ function isOnPage(focusedId) {
   return PLACES.some(([id]) => focusedId.startsWith(id));
 }
 function focusBand(layout, view, focusedId) {
-  const found = PLACES.find(([id]) => focusedId.startsWith(id));
-  if (found === void 0) return null;
-  const [, place3, at] = found;
+  const found2 = PLACES.find(([id]) => focusedId.startsWith(id));
+  if (found2 === void 0) return null;
+  const [, place3, at] = found2;
   const { top, height } = bandOf(layout, place3);
   const shown = Math.min(height, view);
   return { top: at === "start" ? top : top + height - shown, height: shown };
@@ -58547,8 +58600,8 @@ function anchorOf(row, offset) {
 }
 function offsetOfAnchor(row, anchor, resized = false) {
   if (anchor === null || row.cards.length === 0) return 0;
-  const found = row.cards.findIndex((card3) => card3.id === anchor.id);
-  const at = found >= 0 ? found : Math.min(anchor.at, row.cards.length - 1);
+  const found2 = row.cards.findIndex((card3) => card3.id === anchor.id);
+  const at = found2 >= 0 ? found2 : Math.min(anchor.at, row.cards.length - 1);
   const into = resized && anchor.into < 0 ? 0 - restBeside(row, at) : anchor.into;
   return clampToRow(row, startOf(row, at) + into);
 }
@@ -62427,20 +62480,20 @@ function classifyLabels(labels2) {
   if (!labels2 || labels2.length === 0) {
     return { kind: null, conflict: false };
   }
-  const found = /* @__PURE__ */ new Set();
+  const found2 = /* @__PURE__ */ new Set();
   for (const label3 of labels2) {
     const kind = classifySingleLabel(label3);
     if (kind !== null) {
-      found.add(kind);
+      found2.add(kind);
     }
   }
-  if (found.size === 0) {
+  if (found2.size === 0) {
     return { kind: null, conflict: false };
   }
-  if (found.size > 1) {
+  if (found2.size > 1) {
     return { kind: null, conflict: true };
   }
-  const [only] = found;
+  const [only] = found2;
   return { kind: only ?? null, conflict: false };
 }
 function classifyTitle(title2) {
@@ -64099,9 +64152,9 @@ function createLifeScoreReader() {
     const mine = ranks.find((rank2) => rank2.factoryId === racer.factoryId)?.place ?? null;
     const of = ranks.filter((rank2) => rank2.place !== null).length;
     const day = Math.floor((atMs - racer.birthMs) / DAY_MS5);
-    const found = mine === null || of < 2 ? null : { place: mine, of, day, atMs };
-    ranked2 = { key, rank: found };
-    return found;
+    const found2 = mine === null || of < 2 ? null : { place: mine, of, day, atMs };
+    ranked2 = { key, rank: found2 };
+    return found2;
   };
   return (subjects, openedId, metric2, axis, gate = OPEN) => {
     may = gate;
@@ -69059,8 +69112,8 @@ async function writeCompactJsonFile(path, payload, deps) {
 var FILE = "repositories.json";
 function getSkillDirForMachine(register, machine) {
   if (!register) return null;
-  const found = register.skillDirs.find((entry) => entry.machine === machine);
-  return found?.path ?? null;
+  const found2 = register.skillDirs.find((entry) => entry.machine === machine);
+  return found2?.path ?? null;
 }
 function repositoryNamedBy(raw) {
   if (!(isRecord(raw) && typeof raw.repository === "string")) return null;
@@ -72543,8 +72596,8 @@ var AgentTrailPoller = class {
     if (memory?.state.kind !== "ready" || memory.repositories === this.deps.repositories()) {
       return false;
     }
-    const found = memory.state.trail.pullRequests;
-    return found !== null && found.links.length + found.elsewhere > 0;
+    const found2 = memory.state.trail.pullRequests;
+    return found2 !== null && found2.links.length + found2.elsewhere > 0;
   }
   stale(generation) {
     return this.closed || this.generation !== generation || this.deps.enabled() !== true;
@@ -76409,6 +76462,7 @@ function buildShellProps(frame3, options) {
     systemFromTree: systemFromTree(frame3.nav),
     scale: cam.scale,
     scan: frame3.scan,
+    scanGaps: frame3.scanGaps,
     machineId: cam.machineId,
     systemId: cam.systemId,
     planetId: cam.planetId,
@@ -76878,7 +76932,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "9e2f596d742b6d4c" : "source";
+var BUILD_MARK = true ? "d8e87531f7191494" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -77256,7 +77310,7 @@ function crossed(box, orbits) {
   return count;
 }
 function farthest(spots, moving) {
-  let found;
+  let found2;
   let most = -1;
   for (const spot of spots) {
     const { x, y } = spot.box;
@@ -77266,10 +77320,10 @@ function farthest(spots, moving) {
     );
     if (room > most) {
       most = room;
-      found = spot;
+      found2 = spot;
     }
   }
-  return found;
+  return found2;
 }
 function spotsAround({ x, y, reach: near }) {
   const spots = [];
@@ -78602,7 +78656,7 @@ function sunAreas(p, suns) {
   return areas;
 }
 function nearestTo(at, mark, { marks }) {
-  let found = mark;
+  let found2 = mark;
   let least = Math.hypot(at.x - mark.x, at.y - mark.y);
   for (const other of marks.values()) {
     if (other.site.target.kind !== "system") continue;
@@ -78611,11 +78665,11 @@ function nearestTo(at, mark, { marks }) {
     const reach = Math.max(SUN_AREA / 2, other.radius);
     const distance2 = Math.hypot(dx, dy);
     if (dx <= reach && dy <= reach && distance2 < least) {
-      found = other;
+      found2 = other;
       least = distance2;
     }
   }
-  return found.site;
+  return found2.site;
 }
 function buttonAt(p, mark, side, id, place3 = {}) {
   const { left = mark.x - side / 2, top = mark.y - side / 2, height, suns } = place3;
@@ -82549,7 +82603,9 @@ var FocusController = class {
       INSPECTOR_W,
       cam.tab === "universe" || cam.tab === "tree" && inspectorOpen
     );
-    const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode, this.deps.onMap?.() ? "map" : cam.scale);
+    const place3 = this.deps.onMap?.() ? "map" : cam.scale;
+    const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode, place3);
+    const gaps = scanGaps(snapshot, index, place3, cam.systemId);
     return buildFocusPath({
       agentsView: this.deps.agentsView,
       nowMs: Date.now(),
@@ -82557,7 +82613,8 @@ var FocusController = class {
       index,
       tab: cam.tab,
       scale: cam.scale,
-      scan: drawnScan(modePresentation, nav.scan),
+      scan: drawnScan(modePresentation, nav.scan, gaps),
+      scanGaps: gaps,
       machineId: cam.machineId,
       systemId: cam.systemId,
       planetId: cam.planetId,
@@ -83127,7 +83184,7 @@ function closedIssuesByPull(wanted, sources) {
   const closedMs = new Map(
     sources.flatMap((source) => [...momentTimes(source.activity, "closed-issue")])
   );
-  const found = /* @__PURE__ */ new Map();
+  const found2 = /* @__PURE__ */ new Map();
   for (const card3 of sources.flatMap((source) => source.cards)) {
     if (card3.itemType !== "issue" || card3.trackerState !== "closed") continue;
     const pull = pullRequestOf(card3.prUrl);
@@ -83135,12 +83192,12 @@ function closedIssuesByPull(wanted, sources) {
     const { repository, number } = card3;
     if (repository === null || number === null) continue;
     const key = itemKey(repository, number);
-    const issues = found.get(pull) ?? /* @__PURE__ */ new Map();
+    const issues = found2.get(pull) ?? /* @__PURE__ */ new Map();
     issues.set(key, { repository, number, closedMs: closedMs.get(key) ?? null });
-    found.set(pull, issues);
+    found2.set(pull, issues);
   }
   return new Map(
-    [...found].map(([pull, issues]) => [
+    [...found2].map(([pull, issues]) => [
       pull,
       [...issues.values()].sort((a, b) => a.number - b.number)
     ])
@@ -86152,18 +86209,18 @@ function pickLocalFolder(prompt) {
 
 // src/mods/simian-space/runtime/board-setup/add-board.ts
 async function addBoard(params) {
-  const { repository, machine, found, operator, registerBoard } = params;
+  const { repository, machine, found: found2, operator, registerBoard } = params;
   const saved = await registerBoard({
     name: chooseProvisionedFactoryName({
       repository,
-      boardTitle: found.name,
+      boardTitle: found2.name,
       operator,
       existingNames: []
     }),
     repository,
-    boardTitle: found.name,
+    boardTitle: found2.name,
     operator,
-    url: found.url,
+    url: found2.url,
     machine
   });
   if (saved) return null;
@@ -86318,22 +86375,22 @@ async function findExactExpectedBoard(machine, expectedTitle, expectedOwner, cur
 // src/mods/simian-space/runtime/board-setup/check-boards.ts
 async function checkForCreatedBoard(params) {
   const { entry, now } = params;
-  const found = await findExactExpectedBoard(
+  const found2 = await findExactExpectedBoard(
     entry.machine,
     entry.expectedBoardTitle ?? entry.boardTitle ?? null,
     entry.expectedBoardOwner ?? null,
     params.current,
     params.run
   );
-  if (found) {
+  if (found2) {
     return {
       status: "found",
       change: {
         kind: "release-lock",
         id: entry.id,
         phase: "lanes-missing",
-        boardUrl: found.url,
-        boardTitle: found.name
+        boardUrl: found2.url,
+        boardTitle: found2.name
       },
       stop: describeProvisionStop("lanes-missing")
     };
@@ -87001,12 +87058,12 @@ var RepoProvisioning = class {
         this.stepByRepo.set(entry.id, "added");
         params.host.notify();
         const { url } = plan.dryRun.exists;
-        const found = await this.whileChecking(
+        const found2 = await this.whileChecking(
           entry.id,
           () => params.host.notify(),
           () => readOpenBoard(url, entry.machine, params.current, this.deps.exec)
         );
-        if (!found) {
+        if (!found2) {
           this.stopByRepo.set(
             entry.id,
             describeProvisionStop("unknown", {
@@ -87018,7 +87075,7 @@ var RepoProvisioning = class {
         const unsaved = await addBoard({
           repository: entry.repository,
           machine: entry.machine,
-          found,
+          found: found2,
           operator: plan.dryRun.operator || void 0,
           registerBoard: params.registerBoard
         });
@@ -87152,7 +87209,7 @@ var RepoProvisioning = class {
   async addExistingBoard(params) {
     const { entry } = params;
     const boardUrl = entry.boardUrl ?? null;
-    const found = boardUrl ? await this.whileChecking(
+    const found2 = boardUrl ? await this.whileChecking(
       entry.id,
       params.notify,
       () => readOpenBoard(boardUrl, entry.machine, params.current, this.deps.exec)
@@ -87169,7 +87226,7 @@ var RepoProvisioning = class {
         return null;
       }
     });
-    if (!found) {
+    if (!found2) {
       this.stopByRepo.set(
         entry.id,
         describeProvisionStop("unknown", {
@@ -87181,7 +87238,7 @@ var RepoProvisioning = class {
     const unsaved = await addBoard({
       repository: entry.repository,
       machine: entry.machine,
-      found,
+      found: found2,
       registerBoard: params.registerBoard
     });
     if (unsaved) {
@@ -87427,11 +87484,11 @@ var FactorySettings = class {
   }
   find(cx) {
     this.run(loaderHost(cx), "Looking for boards…", async (current2) => {
-      const { boards: found, pendingRepos, warnings } = await discoverBoards(this.machine, current2);
+      const { boards: found2, pendingRepos, warnings } = await discoverBoards(this.machine, current2);
       if (!current2()) return;
       const knownBoards = new Set(this.register?.entries.map((e) => e.url.toLowerCase()));
       const knownRepos = new Set(this.provisioning.entries.map((e) => e.repository.toLowerCase()));
-      this.found = found.filter((b) => !knownBoards.has(b.url.toLowerCase()));
+      this.found = found2.filter((b) => !knownBoards.has(b.url.toLowerCase()));
       this.pendingRepos = pendingRepos.filter((r) => !knownRepos.has(r.repository.toLowerCase()));
       this.discoveryWarning = warnings.join(" ");
       this.message = this.found.length ? "Choose boards to register." : this.pendingRepos.length ? "No other open boards found. Repositories without a board are listed below." : "No other open boards found.";
@@ -89041,13 +89098,13 @@ async function saveRecordFile(record, expected, deps = {}) {
       await writeWholeFile(path, text3, expected, deps.writeTextFile);
       return { saved: true, text: text3, bytes };
     } catch {
-      let found;
+      let found2;
       try {
-        found = await readWholeFile(path, deps.readTextFile);
+        found2 = await readWholeFile(path, deps.readTextFile);
       } catch {
         return { saved: false, reason: "write-failed" };
       }
-      if (found !== expected) return { saved: false, reason: "changed" };
+      if (found2 !== expected) return { saved: false, reason: "changed" };
       if (attempt > 0 || expected !== null) return { saved: false, reason: "write-failed" };
       try {
         await (deps.mkdir ?? mkdir6)(recordsDir(deps), { recursive: true });
@@ -89552,10 +89609,10 @@ function repositoryOf(record, name) {
   return record?.repositories.find((repo) => repo.name === key) ?? emptyRepository(key);
 }
 function replaceRepository(record, repo) {
-  const found = record.repositories.some((entry) => entry.name === repo.name);
+  const found2 = record.repositories.some((entry) => entry.name === repo.name);
   return {
     ...record,
-    repositories: found ? record.repositories.map((entry) => entry.name === repo.name ? repo : entry) : [...record.repositories, repo]
+    repositories: found2 ? record.repositories.map((entry) => entry.name === repo.name ? repo : entry) : [...record.repositories, repo]
   };
 }
 function firstReadingComplete(repo) {
@@ -89928,9 +89985,9 @@ var FactoryRecords = class {
   }
   /** Finds the first due factory that fits and is not in `taken`, and adds it there. */
   take(fits, taken) {
-    const found = this.dueSlots(this.now()).find((slot) => fits(slot) && !taken?.has(slot));
-    if (found !== void 0) taken?.add(found);
-    return found;
+    const found2 = this.dueSlots(this.now()).find((slot) => fits(slot) && !taken?.has(slot));
+    if (found2 !== void 0) taken?.add(found2);
+    return found2;
   }
   dueSlots(nowMs) {
     if (this.closed || !this.options.visible() || this.options.io.checking()) return [];
@@ -90486,8 +90543,8 @@ var LiveData = class {
    * What became of the pull requests of a ready trail, from what was already read for the
    * factories. The same array while neither changes.
    */
-  pullRequests(found) {
-    return this.outcomes.read(found.links, this.liveFactories);
+  pullRequests(found2) {
+    return this.outcomes.read(found2.links, this.liveFactories);
   }
   /**
    * The invented pull requests and background tasks of a demo agent, or null for one without.
@@ -94071,9 +94128,9 @@ var PlanetRecords = class {
     if (had) this.keys.onLeave();
   }
   focusBoundary(edge, cx) {
-    const found = this.shown !== null && this.host.focusBoundary(edge, cx);
-    if (found) this.follow(cx);
-    return found;
+    const found2 = this.shown !== null && this.host.focusBoundary(edge, cx);
+    if (found2) this.follow(cx);
+    return found2;
   }
   moveFocus(direction, cx) {
     const result = this.host.moveFocus(direction, cx);
@@ -94220,8 +94277,8 @@ var PlanetRecords = class {
     const trail2 = trailOf(state);
     const readAtMs = state?.kind === "ready" ? state.readAtMs : null;
     const until = trail2 === null ? null : recordEnd(trail2, readAtMs, input.nowMs, input.ended === true);
-    const found = trail2?.pullRequests ?? null;
-    const items = found === null ? NO_ITEMS : demo ? this.demoRecords.get(planet2.address)?.items ?? NO_ITEMS : this.source.pullRequests(found);
+    const found2 = trail2?.pullRequests ?? null;
+    const items = found2 === null ? NO_ITEMS : demo ? this.demoRecords.get(planet2.address)?.items ?? NO_ITEMS : this.source.pullRequests(found2);
     const toMs = trail2 === null ? 0 : axisEnd(trail2, readAtMs, input.nowMs, until);
     const others = off ? [] : othersOf(input).map((body) => ({ body, state: this.trailState(input, body) }));
     const key = [
@@ -95604,8 +95661,8 @@ function missingText(body, why) {
   }
 }
 function ownColor(provider) {
-  const found = PROVIDERS[provider];
-  const color2 = found?.colors[2];
+  const found2 = PROVIDERS[provider];
+  const color2 = found2?.colors[2];
   return color2 === void 0 ? null : `#${color2.toString(16).padStart(6, "0")}`;
 }
 function palette() {
@@ -97452,7 +97509,9 @@ function renderScanCluster(props2, focusedId) {
   const visibleScans = SCAN_MODES.filter((s) => props2.modePresentation.allowedScanIds.has(s.id));
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = props2.modePresentation.cycleScansOnNarrow && props2.narrowWindow;
-  const nextScan = visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
+  const gaps = props2.scanGaps ?? NO_SCAN_GAPS;
+  const next = nextScan(props2.modePresentation, scan, gaps);
+  const nextLabel = visibleScans.find((s) => s.id === next)?.label ?? "";
   const room = props2.headerRoom ?? "wide";
   const iconOnly = room === "tight" || !cycleScans && (room === "short" || room === "middle" && visibleScans.length > 2);
   const cluster = h_flex118().id("top-scan-cluster");
@@ -97469,15 +97528,19 @@ function renderScanCluster(props2, focusedId) {
         iconOnly,
         size: "sm",
         focused: focusedId === `scan-${s.id}`,
-        tooltip: scanTooltip(s, cycleScans ? nextScan?.label : void 0, iconOnly),
-        onClick: (cx) => handlers.onSelectScan(cycleScans && nextScan ? nextScan.id : s.id, cx)
+        disabled: gaps.has(s.id),
+        tooltip: scanTooltip(
+          s.label,
+          cycleScans ? nextScanHint(nextLabel, gaps) : gaps.get(s.id) ?? s.legend,
+          iconOnly
+        ),
+        onClick: (cx) => handlers.onSelectScan(cycleScans ? next : s.id, cx)
       })
     )
   );
 }
-function scanTooltip(scan, next, iconOnly) {
-  const action = next === void 0 ? scan.legend : `Next scan · ${next}`;
-  return iconOnly ? `${scan.label} · ${action}` : action;
+function scanTooltip(label3, hint, iconOnly) {
+  return iconOnly ? `${label3} · ${hint}` : hint;
 }
 function renderUtilityCluster(props2, focusedId) {
   const cluster = h_flex118().items_center().gap(props2.headerRoom === "tight" ? SPACE.s4 : SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId));
@@ -97726,7 +97789,7 @@ var SimianSpace = class extends View2 {
   planetRecords = new PlanetRecords({
     agentTrail: (address) => this.live.agentTrail(address),
     wantTrails: (addresses) => this.live.wantTrails(addresses, "planet"),
-    pullRequests: (found) => this.live.pullRequests(found),
+    pullRequests: (found2) => this.live.pullRequests(found2),
     demoWork: (address, atMs) => this.live.demoWork(address, atMs)
   });
   agentsView = new AgentRosterView(

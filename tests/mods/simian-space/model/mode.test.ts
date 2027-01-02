@@ -7,8 +7,11 @@ import {
   eventsModePresentation,
   formatEventsCountLabel,
   matchesEventFilter,
+  nextScan,
+  nextScanHint,
   shellModePresentation,
 } from '../../../../src/mods/simian-space/model/mode.ts';
+import type { ScanMode } from '../../../../src/mods/simian-space/model/types.ts';
 
 describe('model/mode shellModePresentation', () => {
   test('live presentation exposes only live-supported scans and LIVE labels', () => {
@@ -16,8 +19,8 @@ describe('model/mode shellModePresentation', () => {
     expect(live.modeBadgeLabel).toBe('LIVE');
     expect(live.modeToggleActive).toBe(false);
     expect(live.returnFromEventLabel).toBe('Back to live');
-    expect([...live.allowedScanIds]).toEqual(['activity', 'attention']);
-    expect(live.cycleScansOnNarrow).toBe(false);
+    expect([...live.allowedScanIds]).toEqual(['activity', 'attention', 'consumption', 'context']);
+    expect(live.cycleScansOnNarrow).toBe(true);
     expect(live.preferDirectoriesWhenEmpty).toBe(true);
   });
 
@@ -49,14 +52,43 @@ describe('model/mode shellModePresentation', () => {
       }
   });
 
-  test('a scan that is not shown is drawn as Activity', () => {
+  test('a scan that is not shown, or has nothing to answer with, is drawn as Activity', () => {
+    const none = new Map<ScanMode, string>();
     const context = (mode: 'live' | 'demo', place?: 'all' | 'map') =>
-      drawnScan(shellModePresentation(mode, place), 'context');
+      drawnScan(shellModePresentation(mode, place), 'context', none);
     expect(context('demo')).toBe('context');
     expect(context('demo', 'all')).toBe('activity');
     expect(context('demo', 'map')).toBe('activity');
-    expect(context('live')).toBe('activity');
-    expect(drawnScan(shellModePresentation('live', 'all'), 'attention')).toBe('attention');
+    expect(context('live')).toBe('context');
+    expect(context('live', 'all')).toBe('activity');
+    expect(drawnScan(shellModePresentation('live', 'all'), 'attention', none)).toBe('attention');
+    const gaps = new Map<ScanMode, string>([['context', 'No number.']]);
+    expect(drawnScan(shellModePresentation('live'), 'context', gaps)).toBe('activity');
+    expect(drawnScan(shellModePresentation('live'), 'consumption', gaps)).toBe('consumption');
+  });
+
+  test('one chip for all steps over the scans that have nothing to answer with, and says why', () => {
+    const live = shellModePresentation('live');
+    const steps = (gaps: ReadonlyMap<ScanMode, string>) => {
+      const seen: ScanMode[] = ['activity'];
+      for (let step = 0; step < 4; step++)
+        seen.push(nextScan(live, seen.at(-1) ?? 'activity', gaps));
+      return seen;
+    };
+    const off = new Map<ScanMode, string>([
+      ['consumption', 'Turn it on.'],
+      ['context', 'Turn it on.'],
+    ]);
+    expect(steps(new Map())).toEqual([
+      'activity',
+      'attention',
+      'consumption',
+      'context',
+      'activity',
+    ]);
+    expect(steps(off)).toEqual(['activity', 'attention', 'activity', 'attention', 'activity']);
+    expect(nextScanHint('Attention', new Map())).toBe('Next scan · Attention');
+    expect(nextScanHint('Attention', off)).toBe('Next scan · Attention\nTurn it on.');
   });
 });
 

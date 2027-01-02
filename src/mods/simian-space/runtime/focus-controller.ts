@@ -35,6 +35,7 @@ import { INSPECTOR_W } from '../model/geometry.ts';
 import { drawnScan, shellModePresentation } from '../model/mode.ts';
 import type { NavAction, NavState } from '../model/nav/state.ts';
 import { cameraFields, canNavigateBack } from '../model/nav/state.ts';
+import { scanGaps } from '../model/select/scan-gaps.ts';
 import { activeFactory } from '../model/select/selection.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { SimianSpaceSnapshot, TopTab } from '../model/types.ts';
@@ -340,9 +341,10 @@ export class FocusController {
         INSPECTOR_W,
         cam.tab === 'universe' || (cam.tab === 'tree' && inspectorOpen),
       );
+    const place = this.deps.onMap?.() ? 'map' : cam.scale;
     const modePresentation =
-      precomputed?.modePresentation ??
-      shellModePresentation(snapshot.mode, this.deps.onMap?.() ? 'map' : cam.scale);
+      precomputed?.modePresentation ?? shellModePresentation(snapshot.mode, place);
+    const gaps = scanGaps(snapshot, index, place, cam.systemId);
     return buildFocusPath({
       agentsView: this.deps.agentsView,
       nowMs: Date.now(),
@@ -350,7 +352,8 @@ export class FocusController {
       index,
       tab: cam.tab,
       scale: cam.scale,
-      scan: drawnScan(modePresentation, nav.scan),
+      scan: drawnScan(modePresentation, nav.scan, gaps),
+      scanGaps: gaps,
       machineId: cam.machineId,
       systemId: cam.systemId,
       planetId: cam.planetId,

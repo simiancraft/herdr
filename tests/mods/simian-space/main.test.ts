@@ -701,20 +701,24 @@ describe('SimianSpace main.ts integration behavior', () => {
         view.render().onKeyDown?.({ key: name }, cx);
         view.render().onKeyUp?.({ key: name }, cx);
       };
+      const hint = () => {
+        const node = findById(view.render(), 'keyboard-focus-hint');
+        return node ? collectText(node).join(' ') : '';
+      };
+      const tabTo = (wanted: RegExp) => {
+        for (let step = 0; step < 40 && !wanted.test(hint()); step++)
+          view.render().onActions.get('simian-space:focus-next')?.({}, cx);
+        return hint();
+      };
       /** Tab to the scans, then the arrows or, where one chip stands for all, Enter again and again. */
       const chooseByKey = (id: string) => {
-        const hint = () => {
-          const node = findById(view.render(), 'keyboard-focus-hint');
-          return node ? collectText(node).join(' ') : '';
-        };
-        for (let step = 0; step < 40 && !/^(Next scan|Live working state)/.test(hint()); step++)
-          view.render().onActions.get('simian-space:focus-next')?.({}, cx);
+        tabTo(/^(Next scan|Live working state)/);
         const alone = scans().length === 1;
         for (let step = 0; step < SCANS.indexOf(id); step++) key(alone ? 'enter' : 'right');
         if (!alone) key('enter');
       };
       const close = () => view.close(cx);
-      return { click, scans, marked, lookOf, hints, key, chooseByKey, view, close };
+      return { click, scans, marked, lookOf, hints, key, tabTo, chooseByKey, view, close };
     };
 
     test.each([
@@ -836,9 +840,29 @@ describe('SimianSpace main.ts integration behavior', () => {
         if (!live?.idName) throw new Error('Expected the live system');
         const page = live.idName.replace('m-sys-', 'system-page-');
         h.click(live.idName);
-        expect(h.scans()).toEqual(['activity', 'attention']);
+        expect(h.scans()).toEqual(['activity', 'attention', 'consumption', 'context']);
         expect(h.marked()).toEqual(['activity']);
+        // No number is read yet: both stand there disabled and say where that is switched on.
+        for (const id of ['scan-consumption', 'scan-context']) {
+          const chip = findById(h.view.render(), id);
+          expect(chip?.onClick, id).toBeNull();
+          expect(chip?.tooltipText, id).toContain('Read session records');
+        }
         const hidden = h.lookOf(page);
+        // The keyboard comes to the chip used last, reads the same, and Enter on the next one
+        // chooses nothing: back in Demo, Context is still the choice.
+        expect(h.tabTo(/Read session records/)).toContain('Settings > Data');
+        h.key('left');
+        h.key('enter');
+        expect(h.marked()).toEqual(['activity']);
+        h.click('top-demo-toggle');
+        h.click('spatial-cards');
+        h.click('m-sys-sys-nav');
+        expect(h.marked()).toEqual(['context']);
+        h.click('top-demo-toggle');
+        h.click('spatial-cards');
+        h.click(live.idName);
+        expect(h.lookOf(page)).toBe(hidden);
         h.click('scan-attention');
         expect(h.lookOf(page)).not.toBe(hidden);
         h.click('scan-activity');

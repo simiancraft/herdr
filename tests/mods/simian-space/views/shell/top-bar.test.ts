@@ -323,7 +323,7 @@ describe('Top bar behavioral tests', () => {
       }),
     );
 
-    // Live scans: Activity + Attention only (no Demo-only scans)
+    // Live has no messages and no accounts to ask about.
     expect(findById(liveRoot, 'scan-activity')).not.toBeNull();
     expect(findById(liveRoot, 'scan-attention')).not.toBeNull();
     expect(findById(liveRoot, 'scan-communication')).toBeNull();
@@ -388,7 +388,18 @@ describe('Top bar behavioral tests', () => {
     const live = oneMachine();
     const demo = buildDemoSnapshot(NOW);
     const drawn = (snapshot: SimianSpaceSnapshot, headerRoom: string) =>
-      renderTopBar(makeProps(snapshot, { narrowWindow: true, isOverlay: true, headerRoom }));
+      renderTopBar(
+        makeProps(snapshot, {
+          narrowWindow: true,
+          isOverlay: true,
+          headerRoom,
+          // All machines of Live have two scans, a system of the demo six.
+          modePresentation: shellModePresentation(
+            snapshot.mode,
+            snapshot.mode === 'live' ? 'all' : 'system',
+          ),
+        }),
+      );
     const scans = (root: RecordedNode) =>
       collectText(findById(root, 'top-scan-cluster') as RecordedNode);
 
@@ -416,14 +427,41 @@ describe('Top bar behavioral tests', () => {
   });
 
   test('six scans side by side lose their names below the widest header, two keep them', () => {
-    const shown = (snapshot: SimianSpaceSnapshot, headerRoom: string) => {
-      const root = renderTopBar(makeProps(snapshot, { headerRoom }));
+    const shown = (
+      snapshot: SimianSpaceSnapshot,
+      headerRoom: string,
+      place: 'all' | 'system' = 'system',
+    ) => {
+      const modePresentation = shellModePresentation(snapshot.mode, place);
+      const root = renderTopBar(makeProps(snapshot, { headerRoom, modePresentation }));
       return collectText(findById(root, 'top-scan-cluster') as RecordedNode);
     };
     const demo = buildDemoSnapshot(NOW);
     expect(shown(demo, 'wide')).toHaveLength(6);
     expect(shown(demo, 'middle')).toEqual([]);
-    expect(shown(oneMachine(), 'middle')).toEqual(['Activity', 'Attention']);
+    expect(shown(oneMachine(), 'middle', 'all')).toEqual(['Activity', 'Attention']);
+  });
+
+  test('a scan without a number stands there disabled and says what is missing, and a press leads past it', () => {
+    const scanGaps = new Map([['consumption', 'Nothing read yet.']]);
+    const live = oneMachine();
+    for (const headerRoom of ['wide', 'middle']) {
+      const { calls, handlers } = makeTrackingHandlers();
+      const root = renderTopBar(makeProps(live, { headerRoom, scanGaps, handlers }));
+      const chip = findById(root, 'scan-consumption');
+      expect(chip?.onClick, headerRoom).toBeNull();
+      expect(chip?.tooltipText, headerRoom).toEndWith('Nothing read yet.');
+      findById(root, 'scan-context')?.onClick?.({}, FAKE_CX);
+      expect(calls, headerRoom).toEqual(['scan:context']);
+    }
+    const { calls, handlers } = makeTrackingHandlers();
+    const narrow = renderTopBar(
+      makeProps(live, { narrowWindow: true, scan: 'attention', scanGaps, handlers }),
+    );
+    const chip = findById(narrow, 'scan-attention');
+    expect(chip?.tooltipText).toBe('Next scan · Context\nNothing read yet.');
+    chip?.onClick?.({}, FAKE_CX);
+    expect(calls).toEqual(['scan:context']);
   });
 
   test('in a tight header the scans give way, never the controls at the right end', () => {

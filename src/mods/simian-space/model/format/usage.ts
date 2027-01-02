@@ -15,6 +15,8 @@ const UNSEEN: Rate = { perMin: null, isLowerBound: true };
 export const AGENT_USAGE_SWITCH_ID = 'settings-agent-usage-switch';
 export const AGENT_USAGE_SWITCH_LABEL = 'Read session records';
 export const AGENT_USAGE_OFF_TOOLTIP = `Turn on “${AGENT_USAGE_SWITCH_LABEL}” in Settings > Data for messages, token rates, and context.`;
+/** The same in short lines, for a tooltip that has to fit a narrow window. */
+export const AGENT_USAGE_OFF_LINES = `Turn on “${AGENT_USAGE_SWITCH_LABEL}”\nin Settings > Data.`;
 /** What is off, and where to turn it on: one line with a dot between, or one below the other. */
 export const AGENTS_USAGE_OFF_BANNER = [
   `${AGENT_USAGE_SWITCH_LABEL} · Off`,

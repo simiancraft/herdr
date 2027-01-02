@@ -68,6 +68,7 @@ export function buildShellProps(
     systemFromTree: systemFromTree(frame.nav),
     scale: cam.scale,
     scan: frame.scan,
+    scanGaps: frame.scanGaps,
     machineId: cam.machineId,
     systemId: cam.systemId,
     planetId: cam.planetId,
