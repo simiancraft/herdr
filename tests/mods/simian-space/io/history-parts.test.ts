@@ -168,6 +168,34 @@ describe('reading a day', () => {
   });
 });
 
+test('a value that could not be read back is left out, and the day stays ours to write', async () => {
+  const home = disk();
+  const day = turnFrom(3);
+  const [from, to] = day.changes;
+  if (from === undefined || to === undefined) throw new Error('two changes');
+  const sample = { boardKey: 'b-0123456789abcdef', hourMs: at(3), recordedAtMs: at(3) };
+  const odd = {
+    ...day,
+    changes: [from, { ...to, atMs: at(3, 5), turn: 2.5 }, to],
+    boardHours: [
+      {
+        ...sample,
+        phases: new Map([
+          ['phase-1', 4],
+          ['no phase', 1],
+        ]),
+      },
+    ],
+  };
+  expect(await home.save(odd)).toMatchObject({ saved: true });
+  expect(await home.save(turnFrom(4))).toMatchObject({ saved: true });
+  expect(home.names()).toEqual([`${DATE}.json`]);
+  const { record, problem } = await home.read();
+  expect(problem).toBeNull();
+  expect(sums(record)).toEqual(turns(2));
+  expect(record?.boardHours).toEqual([{ ...sample, phases: new Map([['phase-1', 4]]) }]);
+});
+
 describe('a file that cannot be read', () => {
   test('stays as it is while its copy cannot be written, and so does a day that is full', async () => {
     const full = textOf(turnFrom(3));

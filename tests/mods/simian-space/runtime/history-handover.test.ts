@@ -24,7 +24,7 @@ function harness() {
   const files = new Map<string, string>();
   const tasks: Promise<unknown>[] = [];
   let gate: Promise<void> | null = null;
-  const host = { throws: 0, isFull: false };
+  const host = { throws: 0, isFull: false, refusals: 0 };
   const deps: HistoryIoDeps = {
     appHome: () => '/home',
     checking: () => {
@@ -33,10 +33,13 @@ function harness() {
       throw new Error('the host gave no answer');
     },
     mkdir: () => Promise.resolve(undefined),
-    readdir: () => Promise.resolve([]),
+    readdir: () => Promise.resolve([...files.keys()].map((path) => path.split('/').at(-1) ?? '')),
     readTextFile: (path) => Promise.resolve(files.get(path) ?? null),
     writeTextFile: async (path, text, expected) => {
-      if (host.isFull) throw new Error('no space left');
+      if (host.isFull) {
+        host.refusals += 1;
+        throw new Error('no space left');
+      }
       const waiting = text === '' ? null : gate;
       if (waiting !== null) {
         gate = null;
@@ -58,8 +61,8 @@ function harness() {
     engine,
     host,
     cx,
-    open: () => {
-      const recorder = new HistoryRecorder({ ioDeps: deps, isChecking: () => false, engine });
+    open: (on: object = engine) => {
+      const recorder = new HistoryRecorder({ ioDeps: deps, isChecking: () => false, engine: on });
       return {
         recorder,
         look: (status: 'working' | 'done', seconds: number) =>
@@ -264,5 +267,64 @@ test('a full disk keeps the whole time since it filled, also across builds', asy
   const count = (recorder: typeof first.recorder) =>
     recorder.unsavedRecords().flatMap((day) => day.changes).length;
   expect(count(first.recorder)).toBe(24 * 400);
-  expect(count(space.open().recorder)).toBe(24 * 400);
+  const next = space.open();
+  expect(count(next.recorder)).toBe(24 * 400);
+
+  // One try a minute, however much waits: 24 looks are 6 minutes.
+  expect(space.host.refusals).toBe(6);
+
+  // No text grows with what waits, or a look would one day take longer than Herdr allows.
+  const texts = leftBy(space).map(String);
+  expect(texts.length).toBeGreaterThan(3);
+  expect(Math.max(...texts.map((text) => text.length))).toBeLessThan(100 * 1024);
+  space.host.isFull = false;
+  next.look('done', 600);
+  await space.settle();
+  expect(next.recorder.saveFailure).toBeUndefined();
+  expect(next.recorder.unsavedRecords()).toEqual([]);
+  expect((await space.saved()).changes).toHaveLength(1 + 24 * 400 + 1);
+});
+
+test('a look that ends in the handover has begun its save before', async () => {
+  const space = harness();
+  let isEnded = false;
+  // Herdr ends a script wherever it is; here it is while the unsaved days are handed over.
+  const engine = new Proxy(space.engine, {
+    set: (target, key, value) => {
+      if (isEnded) throw new Error('the script was ended');
+      return Reflect.set(target, key, value);
+    },
+  });
+  const { look } = space.open(engine);
+  isEnded = true;
+  expect(() => look('working', 0)).toThrow('ended');
+  isEnded = false;
+  await space.settle();
+  expect((await space.saved()).spans).toEqual([[0, 0]]);
+});
+
+test('a save of several pieces is given up only when one of them takes too long', async () => {
+  const space = harness();
+  const midnight = (new Date(2026, 5, 16).getTime() - T0) / 1_000;
+  const first = space.open();
+  space.host.isFull = true;
+  for (let seconds = -30; seconds <= 30; seconds += 15) first.look('working', midnight + seconds);
+  await space.settle();
+  first.recorder.close();
+  space.host.isFull = false;
+
+  const { recorder, look } = space.open();
+  const releaseOne = space.hold();
+  look('working', midnight + 45);
+  await until(space.isHeld, 'the first piece waits');
+  look('working', midnight + 135);
+  const releaseTwo = space.hold();
+  releaseOne();
+  await until(space.isHeld, 'the second piece waits');
+  look('working', midnight + 195);
+  expect(recorder.saveFailure).toBeUndefined();
+  releaseTwo();
+  await space.settle();
+  look('working', midnight + 255);
+  expect(recorder.saveFailure).toBeUndefined();
 });

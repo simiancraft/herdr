@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { Context } from 'gpui-kit';
-import type { HistoryIoDeps } from '../../../../src/mods/simian-space/io/history.ts';
+import type { HistoryIoDeps, StoredDay } from '../../../../src/mods/simian-space/io/history.ts';
 import type { LiveInput } from '../../../../src/mods/simian-space/model/types.ts';
 import { importMod, installKitStandin } from '../kit-standin.ts';
 import { crowdedSystem } from '../views/universe/band/crowded.ts';
@@ -145,7 +145,7 @@ test('the chart of a system shows all the time that is recorded, saved or not', 
   expect(await worstShortfall()).toBe(0);
 });
 
-test('a day that could not be read is read again, and an empty one stays named', async () => {
+test('a day that could not be read or was found empty is read again after a minute', async () => {
   const { deps, cx, settle } = harness();
   const date = '2026-01-15';
   const path = `/app-home/data/simian-space/history/${date}.json`;
@@ -191,10 +191,46 @@ test('a day that could not be read is read again, and an empty one stays named',
   empty.open(START, cx);
   await settle();
   expect(failure(empty)).toBe('The record for Jan 15 was found empty.');
+  empty.open(START + 60 * SECOND, cx);
+  await settle();
+  expect(failure(empty)).toBe('The record for Jan 15 was found empty.');
   await mergeAndSaveHistoryDay(look(1), deps);
   expect(empty.days).toEqual([look(1)]);
   expect(failure(empty)).toBe('The record for Jan 15 was found empty.');
+  // Another window creates a file empty and then fills it; that was no loss.
+  empty.open(START + 120 * SECOND, cx);
+  await settle();
+  expect(failure(empty)).toBeUndefined();
   empty.close();
+});
+
+test('a reading that a save has overtaken changes nothing', async () => {
+  const { cx, deps, settle } = harness();
+  const day = (endMs: number) => ({
+    version: 2 as const,
+    date: '2026-01-15',
+    spans: [{ startMs: START, endMs }],
+    changes: [],
+    boardHours: [],
+  });
+  const reading = Promise.withResolvers<StoredDay>();
+  const stored = new StoredDays(
+    2,
+    (_nowMs, onReadFailure) => {
+      onReadFailure('unreadable', '2026-01-15');
+      return Promise.resolve([]);
+    },
+    () => reading.promise,
+  );
+  stored.open(START, cx);
+  await settle();
+  stored.open(START + 60 * SECOND, cx);
+  await mergeAndSaveHistoryDay(day(START + SECOND), deps);
+  reading.resolve({ record: day(START), problem: 'partly' });
+  await settle();
+  expect(stored.days).toEqual([day(START + SECOND)]);
+  expect(stored.readFailure(START, START + 1)).toBeUndefined();
+  stored.close();
 });
 
 function never(): Promise<null> {

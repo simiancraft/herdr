@@ -25,6 +25,7 @@ import { join } from 'path';
 import {
   type DayReading,
   mergeDayRecords,
+  parseDayJsonText,
   readDayText,
   serializeDayRecordBounded,
 } from '../model/history/record.ts';
@@ -167,8 +168,9 @@ export async function mergeAndSaveHistoryDay(
     return { saved: false, reason: 'io-error' };
   }
 
+  const entries = onlyReadable(delta);
   for (let attempt = 1; attempt <= MAX_CAS_ATTEMPTS; attempt += 1) {
-    const outcome = await saveOnce(delta, deps);
+    const outcome = await saveOnce(entries, deps);
     if (outcome === 'io-error') return { saved: false, reason: 'io-error' };
     if (outcome !== 'changed') return { saved: true, ...outcome, attempts: attempt };
   }
@@ -327,6 +329,15 @@ async function saveOnce(
     return { bytes: next.bytes, trimmed: next.trimmed };
   }
   return 'io-error';
+}
+
+/**
+ * What is left of `delta` when it is read back. One value that the reader refuses would make the
+ * file look like another build's, and nothing more of the day could be written into it.
+ */
+function onlyReadable(delta: HistoryDayRecord): HistoryDayRecord {
+  const { text } = serializeDayRecordBounded(delta, Infinity);
+  return parseDayJsonText(text, delta.date, Infinity) ?? delta;
 }
 
 /** The day's file with `delta` in it, or a new one when the prior is damaged or full. */

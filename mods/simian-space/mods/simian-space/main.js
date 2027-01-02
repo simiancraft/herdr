@@ -2252,8 +2252,9 @@ async function mergeAndSaveHistoryDay(delta, deps) {
   } catch {
     return { saved: false, reason: "io-error" };
   }
+  const entries = onlyReadable(delta);
   for (let attempt = 1; attempt <= MAX_CAS_ATTEMPTS; attempt += 1) {
-    const outcome = await saveOnce(delta, deps);
+    const outcome = await saveOnce(entries, deps);
     if (outcome === "io-error") return { saved: false, reason: "io-error" };
     if (outcome !== "changed") return { saved: true, ...outcome, attempts: attempt };
   }
@@ -2373,6 +2374,10 @@ async function saveOnce(delta, deps) {
     return { bytes: next.bytes, trimmed: next.trimmed };
   }
   return "io-error";
+}
+function onlyReadable(delta) {
+  const { text: text3 } = serializeDayRecordBounded(delta, Infinity);
+  return parseDayJsonText(text3, delta.date, Infinity) ?? delta;
 }
 function nextText(prior, delta, maxBytes) {
   if (prior?.kind === "whole") {
@@ -77031,7 +77036,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "f9f49244e4516f5d" : "source";
+var BUILD_MARK = true ? "93d0832f2390398c" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -84347,16 +84352,18 @@ var StoredDays = class {
       this.readAll(nowMs, cx, /* @__PURE__ */ new Map());
       return;
     }
-    const dates = [...this.problems].filter(([, problem]) => problem !== "empty");
-    if (dates.length === 0) return;
+    if (this.problems.size === 0) return;
+    const dates = [...this.problems.keys()];
     this.readAtMs = nowMs;
     const { stopListening } = this;
     cx.spawn(async (task) => {
-      for (const [date] of dates) {
+      for (const date of dates) {
         const { revision } = this;
         const day = await this.loadAgain(date);
         if (this.stopListening !== stopListening) return;
-        if (this.revision === revision) this.take(date, day);
+        if (this.revision !== revision) continue;
+        this.problems.delete(date);
+        this.take(date, day);
       }
       task.notify();
     });
@@ -88192,26 +88199,30 @@ var HistoryHandover = class {
   mine = [];
   constructor(engine) {
     this.engine = engine;
-    this.taken = readDays(Reflect.get(engine, KEY));
+    this.taken = readPieces(Reflect.get(engine, KEY));
     Reflect.set(engine, KEY, this.mine);
   }
   /** Replaces what this recorder leaves, unless a later one has taken over. */
-  leave(days) {
+  leave(pieces) {
     if (Reflect.get(this.engine, KEY) !== this.mine) return;
-    this.mine = days.map((day) => serializeDayRecordBounded(day, Infinity).text);
+    this.mine = pieces.map((piece) => piece.text);
     Reflect.set(this.engine, KEY, this.mine);
   }
 };
-function readDays(left) {
+function unsavedPiece(day) {
+  return { day, text: serializeDayRecordBounded(day, Infinity).text };
+}
+function readPieces(left) {
   if (!Array.isArray(left)) return [];
   return left.flatMap((text3) => {
     const day = typeof text3 === "string" ? parseDayJsonText(text3) : null;
-    return day === null ? [] : [day];
+    return day === null || typeof text3 !== "string" ? [] : [{ day, text: text3 }];
   });
 }
 
 // src/mods/simian-space/runtime/history-recorder.ts
 var SAVE_GIVEN_UP_AFTER_MS = 2 * 6e4;
+var PIECE_FULL_AT_CHARS = 32 * 1024;
 var HistoryRecorder = class {
   ioDeps;
   flushIntervalMs;
@@ -88220,8 +88231,8 @@ var HistoryRecorder = class {
   checkGuard;
   handover;
   pendingByDate = /* @__PURE__ */ new Map();
-  /** Taken for the running flush and not in the file yet. */
-  inFlight = [];
+  /** Taken out of the buckets to be saved and not in the files yet, in the order of time. */
+  pieces;
   lastAgents = /* @__PURE__ */ new Map();
   knownKeyByAddress = /* @__PURE__ */ new Map();
   lastBoardHourSig = /* @__PURE__ */ new Map();
@@ -88247,7 +88258,7 @@ var HistoryRecorder = class {
     this.checkGuard = options?.isChecking ?? isChecking;
     const engine = this.checkGuard() ? void 0 : options?.engine;
     this.handover = engine === void 0 ? null : new HistoryHandover(engine);
-    for (const day of this.handover?.taken ?? []) this.keepForLater(day);
+    this.pieces = this.handover?.taken ?? [];
     this.leaveUnsaved();
   }
   /**
@@ -88282,11 +88293,12 @@ var HistoryRecorder = class {
     if (this.closed || this.checkGuard()) return;
     this.nowMs = nowMs;
     this.observe(input, factories, nowMs);
-    this.leaveUnsaved();
     this.giveUpLostSave(nowMs);
-    if (!this.shouldFlush(nowMs)) return;
-    this.lastFlushAtMs = nowMs;
-    this.spawnFlush(nowMs, cx);
+    if (this.shouldFlush(nowMs)) {
+      this.lastFlushAtMs = nowMs;
+      this.spawnFlush(nowMs, cx);
+    }
+    this.leaveUnsaved();
   }
   /**
    * Flushes all pending day deltas immediately (for tests).
@@ -88313,12 +88325,11 @@ var HistoryRecorder = class {
     return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   }
   /**
-   * Everything recorded that is not in the files yet: the days a running flush is still writing
-   * and the buffered ones. A reader adds these to the stored days, or the last minute looks
-   * unobserved.
+   * Everything recorded that is not in the files yet: the pieces that wait for a save and the
+   * buffered days. A reader adds these to the stored days, or the last minute looks unobserved.
    */
   unsavedRecords() {
-    return [...this.inFlight, ...this.pendingRecords()];
+    return [...this.pieces.map((piece) => piece.day), ...this.pendingRecords()];
   }
   /** Says since when nothing could be saved; what is waiting is kept and tried again. */
   get saveFailure() {
@@ -88334,15 +88345,11 @@ var HistoryRecorder = class {
   }
   giveUpLostSave(nowMs) {
     if (this.activeFlush === null || nowMs - this.flushBeganAtMs < SAVE_GIVEN_UP_AFTER_MS) return;
-    const lost = this.inFlight;
     this.activeFlush = null;
-    this.inFlight = [];
-    for (const day of lost) this.keepForLater(day);
     this.noteFailure();
   }
   noteFailure() {
-    const starts = this.unsavedRecords().flatMap((day) => day.spans.map((span2) => span2.startMs));
-    this.unsavedSinceMs = Math.min(this.nowMs, ...starts);
+    this.unsavedSinceMs = this.pieces[0]?.day.spans[0]?.startMs ?? this.nowMs;
   }
   shouldFlush(nowMs) {
     if (this.activeFlush !== null || this.pendingByDate.size === 0) return false;
@@ -88354,39 +88361,36 @@ var HistoryRecorder = class {
   }
   startSingleFlush(nowMs) {
     if (this.activeFlush !== null) return this.activeFlush;
-    const snapshots = this.takePendingSnapshots();
-    if (snapshots.length === 0) return Promise.resolve();
+    this.takePending();
+    if (this.pieces.length === 0) return Promise.resolve();
     this.lastFlushAtMs = nowMs;
     this.flushBeganAtMs = nowMs;
     this.nowMs = nowMs;
-    this.inFlight = snapshots;
-    const run2 = this.saveDays(
-      snapshots,
-      nowMs,
-      () => this.activeFlush !== run2
-    ).finally(() => {
-      if (this.activeFlush === run2) {
-        this.activeFlush = null;
-        this.inFlight = [];
+    const run2 = this.savePieces(nowMs, () => this.activeFlush !== run2).finally(
+      () => {
+        if (this.activeFlush === run2) this.activeFlush = null;
       }
-    });
+    );
     this.activeFlush = run2;
     return run2;
   }
-  async saveDays(days, nowMs, isGivenUp) {
-    let hasFailed = false;
-    for (const delta of days) {
-      const res = await this.saveDay(delta);
+  async savePieces(nowMs, isGivenUp) {
+    const failedDates = /* @__PURE__ */ new Set();
+    for (const piece of this.pieces) {
+      const { date, spans } = piece.day;
+      if (failedDates.has(date)) continue;
+      const res = await this.saveDay(piece.day);
       if (isGivenUp()) return;
-      this.inFlight = this.inFlight.filter((record) => record !== delta);
-      if (!res.saved && res.reason !== "checking") {
-        hasFailed = true;
-        this.keepForLater(delta);
+      if (res.saved) {
+        this.pieces = this.pieces.filter((other) => other !== piece);
+        if (res.trimmed) this.cutSinceMs = spans[0]?.startMs ?? nowMs;
+        this.flushBeganAtMs = this.nowMs;
+        this.leaveUnsaved();
+      } else if (res.reason !== "checking") {
+        failedDates.add(date);
       }
-      if (res.saved && res.trimmed) this.cutSinceMs = delta.spans[0]?.startMs ?? nowMs;
-      this.leaveUnsaved();
     }
-    if (hasFailed) this.noteFailure();
+    if (failedDates.size > 0) this.noteFailure();
     else this.unsavedSinceMs = null;
     const todayKey = formatLocalDateKey(nowMs);
     if (this.lastPrunedDate !== todayKey) {
@@ -88490,28 +88494,22 @@ var HistoryRecorder = class {
     }
     return bucket2;
   }
-  takePendingSnapshots() {
-    const out = [];
-    for (const [date, bucket2] of this.pendingByDate.entries()) {
-      out.push(bucketToDayRecord(date, bucket2));
+  /** Moves the buffered days to the pieces: into the last one of their day until that is full. */
+  takePending() {
+    const pieces = [...this.pieces];
+    for (const day of this.pendingRecords()) {
+      const open = pieces.filter((piece) => piece.day.date === day.date).at(-1);
+      if (open === void 0 || open.text.length >= PIECE_FULL_AT_CHARS) {
+        pieces.push(unsavedPiece(day));
+      } else {
+        pieces[pieces.indexOf(open)] = unsavedPiece(mergeDayRecords(open.day, day));
+      }
     }
+    this.pieces = pieces;
     this.pendingByDate.clear();
-    return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   }
   leaveUnsaved() {
-    this.handover?.leave(this.unsavedRecords());
-  }
-  keepForLater(delta) {
-    const bucket2 = this.ensureBucket(delta.date);
-    const merged = mergeDayRecords(delta, bucketToDayRecord(delta.date, bucket2));
-    bucket2.spans.length = 0;
-    bucket2.spans.push(...merged.spans);
-    bucket2.changes.length = 0;
-    bucket2.changes.push(...merged.changes);
-    bucket2.boardHours.clear();
-    for (const bh of merged.boardHours) {
-      bucket2.boardHours.set(`${bh.boardKey}|${bh.hourMs}`, bh);
-    }
+    this.handover?.leave([...this.pieces, ...this.pendingRecords().map(unsavedPiece)]);
   }
 };
 function bucketToDayRecord(date, bucket2) {

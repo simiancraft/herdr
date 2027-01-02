@@ -41,10 +41,15 @@ import {
 } from '../model/history/types.ts';
 import { connectionStateOf } from '../model/live/draft.ts';
 import type { Factory, LiveInput } from '../model/types.ts';
-import { HistoryHandover } from './history-handover.ts';
+import { HistoryHandover, type UnsavedPiece, unsavedPiece } from './history-handover.ts';
 
 /** Herdr ends a save that computes too long without a word to it; after this it is given up. */
 const SAVE_GIVEN_UP_AFTER_MS = 2 * 60_000;
+/**
+ * What fails to be saved piles up. Kept in pieces of this size, neither a look nor a save has more
+ * to compute after a day than after a minute.
+ */
+const PIECE_FULL_AT_CHARS = 32 * 1024;
 
 interface LastObservedAgent {
   readonly agent: HistoryAgentKey;
@@ -82,8 +87,8 @@ export class HistoryRecorder {
   private readonly handover: HistoryHandover | null;
 
   private readonly pendingByDate = new Map<string, PendingDayBucket>();
-  /** Taken for the running flush and not in the file yet. */
-  private inFlight: readonly HistoryDayRecord[] = [];
+  /** Taken out of the buckets to be saved and not in the files yet, in the order of time. */
+  private pieces: readonly UnsavedPiece[];
   private readonly lastAgents = new Map<string, LastObservedAgent>();
   private readonly knownKeyByAddress = new Map<string, HistoryAgentKey>();
   private readonly lastBoardHourSig = new Map<string, string>();
@@ -110,7 +115,7 @@ export class HistoryRecorder {
     this.checkGuard = options?.isChecking ?? isChecking;
     const engine = this.checkGuard() ? undefined : options?.engine;
     this.handover = engine === undefined ? null : new HistoryHandover(engine);
-    for (const day of this.handover?.taken ?? []) this.keepForLater(day);
+    this.pieces = this.handover?.taken ?? [];
     this.leaveUnsaved();
   }
 
@@ -160,11 +165,13 @@ export class HistoryRecorder {
     if (this.closed || this.checkGuard()) return;
     this.nowMs = nowMs;
     this.observe(input, factories, nowMs);
-    this.leaveUnsaved();
     this.giveUpLostSave(nowMs);
-    if (!this.shouldFlush(nowMs)) return;
-    this.lastFlushAtMs = nowMs;
-    this.spawnFlush(nowMs, cx);
+    if (this.shouldFlush(nowMs)) {
+      this.lastFlushAtMs = nowMs;
+      this.spawnFlush(nowMs, cx);
+    }
+    // Last, so that nothing it costs can stand in the way of a save.
+    this.leaveUnsaved();
   }
 
   /**
@@ -194,12 +201,11 @@ export class HistoryRecorder {
   }
 
   /**
-   * Everything recorded that is not in the files yet: the days a running flush is still writing
-   * and the buffered ones. A reader adds these to the stored days, or the last minute looks
-   * unobserved.
+   * Everything recorded that is not in the files yet: the pieces that wait for a save and the
+   * buffered days. A reader adds these to the stored days, or the last minute looks unobserved.
    */
   unsavedRecords(): readonly HistoryDayRecord[] {
-    return [...this.inFlight, ...this.pendingRecords()];
+    return [...this.pieces.map((piece) => piece.day), ...this.pendingRecords()];
   }
 
   /** Says since when nothing could be saved; what is waiting is kept and tried again. */
@@ -218,16 +224,12 @@ export class HistoryRecorder {
 
   private giveUpLostSave(nowMs: number): void {
     if (this.activeFlush === null || nowMs - this.flushBeganAtMs < SAVE_GIVEN_UP_AFTER_MS) return;
-    const lost = this.inFlight;
     this.activeFlush = null;
-    this.inFlight = [];
-    for (const day of lost) this.keepForLater(day);
     this.noteFailure();
   }
 
   private noteFailure(): void {
-    const starts = this.unsavedRecords().flatMap((day) => day.spans.map((span) => span.startMs));
-    this.unsavedSinceMs = Math.min(this.nowMs, ...starts);
+    this.unsavedSinceMs = this.pieces[0]?.day.spans[0]?.startMs ?? this.nowMs;
   }
 
   private shouldFlush(nowMs: number): boolean {
@@ -242,45 +244,40 @@ export class HistoryRecorder {
 
   private startSingleFlush(nowMs: number): Promise<void> {
     if (this.activeFlush !== null) return this.activeFlush;
-    const snapshots = this.takePendingSnapshots();
-    if (snapshots.length === 0) return Promise.resolve();
+    this.takePending();
+    if (this.pieces.length === 0) return Promise.resolve();
     this.lastFlushAtMs = nowMs;
     this.flushBeganAtMs = nowMs;
     this.nowMs = nowMs;
-    this.inFlight = snapshots;
-    const run: Promise<void> = this.saveDays(
-      snapshots,
-      nowMs,
-      () => this.activeFlush !== run,
-    ).finally(() => {
-      if (this.activeFlush === run) {
-        this.activeFlush = null;
-        this.inFlight = [];
-      }
-    });
+    const run: Promise<void> = this.savePieces(nowMs, () => this.activeFlush !== run).finally(
+      () => {
+        if (this.activeFlush === run) this.activeFlush = null;
+      },
+    );
     this.activeFlush = run;
     return run;
   }
 
-  private async saveDays(
-    days: readonly HistoryDayRecord[],
-    nowMs: number,
-    isGivenUp: () => boolean,
-  ): Promise<void> {
-    let hasFailed = false;
-    for (const delta of days) {
-      const res = await this.saveDay(delta);
-      // Its days are with the next save by now, and that one speaks for itself.
+  private async savePieces(nowMs: number, isGivenUp: () => boolean): Promise<void> {
+    const failedDates = new Set<string>();
+    for (const piece of this.pieces) {
+      const { date, spans } = piece.day;
+      // What stands in the way of one piece of a day does so for the others, too.
+      if (failedDates.has(date)) continue;
+      const res = await this.saveDay(piece.day);
+      // Its pieces are with the next save by now, and that one speaks for itself.
       if (isGivenUp()) return;
-      this.inFlight = this.inFlight.filter((record) => record !== delta);
-      if (!res.saved && res.reason !== 'checking') {
-        hasFailed = true;
-        this.keepForLater(delta);
+      if (res.saved) {
+        this.pieces = this.pieces.filter((other) => other !== piece);
+        if (res.trimmed) this.cutSinceMs = spans[0]?.startMs ?? nowMs;
+        // Many pieces may take longer than one save may.
+        this.flushBeganAtMs = this.nowMs;
+        this.leaveUnsaved();
+      } else if (res.reason !== 'checking') {
+        failedDates.add(date);
       }
-      if (res.saved && res.trimmed) this.cutSinceMs = delta.spans[0]?.startMs ?? nowMs;
-      this.leaveUnsaved();
     }
-    if (hasFailed) this.noteFailure();
+    if (failedDates.size > 0) this.noteFailure();
     else this.unsavedSinceMs = null;
     const todayKey = formatLocalDateKey(nowMs);
     if (this.lastPrunedDate !== todayKey) {
@@ -404,30 +401,23 @@ export class HistoryRecorder {
     return bucket;
   }
 
-  private takePendingSnapshots(): HistoryDayRecord[] {
-    const out: HistoryDayRecord[] = [];
-    for (const [date, bucket] of this.pendingByDate.entries()) {
-      out.push(bucketToDayRecord(date, bucket));
+  /** Moves the buffered days to the pieces: into the last one of their day until that is full. */
+  private takePending(): void {
+    const pieces = [...this.pieces];
+    for (const day of this.pendingRecords()) {
+      const open = pieces.filter((piece) => piece.day.date === day.date).at(-1);
+      if (open === undefined || open.text.length >= PIECE_FULL_AT_CHARS) {
+        pieces.push(unsavedPiece(day));
+      } else {
+        pieces[pieces.indexOf(open)] = unsavedPiece(mergeDayRecords(open.day, day));
+      }
     }
+    this.pieces = pieces;
     this.pendingByDate.clear();
-    return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   }
 
   private leaveUnsaved(): void {
-    this.handover?.leave(this.unsavedRecords());
-  }
-
-  private keepForLater(delta: HistoryDayRecord): void {
-    const bucket = this.ensureBucket(delta.date);
-    const merged = mergeDayRecords(delta, bucketToDayRecord(delta.date, bucket));
-    bucket.spans.length = 0;
-    bucket.spans.push(...merged.spans);
-    bucket.changes.length = 0;
-    bucket.changes.push(...merged.changes);
-    bucket.boardHours.clear();
-    for (const bh of merged.boardHours) {
-      bucket.boardHours.set(`${bh.boardKey}|${bh.hourMs}`, bh);
-    }
+    this.handover?.leave([...this.pieces, ...this.pendingRecords().map(unsavedPiece)]);
   }
 }
 

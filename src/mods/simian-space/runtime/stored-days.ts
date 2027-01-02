@@ -102,17 +102,20 @@ export class StoredDays {
       this.readAll(nowMs, cx, new Map());
       return;
     }
-    const dates = [...this.problems].filter(([, problem]) => problem !== 'empty');
-    if (dates.length === 0) return;
+    if (this.problems.size === 0) return;
+    const dates = [...this.problems.keys()];
     this.readAtMs = nowMs;
     const { stopListening } = this;
     cx.spawn(async (task) => {
-      for (const [date] of dates) {
+      for (const date of dates) {
         const { revision } = this;
         const day = await this.loadAgain(date);
         if (this.stopListening !== stopListening) return;
         // A save in between has told more than this reading knows.
-        if (this.revision === revision) this.take(date, day);
+        if (this.revision !== revision) continue;
+        // Another window creates a file empty and then fills it.
+        this.problems.delete(date);
+        this.take(date, day);
       }
       task.notify();
     });
