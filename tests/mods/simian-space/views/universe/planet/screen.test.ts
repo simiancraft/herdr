@@ -534,6 +534,25 @@ describe('views/universe/planet', () => {
     );
   });
 
+  test('two-line badges fit the facts and successive moons on an unavailable machine', () => {
+    for (const size of [...SIZES, [360, 760] as const]) {
+      const root = screen(size, { connection: 'unavailable', moons: 2 });
+      for (const id of ['planet-state', 'orbit-moon-moon:sample-0', 'orbit-moon-moon:sample-1']) {
+        const row = findById(root, id) as RecordedNode;
+        expect(collectText(row).join(' ')).toContain('Last known');
+        expect(Number(lastCallArg(row, 'h'))).toBeGreaterThanOrEqual(44);
+      }
+      const facts = findById(root, 'planet-facts') as RecordedNode;
+      for (const column of facts.childNodes) {
+        const taken = column.childNodes.reduce(
+          (sum, part) => sum + Number(lastCallArg(part, 'h')),
+          Number(lastCallArg(column, 'gap')) * (column.childNodes.length - 1),
+        );
+        expect(taken).toBeLessThanOrEqual(Number(lastCallArg(facts, 'h')));
+      }
+    }
+  });
+
   test('inspecting a moon keeps its siblings and handles a moon ending while selected', () => {
     const inspectedMoon = {
       id: 'moon:sample-0',
@@ -547,6 +566,10 @@ describe('views/universe/planet', () => {
       expect(findById(selected, 'planet-sky')).not.toBeNull();
       expect(findById(selected, `planet-scroll-${PLANET}`)).not.toBeNull();
       const gone = screen(size, { inspectedMoon });
+      const notice = findById(gone, 'planet-ended-moon') as RecordedNode;
+      const style = notice.calls.map((call) => call.method);
+      expect(style).toContain('whitespace_normal');
+      expect(style).not.toContain('truncate');
       expect(collectText(gone).join(' ')).toContain('Finch · This agent has ended.');
       const away = screen(size, { inspectedMoon, connection: 'unavailable' });
       expect(collectText(away).join(' ')).toContain('Finch · The machine of this agent is away.');

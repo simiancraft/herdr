@@ -60,22 +60,24 @@ export function renderPlanetFacts(props: PlanetFactsProps): NativeElement {
   const { layout } = props;
   const { root, planet, ended, t } = props;
   const rooms = factRooms(layout, hasWaitingInSubtree(root, props.index));
+  const lastKnown = ended === undefined && isHostUnavailable(planet, props.index);
+  const stateHeight = lastKnown ? FACT_H.lastKnown : FACT_H.state;
   const about =
     ended === undefined
       ? [
           renderPlace(props),
           renderName(props),
           ...(layout.stateAlone
-            ? [renderSoftware(props), renderState(props)]
+            ? [renderSoftware(props), renderState(props, stateHeight)]
             : [
                 h_flex()
                   .w_full()
-                  .h(FACT_H.software)
+                  .h(lastKnown ? stateHeight : FACT_H.software)
                   .flex_none()
                   .items_center()
                   .gap(SPACE.s8)
                   .child(renderSoftware(props).flex_1().min_w(SPACE.s0))
-                  .child(renderState(props).w_auto()),
+                  .child(renderState(props, stateHeight).w_auto()),
               ]),
           renderMessage(props, rooms.message),
         ]
@@ -84,7 +86,7 @@ export function renderPlanetFacts(props: PlanetFactsProps): NativeElement {
           div()
             .id('planet-ended-moon')
             .w_full()
-            .truncate()
+            .whitespace_normal()
             .text_color(t.text)
             .tooltip(ended)
             .child(ended),
@@ -105,15 +107,15 @@ export function renderPlanetFacts(props: PlanetFactsProps): NativeElement {
     .flex_none()
     .items_start()
     .justify_between();
-  const column = (parts: readonly NativeElement[]): NativeElement =>
+  const column = (parts: readonly NativeElement[], hasState = false): NativeElement =>
     v_flex()
       .w(layout.columnWidth)
       .flex_none()
-      .gap(FACT_GAP)
+      .gap(hasState && lastKnown ? SPACE.s6 : FACT_GAP)
       .children([...parts]);
   return layout.columns === 2
-    ? box.child(column(about)).child(column([...numbers, moons]))
-    : box.child(column([...about, ...numbers, moons]));
+    ? box.child(column(about, true)).child(column([...numbers, moons]))
+    : box.child(column([...about, ...numbers, moons], true));
 }
 
 // A moon says whose it is and leads back there; a planet says which of its system it is.
@@ -223,11 +225,11 @@ function renderSoftware({ t, planet }: PlanetFactsProps): NativeElement {
     .child(line);
 }
 
-function renderState({ t, planet, index, nowMs }: PlanetFactsProps): NativeElement {
+function renderState({ t, planet, index, nowMs }: PlanetFactsProps, height: number): NativeElement {
   return h_flex()
     .id('planet-state')
     .w_full()
-    .h(FACT_H.state)
+    .h(height)
     .flex_none()
     .items_center()
     .overflow_hidden()

@@ -54625,7 +54625,8 @@ var FACT_H = {
   tokens: 40,
   actions: 32,
   moonsHeading: 20,
-  moonRow: 34
+  moonRow: 34,
+  lastKnown: 46
 };
 var TASK_H = 46;
 var ABOUT_H = FACT_H.place + FACT_H.name + FACT_H.software + FACT_H.state + FACT_H.message + FACT_GAP * 4;
@@ -54739,8 +54740,9 @@ function renderMoonRow(props2, moon) {
   const { blocked } = summarizeHelpersBelow(moon.id, index);
   const below = formatMoonWaitingDescendants(blocked.length);
   const edge = moon.status === "error" ? t.error : hasWaitingInSubtree(moon, index) ? t.blocked : t.transparent;
+  const lastKnown = isHostUnavailable(moon, index);
   const row = onPressClick(
-    h_flex64().id(id).w_full().h(FACT_H.moonRow).flex_none().items_center().gap(SPACE.s8).px(SPACE.s6).border_l(RULE.accent).border_color(edge).when(props2.inspectedId === moon.id, (el) => el.bg(t.cyanFill)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).tooltip(
+    h_flex64().id(id).w_full().h(lastKnown ? FACT_H.lastKnown : FACT_H.moonRow).flex_none().items_center().gap(SPACE.s8).px(SPACE.s6).border_l(RULE.accent).border_color(edge).when(props2.inspectedId === moon.id, (el) => el.bg(t.cyanFill)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).tooltip(
       below === null ? `Inspect ${bodyWords(moon)}` : `Inspect ${bodyWords(moon)} · ${below}`
     ),
     id,
@@ -54754,7 +54756,7 @@ function renderMoonRow(props2, moon) {
   ).child(
     statusBadge(t, moon.status, {
       compact: true,
-      lastKnown: isHostUnavailable(moon, index),
+      lastKnown,
       ...moon.sinceMs !== null ? { suffix: formatAgeLabel(moon.sinceMs, nowMs, moon.sinceSource) } : {}
     }).flex_none()
   );
@@ -54766,16 +54768,18 @@ function renderPlanetFacts(props2) {
   const { layout } = props2;
   const { root, planet: planet2, ended, t } = props2;
   const rooms = factRooms(layout, hasWaitingInSubtree(root, props2.index));
+  const lastKnown = ended === void 0 && isHostUnavailable(planet2, props2.index);
+  const stateHeight = lastKnown ? FACT_H.lastKnown : FACT_H.state;
   const about = ended === void 0 ? [
     renderPlace(props2),
     renderName(props2),
-    ...layout.stateAlone ? [renderSoftware(props2), renderState(props2)] : [
-      h_flex65().w_full().h(FACT_H.software).flex_none().items_center().gap(SPACE.s8).child(renderSoftware(props2).flex_1().min_w(SPACE.s0)).child(renderState(props2).w_auto())
+    ...layout.stateAlone ? [renderSoftware(props2), renderState(props2, stateHeight)] : [
+      h_flex65().w_full().h(lastKnown ? stateHeight : FACT_H.software).flex_none().items_center().gap(SPACE.s8).child(renderSoftware(props2).flex_1().min_w(SPACE.s0)).child(renderState(props2, stateHeight).w_auto())
     ],
     renderMessage(props2, rooms.message)
   ] : [
     renderPlace(props2),
-    div93().id("planet-ended-moon").w_full().truncate().text_color(t.text).tooltip(ended).child(ended)
+    div93().id("planet-ended-moon").w_full().whitespace_normal().text_color(t.text).tooltip(ended).child(ended)
   ];
   const numbers2 = ended === void 0 ? [renderContext(props2), renderTokens(props2), renderActions(props2)] : [];
   const moons = renderMoonList({
@@ -54786,8 +54790,8 @@ function renderPlanetFacts(props2) {
     rows: props2.moonRows
   });
   const box = h_flex65().id("planet-facts").w(layout.factsWidth).h(layout.factsHeight).flex_none().items_start().justify_between();
-  const column = (parts) => v_flex60().w(layout.columnWidth).flex_none().gap(FACT_GAP).children([...parts]);
-  return layout.columns === 2 ? box.child(column(about)).child(column([...numbers2, moons])) : box.child(column([...about, ...numbers2, moons]));
+  const column = (parts, hasState = false) => v_flex60().w(layout.columnWidth).flex_none().gap(hasState && lastKnown ? SPACE.s6 : FACT_GAP).children([...parts]);
+  return layout.columns === 2 ? box.child(column(about, true)).child(column([...numbers2, moons])) : box.child(column([...about, ...numbers2, moons], true));
 }
 function renderPlace(props2) {
   const { t, planet: planet2, index, onZoom } = props2;
@@ -54852,8 +54856,8 @@ function renderSoftware({ t, planet: planet2 }) {
   const line = formatSoftwareLine(planet2);
   return div93().id("planet-software").w_full().h(FACT_H.software).flex_none().truncate().text_size(TEXT_SIZE.lead).text_color(t.textMuted).tooltip(line).child(line);
 }
-function renderState({ t, planet: planet2, index, nowMs }) {
-  return h_flex65().id("planet-state").w_full().h(FACT_H.state).flex_none().items_center().overflow_hidden().child(
+function renderState({ t, planet: planet2, index, nowMs }, height) {
+  return h_flex65().id("planet-state").w_full().h(height).flex_none().items_center().overflow_hidden().child(
     renderStateBadge(t, planet2, {
       compactCard: false,
       hostUnavailable: isHostUnavailable(planet2, index),
@@ -77664,7 +77668,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "9a4f0d8cac1bc71f" : "source";
+var BUILD_MARK = true ? "1dc8c407660fccb4" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

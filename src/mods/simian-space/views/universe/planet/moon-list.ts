@@ -115,11 +115,12 @@ function renderMoonRow(props: Parameters<typeof renderMoonList>[0], moon: Body):
       : hasWaitingInSubtree(moon, index)
         ? t.blocked
         : t.transparent;
+  const lastKnown = isHostUnavailable(moon, index);
   const row = onPressClick(
     h_flex()
       .id(id)
       .w_full()
-      .h(FACT_H.moonRow)
+      .h(lastKnown ? FACT_H.lastKnown : FACT_H.moonRow)
       .flex_none()
       .items_center()
       .gap(SPACE.s8)
@@ -159,7 +160,7 @@ function renderMoonRow(props: Parameters<typeof renderMoonList>[0], moon: Body):
     .child(
       statusBadge(t, moon.status, {
         compact: true,
-        lastKnown: isHostUnavailable(moon, index),
+        lastKnown,
         ...(moon.sinceMs !== null
           ? { suffix: formatAgeLabel(moon.sinceMs, nowMs, moon.sinceSource) }
           : {}),
