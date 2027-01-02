@@ -16,6 +16,10 @@ const choices = [
   ['radial', 'Radial', ICONS.layoutRadial],
   ['fan', 'Fan', ICONS.layoutFan],
 ] as const;
+/** From here the arrangements of the tree show their names, and later the hint stands beside
+ * them. Both leave the ways up and down the form that a narrower toolbar gives them. */
+const NAMES_W = 730;
+const HINT_W = 1090;
 export type Projection = 'atlas' | 'tree' | 'cards';
 interface Controls {
   step: (factor: number, anchor?: { x: number; y: number }) => void;
@@ -36,20 +40,28 @@ export function makePlanet(
   return (body: Body, size: number, helpers?: readonly Body[]) =>
     drawWorld(worlds, body, size, t, zone, animated, body.id === selectedId, helpers);
 }
+
 export function spatialStage(
   p: SpatialProps,
   controls: Controls,
   mode: Projection,
   change: (next: Projection, cx: Context) => void,
   scene: NativeElement,
-  layout?: { current: TreeLayout; choose: (choice: TreeLayout, cx: Context) => void },
+  layout?: {
+    current: TreeLayout;
+    choose: (choice: TreeLayout, cx: Context) => void;
+    /** The ways up and down for this much room, or null when not even their signs fit. */
+    jumpZone: (free: number) => NativeElement | null;
+  },
 ) {
   const { t, camera } = p;
   // One system and one planet are always shown as such and have buttons of their own.
   if (mode === 'cards' && (p.scale === 'system' || p.scale === 'planet'))
     return scene.relative().overflow_hidden();
   const room = p.canvasWidth - (p.overlayWidth ?? 0);
-  const tiny = mode === 'tree' && room < 340;
+  const tiny = mode === 'tree' && room < 390;
+  const hasPercent = mode === 'tree' ? room >= 430 : p.canvasWidth > 370;
+  const hasHint = mode === 'tree' ? room >= HINT_W : p.canvasWidth > 640;
   const toolbar = h_flex()
     .w_full()
     .flex_none()
@@ -72,7 +84,7 @@ export function spatialStage(
   if (mode === 'tree' && layout)
     for (const [id, name, icon] of choices) {
       const active = layout.current === id;
-      const wide = room >= 650;
+      const wide = room >= NAMES_W;
       toolbar.child(
         toggleChip(t, {
           id: `tree-layout-${id}`,
@@ -90,7 +102,7 @@ export function spatialStage(
     }
   if (mode === 'tree' && layout) {
     toolbar.w(room);
-    if (room >= 460 && room < 650)
+    if (room >= 500 && room < NAMES_W)
       toolbar.child(
         div()
           .text_size(TEXT_SIZE.caption)
@@ -98,17 +110,26 @@ export function spatialStage(
           .child(choices.find(([id]) => id === layout.current)?.[1] ?? ''),
       );
   }
-  toolbar.child(div().flex_1());
-  const stage = div().relative().flex_1().min_h(0).w_full().overflow_hidden().child(scene);
+  const jumps = layout?.jumpZone(treeBarRoom(room, { tiny, hasPercent, hasHint }));
+  toolbar.child(jumps ?? div().flex_1());
+  // Fit, labels, and the minimap stay relative to the clear area beside the rail.
+  // Only the drawing surface and its input region extend into the side margin.
+  const inset = mode === 'atlas' ? (p.railWidth ?? 0) : 0;
+  const stage = div().relative().flex_1().min_h(0).overflow_hidden();
+  if (inset) {
+    // Up to the edge of the window, which may be a little further than the map counts on.
+    stage.ml(-inset).child(div().absolute().inset_0().left(inset).child(scene));
+  } else stage.w_full().child(scene);
+  const anchor = (point?: { x: number; y: number }) => point && { x: point.x - inset, y: point.y };
   if (mode !== 'cards') {
-    if ((mode === 'tree' ? room : p.canvasWidth) > (mode === 'tree' ? 930 : 640))
+    if (hasHint)
       toolbar.child(
         div()
           .text_size(TEXT_SIZE.caption)
           .text_color(t.textMuted)
           .child('Drag to pan   ·   Scroll to zoom'),
       );
-    if ((mode === 'tree' ? room : p.canvasWidth) > 370)
+    if (hasPercent)
       toolbar.child(
         div()
           .px(SPACE.s6)
@@ -140,11 +161,11 @@ export function spatialStage(
       .id(`spatial-surface-${mode}`)
       .on_scroll_wheel((e, cx) => {
         cx.stop_propagation();
-        controls.wheel(e.delta.y, e.local_position);
+        controls.wheel(e.delta.y, anchor(e.local_position));
         cx.notify();
       })
       .on_pinch((e, cx) => {
-        controls.step(1 + e.delta, e.local_position);
+        controls.step(1 + e.delta, anchor(e.local_position));
         cx.notify();
       })
       .on_mouse_down('left', (e) => controls.down(e.position.x, e.position.y))
@@ -157,4 +178,14 @@ export function spatialStage(
       });
   }
   return v_flex().size_full().child(toolbar).child(stage);
+}
+
+/** What the toolbar of the tree has left between the arrangements and the zoom. */
+function treeBarRoom(
+  room: number,
+  has: { readonly tiny: boolean; readonly hasPercent: boolean; readonly hasHint: boolean },
+): number {
+  const arrangements = has.tiny ? 116 : room >= NAMES_W ? 392 : room >= 500 ? 246 : 176;
+  const zoom = 90 + (has.hasPercent ? 44 : 0) + (has.hasHint ? 205 : 0);
+  return room - 2 * SPACE.s6 - arrangements - zoom;
 }

@@ -87,6 +87,7 @@ export interface FocusControllerDeps {
   onResetClickSuppression: () => void;
   openUrl?: (url: string, cx: Context) => { readonly error: string | null };
   onMinimap?: (key: string, cx: Context) => void;
+  isSmallMapOpen?: () => boolean;
   /** Enter without a visible mark: opens what is chosen on the map, false when nothing is. */
   onEnterChosen?: (cx: Context) => boolean;
   onAgentAction?: (action: AgentAction, bodyId: string, cx: Context) => void;
@@ -318,6 +319,11 @@ export class FocusController {
     return this.lastHint === null ? null : { text: this.lastHint, shown: this.state.visible };
   }
 
+  /** What a key closed is gone on purpose: the next key acts on what the mark is on now. */
+  settle(): void {
+    this.state = reconcileFocus(this.state, this.buildPath());
+  }
+
   /** Another screen moves everything anyway, and the click that opened it has been handled. */
   leaveScreen(): void {
     this.lastHint = null;
@@ -344,7 +350,6 @@ export class FocusController {
         this.deps.getViewport().height,
         inspectorOpen,
         INSPECTOR_W,
-        cam.tab === 'universe' || (cam.tab === 'tree' && inspectorOpen),
       );
     const place = this.deps.onMap?.() ? 'map' : cam.scale;
     const modePresentation =
@@ -380,6 +385,7 @@ export class FocusController {
       }).events,
       railWidth: budget.railWidth,
       compactMap: budget.railWidth === MAP_RAIL_W,
+      smallMapOpen: this.deps.isSmallMapOpen?.() === true,
       canvasWidth: budget.canvasWidth,
       canvasHeight: budget.canvasHeight,
       agentUsageSaveFailed: this.deps.hasAgentUsageSaveFailure?.() === true,
@@ -441,6 +447,7 @@ export class FocusController {
     if (target.kind === 'events-activity') this.deps.onShowActivity?.();
     if (target.kind === 'minimap') {
       this.deps.onMinimap?.(target.key, cx);
+      this.settle();
       return;
     }
     if (target.kind === 'agent-action') {

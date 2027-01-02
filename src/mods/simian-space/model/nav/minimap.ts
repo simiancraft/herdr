@@ -1,5 +1,3 @@
-import type { SnapshotIndex } from '../select/snapshot-index.ts';
-
 interface Point {
   x: number;
   y: number;
@@ -12,19 +10,6 @@ interface Lens extends Point {
   zoom: number;
   fitZoom: number;
 }
-/**
- * Whether the small map is there to be seen and to be reached with the keys: it needs room, places
- * to show, and, on an agent's own screen, that agent. `openId` is left out on other screens.
- */
-export function showsSmallMap(
-  index: SnapshotIndex,
-  availableWidth: number,
-  openId?: string | null,
-): boolean {
-  if (availableWidth < 160 || index.machineById.size === 0) return false;
-  return openId === undefined || (openId !== null && index.bodyById.has(openId));
-}
-
 export function projection(bounds: Box, width: number, height: number) {
   const scale = Math.min((width - 16) / bounds.width, (height - 16) / bounds.height);
   const x = width / 2 - (bounds.x + bounds.width / 2) * scale;
@@ -34,6 +19,8 @@ export function projection(bounds: Box, width: number, height: number) {
     width,
     height,
     point: (p: Point) => ({ x: x + p.x * scale, y: y + p.y * scale }),
+    /** The place on the map under a point of the picture. */
+    world: (p: Point) => ({ x: (p.x - x) / scale, y: (p.y - y) / scale }),
   };
 }
 
@@ -66,19 +53,4 @@ export function destination(lens: Lens, w: number, h: number, point: Point, mini
       ? Math.min(6, Math.max(minimumZoom, lens.fitZoom * 2.4))
       : lens.zoom;
   return { x: w / 2 - point.x * zoom, y: h / 2 - point.y * zoom, zoom };
-}
-
-export function miniSize(w: number, mode: 'atlas' | 'tree' | 'cards') {
-  const compact = w < 720;
-  return {
-    width: compact ? 132 : 184,
-    height: compact ? 76 : 104,
-    bottom: mode === 'atlas' && compact ? 86 : mode === 'cards' ? 12 : 52,
-  };
-}
-
-/** What the small map takes of its corner: its frame, the bar below its picture, and its margins. */
-export function miniCorner(w: number, mode: 'atlas' | 'tree' | 'cards') {
-  const { width, height, bottom } = miniSize(w, mode);
-  return { width: width + 16, height: height + 46 + bottom + 8 };
 }

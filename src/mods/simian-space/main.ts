@@ -26,7 +26,7 @@ import type { SelectionTarget } from './model/types.ts';
 import { ActivityController } from './runtime/activity-controller.ts';
 import { AgentWorlds } from './runtime/agent-worlds.ts';
 import { BackgroundSettings } from './runtime/backgrounds.ts';
-import { buildFrameContext } from './runtime/canvas-frame.ts';
+import { buildFrameContext, type FrameContext, type ShellProps } from './runtime/canvas-frame.ts';
 import {
   buildShellProps,
   renderActiveCanvasZone,
@@ -51,6 +51,7 @@ import { WholeWindow } from './runtime/whole-window.ts';
 import { AgentRosterView } from './views/agents/roster-view.ts';
 import { DATA_LOADS_ROW } from './views/settings/sections/data.ts';
 import { renderWorkspaceShell } from './views/shell/index.ts';
+import { railPad, smallMapRoom } from './views/shell/layout.ts';
 
 const FOCUS_WATCH_INTERVAL_MS = 100;
 const CONFIRM_LOOK_MS = 10;
@@ -188,6 +189,7 @@ export default class SimianSpace extends View {
       if (key !== this.explorer.chosenKey || !this.enterChosen(cx))
         this.explorer.minimap.activate(key, cx);
     },
+    isSmallMapOpen: () => this.explorer.minimap.isOpen,
     onEnterChosen: (cx) => this.enterChosen(cx),
     onAgentAction: (action, bodyId, cx) => this.handlers.onAgentAction(action, bodyId, cx),
     onShowActivity: () => {
@@ -308,6 +310,7 @@ export default class SimianSpace extends View {
           // Nobody looks: whoever comes back finds every row in a fresh order.
           this.systemDay.leave();
           this.agentsView.leave();
+          this.explorer.minimap.letGo();
           return;
         }
         if (this.cutRender.look()) tickCx.notify();
@@ -466,6 +469,29 @@ export default class SimianSpace extends View {
     cx.notify();
   }
 
+  private drawSmallMap(
+    { t, snapshot, index, nav, budget }: FrameContext,
+    focus: string | null,
+  ): ShellProps['smallMap'] {
+    const { minimap, press } = this.explorer;
+    const room = smallMapRoom(budget);
+    return {
+      ...this.explorer.smallMap({
+        t,
+        snapshot,
+        index,
+        focus,
+        selection: nav.selection,
+        isFolded: room.isFolded,
+        size: room.size,
+        listRoom: budget.canvasHeight - 2 * railPad(budget.railWidth),
+      }),
+      onPress: press,
+      onOutsidePress: (cx) => minimap.leave(cx),
+      onNextPress: minimap.onNextPress,
+    };
+  }
+
   /** Opens what is chosen on the map; false where nothing is, or it has no view of its own. */
   private enterChosen(cx: Context): boolean {
     if (this.nav.camera.tab !== 'universe' || this.nav.selection.kind !== 'none') return false;
@@ -594,7 +620,7 @@ export default class SimianSpace extends View {
       lens: this.lens,
     });
     const activeTab = cameraFields(this.nav.camera).tab;
-    this.explorer.begin(this.nav.reducedMotion);
+    this.explorer.begin(this.nav.reducedMotion, snapshot.machines);
     this.systemDay.begin();
     this.planetRecords.begin();
     this.worlds.sync(index.bodyById);
@@ -630,6 +656,7 @@ export default class SimianSpace extends View {
         factoryLooks,
       ),
       focusedMemberId,
+      hasFocusHint: this.focus.hintLine() !== null,
       focusedAgentId: this.focus.focusedAgentId(),
       rememberedAgentId: this.focus.rememberedAgentId(),
       browseAgent: (id) => this.focus.adoptPointer('canvas:agents-roster', id),
@@ -671,6 +698,9 @@ export default class SimianSpace extends View {
       focusedMemberId,
       factoryLooks,
       handlers: this.handlers.shell,
+      mapRail: this.explorer.railOn(activeTab),
+      smallMap: this.drawSmallMap(frame, focusedMemberId),
+      railScroll: { handle: this.handles.railScroll, reveal: this.handles.revealInRail },
       legend: {
         open: this.legendOpen,
         onPress: (cx) =>
@@ -711,7 +741,7 @@ export default class SimianSpace extends View {
           stopId: 'shell:notice',
           memberId: 'action-notice-dismiss',
         }),
-      focusHint: this.focus.hintLine(),
+      focusHint: this.explorer.minimap.hint(this.focus.hintLine(), focusedMemberId),
       modalZone,
       ...(buildHudOverlay !== undefined ? { buildHudOverlay } : {}),
       onInspectorMouseDown: (e, cx) => this.onRootMouseDown(e, cx),
@@ -733,7 +763,10 @@ export default class SimianSpace extends View {
           this.setLegend(false, cx);
           return;
         }
-        if (this.explorer.minimap.fold(cx)) return;
+        if (this.explorer.minimap.fold(cx)) {
+          this.focus.settle();
+          return;
+        }
         // The choice itself is asked, as the last picture may be from before it.
         const asked = drawnScan(frame.modePresentation, this.nav.scan, frame.scanGaps);
         const isCovered = frame.budget.narrowWindow && this.nav.selection.kind !== 'none';

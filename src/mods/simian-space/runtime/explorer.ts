@@ -1,10 +1,9 @@
 import { v_flex } from 'gpui-base';
-import { type Context, div, type MouseButtonEvent, type NativeElement, type Task } from 'gpui-kit';
+import type { Context, MouseButtonEvent, NativeElement, Task } from 'gpui-kit';
 import { isWindowVisible } from '../io/herdr.ts';
 import { MoonRings } from '../model/body/moon-rings.ts';
 import { OrbitPhases } from '../model/body/orbit-rate.ts';
 import type { InSight } from '../model/in-sight.ts';
-import { miniCorner, miniSize, showsSmallMap } from '../model/nav/minimap.ts';
 import {
   cameraFields,
   chosenAfterSteps,
@@ -13,19 +12,25 @@ import {
 } from '../model/nav/state.ts';
 import { type WayIn, wayInto } from '../model/nav/way-in.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
-import type { Body, SelectionTarget, SimianSpaceSnapshot } from '../model/types.ts';
+import type {
+  Body,
+  Machine,
+  SelectionTarget,
+  SimianSpaceSnapshot,
+  TopTab,
+} from '../model/types.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 import type { PlaceHandlers } from '../views/atlas/door.ts';
 import { AtlasView } from '../views/atlas/index.ts';
-import { INSPECT_EDGE, INSPECT_W } from '../views/atlas/inspection.ts';
 import { keyFor } from '../views/atlas/positions.ts';
+import type { MapRail } from '../views/shell/types.ts';
 import { TreeView } from '../views/tree/index.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
-import { planetMapPlace } from '../views/universe/planet/screen.ts';
 import { makePlanet, type Projection, spatialStage } from '../views/universe/spatial-stage.ts';
 import type { UniverseCanvasProps } from '../views/universe/types.ts';
 import type { AgentWorlds } from './agent-worlds.ts';
-import { Minimap } from './minimap.ts';
+import { Minimap, type MinimapInput, type MinimapZones, type Scene } from './minimap.ts';
+import { RailOnMap } from './rail-on-map.ts';
 import { MapCamera, type MapPlace } from './spatial-camera.ts';
 import type { WholeWindow } from './whole-window.ts';
 
@@ -33,6 +38,11 @@ type ExplorerTarget = Extract<
   SelectionTarget,
   { kind: 'body' | 'machine' | 'system' | 'exchange' | 'none' }
 >;
+
+type SmallMapInput = Pick<
+  MinimapInput,
+  't' | 'index' | 'focus' | 'isFolded' | 'size' | 'listRoom'
+> & { readonly snapshot: SimianSpaceSnapshot; readonly selection: SelectionTarget };
 
 export function explorerTargetAction(target: ExplorerTarget): NavAction {
   switch (target.kind) {
@@ -49,11 +59,7 @@ export function explorerTargetAction(target: ExplorerTarget): NavAction {
   }
 }
 
-/** The height a whole planet card takes. */
-const CARD_ROOM_H = 640;
 const TOOLBAR_H = 40;
-/** What the small map takes beside its plot: its border, the edge of the window, and a gap. */
-const MINI_ROOM_W = 36;
 /** Messages go along with the steps of the orbits; without any, they set out anew this often. */
 const MESSAGE_STEP_MS = 250;
 
@@ -62,7 +68,7 @@ export class Explorer {
   readonly minimap: Minimap;
   private tree = new TreeView();
   private atlas = new AtlasView();
-  private readonly cameras = { tree: new MapCamera(), atlas: new MapCamera() };
+  private readonly cameras = { tree: new MapCamera(undefined, true), atlas: new MapCamera() };
   private readonly rings = new MoonRings();
   private readonly orbits = new OrbitPhases();
   private chosen: SelectionTarget = { kind: 'none' };
@@ -74,6 +80,8 @@ export class Explorer {
   private interval = 0;
   private lastScene = '';
   private scene = '';
+  /** What this frame shows of the places; null on a screen without any. */
+  private seen: (Scene & Parameters<AtlasView['render']>[0]) | null = null;
   private tick: Task | null = null;
   private now = 0;
   private time = 0;
@@ -85,17 +93,19 @@ export class Explorer {
   private readonly worlds: AgentWorlds;
   private readonly select: (target: ExplorerTarget, cx: Context) => void;
   private readonly switchTab: (tab: 'tree' | 'universe', cx: Context) => void;
-  private readonly press: (event: MouseButtonEvent, cx: Context) => void;
+  /** What the screen does at every press, for those that go no further. */
+  readonly press: (event: MouseButtonEvent, cx: Context) => void;
+  private readonly mapRail: RailOnMap;
   constructor(
     worlds: AgentWorlds,
     select: (target: ExplorerTarget, cx: Context) => void,
     switchTab: (tab: 'tree' | 'universe', cx: Context) => void,
-    /** What the screen does at every press, for those that go no further. */
     press: (event: MouseButtonEvent, cx: Context) => void,
     wholeWindow: WholeWindow,
   ) {
     this.minimap = new Minimap(wholeWindow);
     this.press = press;
+    this.mapRail = new RailOnMap(press);
     this.switchTab = switchTab;
     this.worlds = worlds;
     this.select = select;
@@ -114,6 +124,13 @@ export class Explorer {
   get onMap(): boolean {
     return this.mode === 'atlas';
   }
+  /** For the rail of this frame, where it lies on the map. */
+  railOn(tab: TopTab): MapRail | undefined {
+    if (tab === 'universe' && this.mode === 'atlas') return this.mapRail;
+    // The pointer was on a rail that is gone now, and that says no more.
+    this.mapRail.leave();
+    return undefined;
+  }
   get movingMap() {
     return this.mode === 'atlas' && this.tick !== null && !this.frozen;
   }
@@ -130,6 +147,7 @@ export class Explorer {
     this.reveal = null;
     this.marked = undefined;
     this.frozen = null;
+    this.minimap.reset();
     for (const camera of Object.values(this.cameras)) {
       camera.stop();
       camera.initialized = false;
@@ -142,12 +160,15 @@ export class Explorer {
     cx.notify();
     return true;
   }
-  begin(reduced: boolean) {
+  /** Before any part of a frame is drawn, on every screen. */
+  begin(reduced: boolean, machines: readonly Machine[]) {
+    for (const { id } of machines)
+      if (!this.machineSlots.has(id)) this.machineSlots.set(id, this.machineSlots.size);
     this.lastScene = this.scene;
     this.scene = '';
     this.motion = false;
     this.orbits.begin();
-    this.minimap.begin();
+    this.seen = null;
     this.now = Date.now();
     this.animated = !reduced;
     if (!this.frozen && this.animated && this.now - this.previous < 1500)
@@ -178,9 +199,11 @@ export class Explorer {
   }
   flush(cx: Context) {
     if (this.requested && this.requested !== this.prepared) {
+      const sites = this.atlas.geography.sites;
       this.atlas.prepare(this.requested);
       this.prepared = this.requested;
-      cx.notify();
+      // Screens without places show of it only where the places are.
+      if (this.seen !== null || sites !== this.atlas.geography.sites) cx.notify();
     }
     if (this.mode === 'atlas') this.atlas.galaxies.flush(cx);
     if (this.mode === 'atlas' && this.reveal === null) this.cameras.atlas.goOn(cx);
@@ -239,6 +262,7 @@ export class Explorer {
     const camera = this.cameras.atlas;
     const isOpen = tab === 'universe' && this.mode === 'atlas';
     this.chosen = { kind: 'none' };
+    camera.corner = null;
     if (isOpen && this.animated) {
       // A place the next drawing still moves to comes first.
       if (this.reveal === null) camera.reset(cx);
@@ -344,37 +368,19 @@ export class Explorer {
   render(
     props: UniverseCanvasProps & {
       placeHandlers: PlaceHandlers;
-      miniFocus?: string | null;
       /** A band that stands above the switch and takes its height from the scene. */
       band?: { readonly node: NativeElement; readonly height: number } | undefined;
     },
   ) {
     const mode = this.mode;
-    for (const machine of props.snapshot.machines) {
-      if (!this.machineSlots.has(machine.id))
-        this.machineSlots.set(machine.id, this.machineSlots.size);
-    }
     const selection = props.selection.kind === 'none' ? this.chosen : props.selection;
     this.orbits.prune(props.index.bodyById);
     this.rings.prune(props.index.bodyById);
     const camera = this.cameras[mode === 'tree' ? 'tree' : 'atlas'];
-    const available = props.canvasWidth - (props.overlayWidth ?? 0);
     const onPlanet = mode === 'cards' && props.scale === 'planet';
-    const mapped = showsSmallMap(props.index, available, onPlanet ? props.planetId : undefined);
-    const reserve =
-      mode === 'cards' && mapped && this.atlas.geography.sites.size
-        ? miniSize(available, mode).height + 64
-        : 0;
     const body = props.canvasHeight - (props.band?.height ?? 0);
-    // Under a band the minimap folds into a button where it would cut off the cards.
-    // On a planet's own screen it stands under the facts, or folds where they need the room.
-    const place = onPlanet && reserve > 0 ? planetMapPlace(props.canvasWidth, body) : null;
-    const folded = onPlanet
-      ? reserve > 0 && place === null
-      : props.band !== undefined && reserve > 0 && body - reserve < CARD_ROOM_H;
-    const footer = folded || onPlanet ? 0 : reserve;
     const toolbar = mode === 'cards' && (props.scale === 'system' || onPlanet) ? 0 : TOOLBAR_H;
-    const canvasHeight = Math.max(1, body - toolbar - footer);
+    const canvasHeight = Math.max(1, body - toolbar);
     camera.resize(
       props.canvasWidth,
       canvasHeight,
@@ -383,11 +389,16 @@ export class Explorer {
       props.overlayWidth,
     );
     camera.reduced = props.reducedMotion;
+    const corner =
+      mode === 'atlas' ? this.atlas.cornerFor({ ...props, canvasHeight }, selection) : null;
+    camera.corner = corner && {
+      width: props.canvasWidth - corner.left,
+      height: canvasHeight - corner.top,
+    };
     if (props.reducedMotion && mode === 'atlas' && camera.isGoingWhole) {
       camera.refit();
       this.reveal = null;
     }
-    if (mode === 'tree') camera.fitInset = mapped ? miniCorner(available, mode) : null;
     this.requested = props.snapshot;
     const change = (next: Projection, cx: Context, target?: SelectionTarget) => {
       if (next === mode) return;
@@ -424,8 +435,13 @@ export class Explorer {
     const select = (target: SelectionTarget, cx: Context) => {
       // A release on a map that has just been left.
       if (this.mode !== mode) return;
+      const isOther = keyFor(target) !== keyFor(selection);
       this.chosen = target;
       this.marked = undefined;
+      if (mode === 'atlas') {
+        if (isOther) this.stepAside(target, cx);
+        else camera.resume(cx);
+      }
       if (target.kind === 'exchange' || (mode === 'tree' && target.kind === 'body'))
         this.select(target, cx);
       else if (props.selection.kind !== 'none') this.select({ kind: 'none' }, cx);
@@ -444,6 +460,9 @@ export class Explorer {
         this.motion = true;
       },
       hoveredMessage: this.frozen,
+      railBottom: this.mapRail.bottom - TOOLBAR_H,
+      smallMapTop: canvasHeight - (props.smallMapReach ?? 0),
+      overRail: this.mapRail.over,
       visibleMessage: (id: string) => {
         if (id === this.frozen) frozenVisible = true;
       },
@@ -479,54 +498,14 @@ export class Explorer {
       this.tree.geography.initialFocus(p.index, p.canvasWidth, canvasHeight);
       this.fitTree = false;
     }
-    const fit = (tab: 'tree' | 'universe', cx: Context) => {
-      this.fitTree = tab === 'tree' && mode !== 'tree';
-      this.switchTab(tab, cx);
-      // The map shows itself as a whole, as by the navigation.
-      if (tab === 'universe') return;
-      this.enter(tab);
-      this.chosen = { kind: 'none' };
-      this.reveal = null;
-      if (props.selection.kind !== 'none' && mode === 'tree') this.select({ kind: 'none' }, cx);
-      const { tree } = this.cameras;
-      if (mode === 'tree') tree.reset(cx);
-      else {
-        tree.stop();
-        tree.initialized = false;
-      }
-      cx.notify();
-    };
-    const drawMinimap = () => {
-      // The small map floats only over open sky: without room beside the panel it steps aside.
-      const covered =
-        mode === 'atlas' &&
-        this.atlas.inspecting &&
-        available < INSPECT_EDGE + INSPECT_W + MINI_ROOM_W + miniSize(available, mode).width;
-      return this.minimap.render(
-        p,
-        mode,
-        this.atlas.geography,
-        this.tree.geography,
-        props.miniFocus ?? null,
-        fit,
-        folded || covered,
-        place ?? undefined,
-      );
-    };
+    this.seen = { ...p, mode };
     const scene =
       mode === 'cards'
         ? renderUniverseCanvas({
             ...props,
-            planetScreen:
-              props.planetScreen && place !== null
-                ? { ...props.planetScreen, map: drawMinimap() }
-                : props.planetScreen,
             canvasHeight,
             pictures,
             machineSlots: this.machineSlots,
-            places: folded
-              ? { open: this.minimap.opened, show: (cx: Context) => this.minimap.show(cx) }
-              : undefined,
           })
         : mode === 'tree'
           ? this.tree.render(p, props.handlers)
@@ -544,23 +523,63 @@ export class Explorer {
     const stage = props.band
       ? v_flex().size_full().child(props.band.node).child(toolbarStage.flex_1().min_h(0).w_full())
       : toolbarStage;
-    // Drawn after the scene, whose layout it reads, unless it stands inside that scene.
-    const mini = place === null && mapped ? drawMinimap() : null;
-    return mini
-      ? div()
-          .relative()
-          .size_full()
-          .child(
-            footer ? div().absolute().left(0).right(0).top(0).bottom(footer).child(stage) : stage,
-          )
-          .child(
-            // A press on the small map is none on the map that lies under it.
-            mini.on_mouse_down('left', (event, cx) => {
-              this.press(event, cx);
-              cx.stop_propagation();
-            }),
-          )
-      : stage;
+    return stage;
+  }
+
+  /** The small map for the rail of this frame, whose screen is drawn by now. */
+  smallMap(input: SmallMapInput): MinimapZones {
+    this.requested = input.snapshot;
+    const zones = this.minimap.render({
+      ...input,
+      scene: this.seen,
+      atlas: this.atlas.geography,
+      tree: this.tree.geography,
+      slots: this.machineSlots,
+      fit: (tab, cx) => this.fitWhole(tab, input.selection, cx),
+      goTo: (target, cx) => this.goTo(target, input.selection, cx),
+    });
+    if (zones.beside === null) this.mapRail.leave('beside');
+    return zones;
+  }
+
+  private fitWhole(tab: 'tree' | 'universe', selection: SelectionTarget, cx: Context): void {
+    const isTree = this.mode === 'tree';
+    this.fitTree = tab === 'tree' && !isTree;
+    this.switchTab(tab, cx);
+    // The map shows itself as a whole, as by the navigation.
+    if (tab === 'universe') return;
+    this.enter(tab);
+    this.chosen = { kind: 'none' };
+    this.reveal = null;
+    if (selection.kind !== 'none' && isTree) this.select({ kind: 'none' }, cx);
+    const { tree } = this.cameras;
+    if (isTree) tree.reset(cx);
+    else {
+      tree.stop();
+      tree.initialized = false;
+    }
+    cx.notify();
+  }
+
+  /** The map makes room for the panel of what is chosen now, once; where it then goes is free. */
+  private stepAside(target: SelectionTarget, cx: Context): void {
+    const { seen } = this;
+    const { atlas } = this.cameras;
+    if (seen === null) return;
+    const { x, y, zoom } = atlas.goal;
+    const step = this.atlas.stepFor(seen, target, { x, y, zoom }, atlas.isOnWay);
+    if (step) atlas.set(x + step.x, y + step.y, zoom, cx);
+    else atlas.rest();
+  }
+
+  /** To a place of the map from a screen that has none. */
+  private goTo(target: SelectionTarget, selection: SelectionTarget, cx: Context): void {
+    if (selection.kind !== 'none') this.select({ kind: 'none' }, cx);
+    this.switchTab('universe', cx);
+    this.chosen = target;
+    this.marked = undefined;
+    this.reveal = target;
+    cx.notify();
   }
 }
 

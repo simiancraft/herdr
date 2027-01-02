@@ -88,7 +88,6 @@ export function buildFrameContext(params: {
     viewportHeight,
     nav.selection.kind !== 'none',
     INSPECTOR_W,
-    cam.tab === 'universe' || (cam.tab === 'tree' && nav.selection.kind !== 'none'),
   );
   const place = onMap ? 'map' : cam.scale;
   const modePresentation = shellModePresentation(snapshot.mode, place);

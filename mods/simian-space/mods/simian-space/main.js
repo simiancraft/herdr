@@ -7168,52 +7168,6 @@ function momentText(atMs, nowMs) {
   return day === "Yesterday" ? `yesterday ${clock2}` : `on ${day} ${clock2}`;
 }
 
-// src/mods/simian-space/model/nav/minimap.ts
-function showsSmallMap(index, availableWidth, openId) {
-  if (availableWidth < 160 || index.machineById.size === 0) return false;
-  return openId === void 0 || openId !== null && index.bodyById.has(openId);
-}
-function projection(bounds, width, height) {
-  const scale = Math.min((width - 16) / bounds.width, (height - 16) / bounds.height);
-  const x = width / 2 - (bounds.x + bounds.width / 2) * scale;
-  const y = height / 2 - (bounds.y + bounds.height / 2) * scale;
-  return {
-    scale,
-    width,
-    height,
-    point: (p) => ({ x: x + p.x * scale, y: y + p.y * scale })
-  };
-}
-function footprint(map, lens, w, h, anchor, level) {
-  const ratio = level ?? Math.min(1, lens.fitZoom / lens.zoom);
-  const center2 = anchor ?? map.point({ x: (w / 2 - lens.x) / lens.zoom, y: (h / 2 - lens.y) / lens.zoom });
-  const clamp4 = (value, min, max) => Math.max(min, Math.min(max, value));
-  const width = clamp4(anchor ? map.width * ratio : w * map.scale / lens.zoom, 10, map.width);
-  const height = clamp4(anchor ? map.height * ratio : h * map.scale / lens.zoom, 8, map.height);
-  return {
-    width,
-    height,
-    x: clamp4(center2.x - width / 2, 0, map.width - width),
-    y: clamp4(center2.y - height / 2, 0, map.height - height)
-  };
-}
-function destination(lens, w, h, point, minimumZoom) {
-  const zoom = lens.zoom <= lens.fitZoom + 1e-3 ? Math.min(6, Math.max(minimumZoom, lens.fitZoom * 2.4)) : lens.zoom;
-  return { x: w / 2 - point.x * zoom, y: h / 2 - point.y * zoom, zoom };
-}
-function miniSize(w, mode) {
-  const compact = w < 720;
-  return {
-    width: compact ? 132 : 184,
-    height: compact ? 76 : 104,
-    bottom: mode === "atlas" && compact ? 86 : mode === "cards" ? 12 : 52
-  };
-}
-function miniCorner(w, mode) {
-  const { width, height, bottom } = miniSize(w, mode);
-  return { width: width + 16, height: height + 46 + bottom + 8 };
-}
-
 // src/mods/simian-space/model/next-need.ts
 function needsOf(index) {
   const needs = [];
@@ -7950,9 +7904,9 @@ var MoonRings = class {
   prune(live) {
     for (const id of this.tracks.keys()) if (!live.get(id)?.moonIds.length) this.tracks.delete(id);
   }
-  layout(parent, moons, frame3) {
-    const { slots, ordered } = this.slots(parent, moons, Math.floor(frame3 / 30));
-    const pitch = frame3 / (2 * slots + 5);
+  layout(parent, moons, frame4) {
+    const { slots, ordered } = this.slots(parent, moons, Math.floor(frame4 / 30));
+    const pitch = frame4 / (2 * slots + 5);
     const diameter = Math.floor(pitch * 4.4 * modelScale(parent) / 1.4);
     const rings = ordered.map(({ moon, slot }) => {
       const size2 = Math.max(4, Math.floor(pitch * modelScale(moon) / 1.4));
@@ -7964,11 +7918,11 @@ var MoonRings = class {
    * The rings of a planet's own screen. The planet takes the same place whatever its model and
    * its moons, so it stays where it is when one arrives; the rings share what is left around it.
    */
-  around(parent, moons, frame3) {
-    const diameter = Math.floor(frame3 * LARGE_PLANET_SHARE);
-    const size2 = Math.max(LARGE_MOON_MIN, Math.round(frame3 * LARGE_MOON_SHARE));
+  around(parent, moons, frame4) {
+    const diameter = Math.floor(frame4 * LARGE_PLANET_SHARE);
+    const size2 = Math.max(LARGE_MOON_MIN, Math.round(frame4 * LARGE_MOON_SHARE));
     const inner = (diameter + size2) / 2;
-    const room = (frame3 - size2) / 2 - inner;
+    const room = (frame4 - size2) / 2 - inner;
     const { slots, ordered } = this.slots(parent, moons, Math.floor(room / RING_PITCH_MIN) + 1);
     const rings = ordered.map(({ moon, slot }) => {
       const share = slots === 1 ? 0.5 : slot / (slots - 1);
@@ -8485,8 +8439,22 @@ function appendRailStops(stops, input) {
       members: railMembers
     });
   }
+  const full = minimapStop(input.snapshot);
+  stops.push(input.compactMap ? foldedMapStop(full, input.smallMapOpen === true) : full);
 }
+var MINI_OPEN_KEY = "open";
+var MINI_OPEN_ID = `mini-${MINI_OPEN_KEY}`;
 var minimapStops = /* @__PURE__ */ new WeakMap();
+function foldedMapStop(full, isOpen) {
+  return {
+    ...full,
+    orientation: isOpen ? "horizontal" : "single",
+    members: [
+      { id: MINI_OPEN_ID, target: { kind: "minimap", key: MINI_OPEN_KEY }, hint: "Map" },
+      ...isOpen ? full.members : []
+    ]
+  };
+}
 function minimapStop(snapshot) {
   const previous = minimapStops.get(snapshot);
   if (previous) return previous;
@@ -8496,7 +8464,7 @@ function minimapStop(snapshot) {
     hint
   });
   const stop = {
-    id: "canvas:minimap",
+    id: "shell:small-map",
     orientation: "horizontal",
     members: [
       member("universe", "Fit Universe"),
@@ -8512,8 +8480,6 @@ function minimapStop(snapshot) {
 function appendCanvasStops(stops, input) {
   const onPlanet = input.tab === "universe" && input.scale === "planet";
   if (onPlanet) stops.push(...planetStops(input));
-  if ((input.tab === "universe" || input.tab === "tree") && showsSmallMap(input.index, input.canvasWidth, onPlanet ? input.planetId : void 0))
-    stops.push(minimapStop(input.snapshot));
   if (input.tab === "settings") {
     const sections = visibleSettingsSections();
     if (sections.length > 0) {
@@ -11292,13 +11258,13 @@ function alert(t) {
 }
 
 // src/lib/simian-herdr-ui/skins/neutral-focus-ring.ts
-function neutralFocusRing(t, shape = {}) {
+function neutralFocusRing(t, shape2 = {}) {
   return {
     frameColor: t.colors.focusRing,
     frameWidth: t.stroke.focusFrame,
     separatorColor: t.colors.focusSeparator,
     separatorWidth: t.stroke.focusSeparator,
-    ...shape
+    ...shape2
   };
 }
 
@@ -11668,11 +11634,11 @@ function buildNeutralAlertDialogSkin(t) {
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/surfaces.ts
-function paintParts(parts, paint) {
+function paintParts(parts, paint2) {
   return Object.fromEntries(
     Object.entries(parts).map(([name, rule]) => [
       name,
-      paint[name] ? { ...rule, base: { ...rule.base, ...paint[name] } } : rule
+      paint2[name] ? { ...rule, base: { ...rule.base, ...paint2[name] } } : rule
     ])
   );
 }
@@ -31144,25 +31110,25 @@ function appendEdgeRuleOverlays(el, edges, partDomId, selection, tokens4) {
     const active = edges?.[side];
     const rule = active ?? selection?.[side];
     if (!rule) continue;
-    const bar = buildSingleEdgeOverlay(rule, side, `${partDomId}-edge-${side}`);
+    const bar2 = buildSingleEdgeOverlay(rule, side, `${partDomId}-edge-${side}`);
     if (selection?.[side] && tokens4) {
-      bar.opacity(active ? tokens4.opacity.full : tokens4.opacity.transparent).transition("opacity", { duration: tokens4.motion.fastMs, easing: "ease-out" });
+      bar2.opacity(active ? tokens4.opacity.full : tokens4.opacity.transparent).transition("opacity", { duration: tokens4.motion.fastMs, easing: "ease-out" });
     }
-    el.child(bar);
+    el.child(bar2);
   }
 }
 function buildSingleEdgeOverlay(rule, side, overlayId) {
   const offset = rule.inset ?? 0;
-  const bar = div4().id(overlayId).absolute().bg(rule.color);
+  const bar2 = div4().id(overlayId).absolute().bg(rule.color);
   switch (side) {
     case "top":
-      return bar.top(offset).left(offset).right(offset).h(rule.width);
+      return bar2.top(offset).left(offset).right(offset).h(rule.width);
     case "bottom":
-      return bar.bottom(offset).left(offset).right(offset).h(rule.width);
+      return bar2.bottom(offset).left(offset).right(offset).h(rule.width);
     case "left":
-      return bar.left(offset).top(offset).bottom(offset).w(rule.width);
+      return bar2.left(offset).top(offset).bottom(offset).w(rule.width);
     case "right":
-      return bar.right(offset).top(offset).bottom(offset).w(rule.width);
+      return bar2.right(offset).top(offset).bottom(offset).w(rule.width);
   }
 }
 function buildGlowOverlay(glow, overlayId) {
@@ -31196,26 +31162,26 @@ function buildFocusRingOverlay(ring, overlayId) {
   }
   return outer;
 }
-function resolvePaintBackground(paint) {
-  if (typeof paint === "string") {
-    return paint;
+function resolvePaintBackground(paint2) {
+  if (typeof paint2 === "string") {
+    return paint2;
   }
   if (typeof Background?.linear_gradient !== "function") {
-    return paint.from;
+    return paint2.from;
   }
-  let bg = Background.linear_gradient(paint.angle, paint.from, paint.to);
-  if (paint.colorSpace !== void 0) {
-    bg = bg.color_space(paint.colorSpace);
+  let bg = Background.linear_gradient(paint2.angle, paint2.from, paint2.to);
+  if (paint2.colorSpace !== void 0) {
+    bg = bg.color_space(paint2.colorSpace);
   }
-  if (paint.opacity !== void 0) {
-    bg = bg.opacity(paint.opacity);
+  if (paint2.opacity !== void 0) {
+    bg = bg.opacity(paint2.opacity);
   }
   return bg;
 }
-function paintPathWithHost(path, paint) {
+function paintPathWithHost(path, paint2) {
   const win = globalThis.window;
   if (typeof win?.paint_path !== "function") return null;
-  return win.paint_path(path, resolvePaintBackground(paint));
+  return win.paint_path(path, resolvePaintBackground(paint2));
 }
 function paintFullBoxFill(gradient2) {
   if (!hasPathSupport()) return null;
@@ -32268,11 +32234,11 @@ function closeMark(moments, x) {
   for (const moment of moments) {
     if (lead !== void 0 && SHAPE_RANK[moment.shape] > SHAPE_RANK[lead.shape]) lead = moment;
   }
-  const shape = lead?.shape ?? "dot";
+  const shape2 = lead?.shape ?? "dot";
   return {
     x,
-    shape,
-    tone: lead?.tone ?? (shape === "diamond" ? "info" : "accent"),
+    shape: shape2,
+    tone: lead?.tone ?? (shape2 === "diamond" ? "info" : "accent"),
     fromMs: moments[0]?.atMs ?? 0,
     toMs: moments[moments.length - 1]?.atMs ?? 0,
     moments
@@ -33148,8 +33114,8 @@ function paintVectorShape(spec, reusePaths = false, idPrefix = "") {
 }
 function renderVectorSurface(options) {
   const surface2 = div6().id(options.id).relative().overflow_hidden().w(options.width).h(options.height);
-  for (const shape of options.shapes) {
-    const painted = paintVectorShape(shape, options.reusePaths, options.shapeIdPrefix);
+  for (const shape2 of options.shapes) {
+    const painted = paintVectorShape(shape2, options.reusePaths, options.shapeIdPrefix);
     if (painted !== null) {
       surface2.child(painted);
     }
@@ -33174,10 +33140,10 @@ function withOpacity(color2, opacity) {
   const alpha2 = Math.round(Math.min(1, Math.max(0, opacity)) * 255);
   return `${color2}${alpha2.toString(16).padStart(2, "0")}`;
 }
-function invokeHostPaintPath(path, paint) {
+function invokeHostPaintPath(path, paint2) {
   const win = globalThis.window;
   if (typeof win?.paint_path !== "function") return null;
-  return win.paint_path(path, paint);
+  return win.paint_path(path, paint2);
 }
 
 // src/lib/simian-herdr-ui/components/lane-chart/drawing.ts
@@ -33266,13 +33232,13 @@ function renderLaneSwatch(id, swatch, tokens4) {
       div7().absolute().left(center2).top(tokens4.space.s0).w(tokens4.stroke.hairline).h(SWATCH_HEIGHT).bg(tokens4.colors.foreground)
     );
   }
-  const { shape } = swatch;
-  const tone = swatch.tone ?? (shape === "diamond" ? "info" : "accent");
-  if (shape !== "diamond") return box.child(renderRoundMark(shape, tone, center2, middle, tokens4));
+  const { shape: shape2 } = swatch;
+  const tone = swatch.tone ?? (shape2 === "diamond" ? "info" : "accent");
+  if (shape2 !== "diamond") return box.child(renderRoundMark(shape2, tone, center2, middle, tokens4));
   const diamond = keptSwatch(
     tone,
     tokens4,
-    () => diamondShapes([{ x: center2, shape, tone }], middle, tokens4)
+    () => diamondShapes([{ x: center2, shape: shape2, tone }], middle, tokens4)
   );
   return box.child(renderPaths(`${id}-diamond`, diamond, size2));
 }
@@ -33308,7 +33274,7 @@ function axisLineShapes(axis, width, height, tokens4) {
       stroke.hairline
     ),
     strokeShape("end", [line(axis.toMs)], colors.accent, stroke.hairline)
-  ].filter((shape) => shape !== null);
+  ].filter((shape2) => shape2 !== null);
 }
 function isSameInput(a, b) {
   return a.moments === b.moments && a.span.fromMs === b.span.fromMs && a.span.toMs === b.span.toMs && a.width === b.width && a.height === b.height && a.highlighted === b.highlighted && a.wholeLane === b.wholeLane && a.tokens === b.tokens;
@@ -33362,7 +33328,7 @@ function diamondShapes(marks, y, tokens4) {
   return MARK_TONES.map((tone) => {
     const outlines = marks.filter((mark) => mark.shape === "diamond" && mark.tone === tone).map((mark) => diamondOutline(mark.x, y));
     return fillShape(`diamonds-${tone}`, outlines, markColor(tone, tokens4));
-  }).filter((shape) => shape !== null);
+  }).filter((shape2) => shape2 !== null);
 }
 function hatchShapes(bands, y, tokens4) {
   const half = STRETCH_HEIGHT.hatched / 2;
@@ -33373,8 +33339,8 @@ function hatchShapes(bands, y, tokens4) {
     [x0, y + half]
   ]);
   const slashes = Background3.pattern_slash(tokens4.colors.muted, HATCH_WIDTH, HATCH_INTERVAL);
-  const shape = fillShape("hatching", outlines, slashes);
-  return shape === null ? [] : [shape];
+  const shape2 = fillShape("hatching", outlines, slashes);
+  return shape2 === null ? [] : [shape2];
 }
 function keptSwatch(key, tokens4, make) {
   let kept2 = swatchShapes.get(tokens4);
@@ -33423,16 +33389,16 @@ function renderBand({ tone, x0, x1 }, y, tokens4) {
 }
 function renderMarks(id, { marks, diamonds }, size2, tokens4) {
   const marksLayer = layer(id);
-  for (const { shape, tone, x } of marks) {
-    if (shape === "diamond") continue;
-    marksLayer.child(renderRoundMark(shape, tone, Math.round(x), MARK_ROW_Y, tokens4));
+  for (const { shape: shape2, tone, x } of marks) {
+    if (shape2 === "diamond") continue;
+    marksLayer.child(renderRoundMark(shape2, tone, Math.round(x), MARK_ROW_Y, tokens4));
   }
   return diamonds.length === 0 ? marksLayer : marksLayer.child(renderPaths(`${id}-paths`, diamonds, size2));
 }
-function renderRoundMark(shape, tone, x, y, tokens4) {
+function renderRoundMark(shape2, tone, x, y, tokens4) {
   const color2 = markColor(tone, tokens4);
   const box = div7().absolute().left(x - MARK_RADIUS).top(y - MARK_RADIUS).size(MARK_SIZE).rounded(MARK_RADIUS);
-  return shape === "dot" ? box.bg(color2) : box.border(tokens4.stroke.medium).border_color(color2);
+  return shape2 === "dot" ? box.bg(color2) : box.border(tokens4.stroke.medium).border_color(color2);
 }
 function fillShape(id, outlines, fill) {
   const [points, ...moreLines] = outlines;
@@ -34404,6 +34370,10 @@ var CONTROL = {
   iconButtonSize: 28,
   /** 29 px: compact preview list row height. */
   rowCompactH: 29,
+  /** 30 px: the line under the picture of the small map. */
+  smallMapBarH: 30,
+  /** 30 px: the line that says what the keyboard is on. */
+  focusHintH: 30,
   /** 30 px: text-only action button height. */
   actionButtonH: 30,
   /** 32 px: icon-and-label action button and card footer row height. */
@@ -34559,6 +34529,9 @@ function uiTokens() {
     focusSep: "#060913"
   };
   return cachedTokens;
+}
+function callColor(t, call) {
+  return call === "needs" ? t.attentionBeacon : t.cardFlag;
 }
 function toneColor(t, tone) {
   switch (tone) {
@@ -38831,20 +38804,20 @@ var AgentTurning = class {
   }
   // Only the last picture actually shown is pinned, never a queue or a timer.
   still(id, drawn) {
-    const frame3 = this.bodies.get(id);
-    return frame3 && fits(frame3, drawn) ? frame3.path : void 0;
+    const frame4 = this.bodies.get(id);
+    return frame4 && fits(frame4, drawn) ? frame4.path : void 0;
   }
   /**
    * One picture for as long as the planet turns elsewhere, and the last one when it stops. It is a
    * turning picture, too: the drawn planet has other continents.
    */
   quiet(id, drawn, working) {
-    const frame3 = this.bodies.get(id);
-    if (!frame3) return void 0;
+    const frame4 = this.bodies.get(id);
+    if (!frame4) return void 0;
     const isTurning = working && this.enabled;
-    if (!(isTurning && frame3.quiet && fits(frame3.quiet, drawn)))
-      frame3.quiet = { path: frame3.path, size: frame3.size };
-    return fits(frame3.quiet, drawn) ? frame3.quiet.path : void 0;
+    if (!(isTurning && frame4.quiet && fits(frame4.quiet, drawn)))
+      frame4.quiet = { path: frame4.path, size: frame4.size };
+    return fits(frame4.quiet, drawn) ? frame4.quiet.path : void 0;
   }
   prune(keep) {
     for (const id of this.bodies.keys()) if (!keep(id)) this.bodies.delete(id);
@@ -39030,7 +39003,7 @@ var AgentTurning = class {
       });
     }
     const retained = new Set(
-      [...this.bodies.values()].flatMap((frame3) => [frame3.path, frame3.quiet?.path])
+      [...this.bodies.values()].flatMap((frame4) => [frame4.path, frame4.quiet?.path])
     );
     for (const path of this.retired)
       if (!retained.has(path)) {
@@ -39398,24 +39371,26 @@ var RAIL_NARROW_W = 196;
 var TOP_BAR_H = CONTROL.topBarH;
 var BOTTOM_BAR_H = CONTROL.bottomBarH;
 var NARROW_BREAKPOINT_W = 960;
-var PAGE_MIN_W = 320;
 var CANVAS_MIN_W = 240;
-var MAP_FULL_RAIL_MIN_W = 900;
+var FULL_RAIL_MIN_W = 900;
 var HEADER_ROOMS = [
   ["wide", 1200],
   ["middle", 700],
   ["short", 560]
 ];
-function computeCanvasBudget(viewportWidth, viewportHeight, inspectorOpen, panelInspectorWidth, universe = false) {
+var PICTURE_MAX_H = 104;
+var PICTURE_MIN_H = 56;
+var PICTURE_SHARE = 0.115;
+function computeCanvasBudget(viewportWidth, viewportHeight, inspectorOpen, panelInspectorWidth) {
   const narrowWindow = viewportWidth < NARROW_BREAKPOINT_W;
   const headerRoom = HEADER_ROOMS.find(([, least]) => viewportWidth >= least)?.[0] ?? "tight";
-  const fullRailMinW = universe ? MAP_FULL_RAIL_MIN_W : RAIL_NARROW_W + PAGE_MIN_W;
-  const railWidth = viewportWidth < fullRailMinW ? MAP_RAIL_W : narrowWindow ? RAIL_NARROW_W : RAIL_W;
+  const railWidth = viewportWidth < FULL_RAIL_MIN_W ? MAP_RAIL_W : narrowWindow ? RAIL_NARROW_W : RAIL_W;
   const inspectorWidth = inspectorOpen && !narrowWindow ? panelInspectorWidth : 0;
   const canvasWidth = Math.max(CANVAS_MIN_W, viewportWidth - railWidth - inspectorWidth);
   const canvasHeight = Math.max(240, viewportHeight - TOP_BAR_H - BOTTOM_BAR_H);
   return {
     windowWidth: viewportWidth,
+    windowHeight: viewportHeight,
     narrowWindow,
     headerRoom,
     railWidth,
@@ -39424,25 +39399,44 @@ function computeCanvasBudget(viewportWidth, viewportHeight, inspectorOpen, panel
     canvasHeight
   };
 }
+function railPad(railWidth) {
+  return railWidth === MAP_RAIL_W ? SPACE.s4 : railWidth === RAIL_NARROW_W ? SPACE.s10 : SPACE.s12;
+}
+function smallMapRoom({
+  railWidth,
+  windowHeight
+}) {
+  const isFolded = railWidth === MAP_RAIL_W;
+  const pad = railPad(railWidth);
+  const width = railWidth - 2 * pad - 2 * RULE.hairline;
+  const height = isFolded ? width : miniPictureHeight(windowHeight);
+  return {
+    isFolded,
+    size: { width, height },
+    /** From the lower edge of the page to its upper end. */
+    reach: height + (isFolded ? 0 : CONTROL.smallMapBarH) + 2 * RULE.hairline + pad
+  };
+}
 function workspaceLayout(zones) {
-  const { t, narrowWindow, inspectorWidth, inspectorZone } = zones;
+  const { t, narrowWindow, inspectorZone, focusHintZone } = zones;
+  const workspace = h_flex2().w_full().flex_1().min_h(SPACE.s0).items_stretch().relative();
+  const canvas = v_flex2().flex_1().min_w(SPACE.s0).h_full();
+  const isOverPage = narrowWindow && inspectorZone !== null;
+  if (focusHintZone)
+    canvas.child(v_flex2().w_full().flex_1().min_h(SPACE.s0).child(zones.canvasZone)).child(isOverPage ? div9().h(CONTROL.focusHintH).flex_none() : focusHintZone);
+  else canvas.child(zones.canvasZone);
+  if (zones.widthUnderRail) workspace.child(canvas.ml(zones.widthUnderRail)).child(zones.railZone);
+  else workspace.child(zones.railZone).child(canvas);
+  const { besideRailZone } = zones;
   const outerStack = v_flex2().relative().size_full().child(zones.topBarZone).child(
-    h_flex2().w_full().flex_1().min_h(SPACE.s0).items_stretch().relative().child(zones.railZone).child(v_flex2().flex_1().min_w(SPACE.s0).h_full().child(zones.canvasZone)).when(
+    workspace.when(
       inspectorZone !== null,
-      (el) => inspectorZone ? el.child(
-        narrowWindow ? div9().id("narrow-inspector-overlay").absolute().top(SPACE.s0).bottom(SPACE.s0).right(SPACE.s0).w(inspectorWidth).max_w_full().bg(t.panelDenseBg).on_mouse_down("left", (e, cx) => {
-          zones.onInspectorMouseDown?.(e, cx);
-          cx.stop_propagation();
-        }).on_mouse_down("right", stopEvent).on_mouse_down("middle", stopEvent).on_mouse_up("left", stopEvent).on_mouse_up("right", stopEvent).on_mouse_up("middle", stopEvent).on_click(stopEvent).on_scroll_wheel(stopEvent).child(inspectorZone) : inspectorZone
-      ) : el
-    )
+      (el) => inspectorZone ? narrowWindow ? el.children(columnOver(zones, inspectorZone)) : el.child(inspectorZone) : el
+    ).when(!!besideRailZone, (el) => besideRailZone ? el.child(besideRailZone) : el)
   ).when(
     zones.actionNoticeZone !== null,
     (el) => zones.actionNoticeZone ? el.child(zones.actionNoticeZone) : el
   );
-  if (zones.focusHintZone) {
-    outerStack.child(zones.focusHintZone);
-  }
   outerStack.child(zones.bottomBarZone);
   const root = div9().relative().size_full().overflow_hidden().bg(t.canvasBg).text_color(t.text).font_family(READOUT_FONT).border(RULE.hairline).border_color(t.borderStrong).child(zones.skyZone).child(div9().absolute().inset_0().bg(t.skyVignette)).child(outerStack);
   if (zones.hudOverlayZone) {
@@ -39453,6 +39447,20 @@ function workspaceLayout(zones) {
   }
   return root;
 }
+function columnOver(zones, inspectorZone) {
+  const { t, focusHintZone } = zones;
+  const column = div9().id("narrow-inspector-overlay").absolute().top(SPACE.s0).bottom(SPACE.s0).right(SPACE.s0).w(zones.inspectorWidth).max_w_full().bg(t.panelDenseBg).on_mouse_down("left", (e, cx) => {
+    zones.onInspectorMouseDown?.(e, cx);
+    cx.stop_propagation();
+  }).on_mouse_down("right", stopEvent).on_mouse_down("middle", stopEvent).on_mouse_up("left", stopEvent).on_mouse_up("right", stopEvent).on_mouse_up("middle", stopEvent).on_click(stopEvent).on_scroll_wheel(stopEvent).child(inspectorZone);
+  if (!focusHintZone) return [column];
+  const line = div9().absolute().left(zones.focusHintLeft ?? SPACE.s0).right(SPACE.s0).bottom(SPACE.s0).child(focusHintZone);
+  const end = div9().absolute().left(SPACE.s0).right(SPACE.s0).bottom(SPACE.s0).h(CONTROL.focusHintH).bg(t.panelDenseBg);
+  return [column.pb(CONTROL.focusHintH).child(end), line];
+}
+function miniPictureHeight(windowHeight) {
+  return Math.max(PICTURE_MIN_H, Math.min(PICTURE_MAX_H, Math.round(windowHeight * PICTURE_SHARE)));
+}
 
 // src/mods/simian-space/runtime/canvas-frame.ts
 function buildFrameContext(params) {
@@ -39462,8 +39470,7 @@ function buildFrameContext(params) {
     viewportWidth,
     viewportHeight,
     nav.selection.kind !== "none",
-    INSPECTOR_W,
-    cam.tab === "universe" || cam.tab === "tree" && nav.selection.kind !== "none"
+    INSPECTOR_W
   );
   const place3 = onMap ? "map" : cam.scale;
   const modePresentation = shellModePresentation(snapshot.mode, place3);
@@ -40172,10 +40179,10 @@ function dismissOnPressOutside(trigger, surface2, dismiss) {
       return;
     }
     first = null;
-    if (dismiss()) cx.notify();
+    if (dismiss(cx)) cx.notify();
   };
-  trigger.on_mouse_down_out(hear(trigger));
-  surface2.on_mouse_down_out(hear(surface2));
+  trigger.on_mouse_down_out(hear("trigger"));
+  surface2.on_mouse_down_out(hear("surface"));
 }
 function isSamePress(a, b) {
   return a.button === b.button && a.position.x === b.position.x && a.position.y === b.position.y;
@@ -42348,7 +42355,7 @@ function agentUsage(t, body, scale, room = CARD_ROOM_W) {
   const copy = usageText(body, charsPerLine(room, TEXT_SIZE.caption));
   const ink = share !== null && share >= 0.8 ? t.contextFull : t.text;
   const line = (text3, color2) => div23().text_size(TEXT_SIZE.caption).text_color(color2).truncate().child(text3);
-  const bar = (fraction, color2) => {
+  const bar2 = (fraction, color2) => {
     const place3 = div23().w(152).h(SPACE.s3);
     if (fraction === null) return place3;
     return place3.bg(t.borderStrong).child(
@@ -42359,9 +42366,9 @@ function agentUsage(t, body, scale, room = CARD_ROOM_W) {
   const block = v_flex10().min_w(SPACE.s0).gap(SPACE.s2).tooltip(`${copy.tip}
 ${comparison}`);
   block.child(line(copy.context, ink));
-  block.child(bar(share, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
+  block.child(bar2(share, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
   block.child(line(copy.line, t.text));
-  block.child(bar(total === null ? null : scale?.peak ? total / scale.peak : 0, t.discrepancy));
+  block.child(bar2(total === null ? null : scale?.peak ? total / scale.peak : 0, t.discrepancy));
   return block;
 }
 
@@ -42376,18 +42383,18 @@ function providerMark(body, identity2 = agentIdentity(body)) {
   return image(identity2.providerIcon).size(SPACE.s24).flex_none().accessibility_label(identity2.providerLabel);
 }
 function portrait(t, body, moons, path, reducedMotion) {
-  const frame3 = 46;
+  const frame4 = 46;
   const diameter = Math.round(30 * modelScale(body));
-  const cluster = h_flex11().relative().items_center().justify_center().size(frame3).flex_none();
+  const cluster = h_flex11().relative().items_center().justify_center().size(frame4).flex_none();
   if (moons.length)
     cluster.child(
-      svg6(ART.orbit).size(frame3).absolute().left(SPACE.s0).top(SPACE.s0).text_color(t.cyanMuted)
+      svg6(ART.orbit).size(frame4).absolute().left(SPACE.s0).top(SPACE.s0).text_color(t.cyanMuted)
     );
   cluster.child(path ? image(path).size(diameter) : image(agentIdentity(body).icon).size(diameter));
   for (const [i, moon] of moons.slice(0, 4).entries()) {
     const period = moonPeriod(moon, reducedMotion);
     cluster.child(
-      svg6(`mods/simian-space/satellite-${i}.svg`).id(`agent-thumb-moon-${moon.id}`).size(frame3).absolute().left(SPACE.s0).top(SPACE.s0).text_color(moon.status === "unknown" ? t.textMuted : t[moon.status]).when(period !== null, (el) => el.spin(period ?? 0))
+      svg6(`mods/simian-space/satellite-${i}.svg`).id(`agent-thumb-moon-${moon.id}`).size(frame4).absolute().left(SPACE.s0).top(SPACE.s0).text_color(moon.status === "unknown" ? t.textMuted : t[moon.status]).when(period !== null, (el) => el.spin(period ?? 0))
     );
   }
   return cluster;
@@ -44762,11 +44769,11 @@ function drawWorld(worlds, body, diameter, t, zone, animated, selected = false, 
     }
   }
   if (motion)
-    for (const frame3 of motion.pending) {
+    for (const frame4 of motion.pending) {
       disk.child(
-        div37().absolute().top(0).left(0).id(`${zone}-buffer-${body.id}${frame3}`).opacity(1e-3).on_size_change((s) => {
-          if (s.width > 0) motion.loaded(frame3);
-        }).child(image6(frame3))
+        div37().absolute().top(0).left(0).id(`${zone}-buffer-${body.id}${frame4}`).opacity(1e-3).on_size_change((s) => {
+          if (s.width > 0) motion.loaded(frame4);
+        }).child(image6(frame4))
       );
     }
   return disk;
@@ -45267,8 +45274,8 @@ import { div as div42 } from "gpui-kit";
 import { h_flex as h_flex24, v_flex as v_flex22 } from "gpui-base";
 function eventsScreenLayout(zones) {
   const { t, switchHeight, switchZones, viewZone } = zones;
-  const bar = h_flex24().w_full().flex_none().items_center().gap(SPACE.s3).px(SPACE.s6).h(switchHeight).bg(t.scrimSoft).children(switchZones);
-  return v_flex22().size_full().min_h(SPACE.s0).child(bar).child(viewZone);
+  const bar2 = h_flex24().w_full().flex_none().items_center().gap(SPACE.s3).px(SPACE.s6).h(switchHeight).bg(t.scrimSoft).children(switchZones);
+  return v_flex22().size_full().min_h(SPACE.s0).child(bar2).child(viewZone);
 }
 function eventsTabLayout(props2) {
   const { t, compact, headerZone, noteZone, filterZone, listZone, listFills } = props2;
@@ -45847,8 +45854,8 @@ function stepSorted(sorted, current2, delta) {
   if (current2 === null) {
     return step >= 0 ? sorted[0] ?? null : sorted[sorted.length - 1] ?? null;
   }
-  const nearest = findNearestSorted(sorted, current2);
-  const index = nearest === null ? 0 : sorted.indexOf(nearest);
+  const nearest2 = findNearestSorted(sorted, current2);
+  const index = nearest2 === null ? 0 : sorted.indexOf(nearest2);
   const next = clamp(index + step, 0, sorted.length - 1);
   return sorted[next] ?? null;
 }
@@ -46301,18 +46308,18 @@ function gapShapes(id, bands, top, bottom, tokens4) {
     )
   ];
 }
-function renderChartRoot(frame3, children, styleOverride) {
-  const part2 = frame3.instance.part("root");
-  return renderPart({ ...frame3, part: part2, container: "column", styleOverride, children }) ?? div43().id(frame3.id);
+function renderChartRoot(frame4, children, styleOverride) {
+  const part2 = frame4.instance.part("root");
+  return renderPart({ ...frame4, part: part2, container: "column", styleOverride, children }) ?? div43().id(frame4.id);
 }
-function renderChartEmpty(frame3, label3, styleOverride) {
-  const part2 = frame3.instance.part("empty");
-  return renderPart({ ...frame3, part: part2, container: "column", styleOverride, children: [label3] });
+function renderChartEmpty(frame4, label3, styleOverride) {
+  const part2 = frame4.instance.part("empty");
+  return renderPart({ ...frame4, part: part2, container: "column", styleOverride, children: [label3] });
 }
-function renderChartPlot(frame3, surface2, focused, size2) {
-  const part2 = frame3.instance.part("plotFrame");
+function renderChartPlot(frame4, surface2, focused, size2) {
+  const part2 = frame4.instance.part("plotFrame");
   return renderPart({
-    ...frame3,
+    ...frame4,
     part: part2,
     container: "div",
     focused,
@@ -46320,9 +46327,9 @@ function renderChartPlot(frame3, surface2, focused, size2) {
     children: [surface2]
   });
 }
-function renderChartReading(frame3, tooltip3) {
-  const part2 = frame3.instance.part("tooltipSlot");
-  return renderPart({ ...frame3, part: part2, container: "column", children: [tooltip3] });
+function renderChartReading(frame4, tooltip3) {
+  const part2 = frame4.instance.part("tooltipSlot");
+  return renderPart({ ...frame4, part: part2, container: "column", children: [tooltip3] });
 }
 function renderChartHeader(id, title2, subtitle, tokens4) {
   if (!(title2 || subtitle)) return null;
@@ -46786,9 +46793,9 @@ var barChartPrimitive = definePrimitive({
           orientation: s.orientation
         });
         const anchors = geom.categoryAnchors.map((a) => ({ index: a.index, x: a.center }));
-        const nearest = findNearestCategoryIndex(anchors, localCoord);
-        if (nearest < 0) return false;
-        return datum.point(nearest, reason);
+        const nearest2 = findNearestCategoryIndex(anchors, localCoord);
+        if (nearest2 < 0) return false;
+        return datum.point(nearest2, reason);
       },
       reset: datum.reset
     };
@@ -46885,10 +46892,10 @@ function renderBarChart(context, options) {
   const instance = mountPrimitive(barChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens4 = env.tokens;
-  const frame3 = { id: options.id, instance, context, density };
+  const frame4 = { id: options.id, instance, context, density };
   const headerNode = renderChartHeader(options.id, options.title, options.subtitle, tokens4);
   if (!state.hasData) {
-    return renderChartRoot(frame3, [headerNode, renderChartEmpty(frame3, state.emptyLabel)]);
+    return renderChartRoot(frame4, [headerNode, renderChartEmpty(frame4, state.emptyLabel)]);
   }
   const plotBox = chartPlotBox(state.width, state.height, PLOT_MARGINS[state.orientation]);
   const geom = computeBarChartGeometry(options.categories, options.series, plotBox, {
@@ -46974,12 +46981,12 @@ function renderBarChart(context, options) {
       }
     );
   }
-  const plotFrameNode = renderChartPlot(frame3, surfaceNode, focused, {
+  const plotFrameNode = renderChartPlot(frame4, surfaceNode, focused, {
     width: state.width,
     height: state.height
   });
   const legendNode = state.showLegend ? renderSeriesLegend({
-    ...frame3,
+    ...frame4,
     instance,
     series: seriesMeta,
     swatch: LEGEND_SWATCH,
@@ -46987,7 +46994,7 @@ function renderBarChart(context, options) {
   }) : null;
   const tooltipSubtitle = state.mode === "stacked" && activeIndex !== null ? buildStackedTooltipSubtitle(options.series, activeIndex, options.unit, format) : void 0;
   const tooltipNode = state.showTooltip && activeIndex !== null ? renderChartReading(
-    frame3,
+    frame4,
     renderChartTooltip(context, {
       id: `${options.id}-tooltip`,
       density,
@@ -47001,7 +47008,7 @@ function renderBarChart(context, options) {
       )
     })
   ) : null;
-  return renderChartRoot(frame3, [headerNode, legendNode, plotFrameNode, tooltipNode]);
+  return renderChartRoot(frame4, [headerNode, legendNode, plotFrameNode, tooltipNode]);
 }
 function buildBarChartSlice(options) {
   const width = chartDimension(options.width, DEFAULT_CHART_WIDTH, MIN_CHART_WIDTH);
@@ -47043,7 +47050,7 @@ function buildBarShapes(id, series, bars, activeCategoryIndex, tokens4) {
   return [false, true].flatMap(
     (active) => series.flatMap((item) => {
       const [points, ...moreLines] = drawn.filter(
-        (bar) => bar.seriesId === item.id && bar.categoryIndex === activeCategoryIndex === active
+        (bar2) => bar2.seriesId === item.id && bar2.categoryIndex === activeCategoryIndex === active
       ).map(outlineOfBar);
       if (points === void 0) return [];
       return [
@@ -47061,25 +47068,25 @@ function buildBarShapes(id, series, bars, activeCategoryIndex, tokens4) {
     })
   );
 }
-function outlineOfBar(bar) {
-  const right = bar.x + bar.width;
-  const bottom = bar.y + bar.height;
-  if (bar.diamond) {
-    const x = bar.x + bar.width / 2;
-    const y = bar.y + bar.height / 2;
-    const r = Math.min(2, bar.width / 2);
+function outlineOfBar(bar2) {
+  const right = bar2.x + bar2.width;
+  const bottom = bar2.y + bar2.height;
+  if (bar2.diamond) {
+    const x = bar2.x + bar2.width / 2;
+    const y = bar2.y + bar2.height / 2;
+    const r = Math.min(2, bar2.width / 2);
     return [
-      [x, bar.y],
+      [x, bar2.y],
       [x + r, y],
       [x, bottom],
       [x - r, y]
     ];
   }
   return [
-    [bar.x, bar.y],
-    [right, bar.y],
+    [bar2.x, bar2.y],
+    [right, bar2.y],
     [right, bottom],
-    [bar.x, bottom]
+    [bar2.x, bottom]
   ];
 }
 function renderAxisLabels(options) {
@@ -47125,16 +47132,16 @@ function renderValueLabels(options) {
 }
 function valuesAtBars({ geom, mode, orientation }) {
   const vertical = orientation === "vertical";
-  const valueAt3 = (bar) => ({
-    id: `${bar.seriesId}-${bar.categoryIndex}`,
-    value: bar.value,
-    categoryIndex: bar.categoryIndex,
-    middle: vertical ? bar.x + bar.width / 2 : bar.y + bar.height / 2,
-    end: vertical ? bar.y : bar.x + bar.width
+  const valueAt3 = (bar2) => ({
+    id: `${bar2.seriesId}-${bar2.categoryIndex}`,
+    value: bar2.value,
+    categoryIndex: bar2.categoryIndex,
+    middle: vertical ? bar2.x + bar2.width / 2 : bar2.y + bar2.height / 2,
+    end: vertical ? bar2.y : bar2.x + bar2.width
   });
   if (mode === "grouped") return geom.bars.filter(hasBody).map(valueAt3);
   return geom.categoryAnchors.flatMap(({ index, center: center2 }) => {
-    const stack = geom.bars.filter((bar) => bar.categoryIndex === index).map(valueAt3);
+    const stack = geom.bars.filter((bar2) => bar2.categoryIndex === index).map(valueAt3);
     if (stack.length === 0) return [];
     const ends = stack.map(({ end }) => end);
     return [
@@ -49590,8 +49597,8 @@ function moonLine(t, parent, moons, height, zone, selected, picture, choose, zoo
 }
 
 // src/mods/simian-space/bodies/close-orbit.ts
-function closeOrbit(t, body, moons, frame3, worlds, select2, zone, zoom, selected = null) {
-  const width = frame3 - 28;
+function closeOrbit(t, body, moons, frame4, worlds, select2, zone, zoom, selected = null) {
+  const width = frame4 - 28;
   const center2 = width / 2;
   const { diameter, rings } = worlds.rings.layout(body, moons, width);
   const display = div58().relative().flex_none().size(width);
@@ -49629,9 +49636,9 @@ function closeOrbit(t, body, moons, frame3, worlds, select2, zone, zoom, selecte
       ).child(worlds.planet(moon, size2))
     );
   }
-  const row = h_flex41().h(frame3).w(frame3).items_center().flex_none().child(display);
+  const row = h_flex41().h(frame4).w(frame4).items_center().flex_none().child(display);
   if (moons.length)
-    row.child(moonLine(t, body, moons, frame3, zone, selected, worlds.still, select2, zoom));
+    row.child(moonLine(t, body, moons, frame4, zone, selected, worlds.still, select2, zoom));
   return row;
 }
 
@@ -51679,34 +51686,34 @@ function textInput(t, options) {
     }
     return applyKeyboardFocusMark(plain, t, options.focused === true, "text_input");
   }
-  const frame3 = h_flex49().w_full().min_w(SPACE.s0).items_center();
+  const frame4 = h_flex49().w_full().min_w(SPACE.s0).items_center();
   if (options.id !== void 0) {
-    frame3.id(options.id);
+    frame4.id(options.id);
   }
-  sizeSpec.applyBoxFrame(frame3);
-  frame3.bg(bgColor).border(RULE.hairline).border_color(borderColor).text_color(textColor);
+  sizeSpec.applyBoxFrame(frame4);
+  frame4.bg(bgColor).border(RULE.hairline).border_color(borderColor).text_color(textColor);
   if (options.tooltip !== void 0 && options.tooltip.trim().length > 0) {
-    frame3.tooltip(options.tooltip);
+    frame4.tooltip(options.tooltip);
   }
   if (disabled) {
-    frame3.opacity(OPACITY.disabledText);
+    frame4.opacity(OPACITY.disabledText);
   } else {
-    frame3.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+    frame4.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
   }
   if (options.leadingZone !== void 0 && options.leadingZone !== null) {
-    frame3.child(options.leadingZone);
+    frame4.child(options.leadingZone);
   }
   if (disabled) {
-    frame3.child(
+    frame4.child(
       div69().flex_1().min_w(SPACE.s0).truncate().text_color(t.textDim).child(options.state.value())
     );
   } else {
-    frame3.child(Input.new(options.state).flex_1().min_w(SPACE.s0));
+    frame4.child(Input.new(options.state).flex_1().min_w(SPACE.s0));
   }
   if (options.trailingZone !== void 0 && options.trailingZone !== null) {
-    frame3.child(options.trailingZone);
+    frame4.child(options.trailingZone);
   }
-  return applyKeyboardFocusMark(frame3, t, options.focused === true, "text_input");
+  return applyKeyboardFocusMark(frame4, t, options.focused === true, "text_input");
 }
 function resolveInputTone(options) {
   if (options.invalid === true) return "invalid";
@@ -52991,13 +52998,13 @@ function renderSettingsGuideSection(p) {
   ).child(action("records", `Read session records · ${p.enabled ? "On" : "Off"}`, p.enabled)).child(action("sky", `Choose a sky · ${sky.charAt(0).toUpperCase() + sky.slice(1)}`, !!p.sky));
   const header = v_flex53().w_full().max_w(1080).gap(SPACE.s12).child(displayTitle("Guide", 16, t.text).id("settings-guide-title")).child(section("Start here")).child(setup).child(section("What do you want to know?"));
   const rows3 = [header];
-  const frame3 = () => v_flex53().min_w(0).p(SPACE.s12).gap(SPACE.s8).bg(t.panelBg).border(RULE.hairline).border_color(t.borderStrong).rounded(SPACE.s8);
+  const frame4 = () => v_flex53().min_w(0).p(SPACE.s12).gap(SPACE.s8).bg(t.panelBg).border(RULE.hairline).border_color(t.borderStrong).rounded(SPACE.s8);
   const art = () => v_flex53().w(108).flex_none().items_center().justify_center().gap(SPACE.s6);
   const icon = (path) => svg29(path).size(28).text_color(t.cyan);
   const caption = (value) => div82().text_size(TEXT_SIZE.caption).text_color(t.textMuted).max_w(106).truncate().child(value);
   const copy = (value) => div82().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).whitespace_normal().child(value);
   const card3 = (key, visual, description, label3) => {
-    const panel3 = frame3().id(`guide-card-${key}`);
+    const panel3 = frame4().id(`guide-card-${key}`);
     const row = h_flex57().gap(SPACE.s12).items_center().w_full();
     const words = v_flex53().flex_1().min_w(0).gap(SPACE.s8).items_start().child(
       div82().text_size(TEXT_SIZE.lead).font_semibold().text_color(t.text).whitespace_normal().child(guideLinks[key])
@@ -53112,10 +53119,10 @@ function renderSettingsGuideSection(p) {
     )
   );
   footer.child(
-    frame3().child(h_flex57().w_full().gap(SPACE.s16).items_center().child(portrait2).child(legend))
+    frame4().child(h_flex57().w_full().gap(SPACE.s16).items_center().child(portrait2).child(legend))
   );
   footer.child(section("Mouse and keys")).child(
-    frame3().child(
+    frame4().child(
       copy(
         "Drag to pan. Scroll to zoom, click to inspect, or double-click to go closer. With a sun chosen, press Enter to open its solar system."
       )
@@ -53126,7 +53133,7 @@ function renderSettingsGuideSection(p) {
     )
   );
   footer.child(section("A solar system")).child(
-    frame3().child(
+    frame4().child(
       copy(
         "Open a system to compare its planets over 24 hours: Working, Turns, Waiting, Context, and Tokens. Each line has the color and mark beside its planet’s name. Press a line to select the planet."
       )
@@ -54145,38 +54152,38 @@ function orbitalRing(t, props2) {
   } else {
     trackElement = div89().absolute().top(trackOffset).left(trackOffset).size(props2.trackDiameter).rounded(props2.trackDiameter / 2).border(RULE.hairline).border_color(trackColor);
   }
-  let frame3;
+  let frame4;
   if (props2.frameZone !== void 0) {
-    frame3 = props2.frameZone;
+    frame4 = props2.frameZone;
   } else {
-    frame3 = div89().relative().size(props2.frameSize).flex_none();
+    frame4 = div89().relative().size(props2.frameSize).flex_none();
     if (props2.centerZone !== void 0) {
-      frame3.child(props2.centerZone);
+      frame4.child(props2.centerZone);
     }
   }
   if (props2.selectionRimDiameter !== void 0) {
     const rim = props2.selectionRimDiameter;
     const rimOffset = (props2.frameSize - rim) / 2;
-    frame3.child(
+    frame4.child(
       div89().absolute().left(rimOffset).top(rimOffset).size(rim).rounded(rim / 2).border(RULE.strong).border_color(selected ? t.cyan : t.transparent)
     );
   }
-  frame3.child(trackElement);
+  frame4.child(trackElement);
   if (props2.badgeZone !== void 0) {
-    frame3.child(props2.badgeZone);
+    frame4.child(props2.badgeZone);
   }
   for (const slot of visibleSlots) {
     const placedMoon = slot.left !== void 0 && slot.top !== void 0 ? slot.moonZone.absolute().left(slot.left).top(slot.top) : slot.moonZone;
-    frame3.child(placedMoon);
+    frame4.child(placedMoon);
   }
   if (props2.overflowZone !== void 0) {
-    frame3.child(props2.overflowZone.absolute().bottom(SPACE.s0).right(SPACE.s0));
+    frame4.child(props2.overflowZone.absolute().bottom(SPACE.s0).right(SPACE.s0));
   } else if (props2.overflow !== void 0) {
-    frame3.child(renderOverflowPill(t, props2.overflow));
+    frame4.child(renderOverflowPill(t, props2.overflow));
   } else if (hiddenCount > 0) {
-    frame3.child(renderOverflowPill(t, { label: `+${hiddenCount}`, tone: "muted" }));
+    frame4.child(renderOverflowPill(t, { label: `+${hiddenCount}`, tone: "muted" }));
   }
-  return frame3;
+  return frame4;
 }
 function renderOverflowPill(t, props2) {
   const tone = props2.tone ?? "muted";
@@ -54498,7 +54505,7 @@ function pictureEnd({ side, pad, picture, firstHeight }) {
   return side === "beside" ? (firstHeight + picture) / 2 : pad + picture;
 }
 function planetLayout(input) {
-  const { width, height, mapHeight } = input;
+  const { width, height } = input;
   const pad = width < NARROW_W ? PAD_NARROW : PAD_WIDE;
   const inner = Math.max(1, width - pad * 2);
   const first = Math.max(1, height - PEEK_H);
@@ -54509,15 +54516,13 @@ function planetLayout(input) {
   const below = Math.min(inner, first - belowHeight - FACT_GAP - pad * 2);
   if (beside >= below && beside >= PICTURE_MIN) {
     const oneColumn = ABOUT_H + NUMBERS_H + MOONS_MIN_H + FACT_GAP * 2;
-    const factsRoom = Math.max(oneColumn, first - pad * 2);
-    const showsMap = factsRoom - mapHeight - FACT_GAP >= oneColumn;
-    const factsHeight = showsMap ? factsRoom - mapHeight - FACT_GAP : factsRoom;
+    const factsHeight = Math.max(oneColumn, first - pad * 2);
     return {
       side: "beside",
       columns: 1,
       pad,
       gap: COLUMN_GAP,
-      firstHeight: factsRoom + pad * 2,
+      firstHeight: factsHeight + pad * 2,
       picture: Math.floor(beside),
       factsWidth,
       columnWidth: factsWidth,
@@ -54525,7 +54530,6 @@ function planetLayout(input) {
       messageHeight: FACT_H.message,
       stateAlone: true,
       moonsHeight: factsHeight - ABOUT_H - NUMBERS_H - FACT_GAP * 2,
-      showsMap,
       sectionWidth: inner
     };
   }
@@ -54543,7 +54547,6 @@ function planetLayout(input) {
     messageHeight: columns === 2 ? FACT_H.message : SHORT_MESSAGE_H,
     stateAlone: columns === 2,
     moonsHeight: columns === 2 ? belowHeight - NUMBERS_H - FACT_GAP : MOONS_MIN_H,
-    showsMap: false,
     sectionWidth: inner
   };
 }
@@ -54643,7 +54646,7 @@ function renderPlanetFacts(props2) {
   return layout.columns === 2 ? box.child(column(about)).child(column([...numbers2, moons])) : box.child(column([...about, ...numbers2, moons]));
 }
 function renderPlace(props2) {
-  const { t, planet: planet2, index, places: places2, onZoom } = props2;
+  const { t, planet: planet2, index, onZoom } = props2;
   const system = index.systemById.get(planet2.systemId) ?? null;
   const parent = planet2.parentId === null ? void 0 : index.bodyById.get(planet2.parentId);
   const peers = peersOf(index, planet2.id);
@@ -54673,19 +54676,6 @@ function renderPlace(props2) {
   row.child(
     div93().id("planet-place").flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.body).text_color(t.textMuted).tooltip(formatLocation(planet2, system)).child(words.join(" · "))
   );
-  if (places2 !== void 0) {
-    row.child(
-      button2(t, {
-        id: "planet-places",
-        icon: ICONS.universe,
-        label: "Places",
-        tooltip: "Show the small map and its places",
-        size: "sm",
-        disabled: places2.open,
-        onClick: places2.show
-      }).flex_none()
-    );
-  }
   return row;
 }
 function renderName({ t, planet: planet2 }) {
@@ -54946,7 +54936,7 @@ function renderRangeStrip(context, options) {
   const { instance: explicitInstance, tooltip: tooltip3, ...primitiveOptions } = options;
   const instance = mountPrimitive(rangeStripPrimitive, primitiveOptions, env, explicitInstance);
   const { width, height, held } = instance.getState();
-  const frame3 = instance.api.getFrame();
+  const frame4 = instance.api.getFrame();
   const shared2 = { instance, context, reducedMotion: held !== null || env.reducedMotion };
   const strip = renderPart({
     ...shared2,
@@ -54970,8 +54960,8 @@ function renderRangeStrip(context, options) {
         part: instance.part("frame"),
         styleOverride: {
           position: "absolute",
-          inset: { left: Math.round(frame3.left), top: env.tokens.space.s0 },
-          width: Math.round(frame3.width),
+          inset: { left: Math.round(frame4.left), top: env.tokens.space.s0 },
+          width: Math.round(frame4.width),
           height
         }
       })
@@ -55570,9 +55560,9 @@ function placeFlags(events, lines, { plot, stops }, yDomain, domain, width, mark
   ).map((event) => {
     const x = xScale(event.x);
     const y = yScale(event.y);
-    const shape = placeFlag(x, y, { left: plot.x, right: width }, taken);
-    taken.push(...flagBoxes(shape));
-    return { event, ...shape, stop: findNearestSorted(stops, event.x) };
+    const shape2 = placeFlag(x, y, { left: plot.x, right: width }, taken);
+    taken.push(...flagBoxes(shape2));
+    return { event, ...shape2, stop: findNearestSorted(stops, event.x) };
   });
 }
 function placeFlag(x, y, room, taken) {
@@ -55583,7 +55573,7 @@ function placeFlag(x, y, room, taken) {
     (pole) => directions.map((direction) => ({ x, y, tip: Math.max(EDGE, y - pole), direction }))
   );
   const isFree = (box) => box === void 0 || !taken.some((other) => boxesTouch(box, other));
-  return shapes.find((shape) => flagBoxes(shape).slice(0, 2).every(isFree)) ?? shapes.find((shape) => isFree(flagBoxes(shape)[0])) ?? {
+  return shapes.find((shape2) => flagBoxes(shape2).slice(0, 2).every(isFree)) ?? shapes.find((shape2) => isFree(flagBoxes(shape2)[0])) ?? {
     x,
     y,
     tip: Math.max(EDGE, y - POLES[0]),
@@ -55642,8 +55632,8 @@ function renderTrendReading(context, options, plot, shapes, x, onRowPress) {
     const perLine = Math.max(1, Math.floor((width - PADDING - BORDERS) / SMALL_CHAR));
     return FOOTER_PADDING + FOOTER_LINE * Math.ceil(text3.length / perLine);
   };
-  const frame3 = BORDERS + TITLE_BAR + LIST_PADDING;
-  const room = plot.height - frame3;
+  const frame4 = BORDERS + TITLE_BAR + LIST_PADDING;
+  const room = plot.height - frame4;
   const eventText = events.join(" · ");
   const roomy = ranked2.length * ROW <= room - footerHeight(eventText);
   const fits2 = roomy || ranked2.length * DENSE_ROW <= room - footerHeight(eventText);
@@ -55659,7 +55649,7 @@ function renderTrendReading(context, options, plot, shapes, x, onRowPress) {
   const placement = placeReadingPanel({
     guideX,
     width,
-    height: frame3 + ranks.length * (roomy ? ROW : DENSE_ROW) + footerHeight(footer),
+    height: frame4 + ranks.length * (roomy ? ROW : DENSE_ROW) + footerHeight(footer),
     boundsWidth: plot.width,
     boundsHeight: plot.height,
     offset: OFFSET,
@@ -56400,10 +56390,10 @@ function renderTrendChart(context, options) {
   const { hasData, width, height, emptyLabel: emptyLabel2, nearLine } = instance.getState();
   const { tokens: tokens4 } = env;
   const shared2 = { instance, context, density };
-  const frame3 = { ...shared2, id: options.id };
+  const frame4 = { ...shared2, id: options.id };
   if (!hasData) {
-    const sentence2 = renderChartEmpty(frame3, emptyLabel2, { minHeight: height });
-    return renderChartRoot(frame3, [sentence2], { width });
+    const sentence2 = renderChartEmpty(frame4, emptyLabel2, { minHeight: height });
+    return renderChartRoot(frame4, [sentence2], { width });
   }
   const plot = instance.api.getPlot();
   const shapes = instance.api.getShapes(tokens4);
@@ -56433,7 +56423,7 @@ function renderTrendChart(context, options) {
     children: [surface2]
   });
   const legend = plot.legend ? renderLegend2(shared2, options, plot, shapes) : null;
-  return renderChartRoot(frame3, [plotFrame, legend], { width });
+  return renderChartRoot(frame4, [plotFrame, legend], { width });
 }
 function buildTrendSlice(options) {
   return {
@@ -58790,10 +58780,10 @@ import { div as div102 } from "gpui-kit";
 var HIT_MIN = 32;
 var SIGN_OUT = SPACE.s4;
 function renderPlanetPicture(props2) {
-  const { t, planet: planet2, moons, index, frame: frame3, pictures, onZoom } = props2;
-  const center2 = frame3 / 2;
-  const { diameter, rings } = pictures.rings.around(planet2, moons, frame3);
-  const display = div102().id("planet-picture").relative().flex_none().size(frame3);
+  const { t, planet: planet2, moons, index, frame: frame4, pictures, onZoom } = props2;
+  const center2 = frame4 / 2;
+  const { diameter, rings } = pictures.rings.around(planet2, moons, frame4);
+  const display = div102().id("planet-picture").relative().flex_none().size(frame4);
   const solid = rings.filter(({ moon }) => mapTokensPerMinute(moon) !== null);
   const dashed = rings.filter(({ moon }) => mapTokensPerMinute(moon) === null);
   for (const path of [ringPath(solid, center2, false), ringPath(dashed, center2, true)]) {
@@ -58838,8 +58828,8 @@ function renderPlanetPicture(props2) {
   }
   return display;
 }
-function renderPictureSlot(frame3) {
-  return div102().id("planet-picture").flex_none().size(frame3);
+function renderPictureSlot(frame4) {
+  return div102().id("planet-picture").flex_none().size(frame4);
 }
 function ringPath(rings, center2, dashed) {
   if (rings.length === 0) return null;
@@ -58851,22 +58841,13 @@ function ringPath(rings, center2, dashed) {
 }
 
 // src/mods/simian-space/views/universe/planet/screen.ts
-var MAP_H = 150;
 var FOCUS_BAND_AT = 2;
-function planetMapPlace(width, height) {
-  const layout = planetLayout({ width, height, mapHeight: MAP_H });
-  return layout.showsMap ? { right: 0, bottom: 0 } : null;
-}
 function renderPlanetScale(props2) {
   const { index, planetId, planetScreen } = props2;
   const planet2 = planetId === null ? null : openBody(index, planetId);
   if (planet2 === null || planetScreen === void 0) return renderGonePlanet(props2, null);
   const { focusedId, scroll } = planetScreen;
-  const layout = planetLayout({
-    width: props2.canvasWidth,
-    height: props2.canvasHeight,
-    mapHeight: MAP_H
-  });
+  const layout = planetLayout({ width: props2.canvasWidth, height: props2.canvasHeight });
   const first = (layout.side === "beside" ? h_flex70().items_start() : v_flex65().items_center()).id("planet-first-screen").w_full().h(layout.firstHeight).flex_none().p(layout.pad).gap(layout.gap);
   if (index.bodyById.has(planet2.id)) fillFirstScreen(first, props2, planet2, planetScreen, layout);
   else first.child(renderGonePlanet(props2, planet2));
@@ -58907,7 +58888,6 @@ function fillFirstScreen(first, props2, planet2, planetScreen, layout) {
     layout,
     pictures,
     actions: planetScreen.actions(planet2),
-    places: layout.showsMap ? void 0 : props2.places,
     onTerminal: planetScreen.onTerminal,
     onFocus: planetScreen.onFocus,
     onPin: planetScreen.onPin,
@@ -58916,20 +58896,14 @@ function fillFirstScreen(first, props2, planet2, planetScreen, layout) {
     moonRows: scroll?.moons
   });
   if (layout.side === "beside") {
-    first.child(h_flex70().flex_1().h_full().items_center().justify_center().child(picture)).child(
-      v_flex65().h_full().flex_none().justify_between().child(facts).children(
-        layout.showsMap ? [
-          div103().id("planet-map").relative().w(layout.factsWidth).h(MAP_H).flex_none().children(planetScreen.map ? [planetScreen.map] : [])
-        ] : []
-      )
-    );
+    first.child(h_flex70().flex_1().h_full().items_center().justify_center().child(picture)).child(facts);
   } else {
     first.child(picture).child(facts);
   }
 }
 
 // src/mods/simian-space/views/universe/system.ts
-import { h_flex as h_flex80, v_flex as v_flex71 } from "gpui-base";
+import { h_flex as h_flex79, v_flex as v_flex71 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/carousel/card-row.ts
 import { h_flex as h_flex71, v_flex as v_flex66 } from "gpui-base";
@@ -58984,16 +58958,16 @@ function offsetShowing(row, at, offset) {
   return clampToRow(row, start < offset ? start - rest : end + rest - row.view);
 }
 function restOffset(row, offset) {
-  let nearest = clampToRow(row, offset);
+  let nearest2 = clampToRow(row, offset);
   let way = Number.POSITIVE_INFINITY;
   for (const at of row.cards.keys()) {
     const place3 = clampToRow(row, at === 0 ? 0 : startOf(row, at) - restBeside(row, at));
     if (Math.abs(place3 - offset) < way) {
-      nearest = place3;
+      nearest2 = place3;
       way = Math.abs(place3 - offset);
     }
   }
-  return nearest;
+  return nearest2;
 }
 function anchorOf(row, offset) {
   const shown = cardsInView(row, offset);
@@ -60065,29 +60039,29 @@ function planetBody(t, props2) {
   const disabled = props2.disabled === true;
   const onClick = props2.onClick;
   const interactive = !disabled && onClick !== void 0;
-  const frame3 = div110();
-  if (props2.id !== void 0) frame3.id(props2.id);
-  frame3.relative().size(props2.frameSize).flex_none();
+  const frame4 = div110();
+  if (props2.id !== void 0) frame4.id(props2.id);
+  frame4.relative().size(props2.frameSize).flex_none();
   if (disabled) {
-    frame3.opacity(OPACITY.disabledIcon);
+    frame4.opacity(OPACITY.disabledIcon);
   }
   if (interactive) {
-    frame3.cursor_pointer().hover((s) => s.bg(t.scrimHover));
+    frame4.cursor_pointer().hover((s) => s.bg(t.scrimHover));
     onPressClick(
-      frame3,
+      frame4,
       props2.id ?? `planet:${props2.tooltip ?? props2.diameter}`,
       (_e, cx) => onClick(cx)
     );
   }
   if (props2.tooltip !== void 0 && props2.tooltip.length > 0) {
-    frame3.tooltip(props2.tooltip);
+    frame4.tooltip(props2.tooltip);
   }
-  frame3.child(centeredArt(props2.surfaceSrc, props2.diameter, props2.frameSize));
+  frame4.child(centeredArt(props2.surfaceSrc, props2.diameter, props2.frameSize));
   if (props2.cloudSrc !== void 0) {
-    frame3.child(centeredArt(props2.cloudSrc, props2.diameter, props2.frameSize));
+    frame4.child(centeredArt(props2.cloudSrc, props2.diameter, props2.frameSize));
   }
   if (props2.ringSrc !== void 0) {
-    frame3.child(
+    frame4.child(
       centeredArt(props2.ringSrc, props2.diameter * RING_DIAMETER_MULTIPLIER, props2.frameSize)
     );
   }
@@ -60096,19 +60070,19 @@ function planetBody(t, props2) {
     orbitalRing(t, {
       ...props2.orbital,
       frameSize: props2.frameSize,
-      frameZone: frame3,
+      frameZone: frame4,
       badgeZone: props2.orbital.badgeZone ?? alertBadge
     });
   } else {
     if (alertBadge !== void 0) {
-      frame3.child(alertBadge);
+      frame4.child(alertBadge);
     }
     if (props2.orbitalZone !== void 0) {
-      frame3.child(props2.orbitalZone.absolute().inset_0());
+      frame4.child(props2.orbitalZone.absolute().inset_0());
     }
   }
   return applyKeyboardFocusMark(
-    frame3,
+    frame4,
     t,
     props2.focused === true,
     onClick !== void 0 ? "button" : "image"
@@ -60139,8 +60113,8 @@ var ORBIT_TRACK_MULTIPLIER = 1.13;
 var DASHED_ORBIT_MIN_TRACK_PX = 80;
 function planetVisual(t, planet2, options) {
   const ratio = planetDiameter(planet2.sizeBand) / BASE_PLANET_DIAMETER_PX;
-  const frame3 = options.frameSize ?? DEFAULT_CARD_FRAME_PX;
-  const size2 = Math.round(frame3 * CARD_BODY_SCALE * Math.sqrt(ratio));
+  const frame4 = options.frameSize ?? DEFAULT_CARD_FRAME_PX;
+  const size2 = Math.round(frame4 * CARD_BODY_SCALE * Math.sqrt(ratio));
   const seed2 = stableHash(planet2.id);
   const cloud = (seed2 >>> 8) % 4;
   const rings = (seed2 >>> 11) % 5;
@@ -60154,7 +60128,7 @@ function planetVisual(t, planet2, options) {
   const orbitTone = alert3 || planet2.status === "working" || planet2.unreadCompletion === true ? tone : "muted";
   const satellites = options.moons ?? options.blockedMoons;
   const moonLayout = layoutPlanetMoons({
-    frameSize: frame3,
+    frameSize: frame4,
     moonCount: satellites.length,
     hasHelperPill: options.totalMoons > 0
   });
@@ -60167,7 +60141,7 @@ function planetVisual(t, planet2, options) {
   const slots = buildOrbitalMoonSlots(t, planet2.id, visible2, moonLayout, options);
   const overflow = buildMoonOverflowPill(planet2.id, options);
   return planetBody(t, {
-    frameSize: frame3,
+    frameSize: frame4,
     diameter: size2,
     surfaceSrc: planetArtPath(planet2.id),
     cloudSrc,
@@ -60416,28 +60390,6 @@ function renderZoomButton(t, planet2, worded, handlers) {
   }).accessibility_label("Zoom to this planet");
 }
 
-// src/mods/simian-space/views/universe/parts/system-cue.ts
-import { h_flex as h_flex79 } from "gpui-base";
-var ROW_H3 = 32;
-function renderSystemButtons(opts) {
-  const row = h_flex79().id("system-buttons").w_full().min_h(ROW_H3).flex_none().items_center().gap(SPACE.s10).px(opts.padX);
-  if (opts.places !== void 0) {
-    row.child(
-      button2(opts.t, {
-        id: "system-places",
-        icon: ICONS.universe,
-        label: "Places",
-        tooltip: "Show the small map and its places",
-        size: "sm",
-        disabled: opts.places.open,
-        onClick: opts.places.show
-      }).flex_none()
-    );
-  }
-  if (opts.marksZone !== null) row.child(opts.marksZone);
-  return row;
-}
-
 // src/mods/simian-space/views/universe/system.ts
 function renderSystemScale(props2) {
   const { t, snapshot, index, systemId } = props2;
@@ -60495,7 +60447,13 @@ function renderSystemScale(props2) {
       )
     ]
   });
-  return v_flex71().size_full().child(renderSystemButtons({ t, padX: layout.padX, places: props2.places, marksZone })).child(cards);
+  const page = v_flex71().size_full();
+  if (marksZone !== null) page.child(marksRow(marksZone, layout.padX));
+  return page.child(cards);
+}
+var MARKS_ROW_H = 32;
+function marksRow(marksZone, padX) {
+  return h_flex79().id("system-buttons").w_full().min_h(MARKS_ROW_H).flex_none().items_center().gap(SPACE.s10).px(padX).child(marksZone);
 }
 function indexAdjacentShuttles(visiblePeers, sysExchanges) {
   const shuttleByPeerIdx = /* @__PURE__ */ new Map();
@@ -60637,7 +60595,7 @@ function planetCards(props2, peers, shuttleByPeerIdx, layout, inSight) {
       handlers
     });
     if (!shuttleBetween) return card3.flex_none();
-    return h_flex80().flex_none().items_center().gap(SPACE.s10).child(card3).child(
+    return h_flex79().flex_none().items_center().gap(SPACE.s10).child(card3).child(
       renderShuttleLink({
         t,
         exchange: shuttleBetween,
@@ -60691,7 +60649,7 @@ function renderUniverseCanvas(props2) {
 }
 
 // src/mods/simian-space/runtime/factory-looks-view.ts
-import { h_flex as h_flex84, v_flex as v_flex74 } from "gpui-base";
+import { h_flex as h_flex83, v_flex as v_flex74 } from "gpui-base";
 import { div as div118, image as image14 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/color-picker/color-picker.ts
@@ -60702,14 +60660,14 @@ import { div as div114, svg as svg35 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/text-host.ts
 import {
-  h_flex as h_flex82,
+  h_flex as h_flex81,
   Input as Input2,
   Textarea
 } from "gpui-base";
 import { div as div113 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/text-preview.ts
-import { h_flex as h_flex81, v_flex as v_flex72 } from "gpui-base";
+import { h_flex as h_flex80, v_flex as v_flex72 } from "gpui-base";
 import { div as div112 } from "gpui-kit";
 function renderPreviewLine(options, multilineWrap) {
   const { tokens: tokens4 } = options;
@@ -60724,7 +60682,7 @@ function renderPreviewLine(options, multilineWrap) {
   const placeholder = options.placeholder ?? "";
   const caretNode = () => div112().id(`${options.id}-caret`).w(tokens4.stroke.strong).h(tokens4.fontSize.md).bg(caretColor).flex_shrink(tokens4.space.s0);
   if (shownValue.length === 0) {
-    const row = h_flex81().id(options.id).flex_1().min_w(tokens4.space.s0).items_center().gap(tokens4.space.s1);
+    const row = h_flex80().id(options.id).flex_1().min_w(tokens4.space.s0).items_center().gap(tokens4.space.s1);
     if (focused && !readOnly) {
       row.child(caretNode());
     }
@@ -60752,7 +60710,7 @@ function renderPreviewLine(options, multilineWrap) {
     const before = shownValue.slice(0, selStart);
     const mid = shownValue.slice(selStart, selEnd);
     const after = shownValue.slice(selEnd);
-    const row = h_flex81().id(options.id).flex_1().min_w(tokens4.space.s0).items_center();
+    const row = h_flex80().id(options.id).flex_1().min_w(tokens4.space.s0).items_center();
     if (multilineWrap) {
       row.flex_wrap();
     }
@@ -60770,7 +60728,7 @@ function renderPreviewLine(options, multilineWrap) {
   if (focused && !readOnly) {
     const before = shownValue.slice(0, selStart);
     const after = shownValue.slice(selStart);
-    const row = h_flex81().id(options.id).flex_1().min_w(tokens4.space.s0).items_center();
+    const row = h_flex80().id(options.id).flex_1().min_w(tokens4.space.s0).items_center();
     if (before.length > 0) {
       const beforeEl = div112().text_color(textColor).child(before);
       row.child(multilineWrap ? beforeEl.whitespace_normal() : beforeEl.truncate());
@@ -60812,7 +60770,7 @@ function renderMultilinePreview(params) {
       const before = line.slice(0, localStart);
       const mid = line.slice(localStart, localEnd);
       const after = line.slice(localEnd);
-      const row = h_flex81().w_full().min_w(tokens4.space.s0).items_center().flex_wrap();
+      const row = h_flex80().w_full().min_w(tokens4.space.s0).items_center().flex_wrap();
       if (before.length > 0) row.child(div112().text_color(textColor).child(before));
       const selEl = div112().bg(selectionBg).text_color(tokens4.colors.foreground).px(tokens4.space.s1).child(mid);
       if (!selectionIdUsed) {
@@ -60828,7 +60786,7 @@ function renderMultilinePreview(params) {
       const localCaret = selStart - lineStart;
       const before = line.slice(0, localCaret);
       const after = line.slice(localCaret);
-      const row = h_flex81().w_full().min_w(tokens4.space.s0).items_center().flex_wrap();
+      const row = h_flex80().w_full().min_w(tokens4.space.s0).items_center().flex_wrap();
       if (before.length > 0) {
         row.child(div112().text_color(textColor).whitespace_normal().child(before));
       }
@@ -60899,7 +60857,7 @@ function renderHostedInputEditor(options) {
   }
   if (activeState !== void 0 && !disabled) {
     const binding = syncInputStateForRender(activeState, options);
-    const liveEl = h_flex82().id(options.id).flex_1().min_w(tokens4.space.s0).items_center().on_mouse_down("left", (_ev, cx) => {
+    const liveEl = h_flex81().id(options.id).flex_1().min_w(tokens4.space.s0).items_center().on_mouse_down("left", (_ev, cx) => {
       cx.stop_propagation();
       options.onPointerDown?.();
       if (host !== void 0) {
@@ -62530,11 +62488,11 @@ function hexToSlotKey(hex) {
 }
 
 // src/mods/simian-space/runtime/factory-cards.ts
-import { h_flex as h_flex83, v_flex as v_flex73 } from "gpui-base";
+import { h_flex as h_flex82, v_flex as v_flex73 } from "gpui-base";
 import { div as div117 } from "gpui-kit";
 function factoryCardFrame(t, id, head) {
   const text3 = v_flex73().min_w(SPACE.s0).flex_1().items_start().gap(SPACE.s4);
-  const row = h_flex83().w_full().items_center().gap(SPACE.s8).child(head.picture).child(text3.child(head.name).child(head.line));
+  const row = h_flex82().w_full().items_center().gap(SPACE.s8).child(head.picture).child(text3.child(head.name).child(head.line));
   return card2(t, {
     id: `registration-board-${id}`,
     surface: "dense",
@@ -62550,7 +62508,7 @@ function factoryCardRows(t, cards, width) {
   const columns = factoryCardColumns(width);
   const rows3 = [];
   for (let first = 0; first < cards.length; first += columns) {
-    const row = h_flex83().w_full().flex_none().items_start().gap(SPACE.s12);
+    const row = h_flex82().w_full().flex_none().items_start().gap(SPACE.s12);
     for (const card3 of cards.slice(first, first + columns)) row.child(card3);
     if (first + columns > cards.length)
       row.child(div117().flex_1().p(SPACE.s12).border(RULE.hairline).border_color(t.transparent));
@@ -62620,13 +62578,13 @@ function createFactoryLooksRegistrationAdapter(options) {
         const age = formatFactoryRefreshAge(factory.refreshedAtMs, now);
         const status = factory.staleError ? "Could not read" : age ? `Read ${age}` : "Not read yet";
         const colWidth = Math.floor((width - (columns + 1) * SPACE.s12) / columns);
-        const nameSize = fitFactoryNameFontSize(
+        const nameSize2 = fitFactoryNameFontSize(
           factory.name,
           colWidth - 88 - 2 * SPACE.s16,
           SETTINGS_CARD_NAME_SIZES
         );
         const nameNode = styleName(
-          div118().text_size(nameSize).text_color(t.text).truncate().child(factory.name),
+          div118().text_size(nameSize2).text_color(t.text).truncate().child(factory.name),
           id
         );
         const card3 = factoryCardFrame(t, id, {
@@ -62637,7 +62595,7 @@ function createFactoryLooksRegistrationAdapter(options) {
         decorateCard(t, card3, id);
         const editorOpen = controller.openEditorId === id;
         card3.child(
-          h_flex84().w_full().items_center().gap(SPACE.s8).child(
+          h_flex83().w_full().items_center().gap(SPACE.s8).child(
             div118().flex_1().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(status)
           ).child(
             button2(t, {
@@ -62674,10 +62632,10 @@ function renderFactoryLooksEditor(params) {
   const busy = controller.busyFactoryId === factoryId;
   const notice = controller.noticeFor(factoryId);
   const canReset = look.hasCustomColor || look.hasCustomPicture;
-  const headerRow = h_flex84().w_full().flex_wrap().items_center().justify_between().gap(SPACE.s8).child(
+  const headerRow = h_flex83().w_full().flex_wrap().items_center().justify_between().gap(SPACE.s8).child(
     div118().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).child(`Looks · ${look.swatch.label} ${look.mark}`)
   ).child(
-    h_flex84().items_center().gap(SPACE.s6).child(
+    h_flex83().items_center().gap(SPACE.s6).child(
       button2(t, {
         variant: "compact",
         id: `registration-default-look-${factoryId}`,
@@ -62717,7 +62675,7 @@ function renderFactoryLooksEditor(params) {
       onValueChange: (nextHex) => controller.selectColorByHex(mode, factoryId, nextHex)
     })
   );
-  const pictureHeading = h_flex84().w_full().flex_wrap().items_center().justify_between().gap(SPACE.s8).child(
+  const pictureHeading = h_flex83().w_full().flex_wrap().items_center().justify_between().gap(SPACE.s8).child(
     div118().max_w_full().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(
       look.picture.kind === "file" ? "Picture · Own picture (up to 8 MB, an SVG up to 4 MB, and 4096 px)" : `Picture · Sky ${look.picture.slot + 1}${look.hasCustomPicture ? "" : " (Default)"}`
     )
@@ -62733,7 +62691,7 @@ function renderFactoryLooksEditor(params) {
       onClick: (cx) => controller.pickOwnPicture(mode, factoryId, cx)
     })
   );
-  const skyThumbs = h_flex84().w_full().flex_wrap().gap(SPACE.s6);
+  const skyThumbs = h_flex83().w_full().flex_wrap().gap(SPACE.s6);
   for (const preset of FACTORY_SKY_PRESETS) {
     const active = look.picture.kind === "sky" && look.picture.slot === preset.slot;
     const isAssigned = look.assignedSky === preset.slot;
@@ -62744,7 +62702,7 @@ function renderFactoryLooksEditor(params) {
       appendCroppedPreviewLayers(cell, gasPath, 76, 46, 17);
     }
     cell.child(
-      h_flex84().w_full().px(SPACE.s4).py(SPACE.s1).justify_between().items_center().bg(t.panelDenseBg).child(
+      h_flex83().w_full().px(SPACE.s4).py(SPACE.s1).justify_between().items_center().bg(t.panelDenseBg).child(
         div118().text_size(TEXT_SIZE.mini).text_color(active ? t.cyan : t.text).child(String(preset.slot + 1))
       ).when(
         isAssigned,
@@ -62764,7 +62722,7 @@ function renderFactoryLooksEditor(params) {
   const panel3 = v_flex74().id(`registration-looks-panel-${factoryId}`).w_full().p(SPACE.s10).gap(SPACE.s8).bg(t.panelDenseBg).border(RULE.hairline).border_color(look.hex).child(headerRow).child(separator2(t)).child(colorSection).child(separator2(t)).child(pictureHeading);
   if (look.picture.kind === "file") {
     panel3.child(
-      h_flex84().id(`registration-own-preview-${factoryId}`).w_full().items_center().gap(SPACE.s8).p(SPACE.s6).bg(t.panelDenseBg).border(RULE.hairline).border_color(t.cyan).child(image14(look.picture.path).w(72).h(44).flex_none()).child(
+      h_flex83().id(`registration-own-preview-${factoryId}`).w_full().items_center().gap(SPACE.s8).p(SPACE.s6).bg(t.panelDenseBg).border(RULE.hairline).border_color(t.cyan).child(image14(look.picture.path).w(72).h(44).flex_none()).child(
         v_flex74().flex_1().min_w(SPACE.s0).gap(SPACE.s2).child(div118().text_size(TEXT_SIZE.body).text_color(t.text).child("Active own picture")).child(
           div118().text_size(TEXT_SIZE.caption).text_color(t.textMuted).truncate().child(look.picture.file)
         )
@@ -63702,11 +63660,11 @@ function deriveRepository(cards, boardUrl, boardTitle) {
 }
 
 // src/mods/simian-space/views/factory/parts/ready-canvas.ts
-import { h_flex as h_flex99, v_flex as v_flex84 } from "gpui-base";
+import { h_flex as h_flex98, v_flex as v_flex84 } from "gpui-base";
 import { div as div135 } from "gpui-kit";
 
 // src/mods/simian-space/ui/accordion.ts
-import { h_flex as h_flex85, v_flex as v_flex75 } from "gpui-base";
+import { h_flex as h_flex84, v_flex as v_flex75 } from "gpui-base";
 function accordion2(t, options) {
   const tone = options.tone ?? "neutral";
   const surface2 = options.surface ?? "dense";
@@ -63731,7 +63689,7 @@ function accordion2(t, options) {
   if (bordered) {
     root = root.border(RULE.hairline).border_color(disabled ? t.hairline : ACCORDION_TONE_BORDER[tone](t));
   }
-  let header = h_flex85().id(options.headerId).w_full();
+  let header = h_flex84().id(options.headerId).w_full();
   if (options.headerHeight !== void 0) {
     header = header.h(options.headerHeight).flex_none().px(SPACE.s10);
   } else {
@@ -63760,7 +63718,7 @@ function accordion2(t, options) {
       (_event, cx) => options.onToggle(cx)
     );
   }
-  const leading = h_flex85().items_center().gap(SPACE.s6).min_w(SPACE.s0);
+  const leading = h_flex84().items_center().gap(SPACE.s6).min_w(SPACE.s0);
   if (indicator === "chevron") {
     leading.child(chevron(options.expanded ? "down" : "right", t.textDim));
   }
@@ -63768,11 +63726,11 @@ function accordion2(t, options) {
   header = header.child(leading);
   if (trailingZones !== null && trailingZones.length > 0) {
     header = header.child(
-      h_flex85().items_center().gap(SPACE.s6).flex_none().children([...trailingZones])
+      h_flex84().items_center().gap(SPACE.s6).flex_none().children([...trailingZones])
     );
   } else if (trailingZone !== null) {
     header = header.child(
-      h_flex85().flex_none().items_center().gap(SPACE.s6).on_mouse_down("left", stopEvent).on_click(stopEvent).child(trailingZone)
+      h_flex84().flex_none().items_center().gap(SPACE.s6).on_mouse_down("left", stopEvent).on_click(stopEvent).child(trailingZone)
     );
   }
   root = root.child(applyKeyboardFocusMark(header, t, focused, "button"));
@@ -63846,11 +63804,11 @@ function factoryStateCardLayout(zones) {
 }
 
 // src/mods/simian-space/views/factory/life/block.ts
-import { h_flex as h_flex91, v_flex as v_flex79 } from "gpui-base";
+import { h_flex as h_flex90, v_flex as v_flex79 } from "gpui-base";
 import { div as div126 } from "gpui-kit";
 
 // src/mods/simian-space/views/factory/life/score.ts
-import { h_flex as h_flex89, v_flex as v_flex77 } from "gpui-base";
+import { h_flex as h_flex88, v_flex as v_flex77 } from "gpui-base";
 import { div as div123 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/time-ticks.ts
@@ -64893,18 +64851,18 @@ function readFlow(kept2, nowMs) {
 }
 
 // src/mods/simian-space/views/factory/life/flow.ts
-import { h_flex as h_flex88, v_flex as v_flex76 } from "gpui-base";
+import { h_flex as h_flex87, v_flex as v_flex76 } from "gpui-base";
 import { div as div122 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/meter/meter.ts
-import { h_flex as h_flex87 } from "gpui-base";
+import { h_flex as h_flex86 } from "gpui-base";
 import { div as div121, svg as svg36 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/track-width.ts
-import { h_flex as h_flex86 } from "gpui-base";
+import { h_flex as h_flex85 } from "gpui-base";
 var widths = /* @__PURE__ */ new WeakMap();
 function measuredTrack(instance, id, renderFill) {
-  const rail = h_flex86().id(`${id}-track-inner`).size_full().overflow_hidden();
+  const rail = h_flex85().id(`${id}-track-inner`).size_full().overflow_hidden();
   rail.on_size_change(({ width }, cx) => {
     if (!Number.isFinite(width) || width <= 0 || widths.get(instance) === width) return;
     widths.set(instance, width);
@@ -65124,11 +65082,11 @@ function renderMeter(context, options) {
     pendingIndicator: true
   });
   if (variant === "standalone") {
-    const header = h_flex87().w_full().items_center().justify_between().gap(t.space.s8).children([
-      h_flex87().items_center().gap(t.space.s6).children(nonNull(glyphEl, labelEl)),
-      h_flex87().items_center().gap(t.space.s6).children(nonNull(valueEl, statusEl, spinnerEl))
+    const header = h_flex86().w_full().items_center().justify_between().gap(t.space.s8).children([
+      h_flex86().items_center().gap(t.space.s6).children(nonNull(glyphEl, labelEl)),
+      h_flex86().items_center().gap(t.space.s6).children(nonNull(valueEl, statusEl, spinnerEl))
     ]);
-    const ends = options.minLabel !== void 0 || options.maxLabel !== void 0 ? h_flex87().w_full().items_center().justify_between().text_size(t.fontSize.xs).line_height(`${t.lineHeight.sm}px`).text_color(t.colors.muted).children([div121().child(options.minLabel ?? ""), div121().child(options.maxLabel ?? "")]) : null;
+    const ends = options.minLabel !== void 0 || options.maxLabel !== void 0 ? h_flex86().w_full().items_center().justify_between().text_size(t.fontSize.xs).line_height(`${t.lineHeight.sm}px`).text_color(t.colors.muted).children([div121().child(options.minLabel ?? ""), div121().child(options.maxLabel ?? "")]) : null;
     return renderPart({
       ...shared2,
       part: instance.part("root"),
@@ -65317,7 +65275,7 @@ function renderLifeFlow(props2, width) {
     );
   }
   if (cohorts.length === 0) merged.child(heading("Nothing is seven days old yet."));
-  const box = beside ? h_flex88().items_start().gap(SPACE.s16) : v_flex76().gap(SPACE.s10);
+  const box = beside ? h_flex87().items_start().gap(SPACE.s16) : v_flex76().gap(SPACE.s10);
   return box.w_full().child(issues).child(merged);
 }
 
@@ -65407,11 +65365,11 @@ var LIFE_CHART_H = 210;
 function renderLifeScore(props2, width) {
   const { t, tab, score } = props2;
   const rank2 = score.rank === null || tab === "flow" ? "" : `${ordinal(score.rank.place)} of ${score.rank.of} ${props2.axis === "age" ? `at day ${score.rank.day}` : `on ${formatDay(score.rank.atMs)}`}`;
-  const header = h_flex89().w_full().flex_wrap().items_center().gap(SPACE.s8).child(div123().text_size(TEXT_SIZE.lead).text_color(t.text).child("Score")).child(metricTabs(props2)).child(div123().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(rank2)).child(div123().flex_1()).when(tab !== "flow", (el) => el.child(axisTabs(props2)));
+  const header = h_flex88().w_full().flex_wrap().items_center().gap(SPACE.s8).child(div123().text_size(TEXT_SIZE.lead).text_color(t.text).child("Score")).child(metricTabs(props2)).child(div123().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(rank2)).child(div123().flex_1()).when(tab !== "flow", (el) => el.child(axisTabs(props2)));
   const panel3 = v_flex77().id("factory-life-score").w_full().min_w(SPACE.s0).gap(SPACE.s6).child(header).child(tab === "flow" ? renderLifeFlow(props2, width) : chart(props2, width));
   const said = notes(props2);
   if (said.length > 0) {
-    panel3.child(h_flex89().w_full().flex_wrap().items_center().gap(SPACE.s4).children(said));
+    panel3.child(h_flex88().w_full().flex_wrap().items_center().gap(SPACE.s4).children(said));
   }
   return panel3.child(merges(props2, width));
 }
@@ -65491,7 +65449,7 @@ function notes(props2) {
   const { t, subjects, openedId, score, tab } = props2;
   const words = [];
   const line = (text3, retryId) => {
-    const row = h_flex89().min_w(SPACE.s0).items_center().gap(SPACE.s6).pr(SPACE.s12).text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(div123().min_w(SPACE.s0).whitespace_normal().child(text3));
+    const row = h_flex88().min_w(SPACE.s0).items_center().gap(SPACE.s6).pr(SPACE.s12).text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(div123().min_w(SPACE.s0).whitespace_normal().child(text3));
     if (retryId !== void 0) {
       row.child(
         button2(t, {
@@ -65560,7 +65518,7 @@ function ordinal(place3) {
 }
 
 // src/mods/simian-space/views/factory/life/week.ts
-import { h_flex as h_flex90, v_flex as v_flex78 } from "gpui-base";
+import { h_flex as h_flex89, v_flex as v_flex78 } from "gpui-base";
 import { div as div125 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/stat/stat.ts
@@ -65692,7 +65650,7 @@ function renderLifeWeek(props2, width) {
     ...SHIFTS.map(([shift]) => Math.max(shifts[shift].count, shifts[shift].median ?? 0))
   );
   panel3.child(
-    h_flex90().w_full().flex_wrap().gap(SPACE.s8).justify_between().items_center().child(title2(heading)).child(quiet(`Through ${day}`))
+    h_flex89().w_full().flex_wrap().gap(SPACE.s8).justify_between().items_center().child(title2(heading)).child(quiet(`Through ${day}`))
   ).child(
     renderStat(props2.kit, {
       id: "factory-life-stat",
@@ -65748,21 +65706,21 @@ function renderLifeBlock(props2) {
   const weekWidth = beside ? width - scoreWidth - SPACE.s12 : width;
   const week = plate().min_w(SPACE.s0).child(renderLifeWeek(props2, weekWidth - inner));
   if (beside) {
-    return h_flex91().w_full().flex_none().items_stretch().gap(SPACE.s12).child(score).child(week.flex_1());
+    return h_flex90().w_full().flex_none().items_stretch().gap(SPACE.s12).child(score).child(week.flex_1());
   }
   return v_flex79().w_full().flex_none().gap(SPACE.s12).child(score).child(div126().w_full().child(week));
 }
 
 // src/mods/simian-space/views/factory/stations/phase-block.ts
-import { h_flex as h_flex94, v_flex as v_flex80 } from "gpui-base";
+import { h_flex as h_flex93, v_flex as v_flex80 } from "gpui-base";
 import { div as div130, svg as svg38 } from "gpui-kit";
 
 // src/mods/simian-space/views/factory/stations/station-card.ts
-import { h_flex as h_flex93 } from "gpui-base";
+import { h_flex as h_flex92 } from "gpui-base";
 import { div as div129 } from "gpui-kit";
 
 // src/mods/simian-space/views/factory/stations/inline-glyphs.ts
-import { h_flex as h_flex92 } from "gpui-base";
+import { h_flex as h_flex91 } from "gpui-base";
 import { div as div128 } from "gpui-kit";
 
 // src/mods/simian-space/marks/issue-chip.ts
@@ -65841,7 +65799,7 @@ function renderChipGlyph(t, issue, presentation, options) {
 
 // src/mods/simian-space/views/factory/stations/inline-glyphs.ts
 function renderInlineCardGlyphs(t, factoryId, stationId, shown, remainder, opts) {
-  return h_flex92().items_center().gap(SPACE.s2).children(
+  return h_flex91().items_center().gap(SPACE.s2).children(
     shown.map((card3) => {
       const inFamily = opts.familyCardIds?.has(card3.id) ?? false;
       return issueGlyphChip(t, card3, {
@@ -65886,7 +65844,7 @@ function renderStationRow(props2) {
   });
 }
 function renderEmptyStationStrip(t, factoryId, emptyStations, onSelectStation) {
-  return h_flex93().w_full().h(EMPTY_STRIP_H).flex_none().px(SPACE.s10).gap(SPACE.s6).items_center().overflow_hidden().child(div129().flex_none().text_size(TEXT_SIZE.caption).text_color(t.textDim).child("Empty")).children(
+  return h_flex92().w_full().h(EMPTY_STRIP_H).flex_none().px(SPACE.s10).gap(SPACE.s6).items_center().overflow_hidden().child(div129().flex_none().text_size(TEXT_SIZE.caption).text_color(t.textDim).child("Empty")).children(
     emptyStations.map(
       (st) => button2(t, {
         variant: "compact",
@@ -65903,7 +65861,7 @@ function renderEmptyStationStrip(t, factoryId, emptyStations, onSelectStation) {
 function renderStationIdentity(t, station, isSelected, isUnavailable) {
   const isBoardOnly = station.presence === "board-only";
   const isSubdued = station.role === "parked" || isUnavailable;
-  return h_flex93().items_center().gap(SPACE.s6).min_w(SPACE.s0).flex_1().child(div129().flex_none().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(station.code)).child(
+  return h_flex92().items_center().gap(SPACE.s6).min_w(SPACE.s0).flex_1().child(div129().flex_none().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(station.code)).child(
     div129().text_size(TEXT_SIZE.body).text_color(isSelected ? t.cyan : isSubdued ? t.textDim : t.text).truncate().child(station.label)
   ).when(
     isBoardOnly,
@@ -65926,7 +65884,7 @@ function renderStationMetrics(props2, isUnavailable) {
   const shown = split ? [] : view?.shown ?? [];
   const remainder = hasGlyphRest(boxWidth) ? view?.remainder ?? 0 : 0;
   const discrepancies = view?.discrepancies ?? 0;
-  return h_flex93().flex_none().items_center().gap(SPACE.s6).when(
+  return h_flex92().flex_none().items_center().gap(SPACE.s6).when(
     isUnavailable,
     (right) => right.child(
       emptyState2(t, { variant: "inline", size: "xs", tone: "dim", title: "Unavailable" })
@@ -66145,7 +66103,7 @@ function buildPhaseTrailingZones(props2, colors, { phaseTotal, openDecisions: op
     zones.push(renderPhaseFocusButton(props2, !wordFits));
   }
   const countColor = deciding ? t.decision : people ? t.text : colors.total;
-  const count = h_flex94().items_center().gap(SPACE.s4).font_family(HEADING_FONT).text_size(countSize).font_semibold().text_color(countColor).child(total);
+  const count = h_flex93().items_center().gap(SPACE.s4).font_family(HEADING_FONT).text_size(countSize).font_semibold().text_color(countColor).child(total);
   const notes2 = [total === words ? null : words, difference].filter((note) => note !== null);
   if (notes2.length > 0) count.tooltip(notes2.join(". "));
   if (difference)
@@ -66177,7 +66135,7 @@ function renderPhaseFocusButton({ t, phase, focusedPhase, handlers }, iconOnly) 
 }
 
 // src/mods/simian-space/views/factory/stations/unclassified-tray.ts
-import { h_flex as h_flex95 } from "gpui-base";
+import { h_flex as h_flex94 } from "gpui-base";
 import { div as div131 } from "gpui-kit";
 var UNCLASSIFIED_CHIP_LIMIT = 16;
 function renderUnclassifiedTray(t, factory, unclassifiedCards, opts) {
@@ -66202,7 +66160,7 @@ function renderUnclassifiedTray(t, factory, unclassifiedCards, opts) {
   });
 }
 function renderTrayHeader(t, factoryId, cards, opts) {
-  return h_flex95().w_full().items_center().justify_between().gap(SPACE.s8).child(
+  return h_flex94().w_full().items_center().justify_between().gap(SPACE.s8).child(
     div131().text_size(TEXT_SIZE.body).font_semibold().text_color(t.discrepancy).flex_1().min_w(SPACE.s0).whitespace_normal().child(unmatchedReason(cards))
   ).child(
     button2(t, {
@@ -66219,7 +66177,7 @@ function renderTrayHeader(t, factoryId, cards, opts) {
   );
 }
 function renderTrayChips(t, factoryId, shown, remainder, opts) {
-  return h_flex95().w_full().flex_wrap().gap(SPACE.s6).children(
+  return h_flex94().w_full().flex_wrap().gap(SPACE.s6).children(
     shown.map((cardItem) => {
       const inFamily = opts.familyCardIds?.has(cardItem.id) ?? false;
       return issueGlyphChip(t, cardItem, {
@@ -66246,11 +66204,11 @@ function renderTrayChips(t, factoryId, shown, remainder, opts) {
 }
 
 // src/mods/simian-space/views/factory/parts/branch-tabs.ts
-import { h_flex as h_flex96 } from "gpui-base";
+import { h_flex as h_flex95 } from "gpui-base";
 function renderBranchTabs(t, factory, family, narrowBranch, onSelectBranch) {
   const branchSummary = summarizeNarrowBranches(factory, family);
   const branchBadge = (id, text3) => text3 !== null ? { id, icon: ICONS.branch, text: text3, tone: "gold" } : null;
-  return h_flex96().w_full().flex_wrap().items_center().gap(SPACE.s8).child(
+  return h_flex95().w_full().flex_wrap().items_center().gap(SPACE.s8).child(
     toggleChip(t, {
       id: "branch-tab-delivery",
       label: branchSummary.delivery.label,
@@ -66360,35 +66318,35 @@ function appendRouteSegment(linePath, arrowPath, route) {
 }
 
 // src/mods/simian-space/views/factory/parts/legend.ts
-import { h_flex as h_flex97, v_flex as v_flex81 } from "gpui-base";
+import { h_flex as h_flex96, v_flex as v_flex81 } from "gpui-base";
 import { div as div132, svg as svg39 } from "gpui-kit";
 function renderFactoryLegendBar(t, factory) {
   return v_flex81().w_full().bg(t.panelDenseBg).px(SPACE.s10).py(SPACE.s6).gap(SPACE.s8).child(separator2(t)).child(
-    h_flex97().w_full().flex_wrap().items_center().justify_between().gap(SPACE.s10).child(renderFactoryLegend(t)).child(
+    h_flex96().w_full().flex_wrap().items_center().justify_between().gap(SPACE.s10).child(renderFactoryLegend(t)).child(
       div132().text_size(TEXT_SIZE.caption).text_color(factory.blueprintMismatchNote !== null ? t.decision : t.textDim).max_w_full().whitespace_normal().child(factory.blueprintMismatchNote ?? factory.blueprintVersion)
     )
   );
 }
 function renderFactoryLegend(t) {
-  return h_flex97().flex_wrap().items_center().gap(SPACE.s10).children(
+  return h_flex96().flex_wrap().items_center().gap(SPACE.s10).children(
     FACTORY_KIND_ORDER.map((kind) => {
       const meta = ISSUE_KIND_PRESENTATION[kind];
-      return h_flex97().items_center().gap(SPACE.s3).child(kindMark(kind, toneColor(t, meta.tone), ICON_SIZE.xs)).child(
+      return h_flex96().items_center().gap(SPACE.s3).child(kindMark(kind, toneColor(t, meta.tone), ICON_SIZE.xs)).child(
         div132().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(meta.label.toLowerCase())
       );
     })
   ).child(
-    h_flex97().items_center().gap(SPACE.s3).child(svg39(ICONS.branch).size(ICON_SIZE.xs).flex_none().text_color(t.link)).child(div132().text_size(TEXT_SIZE.caption).text_color(t.textDim).child("parent"))
+    h_flex96().items_center().gap(SPACE.s3).child(svg39(ICONS.branch).size(ICON_SIZE.xs).flex_none().text_color(t.link)).child(div132().text_size(TEXT_SIZE.caption).text_color(t.textDim).child("parent"))
   ).child(renderLegendSwatch(t.cardFlag, "decision or dead letter")).child(renderLegendSwatch(t.discrepancy, "discrepancy"));
 }
 function renderLegendSwatch(color2, label3) {
-  return h_flex97().items_center().gap(SPACE.s4).child(
+  return h_flex96().items_center().gap(SPACE.s4).child(
     div132().w(CONTROL.swatchSize).h(CONTROL.swatchSize).rounded(RADIUS.swatch).flex_none().bg(color2)
   ).child(div132().text_size(TEXT_SIZE.caption).text_color(color2).child(label3));
 }
 
 // src/mods/simian-space/views/factory/parts/preview.ts
-import { h_flex as h_flex98, v_flex as v_flex83 } from "gpui-base";
+import { h_flex as h_flex97, v_flex as v_flex83 } from "gpui-base";
 import { div as div134 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/skeleton/skeleton.ts
@@ -66535,7 +66493,7 @@ function previewHeader(props2, factory) {
   const age = formatFactoryRefreshAge(factory.refreshedAtMs, nowMs);
   const failed = loadState.kind === "failed";
   const head = v_flex83().id("factory-preview").w_full().gap(SPACE.s6).child(
-    h_flex98().gap(SPACE.s10).flex_wrap().items_center().child(div134().text_color(t.text).text_size(TEXT_SIZE.title).child("Production flow")).child(
+    h_flex97().gap(SPACE.s10).flex_wrap().items_center().child(div134().text_color(t.text).text_size(TEXT_SIZE.title).child("Production flow")).child(
       div134().text_color(t.link).text_size(TEXT_SIZE.body).child(`Counts${age ? ` from ${age}` : ""}${failed ? "" : " · reading cards"}`)
     )
   );
@@ -66579,7 +66537,7 @@ function previewPhase(t, phase, stations, box, collapsed, decisions) {
     tone: "muted",
     overflowHidden: true
   }).p(SPACE.s0).gap(SPACE.s0).absolute().left(box.left).top(box.top).w(box.width).h(box.height).child(
-    h_flex98().px(SPACE.s10).h(PHASE_HEADER_H).flex_none().items_center().justify_between().child(div134().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label)).child(
+    h_flex97().px(SPACE.s10).h(PHASE_HEADER_H).flex_none().items_center().justify_between().child(div134().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label)).child(
       div134().flex_none().text_color(deciding ? t.decision : people ? t.text : t.link).when(deciding, (el) => el.text_size(TEXT_SIZE.body)).child(
         people ? formatPeoplePhase(total, deciding ? decisions : 0, hasShortCounts(box.width)) : String(total)
       )
@@ -66593,7 +66551,7 @@ function previewPhase(t, phase, stations, box, collapsed, decisions) {
       continue;
     }
     panel3.child(
-      h_flex98().h(STATION_ROW_H).flex_none().px(SPACE.s8).items_center().gap(SPACE.s6).child(
+      h_flex97().h(STATION_ROW_H).flex_none().px(SPACE.s8).items_center().gap(SPACE.s6).child(
         div134().flex_1().min_w(SPACE.s0).text_color(t.textMuted).text_size(TEXT_SIZE.body).truncate().child(`${station.code} ${station.label}`)
       ).child(
         div134().w(SPACE.s28).h(SPACE.s16).overflow_hidden().child(
@@ -66781,8 +66739,8 @@ function renderReadyHeader(props2, factory, fetchedAtMs, focusStation, activeFoc
   const totals2 = factoryTotals(factory);
   const refreshedText = fetchedAtMs <= 0 ? "Not read yet" : `Refreshed ${formatAgeAgo(fetchedAtMs, nowMs) ?? "Unknown"}`;
   const boardUpdatedAge = formatAgeAgo(factory.boardUpdatedAtMs, nowMs) ?? "Unknown";
-  return h_flex99().w_full().flex_wrap().items_center().justify_between().gap(SPACE.s10).pb(SPACE.s4).child(
-    h_flex99().flex_wrap().items_center().gap(SPACE.s12).child(
+  return h_flex98().w_full().flex_wrap().items_center().justify_between().gap(SPACE.s10).pb(SPACE.s4).child(
+    h_flex98().flex_wrap().items_center().gap(SPACE.s12).child(
       div135().font_family(HEADING_FONT).text_size(TEXT_SIZE.title).font_semibold().text_color(t.text).child("Production flow")
     ).child(
       div135().text_size(TEXT_SIZE.body).font_medium().text_color(t.cyanMuted).child(formatCountNoun(totals2.totalCards, "card", "cards"))
@@ -66805,7 +66763,7 @@ function renderReadyHeader(props2, factory, fetchedAtMs, focusStation, activeFoc
 }
 function renderHeaderToolbar(props2, focusStation, activeFocusedPhase) {
   const { t, handlers } = props2;
-  return h_flex99().max_w_full().flex_wrap().items_center().gap(SPACE.s8).child(
+  return h_flex98().max_w_full().flex_wrap().items_center().gap(SPACE.s8).child(
     div135().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.compact).text_color(focusStation !== null || activeFocusedPhase !== null ? t.cyanMuted : t.textDim).child(
       focusStation !== null ? `Exits from ${focusStation.code} · ${focusStation.label}` : activeFocusedPhase !== null ? `Exits from ${activeFocusedPhase.label} phase` : "Selected routes · Inspect a station for all exits"
     )
@@ -66894,7 +66852,7 @@ function flowHeader(props2, factory, header, missing) {
 function unavailableStations(props2, factory, stations) {
   const { t } = props2;
   const expanded = props2.unavailableFor === factory.id;
-  const rows3 = h_flex99().w_full().p(SPACE.s8).gap(SPACE.s6).flex_wrap();
+  const rows3 = h_flex98().w_full().p(SPACE.s8).gap(SPACE.s6).flex_wrap();
   if (expanded)
     for (const station of stations)
       rows3.child(
@@ -66917,7 +66875,7 @@ function unavailableStations(props2, factory, stations) {
 }
 
 // src/mods/simian-space/views/factory/parts/state-view.ts
-import { h_flex as h_flex100, v_flex as v_flex85 } from "gpui-base";
+import { h_flex as h_flex99, v_flex as v_flex85 } from "gpui-base";
 import { div as div136 } from "gpui-kit";
 function renderNeverLoadedState(t, canvasHeight) {
   return factoryStateCardLayout({
@@ -66947,7 +66905,7 @@ function renderFailedState(t, failure, registered, handlers, canvasHeight) {
     contentZone: v_flex85().w_full().min_w(SPACE.s0).gap(SPACE.s12).child(renderStateMessage(t, "Could not load factory board", failure, "error")).when(
       registered,
       (el) => el.child(
-        h_flex100().w_full().gap(SPACE.s8).child(
+        h_flex99().w_full().gap(SPACE.s8).child(
           button2(t, {
             variant: "action",
             id: "factory-failed-retry",
@@ -66974,7 +66932,7 @@ function renderEmptyReadyState(t, factory, fetchedAtMs, nowMs, registered, handl
     ).when(
       registered,
       (el) => el.child(
-        h_flex100().w_full().gap(SPACE.s8).child(
+        h_flex99().w_full().gap(SPACE.s8).child(
           button2(t, {
             variant: "action",
             id: "factory-empty-refresh",
@@ -67006,7 +66964,7 @@ function renderStaleBanner(t, failure, fetchedAtMs, nowMs, registered, handlers)
   });
 }
 function renderStaleActions(t, handlers) {
-  return h_flex100().gap(SPACE.s6).flex_none().child(
+  return h_flex99().gap(SPACE.s6).flex_none().child(
     button2(t, {
       variant: "compact",
       id: "factory-stale-retry",
@@ -67118,8 +67076,8 @@ function renderConfigNoticeBanner(t, configNotice) {
 }
 
 // src/mods/simian-space/runtime/factory-zone.ts
-function renderOpenedFactory(frame3, deps, openedId) {
-  const { t, nav, snapshot, budget, nowMs } = frame3;
+function renderOpenedFactory(frame4, deps, openedId) {
+  const { t, nav, snapshot, budget, nowMs } = frame4;
   const life = deps.life;
   const zones = life.render({
     t,
@@ -67139,14 +67097,14 @@ function renderOpenedFactory(frame3, deps, openedId) {
   return v_flex87().size_full().min_w(SPACE.s0).child(zones.rowZone).child(
     div138().flex_1().min_h(SPACE.s0).child(
       renderFactoryZone(
-        { ...frame3, budget: { ...budget, canvasHeight } },
+        { ...frame4, budget: { ...budget, canvasHeight } },
         { ...deps, lifeZone: zones.blockZone }
       )
     )
   );
 }
-function renderFactoryZone(frame3, deps) {
-  const { t, nav, snapshot, index, currentFactory, factoryState, budget, nowMs } = frame3;
+function renderFactoryZone(frame4, deps) {
+  const { t, nav, snapshot, index, currentFactory, factoryState, budget, nowMs } = frame4;
   const collapsedPhases = collapsedPhasesFor(nav, currentFactory);
   const factoryLoadState = nav.demoMode ? currentFactory !== null ? currentFactory.staleError === null ? {
     kind: "ready",
@@ -67191,7 +67149,7 @@ import { v_flex as v_flex91 } from "gpui-base";
 import { div as div146 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/alert-dialog/alert-dialog.ts
-import { h_flex as h_flex101 } from "gpui-base";
+import { h_flex as h_flex100 } from "gpui-base";
 import { div as div140, svg as svg40 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/dialog/dialog.ts
@@ -67785,7 +67743,7 @@ function renderAlertDialog(context, options) {
     ...customSymbol !== void 0 ? { children: [customSymbol] } : { glyphOrientation: "right" }
   });
   const titleNode = options.titleZone ?? (s.title.length > 0 ? s.title : null);
-  const headerTitleZone = symbolEl !== null && titleNode !== null ? h_flex101().id(`${options.id}-title-row`).w_full().items_center().gap(env.tokens.space.s8).children([
+  const headerTitleZone = symbolEl !== null && titleNode !== null ? h_flex100().id(`${options.id}-title-row`).w_full().items_center().gap(env.tokens.space.s8).children([
     symbolEl,
     div140().id(`${options.id}-title-text`).flex_1().min_w(env.tokens.space.s0).truncate().child(titleNode)
   ]) : titleNode ?? symbolEl;
@@ -67920,7 +67878,7 @@ function projectState2(s) {
 }
 
 // src/lib/simian-herdr-ui/components/card/card.ts
-import { h_flex as h_flex102 } from "gpui-base";
+import { h_flex as h_flex101 } from "gpui-base";
 import { div as div141, image as image15 } from "gpui-kit";
 var cardPrimitive = definePrimitive({
   name: "card",
@@ -68114,7 +68072,7 @@ function toList(zone) {
 function buildCardRows(t, cardId, rows3, bodyZone) {
   return [
     ...(rows3 ?? []).map(
-      (entry, i) => "label" in entry && "value" in entry && typeof entry.label === "string" ? h_flex102().id(`${cardId}-row-${entry.id ?? i}`).w_full().items_center().justify_between().gap(t.space.s8).children([
+      (entry, i) => "label" in entry && "value" in entry && typeof entry.label === "string" ? h_flex101().id(`${cardId}-row-${entry.id ?? i}`).w_full().items_center().justify_between().gap(t.space.s8).children([
         div141().text_size(t.fontSize.sm).text_color(t.colors.soft).child(entry.label),
         div141().text_size(t.fontSize.sm).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(entry.value)
       ]) : entry
@@ -68796,7 +68754,7 @@ function collectSpaceFolders(snapshot, machine) {
 }
 
 // src/mods/simian-space/runtime/board-setup/repository-card.ts
-import { h_flex as h_flex104 } from "gpui-base";
+import { h_flex as h_flex103 } from "gpui-base";
 import { div as div144 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/stepper/stepper.ts
@@ -69790,11 +69748,11 @@ function optionalText(value, name, maxLength = Number.POSITIVE_INFINITY) {
 }
 
 // src/mods/simian-space/runtime/registration-parts.ts
-import { h_flex as h_flex103, v_flex as v_flex89 } from "gpui-base";
+import { h_flex as h_flex102, v_flex as v_flex89 } from "gpui-base";
 import { div as div143 } from "gpui-kit";
 function registrationParts(t, busy) {
   const label3 = (s, strong = false) => div143().text_size(strong ? TEXT_SIZE.titleSm : TEXT_SIZE.body).text_color(strong ? t.text : t.textMuted).whitespace_normal().child(s);
-  const row = () => h_flex103().w_full().flex_wrap().items_center().gap(SPACE.s8);
+  const row = () => h_flex102().w_full().flex_wrap().items_center().gap(SPACE.s8);
   const panel3 = () => v_flex89().w_full().flex_none().border(RULE.hairline).border_color(t.borderStrong).bg(t.panelDenseBg).p(SPACE.s12).gap(SPACE.s8);
   const action = (id, title2, onClick, disabled = false, icon) => button2(t, {
     icon,
@@ -69959,7 +69917,7 @@ function appendStop(card3, { t, state, entry }, { kind, sentence: sentence2, nex
   const prov = state.provisioning;
   const copyKey = `scope-${entry.id}`;
   card3.child(
-    h_flex104().id(`registration-repo-cmd-${entry.id}`).w_full().items_center().justify_between().gap(SPACE.s8).bg(t.panelDenseBg).border(RULE.hairline).border_color(t.hairline).px(SPACE.s10).py(SPACE.s6).child(
+    h_flex103().id(`registration-repo-cmd-${entry.id}`).w_full().items_center().justify_between().gap(SPACE.s8).bg(t.panelDenseBg).border(RULE.hairline).border_color(t.hairline).px(SPACE.s10).py(SPACE.s6).child(
       div144().flex_1().min_w(SPACE.s0).text_size(TEXT_SIZE.compact).text_color(t.text).whitespace_normal().child(command2)
     ).child(
       action(
@@ -76897,44 +76855,47 @@ function renderProvisionConfirmDialog(t, state, { hasKeys, takeKeys }) {
 }
 
 // src/mods/simian-space/runtime/canvas-zones.ts
-function buildShellProps(frame3, options) {
-  const cam = cameraFields(frame3.nav.camera);
-  const inspectorOpen = frame3.nav.selection.kind !== "none";
+function buildShellProps(frame4, options) {
+  const cam = cameraFields(frame4.nav.camera);
+  const inspectorOpen = frame4.nav.selection.kind !== "none";
   return {
-    t: frame3.t,
-    snapshot: frame3.snapshot,
-    index: frame3.index,
+    t: frame4.t,
+    snapshot: frame4.snapshot,
+    index: frame4.index,
     tab: cam.tab,
-    systemFromTree: systemFromTree(frame3.nav),
+    systemFromTree: systemFromTree(frame4.nav),
     scale: cam.scale,
-    scan: frame3.scan,
-    scanGaps: frame3.scanGaps,
-    chosenScan: frame3.nav.scan,
-    lens: frame3.lens,
+    scan: frame4.scan,
+    scanGaps: frame4.scanGaps,
+    chosenScan: frame4.nav.scan,
+    lens: frame4.lens,
     machineId: cam.machineId,
     systemId: cam.systemId,
     planetId: cam.planetId,
-    factoryId: frame3.currentFactory?.id ?? null,
+    factoryId: frame4.currentFactory?.id ?? null,
     ...options.factoryLooks !== void 0 ? { factoryLooks: options.factoryLooks } : {},
     settingsSection: cam.settingsSection,
-    canGoBack: canNavigateBack(frame3.nav),
+    canGoBack: canNavigateBack(frame4.nav),
     isOverlay: options.isOverlay,
-    narrowWindow: frame3.budget.narrowWindow,
-    headerRoom: frame3.budget.headerRoom,
-    compactMap: frame3.budget.railWidth === MAP_RAIL_W,
-    windowWidth: frame3.budget.windowWidth,
+    narrowWindow: frame4.budget.narrowWindow,
+    headerRoom: frame4.budget.headerRoom,
+    compactMap: frame4.budget.railWidth === MAP_RAIL_W,
+    mapRail: options.mapRail,
+    smallMap: options.smallMap,
+    railScroll: options.railScroll,
+    windowWidth: frame4.budget.windowWidth,
     inspectorOpen,
-    replayEventId: frame3.nav.replayEventId,
-    reducedMotion: frame3.nav.reducedMotion,
-    modePresentation: frame3.modePresentation,
+    replayEventId: frame4.nav.replayEventId,
+    reducedMotion: frame4.nav.reducedMotion,
+    modePresentation: frame4.modePresentation,
     focusedMemberId: options.focusedMemberId,
-    nowMs: frame3.nowMs,
+    nowMs: frame4.nowMs,
     handlers: options.handlers,
     legend: options.legend
   };
 }
-function renderActiveCanvasZone(frame3, deps) {
-  const { t, nav, snapshot, index, budget, nowMs } = frame3;
+function renderActiveCanvasZone(frame4, deps) {
+  const { t, nav, snapshot, index, budget, nowMs } = frame4;
   const cam = cameraFields(nav.camera);
   switch (cam.tab) {
     case "tree":
@@ -76945,7 +76906,7 @@ function renderActiveCanvasZone(frame3, deps) {
         index,
         systemId: cam.systemId,
         selectedId: nav.selection.kind === "body" ? nav.selection.bodyId : null,
-        question: chartQuestion(frame3.scan),
+        question: chartQuestion(frame4.scan),
         demo: nav.demoMode,
         nowMs,
         canvasHeight: budget.canvasHeight,
@@ -76966,30 +76927,31 @@ function renderActiveCanvasZone(frame3, deps) {
       return show({
         systemScene,
         band,
-        planetScreen: cam.tab === "universe" && cam.scale === "planet" ? planetScreenOf(frame3, deps) : void 0,
+        planetScreen: cam.tab === "universe" && cam.scale === "planet" ? planetScreenOf(frame4, deps) : void 0,
         terminalAction: (b) => bodyActions(b, snapshot.mode, nav.replayEventId !== null, isHostUnavailable(b, index)).terminal,
         openTerminal: deps.handlers.inspector.onOpenTerminal,
         focusAction: (b) => bodyActions(b, snapshot.mode, nav.replayEventId !== null).focus,
         focusAgent: deps.handlers.inspector.onFocusAgent,
-        miniFocus: deps.focusedMemberId ?? null,
         railWidth: budget.railWidth,
+        smallMapReach: smallMapRoom(budget).reach,
         layoutWidth: budget.canvasWidth + budget.inspectorWidth,
         overlayWidth: budget.narrowWindow && nav.selection.kind !== "none" ? INSPECTOR_W : 0,
+        hintHeight: deps.hasFocusHint ? CONTROL.focusHintH : 0,
         canvasWidth: budget.canvasWidth,
         canvasHeight: budget.canvasHeight,
-        expandedLists: frame3.expandedSet,
+        expandedLists: frame4.expandedSet,
         t,
         snapshot,
         index,
         scale: cam.scale,
-        scan: frame3.scan,
-        lens: frame3.lens,
+        scan: frame4.scan,
+        lens: frame4.lens,
         machineId: cam.machineId,
         systemId: cam.systemId,
         planetId: cam.planetId,
         selection: nav.selection,
         reducedMotion: nav.reducedMotion,
-        preferDirectoriesWhenEmpty: frame3.modePresentation.preferDirectoriesWhenEmpty,
+        preferDirectoriesWhenEmpty: frame4.modePresentation.preferDirectoriesWhenEmpty,
         nowMs,
         handlers: deps.handlers.universe,
         placeHandlers: deps.handlers.universe
@@ -77008,7 +76970,7 @@ function renderActiveCanvasZone(frame3, deps) {
           (cx) => deps.handlers.settings.onSelectSection("factories", cx)
         );
       if (showsFactoryOverview(snapshot, cam.tab, null) && snapshot.factories.length > 0) {
-        if (cam.factoryId !== null) return renderOpenedFactory(frame3, deps, cam.factoryId);
+        if (cam.factoryId !== null) return renderOpenedFactory(frame4, deps, cam.factoryId);
         return renderFactoryOverview(
           t,
           snapshot.factories,
@@ -77025,7 +76987,7 @@ function renderActiveCanvasZone(frame3, deps) {
           deps.factoryLooks
         );
       }
-      return renderFactoryZone(frame3, deps);
+      return renderFactoryZone(frame4, deps);
     case "agents": {
       const view = deps.agentsView;
       const renderFlow = view ? (body, style) => {
@@ -77200,7 +77162,7 @@ function renderActiveCanvasZone(frame3, deps) {
     }
     case "events": {
       const { activity } = deps;
-      const kit = activity.renderContext(nav.reducedMotion, frame3.physicalWidth);
+      const kit = activity.renderContext(nav.reducedMotion, frame4.physicalWidth);
       return renderEventsScreen({
         t,
         kit,
@@ -77212,19 +77174,19 @@ function renderActiveCanvasZone(frame3, deps) {
           index,
           selection: nav.selection,
           filterKind: nav.eventFilter,
-          presentation: frame3.eventsPresentation,
+          presentation: frame4.eventsPresentation,
           nowMs,
           handlers: deps.handlers.secondary,
-          canvasWidth: frame3.physicalWidth
+          canvasWidth: frame4.physicalWidth
         }),
-        activity: (height) => renderActivityZone(frame3, { ...deps, kit, height })
+        activity: (height) => renderActivityZone(frame4, { ...deps, kit, height })
       });
     }
   }
 }
-function renderActiveInspectorZone(frame3, deps) {
+function renderActiveInspectorZone(frame4, deps) {
   if (deps.handles.laneSearchInput === null) return null;
-  const { t, nav, snapshot, index, expandedSet, eventsPresentation, budget, nowMs } = frame3;
+  const { t, nav, snapshot, index, expandedSet, eventsPresentation, budget, nowMs } = frame4;
   const cam = cameraFields(nav.camera);
   const isReplay = nav.replayEventId !== null;
   const isZoomedPlanet = cam.scale === "planet" && nav.selection.kind === "body" && nav.selection.bodyId === cam.planetId;
@@ -77271,8 +77233,8 @@ function renderActiveInspectorZone(frame3, deps) {
     handlers: deps.inspectorHandlers
   });
 }
-function planetScreenOf(frame3, deps) {
-  const { nav, snapshot, index, nowMs } = frame3;
+function planetScreenOf(frame4, deps) {
+  const { nav, snapshot, index, nowMs } = frame4;
   const { inspector, universe } = deps.handlers;
   const { planetId } = cameraFields(nav.camera);
   const focusedId = deps.focusedMemberId ?? deps.planetRecords?.reachedPart ?? null;
@@ -77382,7 +77344,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "d28e5d49bfca2bae" : "source";
+var BUILD_MARK = true ? "2c86853769c21c0d" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -77680,125 +77642,25 @@ var DrawingMeter = class {
 };
 
 // src/mods/simian-space/runtime/explorer.ts
-import { v_flex as v_flex98 } from "gpui-base";
-import { div as div160 } from "gpui-kit";
+import { v_flex as v_flex99 } from "gpui-base";
 
 // src/mods/simian-space/views/atlas/index.ts
-import { h_flex as h_flex107 } from "gpui-base";
+import { h_flex as h_flex106 } from "gpui-base";
 import { div as div153, svg as svg42 } from "gpui-kit";
 
-// src/mods/simian-space/views/atlas/door.ts
-var DOOR_SIDE = CONTROL.buttonH;
-var GAP2 = SPACE.s2;
-var RINGS = 2;
-var DIRECTIONS = [
-  [1, 0],
-  [-1, 0],
-  [1, 1],
-  [-1, 1],
-  [1, -1],
-  [-1, -1],
-  [0, 1],
-  [0, -1]
-];
-var DoorAtPlace = class {
-  key = "";
-  spot = 0;
-  crossings = 0;
-  leave() {
-    this.key = "";
-  }
-  place(p, mark, { fixed, moving, orbits }) {
-    const spots = spotsAround(mark).map((box) => ({ box, crossings: crossed(box, orbits) }));
-    const stands = ({ box }) => inView(p, box) && !fixed.some((o) => meets(box, o, 2));
-    const kept2 = this.key === mark.site.key ? spots[this.spot] : void 0;
-    if (kept2 && kept2.crossings <= this.crossings && stands(kept2)) return kept2.box;
-    this.key = mark.site.key;
-    const open = spots.filter(stands);
-    const near = open.filter((spot) => spots.indexOf(spot) < DIRECTIONS.length);
-    const from = near.length ? near : open;
-    const clear = ({ box }) => !moving.some((other) => meets(box, other, GAP2));
-    const quiet = from.filter(({ crossings }) => crossings === 0);
-    const chosen = quiet.find(clear) ?? quiet[0] ?? farthest(from, moving) ?? spots.find(({ box }) => inView(p, box));
-    if (!chosen) return intoView(p, mark);
-    this.spot = spots.indexOf(chosen);
-    this.crossings = chosen.crossings;
-    return chosen.box;
-  }
-  draw(p, way, box) {
-    return button2(p.t, {
-      id: "atlas-door",
-      size: "sm",
-      tone: "dense",
-      icon: way.icon,
-      tooltip: way.tooltip,
-      onClick: (cx) => {
-        if (p.camera.click()) p.enterPlace(way, cx);
-      },
-      onMouseDown: p.camera.hold?.()
-    }).absolute().left(box.x - DOOR_SIDE / 2).top(box.y).w(DOOR_SIDE).h(DOOR_SIDE).px(SPACE.s0).border_color(p.t.cyan).text_color(p.t.cyan).accessibility_label(way.tooltip);
-  }
-};
-function planetPaths(marks) {
-  const paths2 = [];
-  for (const { site, x, y, radius: radius2 } of marks.values()) {
-    const sun = site.parentKey === null ? void 0 : marks.get(site.parentKey);
-    if (sun?.site.target.kind !== "system") continue;
-    const lane = Math.hypot(x - sun.x, y - sun.y);
-    const inner = Math.max(0, lane - radius2);
-    paths2.push({ x: sun.x, y: sun.y, inner, outer: lane + radius2 });
-  }
-  return paths2;
+// src/mods/simian-space/model/select/map-marks.ts
+function mapCall(body, index) {
+  if (body.status !== "blocked" && body.status !== "error" || isHostUnavailable(body, index))
+    return null;
+  return body.status === "blocked" ? "needs" : "failed";
 }
-function crossed(box, orbits) {
-  let count = 0;
-  for (const { x, y, inner, outer } of orbits) {
-    const dx = Math.abs(box.x - x);
-    const dy = Math.abs(box.y + box.h / 2 - y);
-    const closest = Math.hypot(Math.max(0, dx - box.w / 2), Math.max(0, dy - box.h / 2));
-    const corner = Math.hypot(dx + box.w / 2, dy + box.h / 2);
-    if (closest < outer && corner > inner) count += 1;
-  }
-  return count;
+function mapMark(body, index, lens) {
+  const isAnswer = !!lens && lens.question !== "attention" && lens.answers.has(body.id);
+  return isAnswer ? "answer" : mapCall(body, index);
 }
-function farthest(spots, moving) {
-  let found2;
-  let most = -1;
-  for (const spot of spots) {
-    const { x, y } = spot.box;
-    const room = Math.min(
-      Infinity,
-      ...moving.map((o) => Math.hypot(o.x - x, o.y + o.h / 2 - y - DOOR_SIDE / 2) - o.w / 2)
-    );
-    if (room > most) {
-      most = room;
-      found2 = spot;
-    }
-  }
-  return found2;
-}
-function spotsAround({ x, y, reach: near }) {
-  const spots = [];
-  for (let ring = 0; ring < RINGS; ring++) {
-    const reach = near + GAP2 + DOOR_SIDE / 2 + ring * (DOOR_SIDE + GAP2);
-    for (const [dx, dy] of DIRECTIONS) spots.push(boxAt(x + dx * reach, y + dy * reach));
-  }
-  return spots;
-}
-function boxAt(x, middle) {
-  return { x, y: middle - DOOR_SIDE / 2, w: DOOR_SIDE, h: DOOR_SIDE };
-}
-function inView(p, { x, y }) {
-  return x - DOOR_SIDE / 2 >= GAP2 && x + DOOR_SIDE / 2 <= p.canvasWidth - GAP2 && y >= GAP2 && y + DOOR_SIDE <= p.canvasHeight - GAP2;
-}
-function intoView(p, { x, y }) {
-  const edge = GAP2 + DOOR_SIDE / 2;
-  const within2 = (at, room) => Math.max(edge, Math.min(room - edge, at));
-  return boxAt(within2(x, p.canvasWidth), within2(y, p.canvasHeight));
-}
-function meets(a, b, room) {
-  return Math.abs(a.x - b.x) < (a.w + b.w) / 2 + room && a.y < b.y + b.h + room && a.y + a.h > b.y - room;
-}
+
+// src/mods/simian-space/views/atlas/spiral.ts
+import { div as div149 } from "gpui-kit";
 
 // src/mods/simian-space/views/atlas/hulls.ts
 function border(machine, padding = 0) {
@@ -77917,177 +77779,6 @@ function separate(a, b) {
     }
   }
   return shift;
-}
-
-// src/mods/simian-space/views/atlas/inspection.ts
-import { h_flex as h_flex105, v_flex as v_flex94 } from "gpui-base";
-import { div as div149 } from "gpui-kit";
-var INSPECT_W = 280;
-var INSPECT_EDGE = SPACE.s10;
-function inspect(p, site, ancestor, center2, children, upperLeft) {
-  const { t, camera } = p;
-  const w = Math.min(INSPECT_W, Math.max(1, p.canvasWidth - 2 * INSPECT_EDGE));
-  const panel3 = v_flex94().absolute().left(INSPECT_EDGE).when(upperLeft, (el) => el.top(SPACE.s12)).when(!upperLeft, (el) => el.bottom(SPACE.s12)).w(w).max_h(Math.max(1, p.canvasHeight - 64)).id("atlas-inspect").bg(t.panelDenseBg).border(RULE.hairline).border_color(t.borderStrong).p(SPACE.s10).gap(SPACE.s6).child(
-    h_flex105().items_center().justify_between().child(
-      div149().flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.titleXs).text_color(t.text).child(site.name)
-    ).child(
-      button2(t, {
-        variant: "bare-icon",
-        id: "atlas-close",
-        icon: ICONS.close,
-        tooltip: "Dismiss",
-        onClick: (cx) => p.select({ kind: "none" }, cx)
-      })
-    )
-  );
-  const way = wayInto(site.target, p.index);
-  if (way)
-    panel3.child(
-      button2(t, {
-        id: "atlas-way-in",
-        size: "compact",
-        tone: "accent",
-        icon: way.icon,
-        label: way.label,
-        tooltip: way.tooltip,
-        onClick: (cx) => p.enterPlace(way, cx)
-      }).accessibility_label(way.tooltip)
-    );
-  const chars = charsPerLine(w - 2 * (SPACE.s10 + RULE.hairline), TEXT_SIZE.body);
-  for (const [i, { text: text3, tip = text3 }] of detail(p, site.source, chars).entries())
-    panel3.child(
-      div149().id(`atlas-line-${i}`).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().tooltip(tip).child(text3)
-    );
-  if (ancestor) {
-    panel3.child(
-      button2(t, {
-        id: "atlas-parent",
-        size: "sm",
-        icon: ICONS.back,
-        label: ancestor.name,
-        tooltip: `Inspect ${ancestor.name}`,
-        tone: "quiet",
-        onClick: (cx) => p.select(ancestor.target, cx)
-      })
-    );
-  }
-  if (children.length) {
-    const list = v_flex94().id(`atlas-children-${site.key}`).h(Math.min(112, children.length * 28)).overflow_y_scroll();
-    for (const item of children) {
-      list.child(
-        onPressClick(
-          h_flex105().id(`atlas-child-${item.key}`).h(28).flex_none().items_center().gap(SPACE.s6).cursor_pointer().px(SPACE.s6).bg(t.cardBg).hover((s) => s.bg(t.hoverBg)),
-          `atlas-child-${item.key}`,
-          (_, cx) => {
-            if (camera.dragged) return;
-            p.select(item.target, cx);
-          }
-        ).child(
-          div149().text_size(TEXT_SIZE.body).flex_1().min_w(SPACE.s0).truncate().text_color(t.text).child(item.name)
-        ).child(
-          div149().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
-            "status" in item.source ? STATUS_PRESENTATION[item.source.status].label : "System"
-          )
-        )
-      );
-    }
-    panel3.child(list);
-  }
-  return panel3.child(actions(p, site, center2));
-}
-function detail(p, source, chars) {
-  const off = p.snapshot.usage === "off";
-  if ("displayName" in source)
-    return [
-      { text: formatConnection(source.connection, source.lastSeenMs, p.nowMs) },
-      { text: `${formatMachineWorkingValue(source)} working` },
-      off ? { text: "Tokens off" } : machineRates(p, source.id, chars)
-    ];
-  if ("planetIds" in source)
-    return [
-      { text: source.machineName },
-      {
-        text: `${formatCountNoun(source.planetIds.length, "planet", "planets")} · ${formatCountNoun(source.moonCount, "moon", "moons")}`
-      }
-    ];
-  const host = p.index.machineById.get(source.machineId);
-  const context = source.contextUsed !== null && source.contextUsed >= 0 && source.contextCapacity !== null && source.contextCapacity > 0 ? source.contextUsed / source.contextCapacity : null;
-  const contextText = context !== null ? formatContextShare(context) : source.contextUsed !== null && Number.isFinite(source.contextUsed) && source.contextUsed >= 0 && source.contextCapacity === null ? formatTokens(source.contextUsed) : "Off";
-  const age = formatAgeLabel(source.sinceMs, p.nowMs, source.sinceSource);
-  return [
-    { text: formatSoftwareLine(source) },
-    {
-      text: `${host?.connection === "unavailable" ? "Last known · " : ""}${STATUS_PRESENTATION[source.status].label} · ${age}`
-    },
-    off ? { text: `Context · ${contextText} · Off` } : agentUsage2(source, chars),
-    { text: formatPlanetCardTask(source).text }
-  ];
-}
-function agentUsage2(body, chars) {
-  const { context, line, tip } = usageText(body, chars);
-  return { text: `${context}
-${line}`, tip };
-}
-function machineRates(p, machineId, chars) {
-  const { rates, boundReason: boundReason2 } = usageSummary(
-    p.index.orderedBodies.filter((body) => body.machineId === machineId)
-  );
-  const whole2 = rateWords(rates);
-  return {
-    text: rateWords(rates, chars),
-    tip: boundReason2 === null ? whole2 : `${whole2}
-${boundReason2}`
-  };
-}
-function actions(p, site, center2) {
-  const { t } = p;
-  const { source } = site;
-  const body = "role" in source ? source : null;
-  const row = h_flex105().items_center().gap(SPACE.s6);
-  if (body) {
-    const terminal = p.terminalAction(body);
-    const focus2 = p.focusAction(body);
-    row.child(
-      button2(t, {
-        id: "atlas-terminal",
-        size: "sm",
-        icon: ICONS.terminal,
-        label: "Terminal",
-        disabled: !terminal.available,
-        tooltip: actionTooltip(terminal),
-        onClick: (cx) => p.openTerminal(body, cx)
-      }).accessibility_label("Open terminal")
-    ).child(
-      button2(t, {
-        id: "atlas-focus",
-        size: "sm",
-        icon: ICONS.focus,
-        label: "Focus",
-        disabled: !focus2.available,
-        tooltip: focus2.available ? "Show this terminal in the terminal area" : focus2.reason,
-        onClick: (cx) => p.focusAgent(body, cx)
-      }).accessibility_label("Show this terminal in the terminal area")
-    );
-  }
-  return row.child(
-    button2(t, {
-      id: "atlas-center",
-      size: "sm",
-      icon: ICONS.center,
-      label: body ? void 0 : "Center",
-      tooltip: "Center the map here",
-      onClick: center2
-    }).accessibility_label("Center the map here")
-  ).child(
-    button2(t, {
-      id: "atlas-tree",
-      size: "sm",
-      icon: ICONS.tree,
-      label: body ? void 0 : "Tree",
-      tooltip: "Show in Tree",
-      onClick: (cx) => p.showOther(site.target, cx)
-    }).accessibility_label("Show in Tree")
-  );
 }
 
 // src/mods/simian-space/views/atlas/positions.ts
@@ -78385,7 +78076,6 @@ function allocateOrbits(sites) {
 }
 
 // src/mods/simian-space/views/atlas/spiral.ts
-import { div as div150 } from "gpui-kit";
 function machineColor(id, slot) {
   const hue = slot === void 0 ? void 0 : MACHINE_HUES[slot];
   if (hue) return hue;
@@ -78406,38 +78096,38 @@ var Galaxies = class {
       const old = this.shapes.get(id);
       next.set(id, old?.density === density ? old : spiral(id, density));
     }
-    for (const [id, shape] of this.shapes) {
-      if (next.get(id) !== shape) shape.layer?.view.release();
+    for (const [id, shape2] of this.shapes) {
+      if (next.get(id) !== shape2) shape2.layer?.view.release();
     }
     this.shapes = next;
   }
   close() {
-    for (const shape of this.shapes.values()) shape.layer?.view.release();
+    for (const shape2 of this.shapes.values()) shape2.layer?.view.release();
     this.shapes.clear();
   }
   /** Mount only immutable percentage paths. A size change needs no new view. */
   flush(cx) {
     if (!makesViews(cx)) return;
-    for (const shape of this.shapes.values()) {
-      shape.layer?.view.look(cx);
-      if (!shape.pending) continue;
-      const { color: color2, foreground } = shape.pending;
-      delete shape.pending;
-      shape.layer?.view.release();
-      const view = new OwnView(cx, () => spiralLayer(shape, color2, foreground));
-      shape.layer = { color: color2, foreground, view };
+    for (const shape2 of this.shapes.values()) {
+      shape2.layer?.view.look(cx);
+      if (!shape2.pending) continue;
+      const { color: color2, foreground } = shape2.pending;
+      delete shape2.pending;
+      shape2.layer?.view.release();
+      const view = new OwnView(cx, () => spiralLayer(shape2, color2, foreground));
+      shape2.layer = { color: color2, foreground, view };
     }
   }
   draw(id, color2, size2, foreground) {
-    const shape = this.shapes.get(id);
-    const result = div150().relative().size(size2).flex_none();
-    if (shape && size2 > 18) {
-      const layer2 = shape.layer;
+    const shape2 = this.shapes.get(id);
+    const result = div149().relative().size(size2).flex_none();
+    if (shape2 && size2 > 18) {
+      const layer2 = shape2.layer;
       if (layer2 && layer2.color === color2 && layer2.foreground === foreground) {
         result.child(layer2.view.entity);
       } else {
-        shape.pending = { color: color2, foreground };
-        result.child(spiralLayer(shape, color2, foreground));
+        shape2.pending = { color: color2, foreground };
+        result.child(spiralLayer(shape2, color2, foreground));
       }
     }
     for (const [ratio, tint] of [
@@ -78451,19 +78141,19 @@ var Galaxies = class {
       const diameter = Math.max(3, ratio * size2);
       const offset = (size2 - diameter) / 2;
       result.child(
-        div150().absolute().left(offset).top(offset).size(diameter).rounded_full().bg(tint)
+        div149().absolute().left(offset).top(offset).size(diameter).rounded_full().bg(tint)
       );
     }
     return result;
   }
 };
-function spiralLayer(shape, color2, foreground) {
-  const result = div150().absolute().inset_0();
+function spiralLayer(shape2, color2, foreground) {
+  const result = div149().absolute().inset_0();
   for (const [path, tint] of [
-    [shape.haze, alpha(color2, "26")],
-    [shape.filaments, alpha(color2, "78")],
-    [shape.dust, alpha(color2, "b4")],
-    [shape.stars, foreground]
+    [shape2.haze, alpha(color2, "26")],
+    [shape2.filaments, alpha(color2, "78")],
+    [shape2.dust, alpha(color2, "b4")],
+    [shape2.stars, foreground]
   ]) {
     result.child(globalThis.window.paint_path(path, tint).absolute().inset_0());
   }
@@ -78523,7 +78213,7 @@ function spiral(id, density) {
 }
 
 // src/mods/simian-space/views/atlas/sun.ts
-import { div as div151, svg as svg41 } from "gpui-kit";
+import { div as div150, svg as svg41 } from "gpui-kit";
 var SUN_SIZES = {
   far: { glow: 36, core: 9, ring: 20 },
   near: { glow: 60, core: 15, ring: 28 }
@@ -78536,11 +78226,14 @@ function sunStar({ glow, core, ring }, color2, light) {
   const edge = (ring - glow) / 2;
   return [
     svg41(ART.starGlow).absolute().left(edge).top(edge).size(glow).text_color(color2),
-    div151().size(core).rounded_full().bg(light)
+    div150().size(core).rounded_full().bg(light)
   ];
 }
 
 // src/mods/simian-space/views/atlas/projection.ts
+function leftEdge({ railWidth = 0 }) {
+  return -railWidth;
+}
 function fitProfile(p) {
   const count = p.snapshot.bodies.length;
   const room = Math.sqrt(p.canvasWidth * p.canvasHeight / Math.max(1, count));
@@ -78648,6 +78341,370 @@ function placeAtFit(sites, p, profile, center2) {
   return angles;
 }
 
+// src/mods/simian-space/views/atlas/door.ts
+var DOOR_SIDE = CONTROL.buttonH;
+var GAP2 = SPACE.s2;
+var RINGS = 2;
+var DIRECTIONS = [
+  [1, 0],
+  [-1, 0],
+  [1, 1],
+  [-1, 1],
+  [1, -1],
+  [-1, -1],
+  [0, 1],
+  [0, -1]
+];
+var DoorAtPlace = class {
+  key = "";
+  spot = 0;
+  crossings = 0;
+  leave() {
+    this.key = "";
+  }
+  place(p, mark, { fixed, moving, orbits }) {
+    const spots = spotsAround(mark).map((box) => ({ box, crossings: crossed(box, orbits) }));
+    const stands = ({ box }) => inView(p, box) && !fixed.some((o) => meets(box, o, 2));
+    const kept2 = this.key === mark.site.key ? spots[this.spot] : void 0;
+    const near = spots.slice(0, DIRECTIONS.length).filter(stands);
+    const isNearest = this.spot < DIRECTIONS.length || near.length === 0;
+    if (kept2 && isNearest && kept2.crossings <= this.crossings && stands(kept2)) return kept2.box;
+    this.key = mark.site.key;
+    const open = spots.filter(stands);
+    const from = near.length ? near : open;
+    const clear = ({ box }) => !moving.some((other) => meets(box, other, GAP2));
+    const quiet = from.filter(({ crossings }) => crossings === 0);
+    const chosen = quiet.find(clear) ?? quiet[0] ?? farthest(from, moving) ?? spots.find(({ box }) => inView(p, box));
+    if (!chosen) return intoView(p, mark);
+    this.spot = spots.indexOf(chosen);
+    this.crossings = chosen.crossings;
+    return chosen.box;
+  }
+  draw(p, way, box) {
+    return button2(p.t, {
+      id: "atlas-door",
+      size: "sm",
+      tone: "dense",
+      icon: way.icon,
+      tooltip: way.tooltip,
+      onClick: (cx) => {
+        if (p.camera.click()) p.enterPlace(way, cx);
+      },
+      onMouseDown: p.camera.hold?.()
+    }).absolute().left(box.x - DOOR_SIDE / 2).top(box.y).w(DOOR_SIDE).h(DOOR_SIDE).px(SPACE.s0).border_color(p.t.cyan).text_color(p.t.cyan).accessibility_label(way.tooltip);
+  }
+};
+function planetPaths(marks) {
+  const paths2 = [];
+  for (const { site, x, y, radius: radius2 } of marks.values()) {
+    const sun = site.parentKey === null ? void 0 : marks.get(site.parentKey);
+    if (sun?.site.target.kind !== "system") continue;
+    const lane = Math.hypot(x - sun.x, y - sun.y);
+    const inner = Math.max(0, lane - radius2);
+    paths2.push({ x: sun.x, y: sun.y, inner, outer: lane + radius2 });
+  }
+  return paths2;
+}
+function crossed(box, orbits) {
+  let count = 0;
+  for (const { x, y, inner, outer } of orbits) {
+    const dx = Math.abs(box.x - x);
+    const dy = Math.abs(box.y + box.h / 2 - y);
+    const closest = Math.hypot(Math.max(0, dx - box.w / 2), Math.max(0, dy - box.h / 2));
+    const corner = Math.hypot(dx + box.w / 2, dy + box.h / 2);
+    if (closest < outer && corner > inner) count += 1;
+  }
+  return count;
+}
+function farthest(spots, moving) {
+  let found2;
+  let most = -1;
+  for (const spot of spots) {
+    const { x, y } = spot.box;
+    const room = Math.min(
+      Infinity,
+      ...moving.map((o) => Math.hypot(o.x - x, o.y + o.h / 2 - y - DOOR_SIDE / 2) - o.w / 2)
+    );
+    if (room > most) {
+      most = room;
+      found2 = spot;
+    }
+  }
+  return found2;
+}
+function spotsAround({ x, y, reach: near }) {
+  const spots = [];
+  for (let ring = 0; ring < RINGS; ring++) {
+    const reach = near + GAP2 + DOOR_SIDE / 2 + ring * (DOOR_SIDE + GAP2);
+    for (const [dx, dy] of DIRECTIONS) spots.push(boxAt(x + dx * reach, y + dy * reach));
+  }
+  return spots;
+}
+function boxAt(x, middle) {
+  return { x, y: middle - DOOR_SIDE / 2, w: DOOR_SIDE, h: DOOR_SIDE };
+}
+function inView(p, { x, y }) {
+  return x - DOOR_SIDE / 2 >= leftEdge(p) + GAP2 && x + DOOR_SIDE / 2 <= p.canvasWidth - GAP2 && y >= GAP2 && y + DOOR_SIDE <= p.canvasHeight - GAP2;
+}
+function intoView(p, { x, y, reach }) {
+  const edge = GAP2 + DOOR_SIDE / 2;
+  const within2 = (at, room) => Math.max(edge, Math.min(room - edge, at));
+  const left = Math.max(leftEdge(p) + edge, Math.min(edge, x + reach));
+  return boxAt(Math.max(left, Math.min(p.canvasWidth - edge, x)), within2(y, p.canvasHeight));
+}
+function meets(a, b, room) {
+  return Math.abs(a.x - b.x) < (a.w + b.w) / 2 + room && a.y < b.y + b.h + room && a.y + a.h > b.y - room;
+}
+
+// src/mods/simian-space/views/atlas/corner.ts
+var PANEL_W = 280;
+var EDGE2 = SPACE.s10;
+var GAP3 = SPACE.s8;
+var MARGIN2 = 4;
+var BUTTON_H = CONTROL.buttonSmH;
+var LINE_H3 = 19.5;
+var CHILD_H = 28;
+var CHILDREN_H = 4 * CHILD_H;
+function panelSpan({ canvasWidth, overlayWidth = 0 }) {
+  const isBeside = canvasWidth - overlayWidth >= PANEL_W + 2 * EDGE2;
+  return {
+    right: EDGE2 + (isBeside ? overlayWidth : 0),
+    w: Math.min(PANEL_W, Math.max(1, canvasWidth - 2 * EDGE2))
+  };
+}
+function cornerOf(p, site) {
+  const { right, w } = panelSpan(p);
+  const h = Math.min(panelMaxHeight(p), panelHeight(p, site));
+  return { left: p.canvasWidth - right - w, top: lowerEnd(p) - SPACE.s12 - h };
+}
+function panelMaxHeight(p) {
+  return Math.max(1, lowerEnd(p) - 64);
+}
+function freeRoom(p, { left, top }, zoomIn) {
+  const beside = { w: Math.max(1, left), h: lowerEnd(p) };
+  const above = { w: p.canvasWidth, h: Math.max(1, top) };
+  return zoomIn(above.w, above.h) > zoomIn(beside.w, beside.h) ? above : beside;
+}
+function stepClear(p, { x, y, reach }, name, corner) {
+  const right = x + Math.max(reach, name.w / 2) + GAP3;
+  const left = x - Math.max(reach, name.w / 2);
+  const named = belowWith(reach, name);
+  let best = null;
+  for (const [above, below] of [
+    [reach, named],
+    [named, reach]
+  ]) {
+    const top = y - above;
+    const bottom = y + below + GAP3;
+    if (right <= corner.left || bottom <= corner.top && top >= MARGIN2) return null;
+    const aside = corner.left - right;
+    const up = corner.top - bottom;
+    if (left + aside >= MARGIN2) best = shorter(best, { x: aside, y: 0 });
+    if (top + up >= MARGIN2) best = shorter(best, { x: 0, y: up });
+  }
+  if (best) return best;
+  const room = freeRoom(p, corner, Math.min);
+  const step = room.w === p.canvasWidth ? { x: 0, y: Math.min(0, room.h / 2 - y) } : { x: Math.min(0, room.w / 2 - x), y: 0 };
+  return step.x === 0 && step.y === 0 ? null : step;
+}
+function stepIntoView(p, { x, y, reach }, name) {
+  const half = Math.max(reach, name.w / 2) + MARGIN2;
+  const into = (at, before, after, room) => Math.max(before, Math.min(room - after, at)) - at;
+  return {
+    x: into(x, half, half, p.canvasWidth),
+    y: into(y, reach + MARGIN2, belowWith(reach, name) + MARGIN2, lowerEnd(p))
+  };
+}
+function lowerEnd({ canvasHeight, hintHeight = 0 }) {
+  return canvasHeight - hintHeight;
+}
+function belowWith(reach, name) {
+  return Math.max(reach + SPACE.s6, DOOR_SIDE / 2 + 3) + name.h;
+}
+function shorter(a, b) {
+  return a && Math.hypot(a.x, a.y) <= Math.hypot(b.x, b.y) ? a : b;
+}
+function panelHeight({ index }, site) {
+  const { source, target } = site;
+  const lines = "role" in source ? 4 : "displayName" in source ? 3 : 2;
+  let buttons2 = 2;
+  if (wayInto(target, index)) buttons2 += 1;
+  if (site.parentKey !== null) buttons2 += 1;
+  const list = Math.min(CHILDREN_H, site.children.length * CHILD_H);
+  const gaps = buttons2 + lines + (list > 0 ? 1 : 0) - 1;
+  const text3 = ("role" in source ? lines + 1 : lines) * LINE_H3;
+  return 2 * (SPACE.s10 + RULE.hairline) + buttons2 * BUTTON_H + text3 + list + gaps * SPACE.s6;
+}
+
+// src/mods/simian-space/views/atlas/inspection.ts
+import { h_flex as h_flex104, v_flex as v_flex94 } from "gpui-base";
+import { div as div151 } from "gpui-kit";
+function inspect(p, site, ancestor, center2, children) {
+  const { t, camera } = p;
+  const { right, w } = panelSpan(p);
+  const panel3 = v_flex94().absolute().right(right).bottom(SPACE.s12).w(w).max_h(panelMaxHeight(p)).id("atlas-inspect").bg(t.panelDenseBg).border(RULE.hairline).border_color(t.borderStrong).p(SPACE.s10).gap(SPACE.s6).child(
+    h_flex104().items_center().justify_between().child(
+      div151().flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.titleXs).text_color(t.text).child(site.name)
+    ).child(
+      button2(t, {
+        variant: "bare-icon",
+        id: "atlas-close",
+        icon: ICONS.close,
+        tooltip: "Dismiss",
+        onClick: (cx) => p.select({ kind: "none" }, cx)
+      })
+    )
+  );
+  const way = wayInto(site.target, p.index);
+  if (way)
+    panel3.child(
+      button2(t, {
+        id: "atlas-way-in",
+        size: "compact",
+        tone: "accent",
+        icon: way.icon,
+        label: way.label,
+        tooltip: way.tooltip,
+        onClick: (cx) => p.enterPlace(way, cx)
+      }).accessibility_label(way.tooltip)
+    );
+  const chars = charsPerLine(w - 2 * (SPACE.s10 + RULE.hairline), TEXT_SIZE.body);
+  for (const [i, { text: text3, tip = text3 }] of detail(p, site.source, chars).entries())
+    panel3.child(
+      div151().id(`atlas-line-${i}`).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().tooltip(tip).child(text3)
+    );
+  if (ancestor) {
+    panel3.child(
+      button2(t, {
+        id: "atlas-parent",
+        size: "sm",
+        icon: ICONS.back,
+        label: ancestor.name,
+        tooltip: `Inspect ${ancestor.name}`,
+        tone: "quiet",
+        onClick: (cx) => p.select(ancestor.target, cx)
+      })
+    );
+  }
+  if (children.length) {
+    const list = v_flex94().id(`atlas-children-${site.key}`).h(Math.min(CHILDREN_H, children.length * CHILD_H)).overflow_y_scroll();
+    for (const item of children) {
+      list.child(
+        onPressClick(
+          h_flex104().id(`atlas-child-${item.key}`).h(CHILD_H).flex_none().items_center().gap(SPACE.s6).cursor_pointer().px(SPACE.s6).bg(t.cardBg).hover((s) => s.bg(t.hoverBg)),
+          `atlas-child-${item.key}`,
+          (_, cx) => {
+            if (camera.dragged) return;
+            p.select(item.target, cx);
+          }
+        ).child(
+          div151().text_size(TEXT_SIZE.body).flex_1().min_w(SPACE.s0).truncate().text_color(t.text).child(item.name)
+        ).child(
+          div151().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
+            "status" in item.source ? STATUS_PRESENTATION[item.source.status].label : "System"
+          )
+        )
+      );
+    }
+    panel3.child(list);
+  }
+  return panel3.child(actions(p, site, center2));
+}
+function detail(p, source, chars) {
+  const off = p.snapshot.usage === "off";
+  if ("displayName" in source)
+    return [
+      { text: formatConnection(source.connection, source.lastSeenMs, p.nowMs) },
+      { text: `${formatMachineWorkingValue(source)} working` },
+      off ? { text: "Tokens off" } : machineRates(p, source.id, chars)
+    ];
+  if ("planetIds" in source)
+    return [
+      { text: source.machineName },
+      {
+        text: `${formatCountNoun(source.planetIds.length, "planet", "planets")} · ${formatCountNoun(source.moonCount, "moon", "moons")}`
+      }
+    ];
+  const host = p.index.machineById.get(source.machineId);
+  const context = source.contextUsed !== null && source.contextUsed >= 0 && source.contextCapacity !== null && source.contextCapacity > 0 ? source.contextUsed / source.contextCapacity : null;
+  const contextText = context !== null ? formatContextShare(context) : source.contextUsed !== null && Number.isFinite(source.contextUsed) && source.contextUsed >= 0 && source.contextCapacity === null ? formatTokens(source.contextUsed) : "Off";
+  const age = formatAgeLabel(source.sinceMs, p.nowMs, source.sinceSource);
+  return [
+    { text: formatSoftwareLine(source) },
+    {
+      text: `${host?.connection === "unavailable" ? "Last known · " : ""}${STATUS_PRESENTATION[source.status].label} · ${age}`
+    },
+    off ? { text: `Context · ${contextText} · Off` } : agentUsage2(source, chars),
+    { text: formatPlanetCardTask(source).text }
+  ];
+}
+function agentUsage2(body, chars) {
+  const { context, line, tip } = usageText(body, chars);
+  return { text: `${context}
+${line}`, tip };
+}
+function machineRates(p, machineId, chars) {
+  const { rates, boundReason: boundReason2 } = usageSummary(
+    p.index.orderedBodies.filter((body) => body.machineId === machineId)
+  );
+  const whole2 = rateWords(rates);
+  return {
+    text: rateWords(rates, chars),
+    tip: boundReason2 === null ? whole2 : `${whole2}
+${boundReason2}`
+  };
+}
+function actions(p, site, center2) {
+  const { t } = p;
+  const { source } = site;
+  const body = "role" in source ? source : null;
+  const row = h_flex104().items_center().gap(SPACE.s6);
+  if (body) {
+    const terminal = p.terminalAction(body);
+    const focus2 = p.focusAction(body);
+    row.child(
+      button2(t, {
+        id: "atlas-terminal",
+        size: "sm",
+        icon: ICONS.terminal,
+        label: "Terminal",
+        disabled: !terminal.available,
+        tooltip: actionTooltip(terminal),
+        onClick: (cx) => p.openTerminal(body, cx)
+      }).accessibility_label("Open terminal")
+    ).child(
+      button2(t, {
+        id: "atlas-focus",
+        size: "sm",
+        icon: ICONS.focus,
+        label: "Focus",
+        disabled: !focus2.available,
+        tooltip: focus2.available ? "Show this terminal in the terminal area" : focus2.reason,
+        onClick: (cx) => p.focusAgent(body, cx)
+      }).accessibility_label("Show this terminal in the terminal area")
+    );
+  }
+  return row.child(
+    button2(t, {
+      id: "atlas-center",
+      size: "sm",
+      icon: ICONS.center,
+      label: body ? void 0 : "Center",
+      tooltip: "Center the map here",
+      onClick: center2
+    }).accessibility_label("Center the map here")
+  ).child(
+    button2(t, {
+      id: "atlas-tree",
+      size: "sm",
+      icon: ICONS.tree,
+      label: body ? void 0 : "Tree",
+      tooltip: "Show in Tree",
+      onClick: (cx) => p.showOther(site.target, cx)
+    }).accessibility_label("Show in Tree")
+  );
+}
+
 // src/mods/simian-space/views/atlas/territory.ts
 var TerritoryPaths = class {
   entries = /* @__PURE__ */ new WeakMap();
@@ -78674,7 +78731,7 @@ function domains(marks, p, borders, cache) {
     const points = borders.get(m.site.key);
     if (!points) continue;
     const { x, y, zoom } = p.camera;
-    if (points.every((v) => x + v.x * zoom < 0) || points.every((v) => x + v.x * zoom > p.canvasWidth) || points.every((v) => y + v.y * zoom < 0) || points.every((v) => y + v.y * zoom > p.canvasHeight))
+    if (points.every((v) => x + v.x * zoom < leftEdge(p)) || points.every((v) => x + v.x * zoom > p.canvasWidth) || points.every((v) => y + v.y * zoom < 0) || points.every((v) => y + v.y * zoom > p.canvasHeight))
       continue;
     for (const [i, path] of cache.get(points, p).entries()) {
       result.push(
@@ -78686,11 +78743,12 @@ function domains(marks, p, borders, cache) {
 }
 
 // src/mods/simian-space/views/atlas/traffic.ts
-import { h_flex as h_flex106 } from "gpui-base";
+import { h_flex as h_flex105 } from "gpui-base";
 import { div as div152 } from "gpui-kit";
+var WORDS_ROOM = 270;
 var TRIP_MS = 4800;
 var QUIET_LINE = "3a";
-function traffic(p, marks, glideMs, sinceMs) {
+function traffic(p, marks, glideMs, sinceMs, free) {
   const layer2 = div152().absolute().inset_0();
   const routes = recentRoutes(p.snapshot.exchanges, p.nowMs);
   let drawn = 0;
@@ -78698,7 +78756,7 @@ function traffic(p, marks, glideMs, sinceMs) {
     const latest2 = items[0];
     if (!latest2 || drawn >= 12) break;
     const a = marks.get(`world/${latest2.fromId}`), b = marks.get(`world/${latest2.toId}`);
-    if (!(a && b) || Math.max(a.x, b.x) < 0 || Math.min(a.x, b.x) > p.canvasWidth || Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > p.canvasHeight)
+    if (!(a && b) || Math.max(a.x, b.x) < leftEdge(p) || Math.min(a.x, b.x) > p.canvasWidth || Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > p.canvasHeight)
       continue;
     const length = Math.hypot(a.x - b.x, a.y - b.y);
     if (length < a.radius + b.radius + 12) continue;
@@ -78725,7 +78783,7 @@ function traffic(p, marks, glideMs, sinceMs) {
       const stepMs = u * TRIP_MS < sinceMs ? 1 : glideMs;
       const v = (a.radius + 5 + frac * (length - a.radius - b.radius - 10)) / length;
       const x = a.x + v * (b.x - a.x), y = a.y + v * (b.y - a.y);
-      if (x < 0 || y < 0 || x > p.canvasWidth || y > p.canvasHeight) continue;
+      if (x < leftEdge(p) || y < 0 || x > p.canvasWidth || y > p.canvasHeight) continue;
       p.visibleMessage?.(msg.id);
       layer2.child(
         onPressClick(
@@ -78733,6 +78791,7 @@ function traffic(p, marks, glideMs, sinceMs) {
             glideMs > 0,
             (el) => el.transition("left", { duration: stepMs, easing: "linear" }).transition("top", { duration: stepMs, easing: "linear" })
           ).size(24).cursor_pointer().flex().items_center().justify_center().on_hover((over, cx) => {
+            if (over && p.overRail) return;
             p.freeze(msg.id, over);
             cx.notify();
           }),
@@ -78754,9 +78813,9 @@ function traffic(p, marks, glideMs, sinceMs) {
       );
     }
   }
-  if (drawn && p.canvasWidth > 490)
+  if (drawn && p.canvasWidth > 490 && free > WORDS_ROOM)
     layer2.child(
-      h_flex106().items_center().gap(SPACE.s4).absolute().bottom(SPACE.s12).right(SPACE.s12).bg(p.t.scrimPlate).text_color(p.t.cyan).text_size(TEXT_SIZE.caption).p(SPACE.s6).child(dot(p.t, { tone: "cyan" })).child("Messages · 60 min · thicker = busier")
+      h_flex105().items_center().gap(SPACE.s4).absolute().bottom(SPACE.s12).right(p.canvasWidth - free + SPACE.s12).bg(p.t.scrimPlate).text_color(p.t.cyan).text_size(TEXT_SIZE.caption).p(SPACE.s6).child(dot(p.t, { tone: "cyan" })).child("Messages · 60 min · thicker = busier")
     );
   return layer2;
 }
@@ -78804,11 +78863,11 @@ var AtlasView = class {
       );
       const placed = [];
       for (const site of hosts) {
-        let nearest = Infinity;
+        let nearest2 = Infinity;
         for (const other of placed) {
           const d = (site.x - other.x) ** 2 + (site.y - other.y) ** 2;
-          if (d < nearest) {
-            nearest = d;
+          if (d < nearest2) {
+            nearest2 = d;
             this.lanes.set(site.key, other.key);
           }
         }
@@ -78821,9 +78880,44 @@ var AtlasView = class {
     );
     return compact !== null;
   }
+  /** What the panel of a chosen place takes of the map; null where none opens. */
+  cornerFor(p, target) {
+    const site = this.positions.sites.get(keyFor(target));
+    return site ? cornerOf(p, site) : null;
+  }
+  /**
+   * For a place that is about to be chosen: how far the map steps aside for its panel. The map may
+   * still be on its way, so this counts where the place will stand at `goal`. Null where the panel
+   * covers nothing of it, or where it is not in view; a map that is on its way there brings it in.
+   */
+  stepFor(p, target, goal, isOnWay) {
+    const { sites } = this.positions;
+    const site = sites.get(keyFor(target));
+    const corner = this.cornerFor({ ...p, hintHeight: CONTROL.focusHintH }, target);
+    if (!(site && corner)) return null;
+    const { fitZoom } = p.camera;
+    const at = {
+      ...p,
+      camera: { ...p.camera, ...goal, fitZoom },
+      // Without a radius this asks where the body is, and not for a step of its orbit.
+      orbitPhase: (body) => p.orbitPhase(body, 0)
+    };
+    const profile = fitProfile(at);
+    const markOf = (node) => {
+      const parent = node.parentKey === null ? void 0 : sites.get(node.parentKey);
+      return project3(node, at, profile, parent && markOf(parent), this.angles.get(node.key));
+    };
+    const mark = markOf(site);
+    const name = nameSize(site, true);
+    if (!isOnWay) return visible(p, mark, mark.radius) ? stepClear(p, mark, name, corner) : null;
+    const into = stepIntoView(p, mark, name);
+    const rest = stepClear(p, { ...mark, x: mark.x + into.x, y: mark.y + into.y }, name, corner);
+    const step = { x: into.x + (rest?.x ?? 0), y: into.y + (rest?.y ?? 0) };
+    return step.x === 0 && step.y === 0 ? null : step;
+  }
   render(p) {
     const { camera, t } = p;
-    const canvas = div153().relative().size_full().overflow_hidden().font_family(HEADING_FONT2);
+    const canvas = div153().relative().size_full().font_family(HEADING_FONT2);
     const { sites, bounds } = this.positions;
     if (!sites.size)
       return canvas.child(
@@ -78831,7 +78925,7 @@ var AtlasView = class {
       );
     camera.fit(bounds.x, bounds.y, bounds.width, bounds.height, true);
     const reveal = p.reveal && sites.get(keyFor(p.reveal));
-    if (reveal) focus(p, homeOf(reveal, sites));
+    if (reveal) focus(p, homeOf(reveal, sites), this.cornerFor(p, p.selection));
     const selectedKey = keyFor(p.selection);
     const markedKey = selectedKey || (p.marked ? keyFor(p.marked) : "");
     const profile = fitProfile(p);
@@ -78865,14 +78959,24 @@ var AtlasView = class {
       this.hints.clear();
     }
     const picked = marks.get(selectedKey);
+    const taken = this.cornerFor(p, p.selection);
     if (picked && !reveal) {
       const side = picked.radius * 2;
-      const move = camera.contain?.(picked.x, picked.y, side, side);
-      if (move)
+      const shift = (dx, dy) => {
         for (const mark of marks.values()) {
-          mark.x += move.dx;
-          mark.y += move.dy;
+          mark.x += dx;
+          mark.y += dy;
         }
+      };
+      const move = camera.contain?.(picked.x, picked.y, side, side);
+      if (move) {
+        shift(move.dx, move.dy);
+        const step = taken && stepClear(p, picked, nameSize(picked.site, true), taken);
+        if (step) {
+          camera.set(camera.x + step.x, camera.y + step.y, camera.zoom);
+          shift(step.x, step.y);
+        }
+      }
     }
     canvas.children(domains(marks, p, this.borders, this.paths));
     canvas.children(tracks2(p, marks, this.lanes));
@@ -78881,7 +78985,9 @@ var AtlasView = class {
     const pose = [camera.x, camera.y, camera.zoom].join("/");
     const duration = pose === this.lastCamera && !p.reducedMotion ? p.glideMs ?? 0 : 0;
     this.lastCamera = pose;
-    canvas.child(traffic(p, marks, duration, p.motionTime - this.lastMotion));
+    canvas.child(
+      traffic(p, marks, duration, p.motionTime - this.lastMotion, taken?.left ?? p.canvasWidth)
+    );
     this.lastMotion = p.motionTime;
     const glide = (el) => {
       if (!p.reducedMotion && this.positions.movedUntil > Date.now())
@@ -78901,19 +79007,21 @@ var AtlasView = class {
     const keptPlaces = /* @__PURE__ */ new Map();
     const occupied = [];
     const moving = [];
-    const mini = miniSize(p.canvasWidth, "atlas");
-    occupied.push({
-      x: p.canvasWidth - 19 - mini.width / 2,
-      y: p.canvasHeight - mini.bottom - mini.height - 50,
-      w: mini.width + 26,
-      h: mini.height + 56
-    });
-    const lowerLeft = (m) => m.site.target.kind !== "body" && m.x >= 0 && m.x < 300 && m.y <= p.canvasHeight && m.y + (m.site.target.kind === "machine" ? m.radius + 50 : 0) > p.canvasHeight - 285;
+    const edge = leftEdge(p);
+    const railBottom = p.railBottom ?? 0;
+    if (railBottom > 0) occupied.push({ x: edge / 2, y: 0, w: -edge, h: railBottom });
+    const smallMapTop = p.smallMapTop ?? p.canvasHeight;
+    if (smallMapTop < p.canvasHeight)
+      occupied.push({ x: edge / 2, y: smallMapTop, w: -edge, h: p.canvasHeight - smallMapTop });
     const way = picked ? wayInto(picked.site.target, p.index) : null;
     const moves = picked?.site.target.kind === "body";
-    const upperLeft = picked && way && !moves && picked.x < 340 && (lowerLeft(picked) || picked.y < 340) ? lowerLeft(picked) : Array.from(marks.values()).some(lowerLeft);
-    if (marks.has(selectedKey))
-      occupied.push({ x: 150, y: upperLeft ? 0 : p.canvasHeight - 300, w: 290, h: 300 });
+    if (taken)
+      occupied.push({
+        x: (taken.left + p.canvasWidth) / 2,
+        y: taken.top,
+        w: p.canvasWidth - taken.left,
+        h: p.canvasHeight - taken.top
+      });
     const stepsBack = ({ site }) => !!p.lens && site.target.kind === "body" && site.key !== markedKey && !answers.has(site.key);
     const quietBoxes = /* @__PURE__ */ new Set();
     const attention = /* @__PURE__ */ new Set();
@@ -78921,13 +79029,13 @@ var AtlasView = class {
     const candidates = [];
     for (const m of marks.values()) {
       const source = m.site.source;
-      if ("role" in source && source.status === "blocked" && !isHostUnavailable(source, p.index)) {
+      const call = "role" in source ? mapCall(source, p.index) : null;
+      if (call === "needs") {
         for (let node = m.site; node; node = sites.get(node.parentKey ?? "")) {
           if (node === m.site || node.target.kind !== "body") attention.add(node.key);
         }
       }
-      if ("role" in source && source.status === "error" && !isHostUnavailable(source, p.index))
-        failures.add(m.site.key);
+      if (call === "failed") failures.add(m.site.key);
       if (!visible(p, m, m.radius)) continue;
       const r = m.reach;
       const box = { x: m.x, y: m.y - r, w: r * 2, h: 2 * r };
@@ -79017,12 +79125,13 @@ var AtlasView = class {
       const answer = answers.get(site.key);
       if (!(urgent || selected || failed || answer || mark === first || (p.lens ? mark.hoveredEndpoint : mark.endpoint)) && site.target.kind === "body" && (p.lens || radius2 < 5 && candidates.length > 40))
         continue;
+      const { w: own, h } = nameSize(site, urgent || failed);
       const w = Math.min(
         p.canvasWidth - 2 * NAME_EDGE,
-        machine ? MACHINE_NAME_W : Math.min(210, Math.max(64, site.name.length * 8 + (urgent || failed ? 36 : 18))) + (answer ? answer.length * 6 + SPACE.s6 : 0)
+        own + (answer ? answer.length * 6 + SPACE.s6 : 0)
       );
-      const h = machine ? 43 : 22;
-      if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
+      if (w < 40 || x < edge || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
+      if (x < 0 && (y < railBottom || y > smallMapTop)) continue;
       const near = mark.reach + (machine ? 3 : 6);
       const gap2 = selected && doorAt ? Math.max(near, DOOR_SIDE / 2 + 3) : near;
       const heldPlace = site.key === held?.key ? held.place : null;
@@ -79034,7 +79143,10 @@ var AtlasView = class {
         const offset = gap2 + (slot < 4 ? 0 : Math.floor((slot - 2) / 2) * (h + 4));
         const top = side ? y - h / 2 : slot % 2 === 0 ? y + offset : y - offset - h;
         if (top < 4 || top + h > p.canvasHeight - 4) continue;
-        const center2 = Math.min(p.canvasWidth - NAME_EDGE - w / 2, Math.max(w / 2 + NAME_EDGE, cx));
+        const center2 = Math.min(
+          p.canvasWidth - NAME_EDGE - w / 2,
+          Math.max(w / 2 + NAME_EDGE + Math.max(edge, Math.min(0, 2 * x)), cx)
+        );
         for (const r of place3 === heldPlace ? [] : occupied) {
           if (overQuiet && quietBoxes.has(r)) continue;
           if (top < r.y + r.h + 2 && top + h > r.y - 2 && Math.abs(r.x - center2) < (w + r.w) / 2 + 3)
@@ -79072,9 +79184,8 @@ var AtlasView = class {
           p,
           site,
           sites.get(site.parentKey ?? ""),
-          (cx) => focus(p, active.home, cx),
-          children,
-          upperLeft
+          (cx) => focus(p, active.home, taken, cx),
+          children
         )
       );
     }
@@ -79113,6 +79224,9 @@ function lensAnswers({ lens }) {
     answers.set(keyFor({ kind: "body", bodyId }), `${text3}${lens?.unit ?? ""}`);
   return answers;
 }
+function nameSize({ target, name }, hasSign) {
+  return target.kind === "machine" ? { w: MACHINE_NAME_W, h: 43 } : { w: Math.min(210, Math.max(64, name.length * 8 + (hasSign ? 36 : 18))), h: 22 };
+}
 var MACHINE_NAME_W = 172;
 var LEAST_SIGN_ROOM = 9;
 function signAt(p, source, size2, urgent, failed) {
@@ -79123,7 +79237,7 @@ function signAt(p, source, size2, urgent, failed) {
   const status = urgent ? STATUS_PRESENTATION.blocked : failed ? STATUS_PRESENTATION.error : STATUS_PRESENTATION[known?.status ?? "unknown"];
   const { icon, label: spoken } = status;
   if (icon === null) return null;
-  const color2 = urgent ? t.attentionBeacon : failed ? t.cardFlag : toneColor(t, status.tone);
+  const color2 = urgent || failed ? callColor(t, urgent ? "needs" : "failed") : toneColor(t, status.tone);
   const calls = urgent || failed || known !== null && callsPerson(known);
   const room = Math.max(5, Math.floor(size2 / 3));
   if (room < LEAST_SIGN_ROOM)
@@ -79144,12 +79258,9 @@ function signAt(p, source, size2, urgent, failed) {
   };
 }
 function visible(p, { x, y }, r) {
-  return x + r >= 0 && x - r <= p.canvasWidth && y + r >= 0 && y - r <= p.canvasHeight;
+  return x + r >= leftEdge(p) && x - r <= p.canvasWidth && y + r >= 0 && y - r <= p.canvasHeight;
 }
-function focus(p, anchor, cx) {
-  const { canvasWidth: w, canvasHeight: h } = p;
-  const hasCard = keyFor(p.selection) !== "";
-  const inset = hasCard && w >= 720 ? 290 : 0;
+function focus(p, anchor, corner, cx) {
   let span2 = anchor.extent * 2 + 72;
   if (anchor.target.kind === "machine") {
     for (const child of anchor.children)
@@ -79158,8 +79269,10 @@ function focus(p, anchor, cx) {
         2 * (Math.hypot(child.x - anchor.x, child.y - anchor.y) + child.extent + 48)
       );
   }
-  const z = Math.min(6, Math.max(0.03, Math.min(w - inset, h - 44) / Math.max(208, span2)));
-  p.camera.set((w + inset) / 2 - anchor.x * z, h / 2 + 22 - anchor.y * z, z, cx);
+  const zoomIn = (width, height) => Math.min(6, Math.max(0.03, Math.min(width, height - 44) / Math.max(208, span2)));
+  const { w, h } = corner ? freeRoom(p, corner, zoomIn) : { w: p.canvasWidth, h: p.canvasHeight };
+  const z = zoomIn(w, h);
+  p.camera.set(w / 2 - anchor.x * z, h / 2 + 22 - anchor.y * z, z, cx);
 }
 function sunAreas(p, suns) {
   const areas = [];
@@ -79193,7 +79306,7 @@ function buttonAt(p, mark, side, id, place3 = {}) {
   if (height === void 0) el.size(side);
   else el.w(side).h(height);
   if (p.hoveredMessage) return el;
-  if (place3.hint !== false) el.tooltip(mark.tooltip ?? mark.site.name);
+  if (place3.hint !== false && !p.overRail) el.tooltip(mark.tooltip ?? mark.site.name);
   const hold = p.camera.hold?.();
   return onPressClick(
     el,
@@ -79206,7 +79319,7 @@ function buttonAt(p, mark, side, id, place3 = {}) {
         return;
       }
       p.select(site.target, cx);
-      if (e.click_count > 1) focus(p, suns?.pressed ?? mark.home, cx);
+      if (e.click_count > 1) focus(p, suns?.pressed ?? mark.home, cornerOf(p, site), cx);
     },
     {
       // The drawing is often replaced before the release, so the choice is made at the press.
@@ -79226,7 +79339,7 @@ function label2(p, mark, selected, w, top, left, urgent, failed, answer, onPress
   const name = urgent || failed ? iconWord({
     icon: urgent ? ICONS.attention : ICONS.failed,
     word: site.name,
-    color: urgent ? t.attentionBeacon : t.cardFlag,
+    color: callColor(t, urgent ? "needs" : "failed"),
     size: isMachine ? ICON_SIZE.md : ICON_SIZE.sm
   }).justify_center() : div153().truncate().text_color(selected ? t.cyan : t.text).child(site.name);
   const target = buttonAt(p, mark, w, "atlas-label-", {
@@ -79235,9 +79348,9 @@ function label2(p, mark, selected, w, top, left, urgent, failed, answer, onPress
     height: isMachine ? 43 : 22,
     onPress
   }).flex().flex_col().justify_center().bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate).hover((s) => s.bg(t.hoverBg)).border_t(urgent || mark.endpoint ? RULE.medium : RULE.hairline).border_color(
-    mark.endpoint ? t.cyan : urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : alpha(color2, "88")
+    mark.endpoint ? t.cyan : urgent ? callColor(t, "needs") : selected ? t.cyan : failed ? callColor(t, "failed") : alpha(color2, "88")
   ).px(SPACE.s6).text_center().truncate().text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body).child(
-    answer === void 0 ? name : h_flex107().justify_center().gap(SPACE.s6).child(name.min_w(SPACE.s0)).child(div153().flex_none().text_color(t.cyan).child(answer))
+    answer === void 0 ? name : h_flex106().justify_center().gap(SPACE.s6).child(name.min_w(SPACE.s0)).child(div153().flex_none().text_color(t.cyan).child(answer))
   );
   const m = site.source;
   if ("displayName" in m) {
@@ -79295,19 +79408,19 @@ function tracks2(p, marks, lanes) {
 
 // src/mods/simian-space/views/tree/index.ts
 import { h_flex as h_flex110 } from "gpui-base";
-import { div as div156 } from "gpui-kit";
+import { div as div157 } from "gpui-kit";
 
 // src/mods/simian-space/model/tree-layout.ts
 var MACHINE = { w: 200, h: 64 };
 var SYSTEM = { w: 214, h: 64 };
 var PLANET = { w: 258, h: 88 };
-var GAP3 = 36;
+var GAP4 = 36;
 var MACHINE_GAP = 44;
 var SYSTEM_GAP = 26;
 var PITCH = PLANET.h + 10;
-var SYSTEM_X = MACHINE.w + GAP3;
-var PLANET_X = SYSTEM_X + SYSTEM.w + GAP3;
-var SECOND_X = PLANET_X + PLANET.w + GAP3;
+var SYSTEM_X = MACHINE.w + GAP4;
+var PLANET_X = SYSTEM_X + SYSTEM.w + GAP4;
+var SECOND_X = PLANET_X + PLANET.w + GAP4;
 var DOUBLE_WIDTH = SECOND_X + PLANET.w;
 var treeLayouts = {
   flat: (data) => rows2(data, false, false),
@@ -79510,7 +79623,7 @@ function portraitArcs(forest) {
 }
 
 // src/mods/simian-space/ui/breadcrumb.ts
-import { h_flex as h_flex108 } from "gpui-base";
+import { h_flex as h_flex107 } from "gpui-base";
 import { div as div154 } from "gpui-kit";
 var BREADCRUMB_SIZE_TABLE = {
   sm: { gap: SPACE.s4, textSize: TEXT_SIZE.compact },
@@ -79546,7 +79659,7 @@ function breadcrumb2(t, options) {
   const size2 = options.size ?? "md";
   const sizeSpec = BREADCRUMB_SIZE_TABLE[size2];
   const separator3 = options.separator ?? "/";
-  const container = h_flex108();
+  const container = h_flex107();
   if (options.role !== null) {
     container.role(options.role ?? "navigation");
   }
@@ -79609,7 +79722,7 @@ function renderCrumbItem(t, item, index) {
 
 // src/mods/simian-space/views/tree/branches.ts
 var TREE_MIN_ZOOM = 0.48;
-var EDGE2 = 4;
+var EDGE3 = 4;
 var Branches = class {
   style;
   cache = null;
@@ -79707,7 +79820,7 @@ function pathFor(forest, target, index) {
 }
 function frameFor(forest, node, width, height) {
   const fit = Math.min(1, width / forest.expandedWidth, height / forest.height);
-  const zoom = fit >= 0.65 ? fit : Math.max(TREE_MIN_ZOOM, Math.min(1, (width - 2 * EDGE2) / forest.expandedWidth));
+  const zoom = fit >= 0.65 ? fit : Math.max(TREE_MIN_ZOOM, Math.min(1, (width - 2 * EDGE3) / forest.expandedWidth));
   const center2 = (room, extent, focus2) => {
     const spare = room - extent * zoom;
     return spare >= 0 ? spare / 2 : Math.max(spare, Math.min(0, room / 2 - focus2 * zoom));
@@ -79730,11 +79843,15 @@ function wholeColumn(forest, node, x, zoom) {
     node.x,
     ...columns.filter((item) => x + item.x * zoom >= 0).map((item) => item.x)
   );
-  return EDGE2 - first * zoom;
+  return EDGE3 - first * zoom;
 }
 
+// src/mods/simian-space/views/tree/jumps.ts
+import { h_flex as h_flex109 } from "gpui-base";
+import { div as div156 } from "gpui-kit";
+
 // src/mods/simian-space/views/tree/tile.ts
-import { h_flex as h_flex109, v_flex as v_flex95 } from "gpui-base";
+import { h_flex as h_flex108, v_flex as v_flex95 } from "gpui-base";
 import { div as div155, image as image17, svg as svg43 } from "gpui-kit";
 var DISK_W = 68;
 var VIEW_SLOT_W = 24;
@@ -79830,9 +79947,9 @@ function parentCard(root, p, node, z, name, actions2) {
   });
   root.tooltip([name, counts, detail2, words].filter(Boolean).join("\n"));
   const folded = !machine && node.count > 0 && !node.children.length;
-  const label3 = h_flex109().size_full().items_center();
+  const label3 = h_flex108().size_full().items_center();
   const stack = v_flex95().flex_1().min_w(SPACE.s0).justify_center();
-  const header = h_flex109().w_full().items_center();
+  const header = h_flex108().w_full().items_center();
   const compact = z < 0.75;
   const size2 = Math.max(16, Math.round((machine ? 54 : 34) * z));
   const text3 = v_flex95().flex_1().min_w(SPACE.s0);
@@ -79849,7 +79966,7 @@ function parentCard(root, p, node, z, name, actions2) {
     )
   );
   if (!(compact || folded)) {
-    const row = h_flex109().min_w(SPACE.s0).gap(SPACE.s4).text_color(t.textMuted).text_size(TEXT_SIZE.caption * z).line_height(`${line}px`).child(
+    const row = h_flex108().min_w(SPACE.s0).gap(SPACE.s4).text_color(t.textMuted).text_size(TEXT_SIZE.caption * z).line_height(`${line}px`).child(
       div155().truncate().child(machine ? counts : `${formatCountNoun(node.count, "planet", "planets")} ·`)
     );
     if (!machine)
@@ -79902,7 +80019,7 @@ function parentCard(root, p, node, z, name, actions2) {
 }
 function preview(p, node, z, reserved) {
   const peers = p.index.peersBySystem.get(node.value.id) ?? [];
-  const row = h_flex109().id(`${node.key}-preview`).w_full().items_center().justify_center();
+  const row = h_flex108().id(`${node.key}-preview`).w_full().items_center().justify_center();
   const side = Math.max(
     4,
     Math.floor(
@@ -79975,8 +80092,8 @@ function planet(root, p, node, z, name, actions2) {
   const helpers = (index.moonsByParent.get(parent.id) ?? []).slice(0, 4);
   const diameter = Math.round(52 * z * Math.min(1, modelScale(parent)));
   const disk = p.planet(parent, diameter, helpers);
-  const content = h_flex109().size_full().items_center().pr(SPACE.s4).child(
-    h_flex109().w(DISK_W * z).flex_none().items_center().justify_center().child(disk)
+  const content = h_flex108().size_full().items_center().pr(SPACE.s4).child(
+    h_flex108().w(DISK_W * z).flex_none().items_center().justify_center().child(disk)
   );
   const info = v_flex95().min_w(SPACE.s0).flex_1().justify_center().py(SPACE.s6 * z);
   const line = Math.max(10, 14 * z);
@@ -79984,7 +80101,7 @@ function planet(root, p, node, z, name, actions2) {
   const wordsW = (node.w - DISK_W) * z - SPACE.s4 - (isViewBeside ? VIEW_SLOT_W : 0) - (helpers.length ? MOON_LINE_W : 0);
   const stateSize = Math.max(TEXT_SIZE.tiny, TEXT_SIZE.body * z);
   const isStateWhole = textWidth(`${state} ${elapsed}`, stateSize) + iconAt(stateSize) + SPACE.s3 <= wordsW;
-  const header = h_flex109().gap(SPACE.s2).w_full().items_center().child(
+  const header = h_flex108().gap(SPACE.s2).w_full().items_center().child(
     div155().flex_1().min_w(SPACE.s0).truncate().text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.bodyLg * z)).line_height(`${line}px`).child(
       iconWord({
         ...ROLE_ICON[body === parent ? "planet" : "moon"],
@@ -80014,7 +80131,7 @@ function planet(root, p, node, z, name, actions2) {
     );
   }
   info.child(header).child(
-    h_flex109().w_full().items_center().justify_between().text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.body * z)).line_height(`${line}px`).child(
+    h_flex108().w_full().items_center().justify_between().text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.body * z)).line_height(`${line}px`).child(
       iconWord({
         icon: status.icon,
         word: isStateWhole ? state : "",
@@ -80094,13 +80211,89 @@ function planet(root, p, node, z, name, actions2) {
   root.child(content);
 }
 
+// src/mods/simian-space/views/tree/jumps.ts
+var SLOT_W = { long: 190, short: 108, signs: 38 };
+var SLOT_MIN_W = { long: 160, short: 84, signs: 38 };
+var SLOT_GAP = { long: SPACE.s8, short: SPACE.s8, signs: SPACE.s3 };
+function jumpsOf(p, forest) {
+  const { camera, canvasHeight, index } = p;
+  const height = canvasHeight / camera.zoom;
+  let up = null;
+  let down = null;
+  for (const root of forest.roots) {
+    for (const system of root.children) {
+      if (system.kind !== "system") continue;
+      const center2 = jumpCenter(system, height) * camera.zoom;
+      const half = Math.min(canvasHeight, system.h * camera.zoom) / 2;
+      const isAbove = camera.y + center2 - half < 0;
+      const isBelow = camera.y + center2 + half > canvasHeight;
+      if (!(isAbove || isBelow && down === null)) continue;
+      const count = system.value.attentionCount;
+      const failed = index.attention.bySystem.get(system.value.id) ?? 0;
+      const short = attentionWords(count, false, { compact: true, failed });
+      const told = attentionWords(count, false, { failed })?.text ?? "";
+      const warning = short && { ...short, told };
+      const jump2 = { name: title(system), warning, y: canvasHeight / 2 - center2 };
+      if (isAbove) up = jump2;
+      if (isBelow) down ??= jump2;
+    }
+  }
+  return { up, down };
+}
+function jumpZone(t, jumps, free, go, hold) {
+  const form = jumpForm(free);
+  if (!form) return null;
+  const zone = h_flex109().flex_1().min_w(0).justify_end();
+  zone.gap(SLOT_GAP[form]).px(SLOT_GAP[form]);
+  for (const side of ["up", "down"]) {
+    const slot = h_flex109().flex_1().min_w(0).max_w(SLOT_W[form]).h(CONTROL.buttonSmH);
+    const jump2 = jumps[side];
+    if (jump2) slot.child(jumpButton(t, jump2, side, form, go, hold));
+    zone.child(slot);
+  }
+  return zone;
+}
+function jumpForm(free) {
+  for (const form of ["long", "short", "signs"])
+    if (free >= 2 * SLOT_MIN_W[form] + 3 * SLOT_GAP[form]) return form;
+  return null;
+}
+function jumpButton(t, { name, warning, y }, side, form, go, hold) {
+  const place3 = side === "up" ? "above" : "below";
+  const told = `${name}, ${place3}${warning ? ` · ${warning.told}` : ""}`;
+  const text3 = form === "long" && warning ? `${name} · ${warning.text}` : name;
+  const node = button2(t, {
+    id: `tree-more-${side}`,
+    ...warning ? { icon: warning.icon } : {},
+    leadingZone: form === "signs" ? null : div156().flex_1().min_w(0).truncate().child(text3),
+    trailingZone: chevron(side, t.text),
+    size: "sm",
+    layout: "fill",
+    tooltip: told,
+    onClick: (cx) => go(y, cx),
+    // On its way the map would change where this leads, or take it away.
+    onMouseDown: hold
+  });
+  if (form === "signs") node.px(SPACE.s3).gap(SPACE.s2);
+  return node.min_w(0).accessibility_label(told);
+}
+
 // src/mods/simian-space/views/tree/index.ts
+var NO_JUMPS = { up: null, down: null };
 var TreeView = class {
   moveUntil = 0;
   controls(p) {
     const current2 = this.branches.style ?? (p.canvasWidth >= DOUBLE_WIDTH ? "staggered" : "flat");
     return {
       current: current2,
+      jumpZone: (free) => {
+        const { camera } = p;
+        const go = (y, cx) => {
+          camera.set(camera.x, y, camera.zoom, p.reducedMotion ? void 0 : cx);
+          cx.notify();
+        };
+        return jumpZone(p.t, this.jumps, free, go, camera.hold?.());
+      },
       choose: (style, cx) => {
         this.branches.style = style;
         this.pinned = null;
@@ -80122,12 +80315,15 @@ var TreeView = class {
   branches = new Branches();
   pinned = null;
   hovered = null;
+  /** Found while the tree is drawn, for the toolbar above it. */
+  jumps = NO_JUMPS;
   leave() {
     this.hovered = null;
   }
   render(p, handlers) {
     const { camera, index, reveal, canvasWidth: width, canvasHeight: height } = p;
-    const canvas = div156().relative().size_full().overflow_hidden();
+    const canvas = div157().relative().size_full().overflow_hidden();
+    this.jumps = NO_JUMPS;
     if (!index.machineById.size)
       return canvas.child(emptyState2(p.t, { variant: "box", title: "No machines reported" }));
     const layoutWidth = p.layoutWidth ?? width;
@@ -80201,65 +80397,16 @@ var TreeView = class {
     };
     for (const root of forest.roots) for (const node of withAllBelow(root)) draw(node);
     if (selected) canvas.child(trail(p, forest, path, selected));
-    else if (!forest.polar) jumps(canvas, p, forest);
+    else if (!forest.polar) this.jumps = jumpsOf(p, forest);
     return canvas;
   }
 };
 function withAllBelow(node) {
   return [node, ...node.children.flatMap(withAllBelow)];
 }
-function jumps(canvas, p, forest) {
-  const { camera, canvasHeight, index } = p;
-  let above;
-  let below;
-  const height = canvasHeight / camera.zoom;
-  for (const root of forest.roots) {
-    for (const system of root.children) {
-      const y = camera.y + jumpCenter(system, height) * camera.zoom;
-      const half = Math.min(canvasHeight, system.h * camera.zoom) / 2;
-      if (y - half < 0) above = system;
-      if (y + half > canvasHeight) below ??= system;
-    }
-  }
-  for (const down of [false, true]) {
-    const next = down ? below : above;
-    if (next?.kind !== "system") continue;
-    const failed = index.attention.bySystem.get(next.value.id) ?? 0;
-    const warning = attentionWords(next.value.attentionCount, false, {
-      compact: true,
-      failed
-    });
-    const text3 = title(next).slice(0, failed ? 9 : 14) + (warning ? ` · ${warning.text}` : "");
-    const jump = div156().bg(p.t.canvasBg).absolute().right(SPACE.s8);
-    if (down) jump.bottom(SPACE.s8);
-    else jump.top(SPACE.s8);
-    canvas.child(
-      jump.child(
-        button2(p.t, {
-          id: down ? "tree-more-down" : "tree-more-up",
-          ...warning ? { icon: warning.icon } : {},
-          label: text3,
-          trailingZone: chevron(down ? "down" : "up", p.t.text),
-          size: "sm",
-          tooltip: title(next),
-          onClick: (cx) => camera.set(
-            camera.x,
-            canvasHeight / 2 - jumpCenter(next, height) * camera.zoom,
-            camera.zoom,
-            p.reducedMotion ? void 0 : cx
-          ),
-          // On its way the map would change where this leads, or take it away.
-          onMouseDown: camera.hold?.()
-        })
-      )
-    );
-  }
-}
 function frame2(p, forest, node, cx) {
   const room = p.canvasWidth - (p.overlayWidth ?? 0);
-  const inset = p.camera.fitInset?.width ?? 0;
-  const reserve = room - inset < forest.expandedWidth * TREE_MIN_ZOOM ? 0 : inset;
-  const { x, y, zoom } = frameFor(forest, node, Math.max(1, room - reserve), p.canvasHeight);
+  const { x, y, zoom } = frameFor(forest, node, Math.max(1, room), p.canvasHeight);
   p.camera.set(x, y, zoom, p.reducedMotion ? void 0 : cx);
 }
 function spokes(canvas, p, forest, path) {
@@ -80320,7 +80467,7 @@ function connectors(canvas, p, lens, node, path) {
     const right = Math.min(p.canvasWidth, x2), bottom = Math.min(p.canvasHeight, Math.max(y1, y2));
     if (right < x || bottom < y) return;
     canvas.child(
-      div156().absolute().left(x).top(y).w(right - x + RULE.hairline).h(bottom - y + RULE.hairline).bg(active ? t.cyanMuted : t.borderStrong)
+      div157().absolute().left(x).top(y).w(right - x + RULE.hairline).h(bottom - y + RULE.hairline).bg(active ? t.cyanMuted : t.borderStrong)
     );
   };
   const origin = screenY(node);
@@ -80374,7 +80521,7 @@ function trail(p, forest, path, selected) {
 
 // src/mods/simian-space/views/universe/spatial-stage.ts
 import { h_flex as h_flex111, v_flex as v_flex96 } from "gpui-base";
-import { div as div157 } from "gpui-kit";
+import { div as div158 } from "gpui-kit";
 var choices = [
   ["flat", "Flat", ICONS.layoutFlat],
   ["staggered", "Staggered", ICONS.layoutStaggered],
@@ -80382,6 +80529,8 @@ var choices = [
   ["radial", "Radial", ICONS.layoutRadial],
   ["fan", "Fan", ICONS.layoutFan]
 ];
+var NAMES_W2 = 730;
+var HINT_W = 1090;
 function makePlanet(worlds, t, zone, animated, selectedId) {
   return (body, size2, helpers) => drawWorld(worlds, body, size2, t, zone, animated, body.id === selectedId, helpers);
 }
@@ -80390,7 +80539,9 @@ function spatialStage(p, controls, mode, change, scene, layout) {
   if (mode === "cards" && (p.scale === "system" || p.scale === "planet"))
     return scene.relative().overflow_hidden();
   const room = p.canvasWidth - (p.overlayWidth ?? 0);
-  const tiny = mode === "tree" && room < 340;
+  const tiny = mode === "tree" && room < 390;
+  const hasPercent = mode === "tree" ? room >= 430 : p.canvasWidth > 370;
+  const hasHint = mode === "tree" ? room >= HINT_W : p.canvasWidth > 640;
   const toolbar2 = h_flex111().w_full().flex_none().items_center().gap(tiny ? 1 : SPACE.s3).px(SPACE.s6).h(40).bg(t.scrimSoft);
   if (mode !== "tree")
     for (const k of ["atlas", "cards"])
@@ -80406,7 +80557,7 @@ function spatialStage(p, controls, mode, change, scene, layout) {
   if (mode === "tree" && layout)
     for (const [id, name, icon] of choices) {
       const active = layout.current === id;
-      const wide = room >= 650;
+      const wide = room >= NAMES_W2;
       toolbar2.child(
         toggleChip(t, {
           id: `tree-layout-${id}`,
@@ -80421,21 +80572,27 @@ function spatialStage(p, controls, mode, change, scene, layout) {
     }
   if (mode === "tree" && layout) {
     toolbar2.w(room);
-    if (room >= 460 && room < 650)
+    if (room >= 500 && room < NAMES_W2)
       toolbar2.child(
-        div157().text_size(TEXT_SIZE.caption).text_color(t.cyan).child(choices.find(([id]) => id === layout.current)?.[1] ?? "")
+        div158().text_size(TEXT_SIZE.caption).text_color(t.cyan).child(choices.find(([id]) => id === layout.current)?.[1] ?? "")
       );
   }
-  toolbar2.child(div157().flex_1());
-  const stage = div157().relative().flex_1().min_h(0).w_full().overflow_hidden().child(scene);
+  const jumps = layout?.jumpZone(treeBarRoom(room, { tiny, hasPercent, hasHint }));
+  toolbar2.child(jumps ?? div158().flex_1());
+  const inset = mode === "atlas" ? p.railWidth ?? 0 : 0;
+  const stage = div158().relative().flex_1().min_h(0).overflow_hidden();
+  if (inset) {
+    stage.ml(-inset).child(div158().absolute().inset_0().left(inset).child(scene));
+  } else stage.w_full().child(scene);
+  const anchor = (point) => point && { x: point.x - inset, y: point.y };
   if (mode !== "cards") {
-    if ((mode === "tree" ? room : p.canvasWidth) > (mode === "tree" ? 930 : 640))
+    if (hasHint)
       toolbar2.child(
-        div157().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child("Drag to pan   ·   Scroll to zoom")
+        div158().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child("Drag to pan   ·   Scroll to zoom")
       );
-    if ((mode === "tree" ? room : p.canvasWidth) > 370)
+    if (hasPercent)
       toolbar2.child(
-        div157().px(SPACE.s6).text_size(TEXT_SIZE.caption).text_color(t.text).child(`${Math.round(camera.zoom * 100)}%`)
+        div158().px(SPACE.s6).text_size(TEXT_SIZE.caption).text_color(t.text).child(`${Math.round(camera.zoom * 100)}%`)
       );
     const tool = (id, face, tip, click) => button2(t, { id: `spatial-${id}`, ...face, tooltip: tip, size: "xs", onClick: click });
     toolbar2.child(
@@ -80451,10 +80608,10 @@ function spatialStage(p, controls, mode, change, scene, layout) {
     ).child(tool("fit", { label: "Fit" }, "Fit visible hierarchy", (cx) => controls.reset(cx)));
     stage.id(`spatial-surface-${mode}`).on_scroll_wheel((e, cx) => {
       cx.stop_propagation();
-      controls.wheel(e.delta.y, e.local_position);
+      controls.wheel(e.delta.y, anchor(e.local_position));
       cx.notify();
     }).on_pinch((e, cx) => {
-      controls.step(1 + e.delta, e.local_position);
+      controls.step(1 + e.delta, anchor(e.local_position));
       cx.notify();
     }).on_mouse_down("left", (e) => controls.down(e.position.x, e.position.y)).on_window_mouse_move((e, cx) => {
       if (controls.move(e.position.x, e.position.y)) cx.notify();
@@ -80464,85 +80621,202 @@ function spatialStage(p, controls, mode, change, scene, layout) {
   }
   return v_flex96().size_full().child(toolbar2).child(stage);
 }
+function treeBarRoom(room, has) {
+  const arrangements = has.tiny ? 116 : room >= NAMES_W2 ? 392 : room >= 500 ? 246 : 176;
+  const zoom = 90 + (has.hasPercent ? 44 : 0) + (has.hasHint ? 205 : 0);
+  return room - 2 * SPACE.s6 - arrangements - zoom;
+}
 
 // src/mods/simian-space/runtime/minimap.ts
-import { div as div159 } from "gpui-kit";
+import { v_flex as v_flex98 } from "gpui-base";
+import {
+  div as div160
+} from "gpui-kit";
+
+// src/mods/simian-space/model/nav/minimap.ts
+function projection(bounds, width, height) {
+  const scale = Math.min((width - 16) / bounds.width, (height - 16) / bounds.height);
+  const x = width / 2 - (bounds.x + bounds.width / 2) * scale;
+  const y = height / 2 - (bounds.y + bounds.height / 2) * scale;
+  return {
+    scale,
+    width,
+    height,
+    point: (p) => ({ x: x + p.x * scale, y: y + p.y * scale }),
+    /** The place on the map under a point of the picture. */
+    world: (p) => ({ x: (p.x - x) / scale, y: (p.y - y) / scale })
+  };
+}
+function footprint(map, lens, w, h, anchor, level) {
+  const ratio = level ?? Math.min(1, lens.fitZoom / lens.zoom);
+  const center2 = anchor ?? map.point({ x: (w / 2 - lens.x) / lens.zoom, y: (h / 2 - lens.y) / lens.zoom });
+  const clamp4 = (value, min, max) => Math.max(min, Math.min(max, value));
+  const width = clamp4(anchor ? map.width * ratio : w * map.scale / lens.zoom, 10, map.width);
+  const height = clamp4(anchor ? map.height * ratio : h * map.scale / lens.zoom, 8, map.height);
+  return {
+    width,
+    height,
+    x: clamp4(center2.x - width / 2, 0, map.width - width),
+    y: clamp4(center2.y - height / 2, 0, map.height - height)
+  };
+}
+function destination(lens, w, h, point, minimumZoom) {
+  const zoom = lens.zoom <= lens.fitZoom + 1e-3 ? Math.min(6, Math.max(minimumZoom, lens.fitZoom * 2.4)) : lens.zoom;
+  return { x: w / 2 - point.x * zoom, y: h / 2 - point.y * zoom, zoom };
+}
 
 // src/mods/simian-space/views/minimap/index.ts
 import { h_flex as h_flex112, v_flex as v_flex97 } from "gpui-base";
 import {
-  div as div158,
+  div as div159,
   svg as svg44
 } from "gpui-kit";
+
+// src/mods/simian-space/views/minimap/marks.ts
+var REACH2 = 4.5;
+var EDGE4 = 1.5;
+var CROSS_W = 2.5;
+var MARK_SIDE = 2 * (REACH2 + 1.4 * EDGE4);
+var KINDS = ["answer", "failed", "needs"];
+var SPOKEN = {
+  needs: "Needs you",
+  failed: "Failed",
+  answer: "Stands out"
+};
+function markPaths(dots, marks) {
+  const paths2 = [];
+  if (marks.size === 0) return paths2;
+  const places2 = [...dots];
+  for (const kind of KINDS) {
+    const own = places2.filter(({ site }) => marks.get(site.key) === kind);
+    for (const layer2 of layersOf(own))
+      paths2.push({ kind, edge: shape(kind, layer2, EDGE4), fill: shape(kind, layer2, 0) });
+  }
+  return paths2;
+}
+function paintMarks(t, paths2) {
+  return paths2.flatMap(({ kind, edge, fill }) => [
+    paint(edge, t.panelDenseBg),
+    paint(fill, markColor2(t, kind))
+  ]);
+}
+function spokenMark(kind) {
+  return kind === void 0 ? "" : ` · ${SPOKEN[kind]}`;
+}
+function layersOf(dots) {
+  const layers = [];
+  for (const dot2 of dots) {
+    const isFree = (other) => Math.hypot(other.x - dot2.x, other.y - dot2.y) >= MARK_SIDE;
+    const layer2 = layers.find((others) => others.every(isFree));
+    if (layer2) layer2.push(dot2);
+    else layers.push([dot2]);
+  }
+  return layers;
+}
+function paint(path, color2) {
+  return globalThis.window.paint_path(path, color2).absolute().inset_0();
+}
+function shape(kind, dots, edge) {
+  const trace = kind === "failed" ? PathTrace.stroke(CROSS_W + 2 * edge) : PathTrace.fill();
+  const reach = REACH2 + edge;
+  for (const { x, y } of dots) {
+    if (kind === "needs") {
+      const side = REACH2 + 1.4 * edge;
+      trace.move_to(x, y - side).line_to(x + side, y + reach - 1).line_to(x - side, y + reach - 1).close();
+    } else if (kind === "failed") {
+      const arm = REACH2 - CROSS_W / 2 + edge / 2;
+      trace.move_to(x - arm, y - arm).line_to(x + arm, y + arm).move_to(x + arm, y - arm).line_to(x - arm, y + arm);
+    } else {
+      const r = reach - 1;
+      trace.move_to(x - r, y).arc_to(r, r, 0, false, true, x, y - r).arc_to(r, r, 0, false, true, x + r, y).arc_to(r, r, 0, false, true, x, y + r).arc_to(r, r, 0, false, true, x - r, y).close();
+    }
+  }
+  return trace.build();
+}
+function markColor2(t, kind) {
+  return kind === "answer" ? t.cyan : callColor(t, kind);
+}
+
+// src/mods/simian-space/views/minimap/index.ts
 var HIDDEN = 0;
+var PIN_SIDE = 14;
+var AWAY_AREA = "24";
+var AWAY_DOT = "73";
+var LIST_W = 240;
+var LIST_ROW_H = 28;
+var LAST_PLACE = "Last place viewed";
+function spokenStrip(props2) {
+  let needs = 0;
+  let failed = 0;
+  for (const mark of props2.marks.values()) {
+    if (mark === "needs") needs++;
+    else if (mark === "failed") failed++;
+  }
+  const calls = attentionWords(needs, false, { failed });
+  return calls === null ? spokenPlace(props2) : `${spokenPlace(props2)} · ${calls.text}`;
+}
+function drawStripMarks(props2, pinSide) {
+  const { t, marks } = props2;
+  const layer2 = div159().absolute().inset_0();
+  const ring = drawPin(props2, pinSide);
+  if (ring) layer2.child(ring);
+  return layer2.children(paintMarks(t, markPaths(stripCalls(props2, pinSide), marks)));
+}
 function drawPlaces(props2) {
-  const { t, width, dots, pin, focused, answers, ink, alpha: alpha2, jump } = props2;
-  const plot = div158().absolute().inset_0();
+  const { t, width, height, dots, focused, marks, away, ink, alpha: alpha2, jump: jump2, press } = props2;
+  const plot = div159().absolute().inset_0();
+  const ordinary = div159().absolute().inset_0();
+  if (props2.stepsBack) ordinary.opacity(OPACITY.emphasisQuiet);
   const hits = [];
   for (const dot2 of dots) {
     const { x, y, site, parent, host } = dot2;
     const kind = site.target.kind;
-    const size2 = kind === "machine" ? 9 : kind === "system" ? 6 : answers.includes(site.key) ? 7 : 3;
-    plot.child(
-      div158().absolute().left(x - size2 / 2).top(y - size2 / 2).size(size2).rounded(kind === "machine" ? 2 : size2).bg(kind === "body" ? t.text : ink(host))
-    );
+    const size2 = kind === "machine" ? 9 : kind === "system" ? 6 : 3;
+    const color2 = kind === "body" ? t.text : ink(host);
+    const mark = marks.get(site.key);
+    if (mark === void 0)
+      ordinary.child(
+        div159().absolute().left(x - size2 / 2).top(y - size2 / 2).size(size2).rounded(kind === "machine" ? 2 : size2).bg(away.has(host) ? alpha2(color2, AWAY_DOT) : color2)
+      );
     const id = `mini-${site.key}`;
     const hit = site.target.kind === "body" ? 7 : 24;
     const label3 = site.name + (parent ? ` · ${parent.name}` : "");
     hits.push(
       onPressClick(
-        div158().id(id).absolute().left(x - hit / 2).top(y - hit / 2).size(hit).rounded(hit).cursor_pointer().accessibility_label(label3).opacity(HIDDEN).hover((s) => s.opacity(OPACITY.full).bg(alpha2(ink(host), "60"))).child(
-          div158().absolute().top(hit / 2 - y - 28).left(hit / 2 - x - 5).w(width + 10).bg(t.panelDenseBg).rounded(RADIUS.swatch).p(SPACE.s4).text_color(t.text).text_size(TEXT_SIZE.caption).truncate().child(label3)
+        div159().id(id).absolute().left(x - hit / 2).top(y - hit / 2).size(hit).rounded(hit).cursor_pointer().accessibility_label(label3 + spokenMark(mark)).opacity(HIDDEN).hover((s) => s.opacity(OPACITY.full).bg(alpha2(ink(host), "60"))).child(
+          // Over the line under the picture, so that it covers nothing else.
+          h_flex112().absolute().top(height + RULE.hairline + hit / 2 - y).left(hit / 2 - x).w(width).h(CONTROL.smallMapBarH - RULE.hairline).items_center().bg(alpha2(t.panelDenseBg, "ff")).rounded(RADIUS.swatch).px(SPACE.s6).text_color(t.text).text_size(TEXT_SIZE.caption).child(div159().flex_1().min_w(0).truncate().child(label3))
         ),
         id,
-        (_, cx) => jump(site.key, cx),
-        { stopMouseDown: true }
+        (_, cx) => jump2(site.key, cx),
+        { onMouseDown: press }
       )
     );
   }
-  if (pin)
-    plot.child(
-      div158().absolute().left(pin.x - 7).top(pin.y - 7).size(14).rounded(RADIUS.indicatorSm).border(RULE.strong).border_color(t.text).bg(t.panelDenseBg).p(SPACE.s2).child(div158().size_full().rounded(RADIUS.swatch).bg(t.cyan))
-    );
+  plot.child(ordinary);
+  const pin = drawPin(props2);
+  if (pin) plot.child(pin);
+  plot.children(paintMarks(t, props2.markPaths));
   if (focused)
     plot.child(
-      div158().absolute().left(focused.x - 10).top(focused.y - 10).size(20).border(RULE.strong).border_color(t.cyan).rounded(RADIUS.swatch)
+      div159().absolute().left(focused.x - 10).top(focused.y - 10).size(20).border(RULE.strong).border_color(t.cyan).rounded(RADIUS.swatch)
     );
   return plot.children(hits);
 }
-function drawMinimap({
-  t,
-  width,
-  height,
-  bottom,
-  right,
-  mode,
-  box,
-  dots,
-  places: places2,
-  regions,
-  pin,
-  focused,
-  focus: focus2,
-  ink,
-  alpha: alpha2,
-  fit,
-  jump,
-  open,
-  toggle: toggle2
-}) {
-  const plot = div158().relative().w(width).h(height);
-  for (const { host, path } of regions)
-    plot.child(
-      globalThis.window.paint_path(path, alpha2(ink(host), "52")).absolute().inset_0()
-    );
-  plot.child(
-    div158().absolute().left(box.x).top(box.y).w(box.width).h(box.height).border(RULE.hairline).border_color(alpha2(t.cyan, "bf")).bg(alpha2(t.cyan, "0d")).rounded(RADIUS.dot)
-  );
-  plot.child(places2);
-  const bar = h_flex112().items_center().gap(SPACE.s4).w_full();
+function drawMinimap(props2) {
+  const { t, mode, pin, focused, focus: focus2, fit, open, toggle: toggle2, grip } = props2;
+  const plot = drawPicture(props2).id("mini-picture").mb(CONTROL.smallMapBarH).on_scroll_wheel((event, cx) => {
+    cx.stop_propagation();
+    props2.wheel(event.delta.y, cx);
+  }).on_pinch((event, cx) => {
+    cx.stop_propagation();
+    props2.pinch(event.delta, cx);
+  });
+  if (grip)
+    plot.on_mouse_down("left", grip.down).on_window_mouse_move(grip.move).on_window_mouse_up("left", (_, cx) => grip.up(cx));
+  const bar2 = h_flex112().absolute().bottom(SPACE.s0).left(SPACE.s0).items_center().gap(SPACE.s4).w_full().h(CONTROL.smallMapBarH).px(SPACE.s3).border_t(RULE.hairline).border_color(t.borderStrong).on_scroll_wheel(stopEvent);
   for (const tab of ["universe", "tree"])
-    bar.child(
+    bar2.child(
       button2(t, {
         id: `mini-${tab}`,
         focused: focus2 === `mini-${tab}`,
@@ -80553,45 +80827,116 @@ function drawMinimap({
         onClick: (cx) => fit(tab, cx)
       })
     );
-  const caption = focused?.site.name ?? pin?.site.name ?? (mode === "tree" ? "Tree" : "Universe");
+  const isLast = props2.isPast === true && pin !== void 0 && (!focused || focused === pin);
+  const caption = focused?.site.name ?? placeName(props2);
   const choose = "mini-places";
-  const trigger = h_flex112().id(choose).flex_1().min_w(0).h(26).items_center().cursor_pointer().text_color(t.text).text_size(TEXT_SIZE.caption).hover((s) => s.bg(t.hoverBg)).tooltip("Choose a place").child(div158().flex_1().min_w(0).truncate().child(caption)).child(
+  const trigger = h_flex112().id(choose).flex_1().min_w(0).h(26).items_center().cursor_pointer().text_color(isLast ? t.textDim : t.text).text_size(TEXT_SIZE.caption).hover((s) => s.bg(t.hoverBg)).tooltip(isLast ? LAST_PLACE : "Choose a place").child(
+    h_flex112().flex_1().min_w(0).justify_end().gap(SPACE.s4).children(isLast ? [div159().flex_none().child("Last:")] : []).child(div159().min_w(0).truncate().child(caption))
+  ).child(
     svg44(open ? ICONS.chevronDown : ICONS.chevronUp).size(ICON_SIZE.sm).flex_none().text_color(t.text)
   );
-  bar.child(onPressClick(trigger, choose, (_, cx) => toggle2(cx), { stopMouseDown: true }));
-  const panel3 = v_flex97().absolute().bottom(open ? 0 : bottom).right(open ? 0 : right).w(width + 14).p(SPACE.s6).gap(SPACE.s4).bg(open ? alpha2(t.panelDenseBg, "ff") : t.panelDenseBg).rounded(RADIUS.indicatorSm).border(RULE.hairline).border_color(t.borderStrong).child(plot).child(bar);
-  if (open) {
-    const options = [...dots];
-    if (pin) {
-      const distance2 = (dot2) => Math.hypot(pin.x - dot2.x, pin.y - dot2.y);
-      options.sort((a, b) => distance2(a) - distance2(b));
-    }
-    const rows3 = options.map(({ site, parent }) => {
-      const label3 = site.name + (parent ? ` · ${parent.name}` : "");
-      const id = `choose-${site.key}`;
-      const chosen = pin?.site.key === site.key;
-      return onPressClick(
-        div158().id(id).w_full().h(28).flex_none().cursor_pointer().px(SPACE.s6).py(SPACE.s4).text_size(TEXT_SIZE.caption).truncate().tooltip(label3).text_color(chosen ? t.cyan : t.text).hover((s) => s.bg(t.hoverBg)).child(
-          chosen ? iconWord({ icon: ICONS.finished, spoken: "Chosen", word: label3, color: t.cyan }) : label3
-        ),
-        id,
-        (_, cx) => jump(site.key, cx),
-        { stopMouseDown: true }
-      );
-    });
-    const listHeight = Math.min(6, rows3.length) * 28;
-    return div158().absolute().right(right).bottom(bottom).w(210).h(height + 48 + listHeight).on_mouse_down_out((_, cx) => toggle2(cx)).child(panel3).child(
-      div158().absolute().bottom(height + 46).right(0).bg(alpha2(t.panelDenseBg, "ff")).border(RULE.hairline).border_color(t.borderStrong).child(
-        scrollArea2({
-          id: "mini-places-list",
-          width: 208,
-          height: listHeight,
-          itemZones: rows3
-        })
-      )
-    );
+  bar2.child(onPressClick(trigger, choose, (_, cx) => toggle2(cx)));
+  return frame3(t, props2.alpha(t.panelDenseBg, "ff")).id("mini-map").accessibility_label(spokenPlace(props2)).relative().child(bar2).child(plot);
+}
+function drawMiniMark(props2) {
+  const { t, focused, open } = props2;
+  const id = MINI_OPEN_ID;
+  const name = spokenStrip(props2);
+  const mark = frame3(t, props2.alpha(t.panelDenseBg, "ff")).id(id).cursor_pointer().overflow_hidden().tooltip(name).accessibility_label(name).when(open, (el) => el.border_color(t.cyan)).hover((s) => s.border_color(t.cyan)).child(drawPicture(props2));
+  return onPressClick(applyKeyboardFocusMark(mark, t, focused), id, (_, cx) => props2.press(cx));
+}
+function drawPlaceList({ t, dots, pin, jump: jump2, alpha: alpha2 }, room) {
+  const options = [...dots];
+  if (pin) {
+    const distance2 = (dot2) => Math.hypot(pin.x - dot2.x, pin.y - dot2.y);
+    options.sort((a, b) => distance2(a) - distance2(b));
   }
-  return panel3;
+  const rows3 = options.map(({ site, parent }) => {
+    const label3 = site.name + (parent ? ` · ${parent.name}` : "");
+    const id = `choose-${site.key}`;
+    const chosen = pin?.site.key === site.key;
+    return onPressClick(
+      div159().id(id).w_full().h(LIST_ROW_H).flex_none().cursor_pointer().px(SPACE.s6).py(SPACE.s4).text_size(TEXT_SIZE.caption).truncate().tooltip(label3).text_color(chosen ? t.cyan : t.text).hover((s) => s.bg(t.hoverBg)).child(
+        chosen ? iconWord({ icon: ICONS.finished, spoken: "Chosen", word: label3, color: t.cyan }) : label3
+      ),
+      id,
+      (_, cx) => jump2(site.key, cx)
+    );
+  });
+  return frame3(t, alpha2(t.panelDenseBg, "ff")).child(
+    scrollArea2({
+      id: "mini-places-list",
+      width: LIST_W,
+      height: Math.min(rows3.length * LIST_ROW_H, Math.max(LIST_ROW_H, room)),
+      itemZones: rows3
+    })
+  );
+}
+function frame3(t, bg) {
+  return v_flex97().flex_none().bg(bg).rounded(RADIUS.indicatorSm).border(RULE.hairline).border_color(t.borderStrong);
+}
+function drawPicture(props2) {
+  const { t, width, height, box, regions, places: places2, ink, alpha: alpha2, isPast, away } = props2;
+  const plot = div159().relative().w(width).h(height);
+  for (const { host, path } of regions)
+    plot.child(
+      globalThis.window.paint_path(path, alpha2(ink(host), away.has(host) ? AWAY_AREA : "52")).absolute().inset_0()
+    );
+  if (box)
+    plot.child(
+      div159().absolute().left(box.x).top(box.y).w(box.width).h(box.height).border(RULE.hairline).border_color(isPast ? t.borderStrong : alpha2(t.cyan, "bf")).bg(alpha2(t.cyan, isPast ? "00" : "0d")).rounded(RADIUS.dot)
+    );
+  return places2 === null ? plot : plot.child(places2);
+}
+function placeName({ pin, mode }) {
+  return pin?.site.name ?? (mode === "tree" ? "Tree" : "Universe");
+}
+function spokenPlace(props2) {
+  const isLast = props2.isPast === true && props2.pin !== void 0;
+  return `Map, ${isLast ? "last place " : ""}${placeName(props2)}`;
+}
+function stripCalls({ dots, marks, pin, width, height }, pinSide) {
+  const computers = /* @__PURE__ */ new Map();
+  const callers = /* @__PURE__ */ new Map();
+  for (const dot2 of dots) {
+    if (dot2.site.target.kind === "machine") computers.set(dot2.host, dot2);
+    const mark = marks.get(dot2.site.key);
+    if (mark === "needs" || mark === "failed")
+      callers.set(dot2.host, { [mark]: dot2, ...callers.get(dot2.host) });
+  }
+  const side = MARK_SIDE / 2;
+  const taken = pin ? [{ x: pin.x, y: pin.y, reach: pinSide / 2, half: pinSide / 2 }] : [];
+  return [...callers].flatMap(([host, { needs, failed }]) => {
+    const at = computers.get(host);
+    if (!at) return [];
+    const reach = needs && failed ? MARK_SIDE : side;
+    const x = Math.max(reach, Math.min(width - reach, at.x));
+    const isFree = (place3) => taken.every(
+      (other) => Math.abs(other.x - x) >= other.reach + reach || Math.abs(other.y - place3) >= other.half + side
+    );
+    const y = nearest(at.y, side, height - side, isFree);
+    taken.push({ x, y, reach, half: side });
+    return [
+      ...needs ? [{ ...needs, x: x - reach + side, y }] : [],
+      ...failed ? [{ ...failed, x: x + reach - side, y }] : []
+    ];
+  });
+}
+function nearest(wanted, least, most, isFree) {
+  const start = Math.max(least, Math.min(most, wanted));
+  for (let away = 0; away <= most - least; away++)
+    for (const at of [start - away, start + away])
+      if (at >= least && at <= most && isFree(at)) return at;
+  return start;
+}
+function drawPin({ t, pin, isPast, marks }, side = PIN_SIDE) {
+  if (!pin) return null;
+  const isMarked = side === PIN_SIDE && marks.has(pin.site.key);
+  const size2 = isMarked ? side + 6 : side;
+  const ring = div159().absolute().left(pin.x - size2 / 2).top(pin.y - size2 / 2).size(size2).rounded(RADIUS.indicatorSm).border(RULE.strong).border_color(isPast ? t.textDim : t.text).bg(t.panelDenseBg);
+  return isMarked ? ring : ring.p(SPACE.s2).child(
+    div159().size_full().rounded(RADIUS.swatch).bg(isPast ? t.textDim : t.cyan)
+  );
 }
 
 // src/mods/simian-space/runtime/still-parts.ts
@@ -80725,152 +81070,437 @@ var KeptView = class {
 };
 
 // src/mods/simian-space/runtime/minimap.ts
+var LARGE2 = { width: 206, height: 104 };
+var DRAG_FROM = 4;
+var MARK_PIN_SIDE = 10;
+var FOCUS_PREFIX = "mini-";
 var Minimap = class {
-  open = false;
-  drawn = false;
-  get opened() {
-    return this.open;
-  }
-  show(cx) {
-    this.open = true;
-    cx.notify();
-  }
-  /** Takes the open list of places away; false where none is to be seen. */
-  fold(cx) {
-    if (!(this.open && this.drawn)) return false;
-    this.open = false;
-    cx.stop_propagation();
-    cx.notify();
-    return true;
-  }
-  /** Call before each frame: not every page has room for the small map. */
-  begin() {
-    this.drawn = false;
-  }
+  /** Opened by a press: beside a folded rail the large form, and everywhere the list of places. */
+  isFormOpen = false;
+  isListOpen = false;
+  isFormDrawn = false;
+  hasJustLeft = false;
   action = null;
-  activate(key, cx) {
-    this.action?.(key, cx);
-  }
-  cache;
+  charts = /* @__PURE__ */ new Map();
   places = null;
+  panel = null;
+  past = null;
+  scene = null;
+  map = null;
+  held = null;
+  /** The screen and the picture that take the pointer; with others, what was held is over. */
+  ground = "";
   /** The places stay as they are while the map under them moves. */
   placesView = new KeptView(
-    () => this.places === null ? div159() : drawPlaces(this.places)
+    () => this.places === null ? div160() : drawPlaces(this.places)
+  );
+  /** At rest, the whole of it costs the screen no drawing. */
+  panelView = new KeptView(
+    () => this.panel === null ? div160() : drawMinimap({ ...this.panel, places: this.drawDots() })
+  );
+  mark = null;
+  isMarkFocused = false;
+  markView = new KeptView(
+    () => this.mark === null ? div160() : drawMiniMark({
+      ...this.mark,
+      places: drawStripMarks(this.mark, MARK_PIN_SIDE),
+      focused: this.isMarkFocused,
+      open: this.isFormDrawn,
+      press: this.toggleForm
+    })
   );
   wholeWindow;
   constructor(wholeWindow) {
     this.wholeWindow = wholeWindow;
   }
-  /** Between renders: gives places that rest a view of their own. */
+  /** A press elsewhere takes away all that is open, and does nothing else. */
+  leave(cx) {
+    if (!(this.isListOpen || this.isFormDrawn)) return false;
+    this.isListOpen = false;
+    this.isFormOpen = false;
+    this.hasJustLeft = true;
+    cx.stop_propagation();
+    return true;
+  }
+  /** The press that took something away uses up a double press, whose second half does nothing. */
+  get onNextPress() {
+    return this.hasJustLeft ? this.nextPress : void 0;
+  }
+  /** Takes away what was opened last; false where nothing is open. */
+  fold(cx) {
+    if (this.isListOpen) this.isListOpen = false;
+    else if (this.isFormDrawn) {
+      this.isFormOpen = false;
+    } else return false;
+    cx.stop_propagation();
+    cx.notify();
+    return true;
+  }
+  /** The button is up, or nobody can tell any more: a press or a drag is over. */
+  letGo() {
+    this.held = null;
+  }
+  activate(key, cx) {
+    if (key === MINI_OPEN_KEY) this.toggleForm(cx);
+    else this.action?.(key, cx);
+  }
+  /** Beside a folded rail the large form is there, with all that the keyboard finds in it. */
+  get isOpen() {
+    return this.isFormOpen || this.isListOpen;
+  }
+  /** What only the picture knows of what the keyboard is on: where one is, or was last. */
+  hint(line, focus2) {
+    const { panel: panel3 } = this;
+    if (line === null || panel3 === null) return line;
+    if (focus2 === MINI_OPEN_ID) return { ...line, text: spokenStrip(panel3) };
+    const isLast = panel3.isPast && focus2 === `${FOCUS_PREFIX}${panel3.pin?.site.key}`;
+    return isLast ? { ...line, text: `${line.text} · ${LAST_PLACE}` } : line;
+  }
+  /** Between renders: gives what rests a view of its own. */
   flush(cx) {
     this.placesView.flush(cx);
+    this.panelView.flush(cx);
+    this.markView.flush(cx);
+  }
+  /** Other data: what was seen last belongs to the old. */
+  reset() {
+    this.past = null;
+    this.charts.clear();
+    this.isListOpen = false;
+    this.isFormOpen = false;
+    this.letGo();
   }
   close() {
     this.placesView.release();
+    this.panelView.release();
+    this.markView.release();
   }
-  render(p, mode, atlas, tree2, focus2, fit, folded = false, inset) {
-    const { t, camera, canvasHeight: h, index } = p;
-    const w = p.canvasWidth - (p.overlayWidth ?? 0);
-    this.action = null;
-    if (!atlas.sites.size || w < 160) return null;
-    const { width, height, bottom } = miniSize(w, mode);
-    if (!this.cache || this.cache.sites !== atlas.sites || this.cache.map.width !== width)
-      this.cache = chart2(atlas, width, height);
-    const { map, dots, list, regions } = this.cache;
-    const selected = keyFor(p.selection) || (p.marked ? keyFor(p.marked) : "");
-    const place3 = mode !== "cards" ? "" : p.planetId ? `world/${p.planetId}` : p.systemId ? `star/${p.systemId}` : p.machineId ? `galaxy/${p.machineId}` : "";
-    const pin = (p.scale === "planet" ? dots.get(place3) : void 0) || dots.get(selected) || dots.get(place3);
-    let anchor = pin ?? { x: width / 2, y: height / 2 };
-    if (mode === "tree") {
-      let distance2 = Infinity;
-      for (const root of tree2.layout(index, p.canvasWidth).roots) {
-        for (const node of [root, ...root.children]) {
-          const d = Math.hypot(
-            camera.x + (node.x + node.w / 2) * camera.zoom - w / 2,
-            camera.y + node.center * camera.zoom - h / 2
-          );
-          const dot2 = dots.get(keyFor(node.target));
-          if (dot2 && d < distance2) {
-            anchor = dot2;
-            distance2 = d;
+  render(input) {
+    const { isFolded, focus: focus2, size: size2, scene } = input;
+    if (!isFolded) this.isFormOpen = false;
+    const isForm = isFolded && this.isOpen;
+    this.isFormDrawn = isForm;
+    this.scene = scene;
+    const picture = isFolded ? LARGE2 : size2;
+    const ground = [scene?.mode, isFolded, isForm, picture.width, picture.height].join();
+    if (ground !== this.ground) this.letGo();
+    this.ground = ground;
+    const seen = this.look(input, picture);
+    this.panel = seen;
+    this.map = this.chartOf(input.atlas, picture.width, picture.height).map;
+    const room = isFolded ? input.listRoom - LARGE2.height - CONTROL.smallMapBarH - SPACE.s8 : input.listRoom;
+    const list = this.isListOpen ? drawPlaceList(seen, room) : null;
+    if (!isFolded) return { parked: this.keep(seen), beside: list };
+    const mark = this.look(input, size2);
+    this.mark = mark;
+    this.isMarkFocused = focus2 === MINI_OPEN_ID;
+    return {
+      parked: this.markView.place([
+        ...this.dotsKey(mark),
+        mark.mode,
+        mark.regions,
+        mark.height,
+        mark.box?.x,
+        mark.box?.y,
+        mark.box?.width,
+        mark.box?.height,
+        isForm,
+        this.isMarkFocused
+      ]),
+      beside: isForm ? v_flex98().items_start().gap(SPACE.s4).children(list ? [list] : []).child(this.keep(seen)) : null
+    };
+  }
+  keep(p) {
+    const { box } = p;
+    return this.panelView.place(
+      [
+        p.t,
+        this.dotsKey(p),
+        p.regions,
+        p.height,
+        p.mode,
+        p.focus,
+        p.open,
+        box?.x,
+        box?.y,
+        box?.width,
+        box?.height
+      ].flat()
+    );
+  }
+  dotsKey(p) {
+    let names = "";
+    for (const { site } of p.dots) names += `${site.name}
+`;
+    return [
+      p.t,
+      p.dots,
+      names,
+      p.pin,
+      p.focused,
+      // Of these two a new one is made only when it says something else.
+      p.marks,
+      p.away,
+      p.stepsBack,
+      p.isPast
+    ];
+  }
+  drawDots() {
+    const { panel: panel3 } = this;
+    if (panel3 === null) return div160();
+    this.places = panel3;
+    return this.placesView.place(this.dotsKey(panel3));
+  }
+  /** What the picture of this size shows of the screen. */
+  look(input, { width, height }) {
+    const { t, index, scene: p, atlas, tree: tree2, focus: focus2, fit, slots } = input;
+    const made = this.chartOf(atlas, width, height);
+    const { map, dots, list, regions } = made;
+    const marked = this.marksOf(made, index, p?.lens);
+    let pin;
+    let box = null;
+    if (p === null) {
+      pin = this.past === null ? void 0 : dots.get(this.past.key);
+      const last = this.past?.box;
+      if (last)
+        box = {
+          x: last.x * width,
+          y: last.y * height,
+          width: last.width * width,
+          height: last.height * height
+        };
+    } else {
+      const { camera, mode, canvasHeight: h } = p;
+      const w = p.canvasWidth - (p.overlayWidth ?? 0);
+      const selected = keyFor(p.selection) || (p.marked ? keyFor(p.marked) : "");
+      const place3 = mode !== "cards" ? "" : p.planetId ? `world/${p.planetId}` : p.systemId ? `star/${p.systemId}` : p.machineId ? `galaxy/${p.machineId}` : "";
+      pin = (p.scale === "planet" ? dots.get(place3) : void 0) || dots.get(selected) || dots.get(place3);
+      let anchor = pin ?? { x: width / 2, y: height / 2 };
+      if (mode === "tree") {
+        let distance2 = Infinity;
+        for (const root of tree2.layout(index, p.canvasWidth).roots) {
+          for (const node of [root, ...root.children]) {
+            const d = Math.hypot(
+              camera.x + (node.x + node.w / 2) * camera.zoom - w / 2,
+              camera.y + node.center * camera.zoom - h / 2
+            );
+            const dot2 = dots.get(keyFor(node.target));
+            if (dot2 && d < distance2) {
+              anchor = dot2;
+              distance2 = d;
+            }
           }
         }
       }
+      const level = mode === "cards" ? { all: 1, galaxy: 0.55, system: 0.29, planet: 0.14 }[p.scale] : void 0;
+      box = footprint(map, camera, w, h, mode === "atlas" ? void 0 : anchor, level);
+      this.past = {
+        key: pin?.site.key ?? "",
+        box: {
+          x: box.x / width,
+          y: box.y / height,
+          width: box.width / width,
+          height: box.height / height
+        }
+      };
     }
-    const level = mode === "cards" ? { all: 1, galaxy: 0.55, system: 0.29, planet: 0.14 }[p.scale] : void 0;
-    const box = footprint(map, camera, w, h, mode === "atlas" ? void 0 : anchor, level);
-    const jump = (site, cx) => {
-      const target = site.target;
-      if (mode === "cards") {
-        if (target.kind === "machine") p.handlers.onZoomMachine(target.machineId, cx);
-        else if (target.kind === "system") p.handlers.onZoomSystem(target.systemId, cx);
-        else if (p.scale === "system" && "systemId" in site.source)
-          p.handlers.onZoomSystem(site.source.systemId, cx, target.bodyId);
-        else p.handlers.onZoomPlanet(target.bodyId, cx);
+    this.action = (key, cx) => {
+      if (this.isOpen) this.hasJustLeft = true;
+      this.isListOpen = false;
+      this.isFormOpen = false;
+      if (key === "universe" || key === "tree") {
+        fit(key, cx);
         return;
       }
-      let center2 = { x: site.x, y: site.y };
-      if (mode === "tree") {
-        tree2.reveal(target, index);
-        const forest = tree2.layout(index, p.canvasWidth);
-        const node = pathFor(forest, target, index).at(-1);
-        if (!node) return;
-        center2 = { x: node.x + node.w / 2, y: node.y };
-      } else {
-        center2 = homeOf(site, atlas.sites);
-      }
-      const dest = destination(camera, w, h, center2, mode === "tree" ? TREE_MIN_ZOOM : 0);
-      camera.set(dest.x, dest.y, dest.zoom, cx);
-      p.select(target, cx);
+      const site = dots.get(key)?.site;
+      if (!site) return;
+      if (p === null) input.goTo(site.target, cx);
+      else jump(p, site, { atlas, tree: tree2, index }, cx);
     };
-    this.action = (key, cx) => {
-      this.open = false;
-      if (key === "universe" || key === "tree") fit(key, cx);
-      else {
-        const dot2 = dots.get(key);
-        if (dot2) jump(dot2.site, cx);
-      }
-    };
-    if (folded && !this.open && !focus2?.startsWith("mini-")) return null;
-    this.drawn = true;
-    const slots = p.machineSlots;
-    const answers = [...mode === "atlas" && p.lens?.answers.keys() || []].map(
-      (bodyId) => keyFor({ kind: "body", bodyId })
-    );
-    const places2 = {
+    const isPanel = focus2?.startsWith(FOCUS_PREFIX) === true;
+    return {
       t,
       width,
+      height,
       dots: list,
       pin,
-      focused: focus2?.startsWith("mini-") ? dots.get(focus2.slice("mini-".length)) : void 0,
-      answers,
-      ink: (host) => machineColor(host, slots?.get(host)),
+      focused: isPanel ? dots.get(focus2.slice(FOCUS_PREFIX.length)) : void 0,
+      ...marked,
+      stepsBack: p?.lens?.question === "attention" && marked.marks.size > 0,
+      isPast: p === null,
+      ink: (host) => machineColor(host, slots.get(host)),
       alpha,
-      jump: (key, cx) => this.activate(key, this.wholeWindow.insteadOf(cx))
-    };
-    this.places = places2;
-    let names = "";
-    for (const { site } of list) names += `${site.name}
-`;
-    return drawMinimap({
-      ...places2,
-      places: this.placesView.place([t, this.cache, names, pin, places2.focused, answers.join()]),
-      height,
-      bottom: inset?.bottom ?? bottom,
-      mode,
-      right: inset?.right ?? (p.overlayWidth ?? 0) + 12,
+      jump: this.jump,
+      press: this.pressPlace,
+      mode: p?.mode ?? null,
       box,
+      places: div160(),
       regions,
-      focus: focus2,
-      fit: (tab, cx) => this.activate(tab, cx),
-      open: this.open,
-      toggle: (cx) => {
-        this.open = !this.open;
-        cx.notify();
+      focus: isPanel ? focus2 : null,
+      fit: this.fitWhole,
+      open: this.isListOpen,
+      toggle: this.toggleList,
+      grip: p?.mode === "atlas" ? this.grip : null,
+      wheel: this.wheel,
+      pinch: this.pinch
+    };
+  }
+  marksOf(made, index, lens) {
+    const marks = /* @__PURE__ */ new Map();
+    const away = /* @__PURE__ */ new Set();
+    for (const { site, host } of made.list) {
+      const { target } = site;
+      const body = target.kind === "body" ? index.bodyById.get(target.bodyId) : void 0;
+      const mark = body ? mapMark(body, index, lens) : null;
+      if (mark) marks.set(site.key, mark);
+      if (target.kind === "machine" && isHostUnavailable(target, index)) away.add(host);
+    }
+    const said = [...[...marks].flat(), ...away].join();
+    if (made.marked?.said !== said)
+      made.marked = { said, marks, away, markPaths: markPaths(made.list, marks) };
+    return made.marked;
+  }
+  chartOf(atlas, width, height) {
+    const key = `${width}x${height}`;
+    const kept2 = this.charts.get(key);
+    if (kept2?.sites === atlas.sites) return kept2;
+    const made = chart2(atlas, width, height);
+    this.charts.set(key, made);
+    return made;
+  }
+  // What answers the pointer stays the same from drawing to drawing, as the picture may rest in a
+  // view of its own, and looks at the newest scene.
+  jump = (key, cx) => {
+    if (this.held?.isMoved) return;
+    this.letGo();
+    this.activate(key, this.wholeWindow.insteadOf(cx));
+  };
+  fitWhole = (tab, cx) => this.activate(tab, this.wholeWindow.insteadOf(cx));
+  toggleList = (cx) => {
+    this.isListOpen = !this.isListOpen;
+    this.wholeWindow.insteadOf(cx).notify();
+  };
+  toggleForm = (cx) => {
+    const isOpen = this.isFormDrawn;
+    this.isListOpen = false;
+    this.isFormOpen = !isOpen;
+    this.wholeWindow.insteadOf(cx).notify();
+  };
+  nextPress = ({ click_count }, cx) => {
+    if (!this.hasJustLeft) return;
+    if (click_count > 1) cx.stop_propagation();
+    else this.hasJustLeft = false;
+  };
+  /** Hears of a press before the picture does. */
+  pressPlace = ({ position }) => {
+    this.held = { at: position, isOnPlace: true, drag: null, isMoved: false };
+  };
+  wheel = (delta, cx) => {
+    if (this.scene === null || this.scene.mode === "cards") return;
+    this.scene.camera.wheel(delta);
+    this.wholeWindow.insteadOf(cx).notify();
+  };
+  pinch = (delta, cx) => {
+    if (this.scene === null || this.scene.mode === "cards") return;
+    this.scene.camera.step(1 + delta);
+    this.wholeWindow.insteadOf(cx).notify();
+  };
+  grip = {
+    down: ({ position, local_position: local }) => {
+      const { held } = this;
+      this.held = null;
+      const box = this.panel?.box;
+      if (!(box && local)) return;
+      const isInside = local.x >= box.x && local.x <= box.x + box.width && local.y >= box.y && local.y <= box.y + box.height;
+      this.held = {
+        at: position,
+        isOnPlace: held?.isOnPlace === true && isSame2(held.at, position),
+        // A press beside the part in view brings its middle under the pointer.
+        drag: {
+          local,
+          from: isInside ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : local
+        },
+        isMoved: false
+      };
+    },
+    move: ({ position, pressed_button }, cx) => {
+      if (pressed_button !== "left") this.letGo();
+      const { held } = this;
+      if (!held?.drag) return;
+      const dx = position.x - held.at.x;
+      const dy = position.y - held.at.y;
+      if (!held.isMoved) {
+        if (Math.hypot(dx, dy) < DRAG_FROM) return;
+        held.isMoved = true;
+        cancelClickGesture();
       }
+      const { from } = held.drag;
+      const goal = this.goalAt({ x: from.x + dx, y: from.y + dy });
+      if (goal === null) return;
+      this.scene?.camera.carry(goal.x, goal.y);
+      this.wholeWindow.insteadOf(cx).notify();
+    },
+    up: (cx) => {
+      const { held } = this;
+      this.letGo();
+      if (held?.isMoved) cancelClickGesture();
+      else if (held?.drag && !held.isOnPlace) {
+        const goal = this.goalAt(held.drag.local);
+        if (goal !== null)
+          this.scene?.camera.set(goal.x, goal.y, goal.zoom, this.wholeWindow.insteadOf(cx));
+      }
+    }
+  };
+  /** Where the map goes so that the part in view has its middle there, and all of it in the picture. */
+  goalAt(middle) {
+    const { scene, map } = this;
+    const box = this.panel?.box;
+    if (scene === null || map === null || !box) return null;
+    const { camera } = scene;
+    const within2 = (at, span2, room) => Math.max(span2 / 2, Math.min(room - span2 / 2, at));
+    const point = map.world({
+      x: within2(middle.x, box.width, map.width),
+      y: within2(middle.y, box.height, map.height)
     });
+    const w = scene.canvasWidth - (scene.overlayWidth ?? 0);
+    const { x, y, zoom } = camera;
+    return {
+      // A part in view as wide as the whole picture has no place to go to.
+      x: box.width >= map.width ? x : w / 2 - point.x * zoom,
+      y: box.height >= map.height ? y : scene.canvasHeight / 2 - point.y * zoom,
+      zoom
+    };
   }
 };
+function isSame2(a, b) {
+  return a.x === b.x && a.y === b.y;
+}
+function jump(p, site, { atlas, tree: tree2, index }, cx) {
+  const { mode, camera, canvasHeight: h } = p;
+  const w = p.canvasWidth - (p.overlayWidth ?? 0);
+  const target = site.target;
+  if (mode === "cards") {
+    if (target.kind === "machine") p.handlers.onZoomMachine(target.machineId, cx);
+    else if (target.kind === "system") p.handlers.onZoomSystem(target.systemId, cx);
+    else if (p.scale === "system" && "systemId" in site.source)
+      p.handlers.onZoomSystem(site.source.systemId, cx, target.bodyId);
+    else p.handlers.onZoomPlanet(target.bodyId, cx);
+    return;
+  }
+  let center2 = { x: site.x, y: site.y };
+  if (mode === "tree") {
+    tree2.reveal(target, index);
+    const forest = tree2.layout(index, p.canvasWidth);
+    const node = pathFor(forest, target, index).at(-1);
+    if (!node) return;
+    center2 = { x: node.x + node.w / 2, y: node.y };
+  } else {
+    center2 = homeOf(site, atlas.sites);
+  }
+  const dest = destination(camera, w, h, center2, mode === "tree" ? TREE_MIN_ZOOM : 0);
+  camera.set(dest.x, dest.y, dest.zoom, cx);
+  p.select(target, cx);
+}
 function chart2(atlas, width, height) {
   const map = projection(atlas.bounds, width, height);
   const dots = /* @__PURE__ */ new Map();
@@ -80881,16 +81511,53 @@ function chart2(atlas, width, height) {
     const pos = site.target.kind === "body" && parent ? { x: parent.x + site.x * map.scale, y: parent.y + site.y * map.scale } : map.point(site);
     dots.set(site.key, { ...pos, site, parent: parent?.site, host });
     if (site.target.kind !== "machine") continue;
-    const shape = PathTrace.fill();
+    const shape2 = PathTrace.fill();
     for (const [i, pt] of border(site).entries()) {
       const { x, y } = map.point(pt);
-      if (i === 0) shape.move_to(x, y);
-      else shape.line_to(x, y);
+      if (i === 0) shape2.move_to(x, y);
+      else shape2.line_to(x, y);
     }
-    regions.push({ host, path: shape.close().build() });
+    regions.push({ host, path: shape2.close().build() });
   }
-  return { map, dots, list: [...dots.values()], regions, sites: atlas.sites };
+  return { map, dots, list: [...dots.values()], regions, sites: atlas.sites, marked: null };
 }
+
+// src/mods/simian-space/runtime/rail-on-map.ts
+var RailOnMap = class {
+  bottom = 0;
+  under = /* @__PURE__ */ new Set();
+  room = Infinity;
+  onPress;
+  constructor(onPress) {
+    this.onPress = onPress;
+  }
+  get over() {
+    return this.under.size > 0;
+  }
+  get scrolls() {
+    return this.bottom >= this.room;
+  }
+  onHover = (part2, over, cx) => {
+    if (over) this.under.add(part2);
+    else this.under.delete(part2);
+    cx.notify();
+  };
+  /** What the pointer was on is gone, which says no more: one part, or the whole rail. */
+  leave(part2) {
+    if (part2) this.under.delete(part2);
+    else this.under.clear();
+  }
+  onRoom = (bottom, cx) => {
+    if (this.room === bottom) return;
+    this.room = bottom;
+    cx.notify();
+  };
+  onCards = (bottom, cx) => {
+    if (this.bottom === bottom) return;
+    this.bottom = bottom;
+    cx.notify();
+  };
+};
 
 // src/lib/simian-herdr-ui/behaviors/viewport.ts
 var DEFAULT_MIN_ZOOM = 0.25;
@@ -80966,13 +81633,18 @@ var FIT_PADDING = 54;
 var NARROW_FIT_PADDING = 12;
 var MapCamera = class {
   limits;
-  constructor(minZoom = 0.03) {
+  /** Fits beside the panel that covers part of the map, and in a narrow window closer to the edges. */
+  fitsClose;
+  constructor(minZoom = 0.03, fitsClose = false) {
     this.limits = { minZoom, maxZoom: 6 };
+    this.fitsClose = fitsClose;
   }
   pose = { panX: 0, panY: 0, zoom: 1 };
   box = { x: 0, y: 0, width: 1, height: 1 };
   size = { width: 0, height: 0 };
   tween = null;
+  /** Where that step by step takes the map. */
+  heading = null;
   /** Counts what moves the map besides the steps of a glide. */
   moves = 0;
   /** The whole follows once the place it starts at is drawn. */
@@ -80981,6 +81653,8 @@ var MapCamera = class {
   onPlace = false;
   /** A press stopped the map on its way to the whole, where Back still leads. */
   isWholeHeld = false;
+  /** Where else the map was going when a press stopped it; Back leads there as well. */
+  held = null;
   /** That press may still turn out to be no click; then the map goes on. */
   isInterrupted = false;
   /** Where the release let it go on, which may come before the click. */
@@ -81009,7 +81683,10 @@ var MapCamera = class {
   keepVisible = false;
   resize(width, height, selected = false, left = 0, covered = 0) {
     const changed = width !== this.size.width || height !== this.size.height || this.left !== left || this.covered !== covered;
-    if (changed) this.moves += 1;
+    if (changed) {
+      this.moves += 1;
+      this.held = null;
+    }
     const shift = this.left - left;
     this.left = left;
     this.covered = covered;
@@ -81056,25 +81733,35 @@ var MapCamera = class {
     const old = this.box;
     const changed = old.x !== x || old.y !== y || old.width !== width || old.height !== height;
     this.box = { x, y, width, height };
-    if (!this.initialized || followBounds && this.automatic && changed && !this.start)
-      this.glideToWhole();
+    const isFollowing = followBounds && this.automatic && changed && !this.start;
+    if (!this.initialized) this.glideToWhole();
+    else if (isFollowing) this.glideToWhole(void 0, this.wholeCorner);
   }
-  /** What the small map takes of the lower right corner, with its margins. */
-  fitInset = null;
-  fitted() {
-    const { limits, box, size: size2, fitInset: corner } = this;
-    const fitInto = (w, h, padding) => fitBoundsToViewport(
-      box,
-      { width: Math.max(1, w), height: Math.max(1, h) },
-      { ...limits, padding, maxZoom: 1.25 }
-    );
-    if (corner === null) return fitInto(size2.width, size2.height, FIT_PADDING);
-    const edge = size2.width < NARROW_W3 ? NARROW_FIT_PADDING : FIT_PADDING;
-    const room = size2.width - this.covered;
-    const beside = fitInto(room - corner.width, size2.height, edge);
-    const above = fitInto(room, size2.height - corner.height, edge);
+  /** What the open panel takes of the lower right corner. */
+  corner = null;
+  /** The corner that was taken when the whole was asked for. */
+  wholeCorner = null;
+  /** The whole stands beside that corner or above it, wherever it gets larger. */
+  whole() {
+    const { wholeCorner: corner, size: size2 } = this;
+    if (corner === null) return this.fitted();
+    const beside = this.fitted({ width: size2.width - corner.width, height: size2.height });
+    const above = this.fitted({ width: size2.width, height: size2.height - corner.height });
     return above.zoom > beside.zoom ? above : beside;
   }
+  fitted(size2 = this.size) {
+    const { limits, box, fitsClose } = this;
+    const isClose = fitsClose && size2.width < NARROW_W3;
+    return fitBoundsToViewport(
+      box,
+      {
+        width: Math.max(1, size2.width - (fitsClose ? this.covered : 0)),
+        height: Math.max(1, size2.height)
+      },
+      { ...limits, padding: isClose ? NARROW_FIT_PADDING : FIT_PADDING, maxZoom: 1.25 }
+    );
+  }
+  /** The size of things on the map goes by this, so it is the same whether a panel is open or not. */
   get fitZoom() {
     return this.fitted().zoom;
   }
@@ -81104,8 +81791,17 @@ var MapCamera = class {
   get isGlidingToWhole() {
     return this.tween !== null && this.automatic;
   }
+  /** Where the map will stand once it has arrived; its own place where it is not on its way. */
+  get goal() {
+    const { panX, panY, zoom } = this.heading?.() ?? this.pose;
+    return { x: panX, y: panY, zoom };
+  }
+  get isOnWay() {
+    return this.heading !== null;
+  }
   get place() {
-    const { pose, size: size2, left, covered } = this;
+    const { size: size2, left, covered } = this;
+    const pose = (this.heading ?? this.held)?.() ?? this.pose;
     return { pose, size: size2, left, covered, isWhole: this.isGoingWhole || this.isWholeHeld };
   }
   /** Stands there again, also when the map has grown in the meantime. */
@@ -81130,12 +81826,22 @@ var MapCamera = class {
     this.start = null;
     this.onPlace = false;
     this.isWholeHeld = false;
+    this.held = null;
     this.isInterrupted = false;
     this.wentOnAt = null;
+  }
+  /** After a press that stopped the map and chose nothing new. */
+  resume(cx) {
+    if (this.held !== null && !this.isWholeHeld) this.glide(this.held, cx);
+  }
+  /** After a press that chose something else: the map has come to stay where it stopped. */
+  rest() {
+    this.held = null;
   }
   halt() {
     this.tween?.cancel();
     this.tween = null;
+    this.heading = null;
   }
   moveTo(pose) {
     this.pose = pose;
@@ -81144,6 +81850,7 @@ var MapCamera = class {
   /** With a context it is the hand that moves the map, and that wins. */
   set(x, y, z, cx) {
     this.isWholeHeld = false;
+    this.held = null;
     this.isInterrupted = false;
     this.show(x, y, z, cx);
   }
@@ -81157,8 +81864,9 @@ var MapCamera = class {
     const goal = { panX: x, panY: y, zoom: clampViewportZoom(z, this.limits) };
     this.glide(() => goal, cx);
   }
-  glideToWhole(cx) {
-    this.glide(() => this.fitted(), cx);
+  glideToWhole(cx, corner = this.corner) {
+    this.wholeCorner = corner;
+    this.glide(() => this.whole(), cx);
     this.automatic = true;
   }
   glide(goal, cx) {
@@ -81173,6 +81881,7 @@ var MapCamera = class {
     }
     const began = Date.now();
     const a = this.pose;
+    this.heading = goal;
     this.tween = cx.timer.every(16, (tick) => {
       const phase = Math.min(1, (Date.now() - began) / 290);
       const k = 1 - (1 - phase) ** 3;
@@ -81182,7 +81891,10 @@ var MapCamera = class {
         panY: a.panY + k * (b.panY - a.panY),
         zoom: a.zoom + k * (b.zoom - a.zoom)
       };
-      if (phase === 1) this.halt();
+      if (phase === 1) {
+        this.halt();
+        this.held = null;
+      }
       tick.notify();
     });
   }
@@ -81191,6 +81903,12 @@ var MapCamera = class {
     this.stop();
     this.initialized = true;
     this.onHand?.();
+  }
+  /** The hand moves the map from elsewhere: its middle goes where the part in view was put. */
+  carry(x, y) {
+    this.grab();
+    this.automatic = false;
+    this.moveTo({ panX: x, panY: y, zoom: this.zoom });
   }
   wheel(deltaY, local) {
     this.grab();
@@ -81217,8 +81935,9 @@ var MapCamera = class {
   hold() {
     const { pose, moves } = this;
     return () => {
-      const { isGoingWhole } = this;
+      const { isGoingWhole, isOnWay } = this;
       const { isWhole: isWhole3 } = this.place;
+      const held = this.heading ?? this.held;
       if (this.moves === moves) {
         this.grab();
         this.pose = pose;
@@ -81228,7 +81947,8 @@ var MapCamera = class {
       }
       this.onPlace = true;
       this.isWholeHeld = isWhole3;
-      this.isInterrupted = isGoingWhole;
+      this.held = held;
+      this.isInterrupted = isGoingWhole || isOnWay;
     };
   }
   /** From the press on something held until its release. */
@@ -81272,9 +81992,11 @@ var MapCamera = class {
   up(cx) {
     const isClick = this.start?.onPlace === false && !this.dragged;
     this.start = null;
+    this.onPlace = false;
     if (this.isInterrupted) {
       this.isInterrupted = false;
-      this.glideToWhole(cx);
+      if (this.isWholeHeld) this.glideToWhole(cx);
+      else if (this.held !== null) this.glide(this.held, cx);
       this.wentOnAt = this.pose;
     }
     return isClick;
@@ -81296,16 +82018,14 @@ function explorerTargetAction(target) {
       return { type: "close-inspector" };
   }
 }
-var CARD_ROOM_H = 640;
 var TOOLBAR_H = 40;
-var MINI_ROOM_W = 36;
 var MESSAGE_STEP_MS = 250;
 var Explorer = class {
   machineSlots = /* @__PURE__ */ new Map();
   minimap;
   tree = new TreeView();
   atlas = new AtlasView();
-  cameras = { tree: new MapCamera(), atlas: new MapCamera() };
+  cameras = { tree: new MapCamera(void 0, true), atlas: new MapCamera() };
   rings = new MoonRings();
   orbits = new OrbitPhases();
   chosen = { kind: "none" };
@@ -81317,6 +82037,8 @@ var Explorer = class {
   interval = 0;
   lastScene = "";
   scene = "";
+  /** What this frame shows of the places; null on a screen without any. */
+  seen = null;
   tick = null;
   now = 0;
   time = 0;
@@ -81328,10 +82050,13 @@ var Explorer = class {
   worlds;
   select;
   switchTab;
+  /** What the screen does at every press, for those that go no further. */
   press;
+  mapRail;
   constructor(worlds, select2, switchTab, press, wholeWindow) {
     this.minimap = new Minimap(wholeWindow);
     this.press = press;
+    this.mapRail = new RailOnMap(press);
     this.switchTab = switchTab;
     this.worlds = worlds;
     this.select = select2;
@@ -81349,6 +82074,12 @@ var Explorer = class {
   get onMap() {
     return this.mode === "atlas";
   }
+  /** For the rail of this frame, where it lies on the map. */
+  railOn(tab) {
+    if (tab === "universe" && this.mode === "atlas") return this.mapRail;
+    this.mapRail.leave();
+    return void 0;
+  }
   get movingMap() {
     return this.mode === "atlas" && this.tick !== null && !this.frozen;
   }
@@ -81365,6 +82096,7 @@ var Explorer = class {
     this.reveal = null;
     this.marked = void 0;
     this.frozen = null;
+    this.minimap.reset();
     for (const camera of Object.values(this.cameras)) {
       camera.stop();
       camera.initialized = false;
@@ -81377,12 +82109,15 @@ var Explorer = class {
     cx.notify();
     return true;
   }
-  begin(reduced) {
+  /** Before any part of a frame is drawn, on every screen. */
+  begin(reduced, machines2) {
+    for (const { id } of machines2)
+      if (!this.machineSlots.has(id)) this.machineSlots.set(id, this.machineSlots.size);
     this.lastScene = this.scene;
     this.scene = "";
     this.motion = false;
     this.orbits.begin();
-    this.minimap.begin();
+    this.seen = null;
     this.now = Date.now();
     this.animated = !reduced;
     if (!this.frozen && this.animated && this.now - this.previous < 1500)
@@ -81407,9 +82142,10 @@ var Explorer = class {
   }
   flush(cx) {
     if (this.requested && this.requested !== this.prepared) {
+      const sites = this.atlas.geography.sites;
       this.atlas.prepare(this.requested);
       this.prepared = this.requested;
-      cx.notify();
+      if (this.seen !== null || sites !== this.atlas.geography.sites) cx.notify();
     }
     if (this.mode === "atlas") this.atlas.galaxies.flush(cx);
     if (this.mode === "atlas" && this.reveal === null) this.cameras.atlas.goOn(cx);
@@ -81461,6 +82197,7 @@ var Explorer = class {
     const camera = this.cameras.atlas;
     const isOpen = tab === "universe" && this.mode === "atlas";
     this.chosen = { kind: "none" };
+    camera.corner = null;
     if (isOpen && this.animated) {
       if (this.reveal === null) camera.reset(cx);
       else camera.wholeNext();
@@ -81544,24 +82281,14 @@ var Explorer = class {
   }
   render(props2) {
     const mode = this.mode;
-    for (const machine of props2.snapshot.machines) {
-      if (!this.machineSlots.has(machine.id))
-        this.machineSlots.set(machine.id, this.machineSlots.size);
-    }
     const selection = props2.selection.kind === "none" ? this.chosen : props2.selection;
     this.orbits.prune(props2.index.bodyById);
     this.rings.prune(props2.index.bodyById);
     const camera = this.cameras[mode === "tree" ? "tree" : "atlas"];
-    const available = props2.canvasWidth - (props2.overlayWidth ?? 0);
     const onPlanet = mode === "cards" && props2.scale === "planet";
-    const mapped = showsSmallMap(props2.index, available, onPlanet ? props2.planetId : void 0);
-    const reserve = mode === "cards" && mapped && this.atlas.geography.sites.size ? miniSize(available, mode).height + 64 : 0;
     const body = props2.canvasHeight - (props2.band?.height ?? 0);
-    const place3 = onPlanet && reserve > 0 ? planetMapPlace(props2.canvasWidth, body) : null;
-    const folded = onPlanet ? reserve > 0 && place3 === null : props2.band !== void 0 && reserve > 0 && body - reserve < CARD_ROOM_H;
-    const footer = folded || onPlanet ? 0 : reserve;
     const toolbar2 = mode === "cards" && (props2.scale === "system" || onPlanet) ? 0 : TOOLBAR_H;
-    const canvasHeight = Math.max(1, body - toolbar2 - footer);
+    const canvasHeight = Math.max(1, body - toolbar2);
     camera.resize(
       props2.canvasWidth,
       canvasHeight,
@@ -81570,11 +82297,15 @@ var Explorer = class {
       props2.overlayWidth
     );
     camera.reduced = props2.reducedMotion;
+    const corner = mode === "atlas" ? this.atlas.cornerFor({ ...props2, canvasHeight }, selection) : null;
+    camera.corner = corner && {
+      width: props2.canvasWidth - corner.left,
+      height: canvasHeight - corner.top
+    };
     if (props2.reducedMotion && mode === "atlas" && camera.isGoingWhole) {
       camera.refit();
       this.reveal = null;
     }
-    if (mode === "tree") camera.fitInset = mapped ? miniCorner(available, mode) : null;
     this.requested = props2.snapshot;
     const change = (next, cx, target) => {
       if (next === mode) return;
@@ -81606,8 +82337,13 @@ var Explorer = class {
     let frozenVisible = false;
     const select2 = (target, cx) => {
       if (this.mode !== mode) return;
+      const isOther = keyFor(target) !== keyFor(selection);
       this.chosen = target;
       this.marked = void 0;
+      if (mode === "atlas") {
+        if (isOther) this.stepAside(target, cx);
+        else camera.resume(cx);
+      }
       if (target.kind === "exchange" || mode === "tree" && target.kind === "body")
         this.select(target, cx);
       else if (props2.selection.kind !== "none") this.select({ kind: "none" }, cx);
@@ -81625,6 +82361,9 @@ var Explorer = class {
         this.motion = true;
       },
       hoveredMessage: this.frozen,
+      railBottom: this.mapRail.bottom - TOOLBAR_H,
+      smallMapTop: canvasHeight - (props2.smallMapReach ?? 0),
+      overRail: this.mapRail.over,
       visibleMessage: (id) => {
         if (id === this.frozen) frozenVisible = true;
       },
@@ -81658,42 +82397,12 @@ var Explorer = class {
       this.tree.geography.initialFocus(p.index, p.canvasWidth, canvasHeight);
       this.fitTree = false;
     }
-    const fit = (tab, cx) => {
-      this.fitTree = tab === "tree" && mode !== "tree";
-      this.switchTab(tab, cx);
-      if (tab === "universe") return;
-      this.enter(tab);
-      this.chosen = { kind: "none" };
-      this.reveal = null;
-      if (props2.selection.kind !== "none" && mode === "tree") this.select({ kind: "none" }, cx);
-      const { tree: tree2 } = this.cameras;
-      if (mode === "tree") tree2.reset(cx);
-      else {
-        tree2.stop();
-        tree2.initialized = false;
-      }
-      cx.notify();
-    };
-    const drawMinimap2 = () => {
-      const covered = mode === "atlas" && this.atlas.inspecting && available < INSPECT_EDGE + INSPECT_W + MINI_ROOM_W + miniSize(available, mode).width;
-      return this.minimap.render(
-        p,
-        mode,
-        this.atlas.geography,
-        this.tree.geography,
-        props2.miniFocus ?? null,
-        fit,
-        folded || covered,
-        place3 ?? void 0
-      );
-    };
+    this.seen = { ...p, mode };
     const scene = mode === "cards" ? renderUniverseCanvas({
       ...props2,
-      planetScreen: props2.planetScreen && place3 !== null ? { ...props2.planetScreen, map: drawMinimap2() } : props2.planetScreen,
       canvasHeight,
       pictures,
-      machineSlots: this.machineSlots,
-      places: folded ? { open: this.minimap.opened, show: (cx) => this.minimap.show(cx) } : void 0
+      machineSlots: this.machineSlots
     }) : mode === "tree" ? this.tree.render(p, props2.handlers) : this.atlas.render(p);
     if (mode !== "atlas" || this.prepared === props2.snapshot) this.reveal = null;
     if (!frozenVisible) this.frozen = null;
@@ -81705,17 +82414,59 @@ var Explorer = class {
       scene,
       mode === "tree" ? this.tree.controls(p) : void 0
     );
-    const stage = props2.band ? v_flex98().size_full().child(props2.band.node).child(toolbarStage.flex_1().min_h(0).w_full()) : toolbarStage;
-    const mini = place3 === null && mapped ? drawMinimap2() : null;
-    return mini ? div160().relative().size_full().child(
-      footer ? div160().absolute().left(0).right(0).top(0).bottom(footer).child(stage) : stage
-    ).child(
-      // A press on the small map is none on the map that lies under it.
-      mini.on_mouse_down("left", (event, cx) => {
-        this.press(event, cx);
-        cx.stop_propagation();
-      })
-    ) : stage;
+    const stage = props2.band ? v_flex99().size_full().child(props2.band.node).child(toolbarStage.flex_1().min_h(0).w_full()) : toolbarStage;
+    return stage;
+  }
+  /** The small map for the rail of this frame, whose screen is drawn by now. */
+  smallMap(input) {
+    this.requested = input.snapshot;
+    const zones = this.minimap.render({
+      ...input,
+      scene: this.seen,
+      atlas: this.atlas.geography,
+      tree: this.tree.geography,
+      slots: this.machineSlots,
+      fit: (tab, cx) => this.fitWhole(tab, input.selection, cx),
+      goTo: (target, cx) => this.goTo(target, input.selection, cx)
+    });
+    if (zones.beside === null) this.mapRail.leave("beside");
+    return zones;
+  }
+  fitWhole(tab, selection, cx) {
+    const isTree = this.mode === "tree";
+    this.fitTree = tab === "tree" && !isTree;
+    this.switchTab(tab, cx);
+    if (tab === "universe") return;
+    this.enter(tab);
+    this.chosen = { kind: "none" };
+    this.reveal = null;
+    if (selection.kind !== "none" && isTree) this.select({ kind: "none" }, cx);
+    const { tree: tree2 } = this.cameras;
+    if (isTree) tree2.reset(cx);
+    else {
+      tree2.stop();
+      tree2.initialized = false;
+    }
+    cx.notify();
+  }
+  /** The map makes room for the panel of what is chosen now, once; where it then goes is free. */
+  stepAside(target, cx) {
+    const { seen } = this;
+    const { atlas } = this.cameras;
+    if (seen === null) return;
+    const { x, y, zoom } = atlas.goal;
+    const step = this.atlas.stepFor(seen, target, { x, y, zoom }, atlas.isOnWay);
+    if (step) atlas.set(x + step.x, y + step.y, zoom, cx);
+    else atlas.rest();
+  }
+  /** To a place of the map from a screen that has none. */
+  goTo(target, selection, cx) {
+    if (selection.kind !== "none") this.select({ kind: "none" }, cx);
+    this.switchTab("universe", cx);
+    this.chosen = target;
+    this.marked = void 0;
+    this.reveal = target;
+    cx.notify();
   }
 };
 function isListed(target, index) {
@@ -81799,7 +82550,7 @@ function sequence(seed2) {
 }
 
 // src/mods/simian-space/views/factory/life/row.ts
-import { h_flex as h_flex113, v_flex as v_flex99 } from "gpui-base";
+import { h_flex as h_flex113, v_flex as v_flex100 } from "gpui-base";
 import { div as div162 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/carousel/carousel.ts
@@ -82176,7 +82927,7 @@ function renderLifeRow(props2, pictures, counted2) {
           unavailableLabel: ink.glyph,
           ariaLabel: `${subject2.name}, ${age}`,
           tooltip: `${subject2.name} · ${age}`,
-          captionZone: v_flex99().w_full().min_w(SPACE.s0).child(
+          captionZone: v_flex100().w_full().min_w(SPACE.s0).child(
             h_flex113().w_full().min_w(SPACE.s0).gap(SPACE.s4).items_center().text_size(TEXT_SIZE.compact).text_color(ink.color).child(div162().flex_none().child(ink.glyph)).child(div162().min_w(SPACE.s0).truncate().child(subject2.name))
           ).child(div162().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(age))
         };
@@ -83113,6 +83864,10 @@ var FocusController = class {
   hintLine() {
     return this.lastHint === null ? null : { text: this.lastHint, shown: this.state.visible };
   }
+  /** What a key closed is gone on purpose: the next key acts on what the mark is on now. */
+  settle() {
+    this.state = reconcileFocus(this.state, this.buildPath());
+  }
   /** Another screen moves everything anyway, and the click that opened it has been handled. */
   leaveScreen() {
     this.lastHint = null;
@@ -83127,8 +83882,7 @@ var FocusController = class {
       this.deps.getViewport().width,
       this.deps.getViewport().height,
       inspectorOpen,
-      INSPECTOR_W,
-      cam.tab === "universe" || cam.tab === "tree" && inspectorOpen
+      INSPECTOR_W
     );
     const place3 = this.deps.onMap?.() ? "map" : cam.scale;
     const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode, place3);
@@ -83163,6 +83917,7 @@ var FocusController = class {
       }).events,
       railWidth: budget.railWidth,
       compactMap: budget.railWidth === MAP_RAIL_W,
+      smallMapOpen: this.deps.isSmallMapOpen?.() === true,
       canvasWidth: budget.canvasWidth,
       canvasHeight: budget.canvasHeight,
       agentUsageSaveFailed: this.deps.hasAgentUsageSaveFailure?.() === true
@@ -83215,6 +83970,7 @@ var FocusController = class {
     if (target.kind === "events-activity") this.deps.onShowActivity?.();
     if (target.kind === "minimap") {
       this.deps.onMinimap?.(target.key, cx);
+      this.settle();
       return;
     }
     if (target.kind === "agent-action") {
@@ -90469,7 +91225,7 @@ function readingProgress(repos) {
 
 // src/mods/simian-space/runtime/factory-records.ts
 var MAX_RECORD_RUNS = 2;
-var KINDS = ["pulls", "issues"];
+var KINDS2 = ["pulls", "issues"];
 var FactoryRecords = class {
   slots = /* @__PURE__ */ new Map();
   machinePauses = /* @__PURE__ */ new Map();
@@ -90687,7 +91443,7 @@ var FactoryRecords = class {
     if (!updateDue(repositoryOf(slot.stored, name), updateMs)) return "done";
     const newest2 = { pulls: null, issues: null };
     let asOfMs = null;
-    for (const kind of KINDS) {
+    for (const kind of KINDS2) {
       let after = null;
       for (; ; ) {
         const repo = repositoryOf(slot.stored, name);
@@ -94417,13 +95173,13 @@ function placeFor(snapshot, camera) {
 }
 
 // src/mods/simian-space/runtime/planet-records.ts
-import { v_flex as v_flex100 } from "gpui-base";
+import { v_flex as v_flex101 } from "gpui-base";
 import { div as div164 } from "gpui-kit";
 
 // src/mods/simian-space/model/demo/system-day.ts
 var MINUTE = 6e4;
 var HOUR = 60 * MINUTE;
-var GAP4 = { from: 18, to: 16 };
+var GAP5 = { from: 18, to: 16 };
 var GUZZLER = { address: "orbital-west/t1", hours: 60, pace: 8 };
 var TRAIL_HOURS = 26;
 function demoStartMs(address, nowMs) {
@@ -94432,8 +95188,8 @@ function demoStartMs(address, nowMs) {
 }
 function demoHistoryDays(agents3, nowMs) {
   const spans = [
-    { startMs: nowMs - 26 * HOUR, endMs: nowMs - GAP4.from * HOUR },
-    { startMs: nowMs - GAP4.to * HOUR, endMs: nowMs }
+    { startMs: nowMs - 26 * HOUR, endMs: nowMs - GAP5.from * HOUR },
+    { startMs: nowMs - GAP5.to * HOUR, endMs: nowMs }
   ];
   const changes = [];
   for (const body of agents3) {
@@ -94850,7 +95606,7 @@ var PlanetRecords = class {
         this.pointedMs = null;
       }
     });
-    const sections = v_flex100().id("planet-record-sections").w_full().items_center().gap(SECTION_GAP).child(context);
+    const sections = v_flex101().id("planet-record-sections").w_full().items_center().gap(SECTION_GAP).child(context);
     if (records.context.kind === "none" && records.context.why === "off") return sections;
     const { kind } = this;
     const rest = this.former?.step === "below" ? this.former : { records, window };
@@ -95388,7 +96144,7 @@ function formatSince(sinceMs, nowMs) {
 }
 
 // src/mods/simian-space/views/universe/band/system-band.ts
-import { h_flex as h_flex114, v_flex as v_flex101 } from "gpui-base";
+import { h_flex as h_flex114, v_flex as v_flex102 } from "gpui-base";
 import { div as div165 } from "gpui-kit";
 var TABS3 = [
   { id: "working", label: "Working", icon: ICONS.activity, tip: "Minutes working per hour" },
@@ -95425,7 +96181,7 @@ function systemBandHeight(props2) {
 function renderSystemBand(props2) {
   const { t, band } = props2;
   const { inner, oneRow } = innerOf(props2);
-  const box = v_flex101().id("system-band").w(inner).flex_none().px(SPACE.s8).gap(SPACE.s4).bg(t.scrimSoft).border(RULE.hairline).border_color(t.hairline).child(renderHeader(props2, inner, oneRow));
+  const box = v_flex102().id("system-band").w(inner).flex_none().px(SPACE.s8).gap(SPACE.s4).bg(t.scrimSoft).border(RULE.hairline).border_color(t.hairline).child(renderHeader(props2, inner, oneRow));
   if (!band.folded) box.child(renderBody(props2, bodyWidth(inner)));
   return h_flex114().w_full().flex_none().justify_center().pt(SPACE.s8).child(box);
 }
@@ -95469,7 +96225,7 @@ function renderHeader(props2, inner, oneRow) {
   const figures = h_flex114().id("system-band-totals").flex_1().min_w(SPACE.s0).overflow_hidden().gap(SPACE.s10).justify_end().whitespace_nowrap().text_size(TEXT_SIZE.compact).children(headerFigures(props2, room));
   const first = h_flex114().w_full().h(HEADER_H - SPACE.s4).items_center().gap(SPACE.s10).child(tabs3);
   if (oneRow || band.folded) return first.child(figures).child(fold);
-  return v_flex101().w_full().child(first.child(div165().flex_1()).child(fold)).child(h_flex114().w_full().h(NOTE_H).child(figures.justify_start()));
+  return v_flex102().w_full().child(first.child(div165().flex_1()).child(fold)).child(h_flex114().w_full().h(NOTE_H).child(figures.justify_start()));
 }
 function headerFigures({ t, band }, room) {
   const { working, waiting, idle, day } = band.totals;
@@ -95504,7 +96260,7 @@ function renderBody(props2, width) {
   const { t, band } = props2;
   if (band.line !== null) return renderOneLine(props2, band.line);
   const { chartHeight, grid, noteLines, height } = layoutBody(props2, width);
-  const body = v_flex101().w_full().h(height).flex_none().gap(SPACE.s4).overflow_hidden();
+  const body = v_flex102().w_full().h(height).flex_none().gap(SPACE.s4).overflow_hidden();
   if (band.usageOff) {
     const notice = h_flex114().id("system-band-usage-off").w_full().h_full().items_center().justify_center().gap(SPACE.s10).flex_wrap().child(
       div165().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Context and tokens need “Read session records”.")
@@ -95545,7 +96301,7 @@ function renderOneLine({ t, band }, line) {
 function renderNotes({ t, band }, lines) {
   const notes2 = band.readFailure === void 0 ? band.notes : [band.readFailure, ...band.notes];
   const perLine = Math.ceil(notes2.length / lines);
-  return v_flex101().id("system-band-notes").w_full().h(lines * NOTE_H).flex_none().children(
+  return v_flex102().id("system-band-notes").w_full().h(lines * NOTE_H).flex_none().children(
     Array.from(
       { length: lines },
       (_unused, line) => h_flex114().w_full().h(NOTE_H).gap(SPACE.s14).children(
@@ -96524,6 +97280,13 @@ var ViewHandles = class {
     if (focus2 !== this.revealedFocus && row >= 0) this.settingsScroll?.scroll_to_item(row);
     this.revealedFocus = focus2;
   }
+  railScroll = null;
+  revealedRailFocus = null;
+  /** Where the rail scrolls, what the keyboard comes to there is brought into view. */
+  revealInRail = (focus2, item) => {
+    if (focus2 !== this.revealedRailFocus && item >= 0) this.railScroll?.scroll_to_item(item);
+    this.revealedRailFocus = focus2;
+  };
   factoryScroll = null;
   bandScroll = null;
   bandOffset = 0;
@@ -96557,6 +97320,7 @@ var ViewHandles = class {
     this.bandScroll = ScrollHandle5.new();
     this.settingsScroll = ScrollHandle5.new();
     this.factoryScroll = ScrollHandle5.new();
+    this.railScroll = ScrollHandle5.new();
     this.agentsScroll = VirtualListScrollHandle.new();
     this.tileScroll = new TileScroll();
     this.laneScroll = VirtualListScrollHandle.new();
@@ -96587,6 +97351,8 @@ var ViewHandles = class {
     this.savedScroll.clear();
     this.settingsScroll?.release();
     this.settingsScroll = null;
+    this.railScroll?.release();
+    this.railScroll = null;
     this.factoryScroll?.release();
     this.factoryScroll = null;
     this.agentsScroll?.release();
@@ -96688,7 +97454,7 @@ var WholeWindow = class {
 };
 
 // src/mods/simian-space/views/shell/index.ts
-import { div as div174, image as image20 } from "gpui-kit";
+import { div as div175, image as image20 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts
 import { div as div167, image as image19 } from "gpui-kit";
@@ -97536,13 +98302,17 @@ import { div as div169 } from "gpui-kit";
 var FOCUS_HINT_ID = "keyboard-focus-hint";
 var FOCUS_HINT_PLACE_ID = "keyboard-focus-hint-place";
 function renderFocusHintBar(t, hint) {
-  return h_flex116().id(hint.shown ? FOCUS_HINT_ID : FOCUS_HINT_PLACE_ID).when(!hint.shown, (el) => el.invisible()).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
-    div169().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint.text)
+  return h_flex116().id(hint.shown ? FOCUS_HINT_ID : FOCUS_HINT_PLACE_ID).when(!hint.shown, (el) => el.invisible()).w_full().flex_none().px(SPACE.s14).h(CONTROL.focusHintH).items_center().bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
+    div169().min_w(SPACE.s0).flex_1().truncate().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint.text)
   );
 }
 
+// src/mods/simian-space/views/shell/rail.ts
+import { Scrollbar as Scrollbar3, v_flex as v_flex106 } from "gpui-base";
+import { div as div173 } from "gpui-kit";
+
 // src/mods/simian-space/views/shell/parts/factory-rail-card.ts
-import { h_flex as h_flex117, v_flex as v_flex102 } from "gpui-base";
+import { h_flex as h_flex117, v_flex as v_flex103 } from "gpui-base";
 import { div as div170 } from "gpui-kit";
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers, hasOverview, look) {
   return panel2(t, {
@@ -97564,7 +98334,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers,
   });
 }
 function renderCurrentBoard(t, f, focusedId, handlers, hasOverview, look) {
-  return v_flex102().gap(SPACE.s4).child(
+  return v_flex103().gap(SPACE.s4).child(
     listItem2(t, {
       id: `rail-fac-${f.id}`,
       kind: "compact-stacked",
@@ -97596,7 +98366,7 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   if (!hasLineState) railAbsent.push("line state");
   if (!hasWorkforce) railAbsent.push("workforce");
   const railUnavailable = formatUnavailableLine(railAbsent);
-  return v_flex102().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
+  return v_flex103().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
     hasLineState,
     (el) => el.child(
       labelValue2(t, {
@@ -97657,7 +98427,7 @@ function renderFactoryGlyphKey(t) {
 }
 
 // src/mods/simian-space/views/shell/parts/fleet-summary-card.ts
-import { v_flex as v_flex103 } from "gpui-base";
+import { v_flex as v_flex104 } from "gpui-base";
 function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const { t, snapshot, narrowWindow } = props2;
   const connectedMachines = snapshot.machines.filter((m) => m.connection === "connected");
@@ -97668,7 +98438,7 @@ function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const machineCountLabel = unknownMachines.length > 0 ? `online · ${unknownMachines.length} unknown` : loadingMachines.length > 0 ? `online · ${loadingMachines.length} loading` : connectedMachines.length === 1 ? "online machine" : "online machines";
   const navGrid = railNavLayout(railWidth);
   const tabItems = navItems.map((item) => toNavTabItem(props2, item, focusedId));
-  const metricsStack = v_flex103().gap(narrowWindow ? SPACE.s6 : SPACE.s8).child(
+  const metricsStack = v_flex104().gap(narrowWindow ? SPACE.s6 : SPACE.s8).child(
     labelValue2(t, {
       variant: "metric",
       alignMetric: true,
@@ -97745,7 +98515,7 @@ function toNavTabItem(props2, item, focusedId) {
 import { div as div172 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/parts/universe-rail-cards.ts
-import { h_flex as h_flex118, v_flex as v_flex104 } from "gpui-base";
+import { h_flex as h_flex118, v_flex as v_flex105 } from "gpui-base";
 import { div as div171, svg as svg46 } from "gpui-kit";
 function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
   return card2(t, {
@@ -97797,7 +98567,7 @@ function renderUniverseLegendCard(t, hasUnknownStatus, scale, lens = null, surfa
     headerZone: sectionEyebrow(t, "Legend & Signals"),
     itemZones: [
       ...lens ? [lensRows(t, lens), separator2(t)] : [],
-      v_flex104().gap(SPACE.s4).children(legendRows(t, hasUnknownStatus)),
+      v_flex105().gap(SPACE.s4).children(legendRows(t, hasUnknownStatus)),
       separator2(t)
     ],
     footerZone: div171().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(
@@ -97807,7 +98577,7 @@ function renderUniverseLegendCard(t, hasUnknownStatus, scale, lens = null, surfa
 }
 function lensRows(t, lens) {
   const { title: title2, meaning, unknown } = lensWords(lens);
-  const rows3 = v_flex104().id("legend-lens").gap(SPACE.s4).text_size(TEXT_SIZE.body).child(div171().text_color(t.cyan).child(title2)).child(div171().text_color(t.text).child(meaning));
+  const rows3 = v_flex105().id("legend-lens").gap(SPACE.s4).text_size(TEXT_SIZE.body).child(div171().text_color(t.cyan).child(title2)).child(div171().text_color(t.text).child(meaning));
   if (unknown !== null) rows3.child(div171().text_color(t.textDim).child(unknown));
   return rows3;
 }
@@ -97877,12 +98647,16 @@ function renderLegendMark(t, legend, hasUnknownStatus, scale, focused, lens = nu
 
 // src/mods/simian-space/views/shell/rail.ts
 var RAIL_ID = "left-rail";
+var BAR_W = SPACE.s6;
 var NAV_ITEMS = NAV_DESTINATIONS.map((dest, idx) => ({
   id: dest.id,
   icon: dest.icon,
   label: dest.label,
   tip: destinationHint(dest, idx)
 }));
+function railWidthOf({ compactMap, narrowWindow }) {
+  return compactMap ? MAP_RAIL_W : narrowWindow ? RAIL_NARROW_W : RAIL_W;
+}
 function renderLeftRail(props2) {
   const { t, snapshot, index, tab, scale, factoryId, narrowWindow, nowMs, handlers } = props2;
   const activeTab = props2.systemFromTree ? "tree" : tab;
@@ -97890,23 +98664,41 @@ function renderLeftRail(props2) {
   const focusedId = props2.focusedMemberId ?? null;
   const coldStartSystem = tab === "universe" && scale === "all" ? resolveColdStartSystem(snapshot) : null;
   const showLowerCards = !(narrowWindow && props2.inspectorOpen);
+  const railWidth = railWidthOf(props2);
+  const items = [];
+  let focusedItem = -1;
+  const add2 = (item, ...controls) => {
+    if (focusedId !== null && controls.includes(focusedId)) focusedItem = items.length;
+    items.push(item);
+  };
+  const frame4 = (gap2) => {
+    props2.railScroll?.reveal(focusedId, focusedItem);
+    const scroll = { id: RAIL_ID, handle: props2.railScroll?.handle, gap: gap2, itemZones: items };
+    const pad = railPad(railWidth);
+    const end = props2.smallMap ? parkedMap(props2.smallMap, props2.mapRail) : null;
+    if (props2.mapRail) return railOnMap(t, props2.mapRail, railWidth, pad, scroll, end);
+    const rail = v_flex106().w(railWidth).h_full().flex_none().child(scrollArea2({ ...scroll, fill: true, padding: pad }));
+    return end ? rail.child(div173().flex_none().px(pad).pb(pad).child(end)) : rail;
+  };
   if (props2.compactMap) {
-    const items2 = NAV_ITEMS.map(
-      (item) => button2(t, {
-        id: `nav-${item.id}`,
-        icon: item.icon,
-        tooltip: item.tip,
-        selected: activeTab === item.id,
-        focused: focusedId === `nav-${item.id}`,
-        size: "toolbar",
-        layout: "auto",
-        onClick: (cx) => handlers.onSelectTab(item.id, cx)
-      }).accessibility_label(item.label)
-    );
+    for (const item of NAV_ITEMS)
+      add2(
+        button2(t, {
+          id: `nav-${item.id}`,
+          icon: item.icon,
+          tooltip: item.tip,
+          selected: activeTab === item.id,
+          focused: focusedId === `nav-${item.id}`,
+          size: "toolbar",
+          layout: "auto",
+          onClick: (cx) => handlers.onSelectTab(item.id, cx)
+        }).accessibility_label(item.label),
+        `nav-${item.id}`
+      );
     const isMap = tab === "universe" || tab === "tree";
-    if (isMap) items2.push(separator2(t));
+    if (isMap) add2(separator2(t));
     if (coldStartSystem)
-      items2.push(
+      add2(
         button2(t, {
           id: "current-system",
           icon: ICONS.solarSystem,
@@ -97915,11 +98707,12 @@ function renderLeftRail(props2) {
           size: "toolbar",
           layout: "auto",
           onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx)
-        })
+        }),
+        "current-system"
       );
     if (isMap && showLowerCards && (snapshot.registered || snapshot.factories.length === 0)) {
       const home = factoryHome(snapshot, nowMs);
-      items2.push(
+      add2(
         button2(t, {
           id: "rail-board-setup",
           ...home.mark,
@@ -97928,11 +98721,12 @@ function renderLeftRail(props2) {
           size: "toolbar",
           layout: "auto",
           onClick: (cx) => home.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
-        })
+        }),
+        "rail-board-setup"
       );
     }
     if (props2.legend && showsLegendMark(props2))
-      items2.push(
+      add2(
         renderLegendMark(
           t,
           props2.legend,
@@ -97940,34 +98734,32 @@ function renderLeftRail(props2) {
           scale,
           focusedId === LEGEND_MARK_ID,
           props2.lens
-        )
+        ),
+        LEGEND_MARK_ID
       );
-    return scrollArea2({
-      id: RAIL_ID,
-      width: MAP_RAIL_W,
-      fullHeight: true,
-      padding: SPACE.s4,
-      gap: SPACE.s4,
-      itemZones: items2
-    });
+    return frame4(SPACE.s4);
   }
-  const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
-  const items = [
-    renderFleetSummaryCard({ ...props2, tab: activeTab }, NAV_ITEMS, railWidth, focusedId)
-  ];
+  add2(
+    renderFleetSummaryCard({ ...props2, tab: activeTab }, NAV_ITEMS, railWidth, focusedId),
+    ...NAV_ITEMS.map(({ id }) => `nav-${id}`)
+  );
   if (coldStartSystem !== null) {
-    items.push(renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers));
+    add2(
+      renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers),
+      "current-system"
+    );
   }
   if (tab === "universe" && (snapshot.registered || snapshot.factories.length === 0) && showLowerCards) {
-    items.push(
-      renderBoardSetupCard(t, narrowWindow, focusedId, handlers, factoryHome(snapshot, nowMs))
+    add2(
+      renderBoardSetupCard(t, narrowWindow, focusedId, handlers, factoryHome(snapshot, nowMs)),
+      "rail-board-setup"
     );
   }
   if (showLowerCards && tab === "universe") {
-    items.push(renderUniverseLegendCard(t, index.hasUnknownStatus, scale, props2.lens));
+    add2(renderUniverseLegendCard(t, index.hasUnknownStatus, scale, props2.lens));
   }
   if (showLowerCards && tab === "factories" && currentFactory !== null) {
-    items.push(
+    add2(
       renderFactoryRailCard(
         t,
         snapshot.factories,
@@ -97977,22 +98769,60 @@ function renderLeftRail(props2) {
         handlers,
         showsFactoryOverview(snapshot, tab, null),
         props2.factoryLooks?.get(currentFactory.id)
-      )
+      ),
+      `rail-fac-${currentFactory.id}`,
+      "rail-factory-decisions"
     );
   }
-  return scrollArea2({
-    id: RAIL_ID,
-    width: railWidth,
-    fullHeight: true,
-    padding: narrowWindow ? SPACE.s10 : SPACE.s12,
-    gap: SPACE.s0,
-    itemZones: items
-  });
+  return frame4();
+}
+function renderBesideRail(props2) {
+  const { smallMap, mapRail } = props2;
+  if (!smallMap?.beside) return null;
+  const railWidth = railWidthOf(props2);
+  return div173().id("beside-rail").absolute().left(railWidth).bottom(railPad(railWidth)).on_mouse_down("left", (event, cx) => {
+    smallMap.onPress(event, cx);
+    cx.stop_propagation();
+  }).on_scroll_wheel(stopEvent).on_pinch(stopEvent).when(
+    mapRail !== void 0,
+    (el) => el.on_hover((over, cx) => mapRail?.onHover("beside", over, cx))
+  ).child(smallMap.beside);
+}
+function parkedMap({ parked, beside, onPress, onOutsidePress, onNextPress }, map) {
+  const end = div173().id("small-map").flex_none().on_mouse_down("left", (event, cx) => {
+    onPress(event, cx);
+    cx.stop_propagation();
+  }).on_scroll_wheel(stopEvent).on_pinch(stopEvent).child(parked);
+  if (map) end.on_hover((over, cx) => map.onHover("smallMap", over, cx));
+  if (beside) dismissOnPressOutside(end, beside, onOutsidePress);
+  else if (onNextPress) end.on_mouse_down_out(onNextPress);
+  return end;
+}
+function railOnMap(t, map, width, pad, scroll, end) {
+  const cards = scrollArea2({ ...scroll, scrollbar: "hidden", width: width - 2 * pad }).max_h_full().bg(t.dialogPlate).on_size_change(({ height }, cx) => map.onCards(pad + height, cx)).on_hover((over, cx) => map.onHover("cards", over, cx)).on_mouse_down("left", (event, cx) => {
+    map.onPress(event, cx);
+    cx.stop_propagation();
+  }).on_scroll_wheel(stopEvent).on_pinch(stopEvent);
+  const room = div173().relative().flex_1().min_h(SPACE.s0).w(width - pad).on_size_change(({ height }, cx) => map.onRoom(pad + height, cx)).child(cards);
+  if (map.scrolls) room.child(barTrack(t)).child(bar());
+  const rail = v_flex106().absolute().left(pad).top(pad).bottom(pad).gap(pad).child(room);
+  return end ? rail.child(end.w(width - 2 * pad)) : rail;
+}
+function barTrack(t) {
+  return besideCards().rounded(RADIUS.dot).bg(t.barTrack);
+}
+function bar() {
+  return besideCards().child(
+    Scrollbar3.vertical(RAIL_ID).mode("always").viewport_from_layout().absolute().inset_0()
+  );
+}
+function besideCards() {
+  return div173().absolute().top(SPACE.s0).bottom(SPACE.s0).right(SPACE.s0).w(BAR_W);
 }
 
 // src/mods/simian-space/views/shell/top-bar.ts
 import { h_flex as h_flex119 } from "gpui-base";
-import { div as div173 } from "gpui-kit";
+import { div as div174 } from "gpui-kit";
 var NEEDS_YOU_WIDE_W = 122;
 var NEEDS_YOU_NARROW_W = 59;
 var DECISIONS_WIDE_W = 118;
@@ -98036,7 +98866,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   const cluster = h_flex119().flex_1().items_center().gap(tight ? SPACE.s4 : factory ? SPACE.s8 : SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId));
   if (tight) cluster.h(CONTROL.buttonH).flex_wrap();
   const crowded = (scale === "system" || scale === "planet") && tab === "universe" && isCrowded(props2);
-  const title2 = (factory ? div173().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title");
+  const title2 = (factory ? div174().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title");
   if (!crowded) cluster.child(title2);
   if (prevFactory && nextFactory) {
     cluster.child(
@@ -98071,7 +98901,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   }
   if (factory && !props2.narrowWindow)
     cluster.child(
-      div173().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
+      div174().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
     );
   return cluster.when(
     narrowUniverseContext !== null,
@@ -98089,7 +98919,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   );
 }
 function renderNarrowContext(t, context, shortName2) {
-  const node = div173().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate();
+  const node = div174().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate();
   return shortName2 === null ? node.child(context) : node.id("top-context").tooltip(context).child(shortName2);
 }
 function isCrowded(props2) {
@@ -98273,7 +99103,7 @@ function renderDecisionsSlot(props2, focusedId) {
   const slotWidth = narrowWindow ? DECISIONS_NARROW_W : DECISIONS_WIDE_W;
   const current2 = props2.factoryId === null ? null : props2.index.factoryById.get(props2.factoryId) ?? null;
   const badge3 = decisionBadge(snapshot.factories, current2);
-  if (!badge3) return tight ? null : div173().w(slotWidth).h(CONTROL.buttonH).flex_none();
+  if (!badge3) return tight ? null : div174().w(slotWidth).h(CONTROL.buttonH).flex_none();
   const { count, unread, hint } = badge3;
   const plus = unread > 0 ? "+" : "";
   return toggleChip(t, {
@@ -98323,7 +99153,7 @@ function renderWorkspaceShell(props2) {
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
   const placeSky = props2.placeSky?.path;
-  const skyZone = div174().id("simian-space-sky").absolute().inset_0().overflow_hidden();
+  const skyZone = div175().id("simian-space-sky").absolute().inset_0().overflow_hidden();
   const scene = props2.placeSky?.scene ?? "cinder";
   const customPicture = props2.placeSky?.customPicture === true || props2.placeSky?.topCustomPicture === true;
   if (scene !== "plain") {
@@ -98336,7 +99166,7 @@ function renderWorkspaceShell(props2) {
       if (!shellProps.reducedMotion) {
         for (const overlay of props2.placeSky?.overlays ?? []) {
           const overlaySrc = overlay.path ?? `mods/simian-space/sky-${scene}-base.svg`;
-          const layer2 = div174().id(`simian-space-own-blend-${overlay.id}`).absolute().inset_0().overflow_hidden().opacity(overlay.active ? OPACITY.full : SPACE.s0).transition("opacity", {
+          const layer2 = div175().id(`simian-space-own-blend-${overlay.id}`).absolute().inset_0().overflow_hidden().opacity(overlay.active ? OPACITY.full : SPACE.s0).transition("opacity", {
             duration: overlay.duration,
             ...overlay.delay !== void 0 ? { delay: overlay.delay } : {},
             easing: overlay.easing ?? "ease-out"
@@ -98351,7 +99181,7 @@ function renderWorkspaceShell(props2) {
           skyZone.child(layer2);
         }
       }
-      skyZone.child(div174().id("simian-space-sky-scrim").absolute().inset_0().bg(t.panelDenseBg));
+      skyZone.child(div175().id("simian-space-sky-scrim").absolute().inset_0().bg(t.panelDenseBg));
     } else {
       skyZone.child(
         renderGalacticBackdrop(
@@ -98383,7 +99213,7 @@ function renderWorkspaceShell(props2) {
   if (pending2) {
     const hidden = 0;
     skyZone.child(
-      div174().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
+      div175().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
         if (size2.width > 0) props2.placeSky?.loaded(cx);
       }).child(image20(pending2)).opacity(hidden)
     );
@@ -98424,10 +99254,13 @@ function renderWorkspaceShell(props2) {
     skyZone,
     topBarZone,
     railZone,
+    widthUnderRail: shellProps.mapRail ? railWidthOf(shellProps) : 0,
+    besideRailZone: renderBesideRail(shellProps),
     canvasZone: props2.canvasZone,
     inspectorZone: props2.inspectorZone,
     actionNoticeZone,
     focusHintZone,
+    focusHintLeft: railWidthOf(shellProps),
     bottomBarZone,
     ...hudOverlayZone !== null ? { hudOverlayZone } : {},
     modalZone: props2.modalZone ?? null,
@@ -98558,6 +99391,7 @@ var SimianSpace = class extends View2 {
       if (key !== this.explorer.chosenKey || !this.enterChosen(cx))
         this.explorer.minimap.activate(key, cx);
     },
+    isSmallMapOpen: () => this.explorer.minimap.isOpen,
     onEnterChosen: (cx) => this.enterChosen(cx),
     onAgentAction: (action, bodyId, cx) => this.handlers.onAgentAction(action, bodyId, cx),
     onShowActivity: () => {
@@ -98663,6 +99497,7 @@ var SimianSpace = class extends View2 {
         if (!isWindowVisible()) {
           this.systemDay.leave();
           this.agentsView.leave();
+          this.explorer.minimap.letGo();
           return;
         }
         if (this.cutRender.look()) tickCx.notify();
@@ -98793,6 +99628,25 @@ var SimianSpace = class extends View2 {
     if (action.type === "toggle-demo" && !next.demoMode) this.live.leaveDemo(cx);
     cx.notify();
   }
+  drawSmallMap({ t, snapshot, index, nav, budget }, focus2) {
+    const { minimap, press } = this.explorer;
+    const room = smallMapRoom(budget);
+    return {
+      ...this.explorer.smallMap({
+        t,
+        snapshot,
+        index,
+        focus: focus2,
+        selection: nav.selection,
+        isFolded: room.isFolded,
+        size: room.size,
+        listRoom: budget.canvasHeight - 2 * railPad(budget.railWidth)
+      }),
+      onPress: press,
+      onOutsidePress: (cx) => minimap.leave(cx),
+      onNextPress: minimap.onNextPress
+    };
+  }
   /** Opens what is chosen on the map; false where nothing is, or it has no view of its own. */
   enterChosen(cx) {
     if (this.nav.camera.tab !== "universe" || this.nav.selection.kind !== "none") return false;
@@ -98892,7 +99746,7 @@ var SimianSpace = class extends View2 {
     const hudEnabled = this.meter.isFpsHudEnabled();
     const renderT0 = hudEnabled ? Date.now() : 0;
     const { snapshot, index } = this.currentData();
-    const frame3 = buildFrameContext({
+    const frame4 = buildFrameContext({
       nav: this.nav,
       snapshot,
       index,
@@ -98904,16 +99758,16 @@ var SimianSpace = class extends View2 {
       lens: this.lens
     });
     const activeTab = cameraFields(this.nav.camera).tab;
-    this.explorer.begin(this.nav.reducedMotion);
+    this.explorer.begin(this.nav.reducedMotion, snapshot.machines);
     this.systemDay.begin();
     this.planetRecords.begin();
     this.worlds.sync(index.bodyById);
     this.worlds.turning.begin(this.showsWorlds() && !this.nav.reducedMotion, this.showsWorlds());
-    const focusPath = this.focus.buildPath(frame3);
+    const focusPath = this.focus.buildPath(frame4);
     this.focus.syncForRender(focusPath, activeTab);
     const rootHandle = this.focus.getRootHandle();
     const focusedMemberId = this.focus.focusedMemberId();
-    const modalZone = renderProvisionConfirmDialog(frame3.t, this.live.factorySettings, {
+    const modalZone = renderProvisionConfirmDialog(frame4.t, this.live.factorySettings, {
       hasKeys: this.focus.hasKeys(),
       takeKeys: () => this.focus.takeKeysFromPress()
     });
@@ -98921,7 +99775,7 @@ var SimianSpace = class extends View2 {
     const camFields = cameraFields(this.nav.camera);
     const inFactoriesSettings = activeTab === "settings" && camFields.settingsSection === "factories";
     const canvasT0 = hudEnabled ? Date.now() : 0;
-    const canvasZone = renderActiveCanvasZone(frame3, {
+    const canvasZone = renderActiveCanvasZone(frame4, {
       backgrounds: this.backgrounds,
       factorySettings: this.live.factorySettings,
       factoryLooksController: this.live.factoryLooks,
@@ -98937,6 +99791,7 @@ var SimianSpace = class extends View2 {
         factoryLooks
       ),
       focusedMemberId,
+      hasFocusHint: this.focus.hintLine() !== null,
       focusedAgentId: this.focus.focusedAgentId(),
       rememberedAgentId: this.focus.rememberedAgentId(),
       browseAgent: (id) => this.focus.adoptPointer("canvas:agents-roster", id),
@@ -98961,7 +99816,7 @@ var SimianSpace = class extends View2 {
     });
     const canvasMs = hudEnabled ? Date.now() - canvasT0 : 0;
     const inspT0 = hudEnabled ? Date.now() : 0;
-    const inspectorZone = renderActiveInspectorZone(frame3, {
+    const inspectorZone = renderActiveInspectorZone(frame4, {
       handles: this.handles,
       snapshots: this.snapshots,
       explorer: this.explorer,
@@ -98970,12 +99825,15 @@ var SimianSpace = class extends View2 {
       inspectorHandlers: this.handlers.inspector
     });
     const inspectorMs = hudEnabled ? Date.now() - inspT0 : 0;
-    const buildHudOverlay = this.meter.hudOverlayBuilder(frame3.t, renderT0, canvasMs, inspectorMs);
-    const shellProps = buildShellProps(frame3, {
+    const buildHudOverlay = this.meter.hudOverlayBuilder(frame4.t, renderT0, canvasMs, inspectorMs);
+    const shellProps = buildShellProps(frame4, {
       isOverlay: this.modProps.overlay !== null,
       focusedMemberId,
       factoryLooks,
       handlers: this.handlers.shell,
+      mapRail: this.explorer.railOn(activeTab),
+      smallMap: this.drawSmallMap(frame4, focusedMemberId),
+      railScroll: { handle: this.handles.railScroll, reveal: this.handles.revealInRail },
       legend: {
         open: this.legendOpen,
         onPress: (cx) => this.focus.activateTarget({ kind: "legend" }, "pointer", cx, {
@@ -98994,7 +99852,7 @@ var SimianSpace = class extends View2 {
       placeSky: this.skies.present(
         this.nav.reducedMotion,
         snapshot,
-        this.nav.camera.tab === "factories" ? { tab: "factories", factoryId: frame3.currentFactory?.id ?? null } : this.nav.camera,
+        this.nav.camera.tab === "factories" ? { tab: "factories", factoryId: frame4.currentFactory?.id ?? null } : this.nav.camera,
         this.backgrounds.value,
         this.viewportWidth,
         this.viewportHeight,
@@ -99011,7 +99869,7 @@ var SimianSpace = class extends View2 {
         stopId: "shell:notice",
         memberId: "action-notice-dismiss"
       }),
-      focusHint: this.focus.hintLine(),
+      focusHint: this.explorer.minimap.hint(this.focus.hintLine(), focusedMemberId),
       modalZone,
       ...buildHudOverlay !== void 0 ? { buildHudOverlay } : {},
       onInspectorMouseDown: (e, cx) => this.onRootMouseDown(e, cx)
@@ -99024,9 +99882,12 @@ var SimianSpace = class extends View2 {
         this.setLegend(false, cx);
         return;
       }
-      if (this.explorer.minimap.fold(cx)) return;
-      const asked = drawnScan(frame3.modePresentation, this.nav.scan, frame3.scanGaps);
-      const isCovered = frame3.budget.narrowWindow && this.nav.selection.kind !== "none";
+      if (this.explorer.minimap.fold(cx)) {
+        this.focus.settle();
+        return;
+      }
+      const asked = drawnScan(frame4.modePresentation, this.nav.scan, frame4.scanGaps);
+      const isCovered = frame4.budget.narrowWindow && this.nav.selection.kind !== "none";
       if (this.explorer.onMap && !isCovered && lensQuestion(asked, true) !== null) {
         cx.stop_propagation();
         this.dispatch({ type: "select-scan", scan: "activity" }, cx);

@@ -295,6 +295,8 @@ describe('RULE, RADIUS, CONTROL, ICON_SIZE, and OPACITY metrics', () => {
       buttonH: 28,
       iconButtonSize: 28,
       rowCompactH: 29,
+      smallMapBarH: 30,
+      focusHintH: 30,
       actionButtonH: 30,
       actionButtonIconH: 32,
       dialogCloseSize: 32,

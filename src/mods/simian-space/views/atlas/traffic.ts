@@ -7,8 +7,11 @@ import { recentRoutes } from '../../model/traffic.ts';
 import { dot } from '../../ui/dot.ts';
 import { OPACITY, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import type { Mark } from './index.ts';
+import { leftEdge } from './projection.ts';
 import { alpha } from './spiral.ts';
 
+/** What the words below the map take, with their margins. */
+const WORDS_ROOM = 270;
 /** Every message takes this long for its way, however long the way is. */
 const TRIP_MS = 4800;
 /** A third of a line's strength, in its color: Herdr paints a path without the opacity around it. */
@@ -20,6 +23,8 @@ export function traffic(
   marks: ReadonlyMap<string, Mark>,
   glideMs: number,
   sinceMs: number,
+  /** The words keep to the left of this, where the panel of a chosen place may begin. */
+  free: number,
 ): NativeElement {
   const layer = div().absolute().inset_0();
   const routes = recentRoutes(p.snapshot.exchanges, p.nowMs);
@@ -31,7 +36,7 @@ export function traffic(
       b = marks.get(`world/${latest.toId}`);
     if (
       !(a && b) ||
-      Math.max(a.x, b.x) < 0 ||
+      Math.max(a.x, b.x) < leftEdge(p) ||
       Math.min(a.x, b.x) > p.canvasWidth ||
       Math.max(a.y, b.y) < 0 ||
       Math.min(a.y, b.y) > p.canvasHeight
@@ -72,7 +77,7 @@ export function traffic(
       const v = (a.radius + 5 + frac * (length - a.radius - b.radius - 10)) / length;
       const x = a.x + v * (b.x - a.x),
         y = a.y + v * (b.y - a.y);
-      if (x < 0 || y < 0 || x > p.canvasWidth || y > p.canvasHeight) continue;
+      if (x < leftEdge(p) || y < 0 || x > p.canvasWidth || y > p.canvasHeight) continue;
       p.visibleMessage?.(msg.id);
       layer.child(
         onPressClick(
@@ -92,6 +97,7 @@ export function traffic(
             .items_center()
             .justify_center()
             .on_hover((over, cx) => {
+              if (over && p.overRail) return;
               p.freeze(msg.id, over);
               cx.notify();
             }),
@@ -121,14 +127,14 @@ export function traffic(
       );
     }
   }
-  if (drawn && p.canvasWidth > 490)
+  if (drawn && p.canvasWidth > 490 && free > WORDS_ROOM)
     layer.child(
       h_flex()
         .items_center()
         .gap(SPACE.s4)
         .absolute()
         .bottom(SPACE.s12)
-        .right(SPACE.s12)
+        .right(p.canvasWidth - free + SPACE.s12)
         .bg(p.t.scrimPlate)
         .text_color(p.t.cyan)
         .text_size(TEXT_SIZE.caption)

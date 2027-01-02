@@ -12,6 +12,7 @@ import {
   type RecordedNode,
   resetHerdrMock,
 } from '../kit-standin.ts';
+import { panelHeight } from '../panel-height.ts';
 
 await installKitStandin();
 const { default: SimianSpace } = await importMod<{
@@ -19,8 +20,21 @@ const { default: SimianSpace } = await importMod<{
     init(props: unknown, cx: unknown): void;
     close(cx: unknown): void;
     render(): RecordedNode;
+    explorer: {
+      mode: string;
+      seen: { canvasWidth: number; canvasHeight: number; camera: MapCamera };
+    };
   };
 }>('main.ts');
+interface MapCamera {
+  readonly x: number;
+  readonly y: number;
+  readonly zoom: number;
+  set(x: number, y: number, zoom: number): void;
+}
+const { quantizeViewport } = await importMod<{
+  quantizeViewport: (w: number, h: number) => { width: number; height: number };
+}>('model/geometry.ts');
 const { RAIL_W } = await importMod<{ RAIL_W: number }>('views/shell/layout.ts');
 
 const PLANET = 'world/planet-arch';
@@ -89,10 +103,11 @@ function open(size: { width: number; height: number }) {
   /**
    * The pointer at something drawn, `late` after the drawing: pressed, held for a while, moved by `by`, and released.
    * False when something else has come under the pointer by then, or it was released just beside it.
+   * Two presses at the same `y` are at the same spot, and the second opens a place before its release.
    */
   const press = (
     id: string,
-    { by = 0, count = 1, hold = () => {}, late = () => {}, isOff = false } = {},
+    { by = 0, y = 900, count = 1, hold = () => {}, late = () => {}, isOff = false } = {},
   ) => {
     const shown = () => {
       const root = draw();
@@ -108,7 +123,7 @@ function open(size: { width: number; height: number }) {
     const event = (x: number) => ({
       button: 'left',
       click_count: count,
-      position: { x, y: 900 },
+      position: { x, y },
     });
     const { path, under, at } = shown();
     // What lies over the map hears the press first, then the map, then what holds them both.
@@ -124,6 +139,10 @@ function open(size: { width: number; height: number }) {
     const stopping = { ...cx, stop_propagation: () => (isStopped = true) };
     for (const part of way) if (!isStopped) part.mouseDown.get('left')?.(event(900), stopping);
     hold();
+    if (view.explorer.mode === 'cards') {
+      clearClickGesture();
+      return true;
+    }
     const observe = (name: string, x: number) => {
       const fn = shown()
         .map.calls.find(({ method }) => method === name)
@@ -167,7 +186,11 @@ function open(size: { width: number; height: number }) {
     });
   };
   const sky = (how?: Parameters<typeof press>[1]) => press('spatial-surface-atlas', how);
-  const resize = (next: { width: number; height: number }) => draw().onSizeChange?.(next, cx);
+  let shownSize = size;
+  const resize = (next: { width: number; height: number }) => {
+    shownSize = next;
+    return draw().onSizeChange?.(next, cx);
+  };
   resize(size);
   draw();
   /** Time goes by. Of what moves, the first step, the last, and some between are drawn, as in a busy window. */
@@ -188,8 +211,44 @@ function open(size: { width: number; height: number }) {
   };
   // No test looks at the map before it has settled.
   run(600, now + 600);
+  const pose = () => {
+    draw();
+    const { x, y, zoom } = view.explorer.seen.camera;
+    return { x, y, zoom };
+  };
+  /** The map lies so that the middle of this stands at a place of it. */
+  const put = (id: string, x: number, y: number, zoom: number) => {
+    const { camera, canvasWidth, canvasHeight } = view.explorer.seen;
+    const first = boxOf(find(id));
+    const ratio = zoom / camera.zoom;
+    camera.set(
+      canvasWidth / 2 - (first.x - camera.x) * ratio,
+      canvasHeight / 2 - (first.y - camera.y) * ratio,
+      zoom,
+    );
+    drawn = null;
+    const at = boxOf(find(id));
+    camera.set(camera.x + x - at.x, camera.y + y - at.y, zoom);
+    drawn = null;
+  };
+  /** The map as it is drawn, which a rounded window makes a little larger than it counts. */
+  const room = () => {
+    draw();
+    const { canvasWidth, canvasHeight } = view.explorer.seen;
+    const counted = quantizeViewport(shownSize.width, shownSize.height);
+    return {
+      width: canvasWidth + shownSize.width - counted.width,
+      height: canvasHeight + shownSize.height - counted.height,
+      canvasWidth,
+      canvasHeight,
+    };
+  };
   return {
+    pose,
+    put,
+    room,
     find,
+    pathTo: (id: string) => findPathById(draw(), id) ?? [],
     click,
     clickAtOnce,
     press,
@@ -204,6 +263,15 @@ function open(size: { width: number; height: number }) {
   };
 }
 type Window = ReturnType<typeof open>;
+
+/** The middle of something on the map, and its size. */
+function boxOf(node: RecordedNode | null) {
+  if (!node) throw new Error('Expected it on the map');
+  const last = (method: string) => Number(lastCallArg(node, method));
+  const w = last(lastCallArg(node, 'w') === undefined ? 'size' : 'w');
+  const h = last(lastCallArg(node, 'h') === undefined ? 'size' : 'h');
+  return { x: last('left') + w / 2, y: last('top') + h / 2, w, h };
+}
 
 const isMarked = (w: Window, dot = DOT) =>
   w.find(dot)?.childNodes.some((node) => lastCallArg(node, 'border') !== undefined) ?? false;
@@ -625,12 +693,14 @@ test('two presses at once show the whole of a window that has changed on another
   }
 });
 
-test.each<[string, string, (w: Window) => void, (w: Window) => void]>([
-  ['the button beside a place', 'atlas-door', (w) => w.click(DOT), () => {}],
-  ['a place, then its button', DOT, () => {}, (w) => w.click('atlas-door')],
-  ['a system in the tree', SYSTEM, inTree, () => {}],
-])('Back shows the whole when %s was pressed on the way there', (_name, id, begin, open2) => {
-  const whole = fitted(begin);
+/** With a card open the whole stands beside it, so Back from a chosen place shows that. */
+const choose = (w: Window) => w.click(DOT);
+test.each<[string, string, (w: Window) => void, (w: Window) => void, (w: Window) => void]>([
+  ['the button beside a place', 'atlas-door', choose, () => {}, choose],
+  ['a place, then its button', DOT, () => {}, (w) => w.click('atlas-door'), choose],
+  ['a system in the tree', SYSTEM, inTree, () => {}, inTree],
+])('Back shows the whole when %s was pressed on the way there', (_name, id, begin, open2, left) => {
+  const whole = fitted(left);
   for (const wait of times([100], [40, 160])) {
     const w = open({ width: 1440, height: 1180 });
     try {
@@ -1092,6 +1162,644 @@ test.each([
     w.run(1000);
     expect(w.scale()).toBeGreaterThan(whole);
     expect([isMarked(w), hasCard(w)]).toEqual([true, true]);
+  } finally {
+    w.close();
+  }
+});
+
+const PLACES = {
+  galaxy: 'galaxy/mach-orbital',
+  system: 'star/sys-nav',
+  planet: PLANET,
+  'planet without moons': 'world/planet-review',
+  moon: 'world/moon-schema',
+} as const;
+const WINDOWS = [
+  { width: 1471, height: 1023 },
+  { width: 1440, height: 992 },
+  { width: 1024, height: 640 },
+  { width: 870, height: 700 },
+  { width: 360, height: 740 },
+] as const;
+type Kind = keyof typeof PLACES;
+const KINDS = Object.keys(PLACES) as Kind[];
+const dotOf = (kind: Kind) => `atlas-point-${PLACES[kind]}`;
+
+/** Where the panel really stands, from the real edges of the map, with the sum of what is in it. */
+function panelOf(w: Window) {
+  const panel = w.find('atlas-inspect');
+  if (!panel) throw new Error('Expected the panel');
+  const last = (method: string) => Number(lastCallArg(panel, method));
+  const [right, bottom, width] = ['right', 'bottom', 'w'].map(last);
+  const { height: whole, width: all } = w.room();
+  const hint = w.find('keyboard-focus-hint');
+  const height = whole - (hint ? Number(lastCallArg(hint, 'h')) : 0);
+  const high = panelHeight(panel);
+  return {
+    place: { right, bottom, width },
+    high,
+    left: all - Number(right) - Number(width),
+    top: height - Number(bottom) - high,
+  };
+}
+
+/** The panel covers neither of them, and both are in view. */
+function expectClear(w: Window, kind: Kind, where: string) {
+  const { left, top } = panelOf(w);
+  const { canvasWidth, canvasHeight } = w.room();
+  for (const id of [dotOf(kind), `atlas-label-${PLACES[kind]}`]) {
+    const node = w.find(id);
+    if (!node) throw new Error(`Missing ${id}, ${where}`);
+    const box = boxOf(node);
+    const isLabel = id.startsWith('atlas-label');
+    const h = isLabel ? (kind === 'galaxy' ? 43 : 22) : box.h;
+    const y = isLabel ? Number(lastCallArg(node, 'top')) + h / 2 : box.y;
+    expect(box.x + box.w / 2 <= left || y + h / 2 <= top, `${id}, ${where}`).toBe(true);
+    expect(box.x - box.w / 2, where).toBeGreaterThanOrEqual(0);
+    expect(y - h / 2, where).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.w / 2, where).toBeLessThanOrEqual(canvasWidth);
+    expect(y + h / 2, where).toBeLessThanOrEqual(canvasHeight);
+  }
+  // The button beside it has found its place there as well.
+  const thing = boxOf(w.find(dotOf(kind)));
+  const door = boxOf(w.find('atlas-door'));
+  const away = Math.max(Math.abs(door.x - thing.x), Math.abs(door.y - thing.y));
+  expect(away, where).toBeLessThan(thing.w / 2 + 40);
+  expect(door.x + door.w / 2 <= left || door.y + door.h / 2 <= top, where).toBe(true);
+}
+
+test('the panel stands at one place for every kind', () => {
+  for (const size of WINDOWS) {
+    const w = open(size);
+    try {
+      const places = KINDS.map((kind) => {
+        w.click(dotOf(kind));
+        return panelOf(w).place;
+      });
+      const width = Math.min(280, w.room().canvasWidth - 20);
+      expect(new Set(places.map((place) => JSON.stringify(place)))).toEqual(
+        new Set([JSON.stringify({ right: 10, bottom: 12, width })]),
+      );
+    } finally {
+      w.close();
+    }
+  }
+});
+
+test.each(WINDOWS)(
+  'at $width x $height the map steps aside once for the panel, by the shortest way, and then stays',
+  (size) => {
+    for (const kind of KINDS) {
+      const w = open(size);
+      try {
+        const { canvasWidth, canvasHeight } = w.room();
+        w.put(dotOf(kind), canvasWidth - 100, canvasHeight - 120, 0.5);
+        const before = w.pose();
+        expect(w.press(dotOf(kind))).toBe(true);
+        expect(w.pose(), kind).toEqual(before);
+        const way = [before];
+        for (let step = 0; step < 20; step += 1) {
+          w.run(20);
+          way.push(w.pose());
+        }
+        const end = w.pose();
+        const moved = [end.x - before.x, end.y - before.y];
+        expect([...moved.map(Math.sign)].sort(), kind).toEqual([-1, 0]);
+        for (const [i, pose] of way.slice(1).entries()) {
+          expect(pose.x, kind).toBeLessThanOrEqual(Number(way[i]?.x));
+          expect(pose.y, kind).toBeLessThanOrEqual(Number(way[i]?.y));
+        }
+        expect(new Set(way.map((pose) => `${pose.x}/${pose.y}`)).size).toBeGreaterThan(5);
+        expect(end.zoom).toBe(before.zoom);
+        expectClear(w, kind, `${kind} at ${size.width}`);
+        // Later data and the steps of the orbits move nothing.
+        w.run(16_000);
+        expect(w.pose(), kind).toEqual(end);
+      } finally {
+        w.close();
+      }
+    }
+  },
+);
+
+test('the line of hints for the keyboard lifts the panel onto none of them', () => {
+  for (const size of WINDOWS)
+    for (const kind of KINDS) {
+      const w = open(size);
+      try {
+        const { canvasWidth, canvasHeight } = w.room();
+        w.put(dotOf(kind), canvasWidth - 160, canvasHeight - 120, 0.5);
+        expect(w.press(dotOf(kind))).toBe(true);
+        w.run(600);
+        const before = w.pose();
+        const hint = () => w.find('keyboard-focus-hint');
+        for (let i = 0; i < 40 && hint() === null; i += 1) w.act('focus-next');
+        expect(hint()).not.toBeNull();
+        expectClear(w, kind, `${kind} at ${size.width}`);
+        expect(w.pose()).toEqual(before);
+      } finally {
+        w.close();
+      }
+    }
+});
+
+test('a place that the panel leaves free does not move the map, nor does closing the panel', () => {
+  for (const kind of KINDS) {
+    const w = open({ width: 1440, height: 992 });
+    try {
+      w.put(dotOf(kind), 300, 300, 0.5);
+      const before = w.pose();
+      expect(w.press(dotOf(kind))).toBe(true);
+      w.run(600);
+      expect(w.pose(), kind).toEqual(before);
+      w.click('atlas-close');
+      w.run(600);
+      expect(w.pose(), kind).toEqual(before);
+    } finally {
+      w.close();
+    }
+  }
+});
+
+const WAYS_IN: [string, (w: Window, dot: string) => void][] = [
+  ['a second press', (w, dot) => expect(w.press(dot, { count: 2 })).toBe(true)],
+  ['the button beside it', (w) => expect(w.press('atlas-door', { y: 860 })).toBe(true)],
+  ['the button in the panel', (w) => w.click('atlas-way-in')],
+  ['Enter', (w) => w.key('enter')],
+];
+test.each(WAYS_IN.flatMap(([way, enter]) => KINDS.map((kind) => [kind, way, enter] as const)))(
+  'Back to a %s that %s opened during the step aside finds the map where it was going',
+  (kind, _way, enter) => {
+    for (const size of [
+      { width: 1440, height: 900 },
+      { width: 870, height: 700 },
+    ])
+      for (const ms of [0, 40, 140]) {
+        const w = open(size);
+        try {
+          const { canvasWidth, canvasHeight } = w.room();
+          const start = () => w.put(dotOf(kind), canvasWidth - 90, canvasHeight - 110, 0.5);
+          start();
+          const begin = w.pose();
+          expect(w.press(dotOf(kind))).toBe(true);
+          w.run(ms);
+          enter(w, dotOf(kind));
+          w.run(1000);
+          expect(w.find(dotOf(kind))).toBeNull();
+          w.click('top-back');
+          w.run(20);
+          const back = w.pose();
+          expect(hasCard(w)).toBe(true);
+          expectClear(w, kind, `${kind} at ${size.width} after ${ms} ms`);
+          expect(back).not.toEqual(begin);
+          w.run(600);
+          expect(w.pose()).toEqual(back);
+        } finally {
+          w.close();
+        }
+      }
+  },
+);
+
+/** A map at 1440 x 900 on which the panel of this place would cover it, and where that step ends. */
+function openAtCorner(id: string) {
+  const w = open({ width: 1440, height: 900 });
+  const { canvasWidth, canvasHeight } = w.room();
+  const begin = () => w.put(id, canvasWidth - 90, canvasHeight - 110, 0.5);
+  return { w, begin };
+}
+/** To the agents and back to the map. */
+const leaveAndReturn = (w: Window) => {
+  w.click('nav-agents');
+  w.run(1000);
+  w.click('top-back');
+  w.run(20);
+  return w.pose();
+};
+
+test.each<[string, (w: Window) => void]>([
+  ['Center', (w) => w.click('atlas-center')],
+  ['a place of the small map', (w) => w.click(`mini-${PLACES.system}`)],
+  [
+    'a place of the list',
+    (w) => {
+      w.click('mini-places');
+      w.click(`choose-${PLACES.moon}`);
+    },
+  ],
+  ['the step aside', (w) => w.press(dotOf('system'))],
+])(
+  'Back to a map that was left on its way through %s finds it at the end of that way',
+  (_name, go) => {
+    const ends = [600, 60].map((ms) => {
+      const { w, begin } = openAtCorner(dotOf('system'));
+      try {
+        w.click(DOT);
+        w.run(600);
+        begin();
+        const from = w.pose();
+        go(w);
+        w.run(ms);
+        const end = leaveAndReturn(w);
+        expect(end).not.toEqual(from);
+        return end;
+      } finally {
+        w.close();
+      }
+    });
+    const [late, early] = ends.map((end) => Object.values(end).map((value) => value.toFixed(6)));
+    expect(early).toEqual(late);
+  },
+);
+
+test.each(
+  ['2', '3', '4', '5', '6'].flatMap((page) => [
+    ['in the lower right', page] as const,
+    ['out of view, from the small map', page] as const,
+  ]),
+)(
+  'Back to a place chosen %s and left with the key %s shows it clear of the panel',
+  (from, page) => {
+    for (const size of [
+      { width: 1440, height: 900 },
+      { width: 870, height: 700 },
+    ])
+      for (const ms of [0, 90]) {
+        const w = open(size);
+        try {
+          const { canvasWidth, canvasHeight } = w.room();
+          const isOut = from.startsWith('out');
+          const [x, y] = isOut
+            ? [canvasWidth + 1500, canvasHeight + 900]
+            : [canvasWidth - 90, canvasHeight - 110];
+          w.put(dotOf('system'), x, y, 0.5);
+          if (isOut && !w.find(`mini-${PLACES.system}`)) w.click('mini-open');
+          if (isOut) w.click(`mini-${PLACES.system}`);
+          else expect(w.press(dotOf('system'))).toBe(true);
+          w.run(ms);
+          w.key(page);
+          w.run(1000);
+          expect(w.find(dotOf('system'))).toBeNull();
+          w.click('top-back');
+          w.run(20);
+          expect(hasCard(w)).toBe(true);
+          expectClear(w, 'system', `at ${size.width} after ${ms} ms`);
+          const back = w.pose();
+          w.run(600);
+          expect(w.pose()).toEqual(back);
+        } finally {
+          w.close();
+        }
+      }
+  },
+);
+
+test.each<[string, (w: Window) => void]>([
+  [
+    'the button of a card in the tree',
+    (w) => {
+      w.click('nav-tree');
+      w.click('tree-body-planet-arch');
+      w.click('tree-in-universe');
+    },
+  ],
+  [
+    'the small map beside the agents',
+    (w) => {
+      w.click('nav-agents');
+      w.click(`mini-${PLACES.moon}`);
+    },
+  ],
+])(
+  'Back to a map that %s opened at a place finds it there, also when it was still on its way',
+  (_name, go) => {
+    const ends = [800, 90, 0].map((ms) => {
+      const w = open({ width: 1440, height: 900 });
+      try {
+        go(w);
+        w.run(ms);
+        const end = leaveAndReturn(w);
+        expect(hasCard(w)).toBe(true);
+        return Object.values(end).map((value) => value.toFixed(6));
+      } finally {
+        w.close();
+      }
+    });
+    expect(ends[1]).toEqual(ends[0]);
+    expect(ends[2]).toEqual(ends[0]);
+  },
+);
+
+test.each<[string, (w: Window) => void]>([
+  ['the sky', (w) => w.sky({ by: -50, y: 300 })],
+  ['the chosen place', (w) => w.press(DOT, { by: -50, y: 860 })],
+])('Back finds a map where the hand has left it that took it from its way by %s', (_name, drag) => {
+  const { w, begin } = openAtCorner(DOT);
+  try {
+    begin();
+    w.press(DOT);
+    w.run(60);
+    const midway = w.pose();
+    drag(w);
+    const left = w.pose();
+    expect(left.x).toBeCloseTo(midway.x - 50, 6);
+    w.run(600);
+    expect(w.pose()).toEqual(left);
+    expect(leaveAndReturn(w)).toEqual(left);
+  } finally {
+    w.close();
+  }
+});
+
+test('a window that changes while a press holds the map midway leaves it there on release', () => {
+  for (const size of [
+    { width: 1740, height: 1100 },
+    { width: 1240, height: 860 },
+  ]) {
+    const { w, begin } = openAtCorner(DOT);
+    try {
+      begin();
+      w.press(DOT);
+      w.run(80);
+      let shown = w.pose();
+      const hold = () => {
+        w.resize(size);
+        shown = w.pose();
+      };
+      w.press(DOT, { y: 860, isOff: true, hold });
+      w.run(600);
+      expect(w.pose(), `${size.width}`).toEqual(shown);
+      expect(leaveAndReturn(w), `${size.width}`).toEqual(shown);
+    } finally {
+      w.close();
+    }
+  }
+});
+
+test.each([
+  ['the chosen place', DOT],
+  ['the button beside it', 'atlas-door'],
+])('a press on %s that is let go beside it lets the step aside go on', (_name, id) => {
+  for (const held of [0, 200]) {
+    const { w, begin } = openAtCorner(DOT);
+    try {
+      begin();
+      w.press(DOT);
+      w.run(80);
+      const midway = w.pose();
+      expect(w.press(id, { y: 860, isOff: true, hold: () => w.run(held) })).toBe(false);
+      w.run(600);
+      expect(w.pose()).not.toEqual(midway);
+      expectClear(w, 'planet', `after the press of ${held} ms`);
+    } finally {
+      w.close();
+    }
+  }
+});
+
+test('a press on another place ends the step aside, and Back finds the map as it was then', () => {
+  const { w, begin } = openAtCorner(DOT);
+  try {
+    begin();
+    w.press(DOT);
+    w.run(60);
+    expect(w.press(dotOf('galaxy'), { y: 400 })).toBe(true);
+    w.run(600);
+    const seen = w.pose();
+    expect(leaveAndReturn(w)).toEqual(seen);
+  } finally {
+    w.close();
+  }
+});
+
+test('a second press on a machine that is away lets the map finish its step', () => {
+  const away = 'atlas-point-galaxy/mach-relay';
+  const { w, begin } = openAtCorner(away);
+  try {
+    begin();
+    w.press(away);
+    w.run(60);
+    expect(w.press(away)).toBe(true);
+    w.run(600);
+    const { left, top } = panelOf(w);
+    const { x, y } = boxOf(w.find(away));
+    expect(x < left || y < top).toBe(true);
+  } finally {
+    w.close();
+  }
+});
+
+test('a planet that has turned on for a while counts where it is now', () => {
+  for (const kind of ['planet', 'moon'] as const) {
+    const w = open({ width: 1440, height: 900 });
+    try {
+      w.run(40_000);
+      const { canvasWidth, canvasHeight } = w.room();
+      w.put(dotOf(kind), canvasWidth - 90, canvasHeight - 110, 1);
+      expect(w.press(dotOf(kind))).toBe(true);
+      w.run(400);
+      expectClear(w, kind, kind);
+      const { left, top } = panelOf(w);
+      const { x, y, w: wide } = boxOf(w.find(dotOf(kind)));
+      // No further than it must: the name, the gap, and the line of hints take less than this.
+      expect(Math.min(left - x, top - y)).toBeLessThan(wide / 2 + 110);
+    } finally {
+      w.close();
+    }
+  }
+});
+
+test('a place out of view that is chosen in the panel leaves the map where it is', () => {
+  const w = open({ width: 1440, height: 900 });
+  try {
+    const { canvasWidth, canvasHeight } = w.room();
+    w.click(dotOf('system'));
+    w.put(dotOf('system'), canvasWidth + 2000, canvasHeight + 2000, 0.5);
+    const before = w.pose();
+    w.click('atlas-parent');
+    w.run(600);
+    expect(w.pose()).toEqual(before);
+  } finally {
+    w.close();
+  }
+});
+
+test('Center puts the chosen place into the middle of what the panel leaves free', () => {
+  const w = open({ width: 1440, height: 900 });
+  try {
+    w.click(dotOf('system'));
+    w.click('atlas-center');
+    w.run(600);
+    expect(boxOf(w.find(dotOf('system'))).x).toBeCloseTo(panelOf(w).left / 2, 0);
+  } finally {
+    w.close();
+  }
+});
+
+test('the map reaches the edge of the window, which can lie beyond the width it counts on', () => {
+  const w = open({ width: 1471, height: 1023 });
+  try {
+    w.click(dotOf('system'));
+    const { canvasWidth, width } = w.room();
+    expect(width).toBeGreaterThan(canvasWidth);
+    const widths = w.pathTo('atlas-inspect').map((part) => lastCallArg(part, 'w'));
+    expect(widths).not.toContain(canvasWidth);
+  } finally {
+    w.close();
+  }
+});
+
+test('without motion the map steps aside at once', () => {
+  const w = open({ width: 1440, height: 992 });
+  try {
+    w.click('toggle-reduced-motion');
+    const { canvasWidth, canvasHeight } = w.room();
+    w.put(DOT, canvasWidth - 100, canvasHeight - 120, 0.5);
+    const before = w.pose();
+    w.click(DOT);
+    const after = w.pose();
+    expect(after).not.toEqual(before);
+    expectClear(w, 'planet', 'at once');
+    w.run(600);
+    expect(w.pose()).toEqual(after);
+  } finally {
+    w.close();
+  }
+});
+
+test('a map that the hand moves afterwards stays there, also with the place under the panel', () => {
+  const w = open({ width: 1440, height: 992 });
+  try {
+    w.click(dotOf('system'));
+    w.run(600);
+    const { canvasWidth, canvasHeight } = w.room();
+    const sun = boxOf(w.find(dotOf('system')));
+    w.sky({ by: canvasWidth - 100 - sun.x });
+    w.put(dotOf('system'), canvasWidth - 100, canvasHeight - 120, w.pose().zoom);
+    const left = w.pose();
+    w.run(16_000);
+    // A press on the same place chooses nothing new.
+    expect(w.press(dotOf('system'))).toBe(true);
+    w.run(600);
+    expect(w.pose()).toEqual(left);
+    expect(hasCard(w)).toBe(true);
+  } finally {
+    w.close();
+  }
+});
+
+test.each([
+  ['the small map', { width: 1440, height: 992 }, false],
+  ['the list of places', { width: 1440, height: 992 }, true],
+  ['the small map of a narrow window', { width: 360, height: 740 }, false],
+  ['the list of places of a narrow window', { width: 360, height: 740 }, true],
+  ['the small map of a low window', { width: 1024, height: 640 }, false],
+] as const)(
+  'from %s the map goes to a place out of view in one movement, clear of the panel',
+  (_name, size, byList) => {
+    for (const kind of KINDS) {
+      const w = open(size);
+      try {
+        w.put(dotOf(kind), -2000, -1500, 0.8);
+        if (size.width < 900) w.click('mini-open');
+        if (byList) w.click('mini-places');
+        const id = byList ? `choose-${PLACES[kind]}` : `mini-${PLACES[kind]}`;
+        const way = [w.pose()];
+        w.click(id);
+        const began = way[0];
+        for (let step = 0; step < 16; step += 1) {
+          w.run(20);
+          way.push(w.pose());
+        }
+        const end = w.pose();
+        if (!began) throw new Error('Missing pose');
+        const isOnWay = (a: number, b: number, from: number, to: number) =>
+          Math.sign(to - from) * (b - a) >= -1e-6;
+        for (const [i, pose] of way.slice(1).entries()) {
+          const last = way[i];
+          if (!last) continue;
+          expect(isOnWay(last.x, pose.x, began.x, end.x), `${kind} ${i}`).toBe(true);
+          expect(isOnWay(last.y, pose.y, began.y, end.y), `${kind} ${i}`).toBe(true);
+        }
+        w.run(600);
+        expect(w.pose(), kind).toEqual(end);
+        expectClear(w, kind, `${kind}, ${id}`);
+      } finally {
+        w.close();
+      }
+    }
+  },
+);
+
+test('a place chosen on the way to Fit gets its room, and the map the zoom it was on the way to', () => {
+  let steps = 0;
+  // In the narrowest window there is no room for the names at Fit.
+  for (const size of WINDOWS.filter(({ width }) => width > 400))
+    for (const kind of KINDS) {
+      const w = open(size);
+      try {
+        const whole = w.pose();
+        const { canvasWidth, canvasHeight } = w.room();
+        w.put(dotOf(kind), canvasWidth / 2, canvasHeight / 2, 0.9);
+        w.click('spatial-fit');
+        w.run(60);
+        expect(w.pose().zoom).toBeGreaterThan(whole.zoom);
+        w.click(dotOf(kind));
+        w.run(600);
+        const { x, y, zoom } = w.pose();
+        if (x !== whole.x || y !== whole.y) steps += 1;
+        expect(zoom, `${kind} at ${size.width}`).toBeCloseTo(whole.zoom);
+        expectClear(w, kind, `${kind} at ${size.width}`);
+      } finally {
+        w.close();
+      }
+    }
+  expect(steps).toBeGreaterThan(2);
+});
+
+test('Fit counts the place of the panel while it is open, and the whole map once it is closed', () => {
+  for (const size of WINDOWS) {
+    const w = open(size);
+    const where = `${size.width}`;
+    try {
+      const whole = w.pose();
+      w.click(dotOf('system'));
+      w.click('spatial-fit');
+      w.run(600);
+      const { left, top } = panelOf(w);
+      for (const kind of ['galaxy', 'system'] as const) {
+        const { x, y } = boxOf(w.find(dotOf(kind)));
+        expect(x <= left || y <= top, `${kind} ${where}`).toBe(true);
+      }
+      expect(w.pose().zoom, where).toBeLessThanOrEqual(whole.zoom);
+      const beside = w.pose();
+      w.click('atlas-close');
+      w.run(600);
+      expect(w.pose(), where).toEqual(beside);
+      w.click('spatial-fit');
+      w.run(600);
+      expect(w.pose(), where).toEqual(whole);
+    } finally {
+      w.close();
+    }
+  }
+});
+
+test('a smaller window keeps the chosen place clear of the panel', () => {
+  const w = open({ width: 1440, height: 992 });
+  try {
+    w.put(dotOf('system'), 700, 600, 0.5);
+    w.click(dotOf('system'));
+    w.run(600);
+    for (const size of [
+      { width: 1100, height: 800 },
+      { width: 1024, height: 640 },
+      { width: 870, height: 600 },
+    ]) {
+      w.resize(size);
+      w.run(600);
+      expectClear(w, 'system', `${size.width}`);
+    }
   } finally {
     w.close();
   }

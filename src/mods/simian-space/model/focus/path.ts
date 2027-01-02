@@ -21,7 +21,6 @@ import {
 import { railNavLayout } from '../geometry.ts';
 import { nextScanChip, type ShellModePresentation } from '../mode.ts';
 import { destinationGridCell, destinationHint, NAV_DESTINATIONS } from '../nav/destinations.ts';
-import { showsSmallMap } from '../nav/minimap.ts';
 import { visibleSettingsSections } from '../nav/settings.ts';
 import type { NavAction } from '../nav/state.ts';
 import { needsYouHint } from '../next-need.ts';
@@ -86,6 +85,8 @@ interface BuildFocusPathInput {
   readonly footerEvents?: readonly TimelineEvent[];
   readonly railWidth: number;
   readonly compactMap?: boolean;
+  /** The large form of the small map stands beside the folded rail. */
+  readonly smallMapOpen?: boolean;
   readonly canvasWidth: number;
   readonly canvasHeight: number;
   readonly agentsView?:
@@ -447,9 +448,26 @@ function appendRailStops(stops: FocusStop[], input: BuildFocusPathInput): void {
       members: railMembers,
     });
   }
+  const full = minimapStop(input.snapshot);
+  stops.push(input.compactMap ? foldedMapStop(full, input.smallMapOpen === true) : full);
 }
 
+/** The small map in the strip of the folded rail. */
+export const MINI_OPEN_KEY = 'open';
+export const MINI_OPEN_ID = `mini-${MINI_OPEN_KEY}`;
 const minimapStops = new WeakMap<SimianSpaceSnapshot, FocusStop>();
+/** One target in the strip; what it opens follows it, and only while it is open. */
+function foldedMapStop(full: FocusStop, isOpen: boolean): FocusStop {
+  return {
+    ...full,
+    orientation: isOpen ? 'horizontal' : 'single',
+    members: [
+      { id: MINI_OPEN_ID, target: { kind: 'minimap', key: MINI_OPEN_KEY }, hint: 'Map' },
+      ...(isOpen ? full.members : []),
+    ],
+  };
+}
+
 function minimapStop(snapshot: SimianSpaceSnapshot): FocusStop {
   const previous = minimapStops.get(snapshot);
   if (previous) return previous;
@@ -459,7 +477,7 @@ function minimapStop(snapshot: SimianSpaceSnapshot): FocusStop {
     hint,
   });
   const stop: FocusStop = {
-    id: 'canvas:minimap',
+    id: 'shell:small-map',
     orientation: 'horizontal',
     members: [
       member('universe', 'Fit Universe'),
@@ -476,11 +494,6 @@ function minimapStop(snapshot: SimianSpaceSnapshot): FocusStop {
 function appendCanvasStops(stops: FocusStop[], input: BuildFocusPathInput): void {
   const onPlanet = input.tab === 'universe' && input.scale === 'planet';
   if (onPlanet) stops.push(...planetStops(input));
-  if (
-    (input.tab === 'universe' || input.tab === 'tree') &&
-    showsSmallMap(input.index, input.canvasWidth, onPlanet ? input.planetId : undefined)
-  )
-    stops.push(minimapStop(input.snapshot));
 
   if (input.tab === 'settings') {
     const sections = visibleSettingsSections();

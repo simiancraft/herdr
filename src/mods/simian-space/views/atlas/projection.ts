@@ -4,6 +4,14 @@ import type { Point, Site } from './positions.ts';
 import { machineColor } from './spiral.ts';
 import { sunSize } from './sun.ts';
 
+/**
+ * Where the map begins: it goes on under the rail. What is placed by itself, such as the map at Fit
+ * or the card of a chosen one, keeps to the free area from 0 on.
+ */
+export function leftEdge({ railWidth = 0 }: Pick<SpatialProps, 'railWidth'>): number {
+  return -railWidth;
+}
+
 // Estimate the space available for a body, its caption, and adjacent orbits.
 // Fade the floor out for crowded maps. Natural world scale takes over on zoom.
 export function fitProfile(p: SpatialProps) {

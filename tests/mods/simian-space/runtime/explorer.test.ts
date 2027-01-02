@@ -110,6 +110,7 @@ const { MapCamera } = await importMod<{
     resize(w: number, h: number, selected?: boolean, left?: number, overlay?: number): void;
     contain(x: number, y: number, w: number, h: number): unknown;
     fit(x: number, y: number, w: number, h: number, followBounds?: boolean): void;
+    corner: { width: number; height: number } | null;
     zoom: number;
     x: number;
     y: number;
@@ -122,6 +123,8 @@ const { MapCamera } = await importMod<{
     dragged: boolean;
     readonly fitZoom: number;
     readonly initialized: boolean;
+    carry(x: number, y: number): void;
+    rest(): void;
     step(factor: number): void;
     set(x: number, y: number, zoom: number, cx?: unknown): void;
     reset(cx?: unknown): void;
@@ -149,7 +152,7 @@ const { Explorer } = await importMod<{
     showWhole(left: NavState, cx: unknown): void;
     returnToUniverse(snapshot: unknown): void;
     cards(): void;
-    begin(reduced: boolean): void;
+    begin(reduced: boolean, machines: readonly object[]): void;
     flush(cx: unknown): void;
     motion: boolean;
     readonly orbits: { stepMs: number; moving: boolean };
@@ -198,6 +201,47 @@ test('resizing keeps the selected card stable and clears a narrow overlay once',
   expect(c.zoom).toBe(zoom);
 });
 
+test('the whole stands beside a taken corner or above it, wherever it gets larger', () => {
+  const at = (width: number, height: number, corner: { width: number; height: number } | null) => {
+    const c = new MapCamera();
+    c.corner = corner;
+    c.resize(width, height);
+    c.fit(0, 0, 1000, 800);
+    const { x, y, zoom } = c;
+    return { x, y, zoom };
+  };
+  expect(at(1100, 700, { width: 290, height: 500 })).toEqual(at(810, 700, null));
+  expect(at(1100, 700, { width: 900, height: 200 })).toEqual(at(1100, 500, null));
+});
+
+test('things keep their size on the map when a panel takes a corner of it', () => {
+  const c = new MapCamera();
+  c.resize(1100, 700);
+  c.fit(0, 0, 1000, 800);
+  const { fitZoom, zoom } = c;
+  c.corner = { width: 290, height: 500 };
+  c.reset();
+  expect(c.zoom).toBeLessThan(zoom);
+  expect(c.fitZoom).toBe(fitZoom);
+});
+
+test('a map that shows the whole follows new places, and not a corner that is taken meanwhile', () => {
+  const taken = { width: 290, height: 500 };
+  const at = (corner: typeof taken | null, later: typeof taken | null) => {
+    const c = new MapCamera();
+    c.corner = corner;
+    c.resize(1100, 700);
+    c.fit(0, 0, 1000, 800, true);
+    c.corner = later;
+    c.fit(0, 0, 1400, 800, true);
+    const { x, y, zoom } = c;
+    return { x, y, zoom };
+  };
+  expect(at(null, taken)).toEqual(at(null, null));
+  expect(at(taken, null)).toEqual(at(taken, taken));
+  expect(at(taken, taken)).not.toEqual(at(null, null));
+});
+
 test('a drag ends when the window changes or the map is set elsewhere', () => {
   for (const change of [
     (c: InstanceType<typeof MapCamera>) => c.resize(900, 700),
@@ -243,6 +287,11 @@ test('a click counts for the sky unless it began on a place, also when the drawi
   expect(c.up()).toBe(false);
   c.down(0, 0);
   c.set(0, 0, 2);
+  expect(c.up()).toBe(true);
+  // A button beside the map holds it without a `down`; the next press is one on the sky again.
+  c.hold()();
+  expect(c.up()).toBe(false);
+  c.down(0, 0);
   expect(c.up()).toBe(true);
 });
 
@@ -346,6 +395,63 @@ test('a click holds the map whether it comes before the release or after it', ()
     c.up(cx);
     expect([order, steps.size]).toEqual([order, 0]);
   }
+});
+
+/** A press holds this map midway to a place, or to the whole; each `tick` is one step of its glide. */
+function heldMidway(isSelected: boolean) {
+  const steps = new Set<(cx: unknown) => void>();
+  const cx = {
+    notify() {},
+    timer: {
+      every(_ms: number, step: (cx: unknown) => void) {
+        steps.add(step);
+        return { cancel: () => steps.delete(step) };
+      },
+    },
+  };
+  const c = new MapCamera();
+  c.resize(1000, 800, isSelected);
+  c.fit(0, 0, 300, 300);
+  c.set(0, 0, 2);
+  c.set(-200, -100, 2, cx);
+  expect(steps.size).toBe(1);
+  c.hold()();
+  c.down(0, 0);
+  expect(steps.size).toBe(0);
+  return { c, cx, steps };
+}
+const poseOf = ({ x, y, zoom }: InstanceType<typeof MapCamera>) => ({ x, y, zoom });
+
+test.each<[string, (c: InstanceType<typeof MapCamera>, isSelected: boolean) => void]>([
+  ['a larger window', (c, isSelected) => c.resize(1300, 900, isSelected)],
+  ['a smaller window', (c, isSelected) => c.resize(700, 600, isSelected)],
+  ['a rail that folds', (c, isSelected) => c.resize(1000, 800, isSelected, 200)],
+  ['a panel that covers a part', (c, isSelected) => c.resize(1000, 800, isSelected, 0, 300)],
+  ['a choice that is taken back', (c, isSelected) => c.resize(1000, 800, !isSelected, 0, 300)],
+  ['a place shown at once', (c) => c.set(10, 20, 2)],
+  ['the small map', (c) => c.carry(40, 50)],
+  ['the zoom button', (c) => c.step(1.25)],
+  ['another choice that needs no step', (c) => c.rest()],
+])(
+  'a release that is no click leaves the map where %s has put it during the press',
+  (_name, change) => {
+    for (const isSelected of [false, true]) {
+      const { c, cx, steps } = heldMidway(isSelected);
+      change(c, isSelected);
+      const shown = poseOf(c);
+      c.up(cx);
+      expect([isSelected, steps.size, poseOf(c)]).toEqual([isSelected, 0, shown]);
+      expect(c.place).toMatchObject({ isWhole: false, pose: { panX: shown.x, panY: shown.y } });
+    }
+  },
+);
+
+test('a place that disappears during the press does not change where the map goes on to', () => {
+  const { c, cx, steps } = heldMidway(true);
+  c.fit(50, 50, 100, 100, true);
+  c.up(cx);
+  expect(steps.size).toBe(1);
+  expect(c.place).toMatchObject({ isWhole: false, pose: { panX: -200, panY: -100, zoom: 2 } });
 });
 
 test.each<[string, (c: InstanceType<typeof MapCamera>) => void]>([
@@ -518,7 +624,7 @@ function leaveSun() {
   );
   explorer.atlas.prepare(snapshot);
   explorer.prepared = snapshot;
-  explorer.begin(false);
+  explorer.begin(false, snapshot.machines);
   explorer.cards();
   const nav = createInitialNavState({ demo: true, initialTab: null, initialScale: null });
   const open = wayInto({ kind: 'system', systemId: 'sys-nav' }, indexSnapshot(snapshot));
@@ -578,7 +684,7 @@ test('messages go along with the steps of the orbits and never ask for more rend
       () => {},
       () => {},
     );
-    explorer.begin(false);
+    explorer.begin(false, []);
     explorer.motion = motion;
     if (orbitMs !== null) Object.assign(explorer.orbits, { moving: true, stepMs: orbitMs });
     asked.length = 0;

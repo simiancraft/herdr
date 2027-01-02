@@ -157,7 +157,8 @@ describe("the stops of a planet's own screen", () => {
         const planet = around(tab);
         expect(planet).not.toContain(null);
         expect(planet).toContain('planet-terminal-planet-arch');
-        expect(planet).toContain('mini-universe');
+        // Folded, the rail has one target for the small map.
+        expect(planet).toContain(width < 900 ? 'mini-open' : 'mini-universe');
         const moon = draw();
         const row = JSON.stringify(moon).match(/orbit-moon-[\w-]+/)?.[0];
         if (row === undefined) throw new Error('the planet has no moon');
@@ -186,7 +187,7 @@ describe("the stops of a planet's own screen", () => {
           const way = around(tab);
           expect(way, words).not.toContain(null);
           expect(way).toContain('planet-gone-back');
-          expect(way).not.toContain('mini-universe');
+          expect(way).toContain(width < 900 ? 'mini-open' : 'mini-universe');
         };
         state.present = false;
         gone('This agent has ended.');

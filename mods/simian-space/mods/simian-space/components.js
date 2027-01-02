@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "d28e5d49bfca2bae" : "source";
+var BUILD_MARK = true ? "2c86853769c21c0d" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -21584,10 +21584,10 @@ function dismissOnPressOutside(trigger, surface, dismiss) {
       return;
     }
     first = null;
-    if (dismiss()) cx.notify();
+    if (dismiss(cx)) cx.notify();
   };
-  trigger.on_mouse_down_out(hear(trigger));
-  surface.on_mouse_down_out(hear(surface));
+  trigger.on_mouse_down_out(hear("trigger"));
+  surface.on_mouse_down_out(hear("surface"));
 }
 function isSamePress(a, b) {
   return a.button === b.button && a.position.x === b.position.x && a.position.y === b.position.y;

@@ -5,6 +5,7 @@ import type { SelectionTarget } from '../../model/types.ts';
 import { button } from '../../ui/button.ts';
 import { CONTROL, SPACE } from '../../ui/tokens.ts';
 import type { Mark } from './index.ts';
+import { leftEdge } from './projection.ts';
 
 export const DOOR_SIDE = CONTROL.buttonH;
 
@@ -82,10 +83,12 @@ export class DoorAtPlace {
     const spots = spotsAround(mark).map((box) => ({ box, crossings: crossed(box, orbits) }));
     const stands = ({ box }: Spot) => inView(p, box) && !fixed.some((o) => meets(box, o, 2));
     const kept = this.key === mark.site.key ? spots[this.spot] : undefined;
-    if (kept && kept.crossings <= this.crossings && stands(kept)) return kept.box;
+    const near = spots.slice(0, DIRECTIONS.length).filter(stands);
+    // A spot of the second ring serves only until the map has gone on and one of the first is free.
+    const isNearest = this.spot < DIRECTIONS.length || near.length === 0;
+    if (kept && isNearest && kept.crossings <= this.crossings && stands(kept)) return kept.box;
     this.key = mark.site.key;
     const open = spots.filter(stands);
-    const near = open.filter((spot) => spots.indexOf(spot) < DIRECTIONS.length);
     const from = near.length ? near : open;
     const clear = ({ box }: Spot) => !moving.some((other) => meets(box, other, GAP));
     const quiet = from.filter(({ crossings }) => crossings === 0);
@@ -181,18 +184,22 @@ function boxAt(x: number, middle: number): Box {
 
 function inView(p: SpatialProps, { x, y }: Box): boolean {
   return (
-    x - DOOR_SIDE / 2 >= GAP &&
+    x - DOOR_SIDE / 2 >= leftEdge(p) + GAP &&
     x + DOOR_SIDE / 2 <= p.canvasWidth - GAP &&
     y >= GAP &&
     y + DOOR_SIDE <= p.canvasHeight - GAP
   );
 }
 
-/** A huge sun can leave no spot beside it; then the button lies on its visible part. */
-function intoView(p: SpatialProps, { x, y }: Mark): Box {
+/**
+ * A huge sun can leave no spot beside it; then the button lies on its visible part, and beside the
+ * rail, whose cards may cover the rest, as far as the sun reaches there.
+ */
+function intoView(p: SpatialProps, { x, y, reach }: Mark): Box {
   const edge = GAP + DOOR_SIDE / 2;
   const within = (at: number, room: number) => Math.max(edge, Math.min(room - edge, at));
-  return boxAt(within(x, p.canvasWidth), within(y, p.canvasHeight));
+  const left = Math.max(leftEdge(p) + edge, Math.min(edge, x + reach));
+  return boxAt(Math.max(left, Math.min(p.canvasWidth - edge, x)), within(y, p.canvasHeight));
 }
 
 function meets(a: Box, b: Box, room: number): boolean {

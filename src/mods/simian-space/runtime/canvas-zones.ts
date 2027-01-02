@@ -14,6 +14,7 @@ import { chartQuestion } from '../model/select/lens.ts';
 import { peersOf } from '../model/select/planet-steps.ts';
 import { showsFactoryOverview } from '../model/select/selection.ts';
 import type { Body, Factory } from '../model/types.ts';
+import { CONTROL } from '../ui/tokens.ts';
 import { renderAgentsTab } from '../views/agents/index.ts';
 import { renderAgentStrip } from '../views/agents/parts/agent-strip.ts';
 import { renderAgentTiles } from '../views/agents/parts/agent-tiles.ts';
@@ -26,7 +27,7 @@ import { renderInspector } from '../views/inspector/index.ts';
 import { renderSettingsScreen } from '../views/settings/index.ts';
 import { renderBackgrounds } from '../views/settings/sections/backgrounds.ts';
 import { renderSettingsDataSection } from '../views/settings/sections/data.ts';
-import { MAP_RAIL_W } from '../views/shell/layout.ts';
+import { MAP_RAIL_W, smallMapRoom } from '../views/shell/layout.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
 import type { PlanetScreen } from '../views/universe/planet/types.ts';
 import type { ActivityController } from './activity-controller.ts';
@@ -57,6 +58,9 @@ export function buildShellProps(
     factoryLooks?: ReadonlyMap<string, ResolvedFactoryLook> | undefined;
     handlers: ActiveZoneHandlers['shell'];
     legend?: ShellProps['legend'];
+    mapRail?: ShellProps['mapRail'];
+    smallMap?: ShellProps['smallMap'];
+    railScroll?: ShellProps['railScroll'];
   },
 ): ShellProps {
   const cam = cameraFields(frame.nav.camera);
@@ -83,6 +87,9 @@ export function buildShellProps(
     narrowWindow: frame.budget.narrowWindow,
     headerRoom: frame.budget.headerRoom,
     compactMap: frame.budget.railWidth === MAP_RAIL_W,
+    mapRail: options.mapRail,
+    smallMap: options.smallMap,
+    railScroll: options.railScroll,
     windowWidth: frame.budget.windowWidth,
     inspectorOpen,
     replayEventId: frame.nav.replayEventId,
@@ -106,6 +113,7 @@ export function renderActiveCanvasZone(
     factorySkySlots?: ReadonlyMap<number, string> | undefined;
     factorySkies?: ReadonlyMap<string, string> | undefined;
     focusedMemberId?: string | null;
+    hasFocusHint?: boolean;
     focusedAgentId: string | null;
     rememberedAgentId: string | null;
     browseAgent: (id: string) => void;
@@ -177,10 +185,11 @@ export function renderActiveCanvasZone(
         openTerminal: deps.handlers.inspector.onOpenTerminal,
         focusAction: (b: Body) => bodyActions(b, snapshot.mode, nav.replayEventId !== null).focus,
         focusAgent: deps.handlers.inspector.onFocusAgent,
-        miniFocus: deps.focusedMemberId ?? null,
         railWidth: budget.railWidth,
+        smallMapReach: smallMapRoom(budget).reach,
         layoutWidth: budget.canvasWidth + budget.inspectorWidth,
         overlayWidth: budget.narrowWindow && nav.selection.kind !== 'none' ? INSPECTOR_W : 0,
+        hintHeight: deps.hasFocusHint ? CONTROL.focusHintH : 0,
         canvasWidth: budget.canvasWidth,
         canvasHeight: budget.canvasHeight,
         expandedLists: frame.expandedSet,
