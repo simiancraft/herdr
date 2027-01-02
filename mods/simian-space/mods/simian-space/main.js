@@ -76875,7 +76875,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "fd0d7987698197c1" : "source";
+var BUILD_MARK = true ? "8a8c8c7d73858eaa" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -77173,7 +77173,7 @@ var DrawingMeter = class {
 
 // src/mods/simian-space/runtime/explorer.ts
 import { v_flex as v_flex98 } from "gpui-base";
-import { div as div159 } from "gpui-kit";
+import { div as div160 } from "gpui-kit";
 
 // src/mods/simian-space/views/atlas/index.ts
 import { div as div153, svg as svg42 } from "gpui-kit";
@@ -79865,45 +79865,22 @@ function spatialStage(p, controls, mode, change, scene, layout) {
   return v_flex96().size_full().child(toolbar2).child(stage);
 }
 
+// src/mods/simian-space/runtime/minimap.ts
+import { div as div159 } from "gpui-kit";
+
 // src/mods/simian-space/views/minimap/index.ts
 import { h_flex as h_flex111, v_flex as v_flex97 } from "gpui-base";
-import { div as div158, svg as svg44 } from "gpui-kit";
+import {
+  div as div158,
+  svg as svg44
+} from "gpui-kit";
 var HIDDEN = 0;
-function drawMinimap({
-  t,
-  width,
-  height,
-  bottom,
-  right,
-  mode,
-  box,
-  dots,
-  regions,
-  pin,
-  focus: focus2,
-  ink,
-  alpha: alpha2,
-  fit,
-  jump,
-  open,
-  toggle: toggle2
-}) {
-  const plot = div158().relative().w(width).h(height);
-  for (const { host, path } of regions)
-    plot.child(
-      globalThis.window.paint_path(path, alpha2(ink(host), "52")).absolute().inset_0()
-    );
-  plot.child(
-    div158().absolute().left(box.x).top(box.y).w(box.width).h(box.height).border(RULE.hairline).border_color(alpha2(t.cyan, "bf")).bg(alpha2(t.cyan, "0d")).rounded(RADIUS.dot)
-  );
-  const options = [];
-  let focused;
+function drawPlaces({ t, width, dots, pin, focused, ink, alpha: alpha2, jump }) {
+  const plot = div158().absolute().inset_0();
   const hits = [];
   for (const dot2 of dots) {
-    if (open) options.push(dot2);
     const { x, y, site, parent, host } = dot2;
     const kind = site.target.kind;
-    if (focus2 === `mini-${site.key}`) focused = dot2;
     const size2 = kind === "machine" ? 9 : kind === "system" ? 6 : 3;
     plot.child(
       div158().absolute().left(x - size2 / 2).top(y - size2 / 2).size(size2).rounded(kind === "machine" ? 2 : size2).bg(kind === "body" ? t.text : ink(host))
@@ -79930,7 +79907,38 @@ function drawMinimap({
     plot.child(
       div158().absolute().left(focused.x - 10).top(focused.y - 10).size(20).border(RULE.strong).border_color(t.cyan).rounded(RADIUS.swatch)
     );
-  plot.children(hits);
+  return plot.children(hits);
+}
+function drawMinimap({
+  t,
+  width,
+  height,
+  bottom,
+  right,
+  mode,
+  box,
+  dots,
+  places: places2,
+  regions,
+  pin,
+  focused,
+  focus: focus2,
+  ink,
+  alpha: alpha2,
+  fit,
+  jump,
+  open,
+  toggle: toggle2
+}) {
+  const plot = div158().relative().w(width).h(height);
+  for (const { host, path } of regions)
+    plot.child(
+      globalThis.window.paint_path(path, alpha2(ink(host), "52")).absolute().inset_0()
+    );
+  plot.child(
+    div158().absolute().left(box.x).top(box.y).w(box.width).h(box.height).border(RULE.hairline).border_color(alpha2(t.cyan, "bf")).bg(alpha2(t.cyan, "0d")).rounded(RADIUS.dot)
+  );
+  plot.child(places2);
   const bar = h_flex111().items_center().gap(SPACE.s4).w_full();
   for (const tab of ["universe", "tree"])
     bar.child(
@@ -79952,6 +79960,7 @@ function drawMinimap({
   bar.child(onPressClick(trigger, choose, (_, cx) => toggle2(cx), { stopMouseDown: true }));
   const panel3 = v_flex97().absolute().bottom(open ? 0 : bottom).right(open ? 0 : right).w(width + 14).p(SPACE.s6).gap(SPACE.s4).bg(open ? alpha2(t.panelDenseBg, "ff") : t.panelDenseBg).rounded(RADIUS.indicatorSm).border(RULE.hairline).border_color(t.borderStrong).child(plot).child(bar);
   if (open) {
+    const options = [...dots];
     if (pin) {
       const distance2 = (dot2) => Math.hypot(pin.x - dot2.x, pin.y - dot2.y);
       options.sort((a, b) => distance2(a) - distance2(b));
@@ -79984,6 +79993,136 @@ function drawMinimap({
   return panel3;
 }
 
+// src/mods/simian-space/runtime/still-parts.ts
+var StillParts = class {
+  parts = /* @__PURE__ */ new Map();
+  spent = [];
+  frame = 0;
+  begin() {
+    this.frame += 1;
+  }
+  /** `key` names everything `draw` reads. A changed part is drawn at once, in place. */
+  part(id, key, draw) {
+    const held = this.parts.get(id);
+    if (held && sameKey(held.key, key)) {
+      held.settled = true;
+      held.frame = this.frame;
+      return held.view?.entity ?? draw();
+    }
+    if (held?.view) this.spent.push(held.view);
+    this.parts.set(id, { key, draw, settled: false, frame: this.frame, view: null });
+    return draw();
+  }
+  /** The host makes no view during a render; the watch does it between two. */
+  flush(cx) {
+    for (const view of this.spent.splice(0)) view.release();
+    if (!makesViews(cx)) return;
+    for (const [id, part2] of this.parts) {
+      if (part2.frame < this.frame) {
+        part2.view?.release();
+        this.parts.delete(id);
+      } else if (part2.view) {
+        part2.view.look(cx);
+      } else if (part2.settled) {
+        part2.view = new OwnView(cx, part2.draw);
+      }
+    }
+  }
+  release() {
+    for (const view of this.spent.splice(0)) view.release();
+    for (const part2 of this.parts.values()) part2.view?.release();
+    this.parts.clear();
+  }
+};
+function sameKey(a, b) {
+  return a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
+}
+
+// src/mods/simian-space/runtime/kept-view.ts
+var KeptView = class {
+  view = null;
+  key = null;
+  news = null;
+  /** Unchanged since an earlier frame, so the view pays off. */
+  settled = false;
+  /** The view shows the part as it is now. */
+  current = false;
+  /** The view stays in place, but something new waits for the watch. */
+  behind = false;
+  inFrame = false;
+  draw;
+  constructor(draw) {
+    this.draw = draw;
+  }
+  /** True while the view stands for the part, so that it can redraw without the screen. */
+  get shown() {
+    return this.current;
+  }
+  /**
+   * True while the last frame holds the view. The watch makes it between two renders, and until the
+   * next one the screen keeps the part drawn in place, which no redraw of the view reaches.
+   */
+  get placed() {
+    return this.inFrame;
+  }
+  /** True while the view has something new to show that the watch has not asked for yet. */
+  get waits() {
+    return this.behind;
+  }
+  /**
+   * `key` names everything `draw` reads, except what the part itself redraws for, and `news`: the
+   * object that may show a moment later, such as a new reading.
+   */
+  place(key, news = null) {
+    const isNew = this.news !== news;
+    this.news = news;
+    if (this.key !== null && sameKey(this.key, key)) {
+      if (isNew) this.redraw();
+      this.settled = true;
+      this.inFrame = this.current;
+      return this.current && this.view !== null ? this.view.entity : this.draw();
+    }
+    this.key = key;
+    this.renew();
+    return this.draw();
+  }
+  /** Lets the next watch redraw the view alone; false where the part is drawn in place. */
+  redraw() {
+    this.behind = this.current;
+    return this.behind;
+  }
+  /** The view no longer shows the part as it is. */
+  renew() {
+    this.settled = false;
+    this.current = false;
+    this.behind = false;
+    this.inFrame = false;
+  }
+  /** The part is not shown for now: nothing it was drawn from is kept. */
+  forget() {
+    this.key = null;
+    this.news = null;
+    this.renew();
+  }
+  /** The host makes no view during a render; the watch does it between two. */
+  flush(cx) {
+    this.view?.look(cx);
+    if (!this.settled || this.current && !this.behind || !makesViews(cx)) return;
+    this.behind = false;
+    if (this.view !== null) {
+      cx.notify(this.view.entity);
+    } else {
+      this.view = new OwnView(cx, this.draw);
+    }
+    this.current = true;
+  }
+  release() {
+    this.view?.release();
+    this.view = null;
+    this.forget();
+  }
+};
+
 // src/mods/simian-space/runtime/minimap.ts
 var Minimap = class {
   open = false;
@@ -80012,6 +80151,21 @@ var Minimap = class {
     this.action?.(key, cx);
   }
   cache;
+  places = null;
+  /** The places stay as they are while the map under them moves. */
+  placesView = new KeptView(
+    () => this.places === null ? div159() : drawPlaces(this.places)
+  );
+  /** Redraws the whole screen, also when a press inside the places' own view asks for it. */
+  owner = null;
+  /** Between renders: gives places that rest a view of their own. */
+  flush(cx) {
+    this.owner = cx;
+    this.placesView.flush(cx);
+  }
+  close() {
+    this.placesView.release();
+  }
   render(p, mode, atlas, tree2, focus2, fit, folded = false, inset) {
     const { t, camera, canvasHeight: h, index } = p;
     const w = p.canvasWidth - (p.overlayWidth ?? 0);
@@ -80020,7 +80174,7 @@ var Minimap = class {
     const { width, height, bottom } = miniSize(w, mode);
     if (!this.cache || this.cache.sites !== atlas.sites || this.cache.map.width !== width)
       this.cache = chart2(atlas, width, height);
-    const { map, dots, regions } = this.cache;
+    const { map, dots, list, regions } = this.cache;
     const selected = keyFor(p.selection);
     const place3 = mode !== "cards" ? "" : p.planetId ? `world/${p.planetId}` : p.systemId ? `star/${p.systemId}` : p.machineId ? `galaxy/${p.machineId}` : "";
     const pin = (p.scale === "planet" ? dots.get(place3) : void 0) || dots.get(selected) || dots.get(place3);
@@ -80077,27 +80231,37 @@ var Minimap = class {
     };
     if (folded && !this.open && !focus2?.startsWith("mini-")) return null;
     this.drawn = true;
-    return drawMinimap({
+    const slots = p.machineSlots;
+    const places2 = {
       t,
       width,
+      dots: list,
+      pin,
+      focused: focus2?.startsWith("mini-") ? dots.get(focus2.slice("mini-".length)) : void 0,
+      ink: (host) => machineColor(host, slots?.get(host)),
+      alpha,
+      jump: (key, cx) => this.activate(key, this.owner ?? cx)
+    };
+    this.places = places2;
+    let names = "";
+    for (const { site } of list) names += `${site.name}
+`;
+    return drawMinimap({
+      ...places2,
+      places: this.placesView.place([t, this.cache, names, pin, places2.focused]),
       height,
       bottom: inset?.bottom ?? bottom,
       mode,
       right: inset?.right ?? (p.overlayWidth ?? 0) + 12,
       box,
-      dots: dots.values(),
       regions,
-      pin,
       focus: focus2,
-      ink: (host) => machineColor(host, p.machineSlots?.get(host)),
-      alpha,
       fit: (tab, cx) => this.activate(tab, cx),
       open: this.open,
       toggle: (cx) => {
         this.open = !this.open;
         cx.notify();
-      },
-      jump: (key, cx) => this.activate(key, cx)
+      }
     });
   }
 };
@@ -80119,7 +80283,7 @@ function chart2(atlas, width, height) {
     }
     regions.push({ host, path: shape.close().build() });
   }
-  return { map, dots, regions, sites: atlas.sites };
+  return { map, dots, list: [...dots.values()], regions, sites: atlas.sites };
 }
 
 // src/lib/simian-herdr-ui/behaviors/viewport.ts
@@ -80494,6 +80658,7 @@ var Explorer = class {
       cx.notify();
     }
     if (this.mode === "atlas") this.atlas.galaxies.flush(cx);
+    this.minimap.flush(cx);
     const running = this.animated && (this.motion || this.orbits.moving) && !this.frozen;
     const interval = this.motion ? Math.min(MESSAGE_STEP_MS, this.orbits.stepMs) : this.orbits.stepMs;
     if (this.tick && running && this.interval !== interval) {
@@ -80514,6 +80679,7 @@ var Explorer = class {
   }
   close() {
     this.atlas.galaxies.close();
+    this.minimap.close();
     this.tick?.cancel();
     this.cameras.atlas.stop();
     this.cameras.tree.stop();
@@ -80727,8 +80893,8 @@ var Explorer = class {
     );
     const stage = props2.band ? v_flex98().size_full().child(props2.band.node).child(toolbarStage.flex_1().min_h(0).w_full()) : toolbarStage;
     const mini = place3 === null && mapped ? drawMinimap2() : null;
-    return mini ? div159().relative().size_full().child(
-      footer ? div159().absolute().left(0).right(0).top(0).bottom(footer).child(stage) : stage
+    return mini ? div160().relative().size_full().child(
+      footer ? div160().absolute().left(0).right(0).top(0).bottom(footer).child(stage) : stage
     ).child(mini) : stage;
   }
 };
@@ -80814,10 +80980,10 @@ function sequence(seed2) {
 
 // src/mods/simian-space/views/factory/life/row.ts
 import { h_flex as h_flex112, v_flex as v_flex99 } from "gpui-base";
-import { div as div161 } from "gpui-kit";
+import { div as div162 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/carousel/carousel.ts
-import { div as div160, image as image18 } from "gpui-kit";
+import { div as div161, image as image18 } from "gpui-kit";
 var SLIDE_SCHEMA = {
   value: "string",
   index: "number",
@@ -81108,7 +81274,7 @@ function renderCarousel(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [controls, position]
-  }) ?? div160().id(options.id);
+  }) ?? div161().id(options.id);
 }
 function syncState(o, fallbackIndex) {
   const count = o.count !== void 0 && Number.isFinite(o.count) ? Math.max(0, Math.trunc(o.count)) : 0;
@@ -81191,13 +81357,13 @@ function renderLifeRow(props2, pictures, counted2) {
           ariaLabel: `${subject2.name}, ${age}`,
           tooltip: `${subject2.name} · ${age}`,
           captionZone: v_flex99().w_full().min_w(SPACE.s0).child(
-            h_flex112().w_full().min_w(SPACE.s0).gap(SPACE.s4).items_center().text_size(TEXT_SIZE.compact).text_color(ink.color).child(div161().flex_none().child(ink.glyph)).child(div161().min_w(SPACE.s0).truncate().child(subject2.name))
-          ).child(div161().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(age))
+            h_flex112().w_full().min_w(SPACE.s0).gap(SPACE.s4).items_center().text_size(TEXT_SIZE.compact).text_color(ink.color).child(div162().flex_none().child(ink.glyph)).child(div162().min_w(SPACE.s0).truncate().child(subject2.name))
+          ).child(div162().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(age))
         };
       })
     }
   );
-  return h_flex112().id("factory-life-row-band").w_full().h(lifeRowHeight(width)).flex_none().items_center().gap(SPACE.s6).px(SPACE.s12).bg(t.panelDenseBg).child(div161().flex_1().min_w(SPACE.s0).child(carousel2)).child(
+  return h_flex112().id("factory-life-row-band").w_full().h(lifeRowHeight(width)).flex_none().items_center().gap(SPACE.s6).px(SPACE.s12).bg(t.panelDenseBg).child(div162().flex_1().min_w(SPACE.s0).child(carousel2)).child(
     button2(t, {
       id: "factory-life-fold",
       variant: "bare-icon",
@@ -81215,51 +81381,6 @@ function ageWords(subject2, nowMs) {
   if (start !== null) return `${Math.max(0, Math.floor((nowMs - start) / DAY_MS5))}d`;
   const { kind } = subject2.state;
   return kind === "ready" || kind === "stale" ? "no record" : kind.replace("-", " ");
-}
-
-// src/mods/simian-space/runtime/still-parts.ts
-var StillParts = class {
-  parts = /* @__PURE__ */ new Map();
-  spent = [];
-  frame = 0;
-  begin() {
-    this.frame += 1;
-  }
-  /** `key` names everything `draw` reads. A changed part is drawn at once, in place. */
-  part(id, key, draw) {
-    const held = this.parts.get(id);
-    if (held && sameKey(held.key, key)) {
-      held.settled = true;
-      held.frame = this.frame;
-      return held.view?.entity ?? draw();
-    }
-    if (held?.view) this.spent.push(held.view);
-    this.parts.set(id, { key, draw, settled: false, frame: this.frame, view: null });
-    return draw();
-  }
-  /** The host makes no view during a render; the watch does it between two. */
-  flush(cx) {
-    for (const view of this.spent.splice(0)) view.release();
-    if (!makesViews(cx)) return;
-    for (const [id, part2] of this.parts) {
-      if (part2.frame < this.frame) {
-        part2.view?.release();
-        this.parts.delete(id);
-      } else if (part2.view) {
-        part2.view.look(cx);
-      } else if (part2.settled) {
-        part2.view = new OwnView(cx, part2.draw);
-      }
-    }
-  }
-  release() {
-    for (const view of this.spent.splice(0)) view.release();
-    for (const part2 of this.parts.values()) part2.view?.release();
-    this.parts.clear();
-  }
-};
-function sameKey(a, b) {
-  return a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
 }
 
 // src/mods/simian-space/runtime/factory-life.ts
@@ -82668,7 +82789,7 @@ function hostWindowBridge() {
 }
 
 // src/mods/simian-space/runtime/keyboard-hold.ts
-import { div as div162 } from "gpui-kit";
+import { div as div163 } from "gpui-kit";
 var HOLD_DELAY_MS = 100;
 function holdKeyboard(cx) {
   const handle = cx.focus_handle();
@@ -82678,7 +82799,7 @@ function holdKeyboard(cx) {
     tickCx.notify();
   });
   return {
-    render: () => div162().id("keyboard-hold").size_full().overflow_hidden().track_focus(handle),
+    render: () => div163().id("keyboard-hold").size_full().overflow_hidden().track_focus(handle),
     close: () => {
       timer.cancel();
       handle.release();
@@ -93385,7 +93506,7 @@ function placeFor(snapshot, camera) {
 
 // src/mods/simian-space/runtime/planet-records.ts
 import { v_flex as v_flex100 } from "gpui-base";
-import { div as div163 } from "gpui-kit";
+import { div as div164 } from "gpui-kit";
 
 // src/mods/simian-space/model/demo/system-day.ts
 var MINUTE = 6e4;
@@ -93500,91 +93621,6 @@ function random(seed2) {
     return state / 4294967296;
   };
 }
-
-// src/mods/simian-space/runtime/kept-view.ts
-var KeptView = class {
-  view = null;
-  key = null;
-  news = null;
-  /** Unchanged since an earlier frame, so the view pays off. */
-  settled = false;
-  /** The view shows the part as it is now. */
-  current = false;
-  /** The view stays in place, but something new waits for the watch. */
-  behind = false;
-  inFrame = false;
-  draw;
-  constructor(draw) {
-    this.draw = draw;
-  }
-  /** True while the view stands for the part, so that it can redraw without the screen. */
-  get shown() {
-    return this.current;
-  }
-  /**
-   * True while the last frame holds the view. The watch makes it between two renders, and until the
-   * next one the screen keeps the part drawn in place, which no redraw of the view reaches.
-   */
-  get placed() {
-    return this.inFrame;
-  }
-  /** True while the view has something new to show that the watch has not asked for yet. */
-  get waits() {
-    return this.behind;
-  }
-  /**
-   * `key` names everything `draw` reads, except what the part itself redraws for, and `news`: the
-   * object that may show a moment later, such as a new reading.
-   */
-  place(key, news = null) {
-    const isNew = this.news !== news;
-    this.news = news;
-    if (this.key !== null && sameKey(this.key, key)) {
-      if (isNew) this.redraw();
-      this.settled = true;
-      this.inFrame = this.current;
-      return this.current && this.view !== null ? this.view.entity : this.draw();
-    }
-    this.key = key;
-    this.renew();
-    return this.draw();
-  }
-  /** Lets the next watch redraw the view alone; false where the part is drawn in place. */
-  redraw() {
-    this.behind = this.current;
-    return this.behind;
-  }
-  /** The view no longer shows the part as it is. */
-  renew() {
-    this.settled = false;
-    this.current = false;
-    this.behind = false;
-    this.inFrame = false;
-  }
-  /** The part is not shown for now: nothing it was drawn from is kept. */
-  forget() {
-    this.key = null;
-    this.news = null;
-    this.renew();
-  }
-  /** The host makes no view during a render; the watch does it between two. */
-  flush(cx) {
-    this.view?.look(cx);
-    if (!this.settled || this.current && !this.behind || !makesViews(cx)) return;
-    this.behind = false;
-    if (this.view !== null) {
-      cx.notify(this.view.entity);
-    } else {
-      this.view = new OwnView(cx, this.draw);
-    }
-    this.current = true;
-  }
-  release() {
-    this.view?.release();
-    this.view = null;
-    this.forget();
-  }
-};
 
 // src/mods/simian-space/runtime/planet-scroll.ts
 import { ScrollHandle as ScrollHandle2 } from "gpui-base";
@@ -93748,7 +93784,7 @@ var PlanetRecords = class {
       records
     );
     if (this.sectionsView.waits) this.cx?.timer.after(0, (cx) => this.sectionsView.flush(cx));
-    return ["release" in part2 ? div163().w_full().flex_none().child(part2) : part2];
+    return ["release" in part2 ? div164().w_full().flex_none().child(part2) : part2];
   }
   /** Between renders: names the agents whose records are read, and keeps sections that rest. */
   flush(cx) {
@@ -93866,7 +93902,7 @@ var PlanetRecords = class {
     host.beginTabOrderPass();
     this.drawnFocus = host.focusedPartAddress();
     const style = drawn?.input.styles.get(drawn.input.planet.id);
-    if (drawn === null || style === void 0) return div163();
+    if (drawn === null || style === void 0) return div164();
     const { input, records } = drawn;
     const { stretch } = records;
     const inTurn = (at, reading) => stretch === null || this.turn >= at ? reading : DRAWING;
@@ -94328,7 +94364,7 @@ function readRecord(value) {
 }
 
 // src/mods/simian-space/runtime/system-day.ts
-import { div as div165 } from "gpui-kit";
+import { div as div166 } from "gpui-kit";
 
 // src/mods/simian-space/model/system/styles.ts
 var MARKS = [
@@ -94440,7 +94476,7 @@ function formatSince(sinceMs, nowMs) {
 
 // src/mods/simian-space/views/universe/band/system-band.ts
 import { h_flex as h_flex113, v_flex as v_flex101 } from "gpui-base";
-import { div as div164 } from "gpui-kit";
+import { div as div165 } from "gpui-kit";
 var TABS3 = [
   { id: "working", label: "Working", icon: ICONS.activity, tip: "Minutes working per hour" },
   { id: "turns", label: "Turns", icon: ICONS.refresh, tip: "Turns finished per hour" },
@@ -94514,7 +94550,7 @@ function renderHeader(props2, inner, oneRow) {
   const figures = h_flex113().id("system-band-totals").flex_1().min_w(SPACE.s0).overflow_hidden().gap(SPACE.s10).justify_end().whitespace_nowrap().text_size(TEXT_SIZE.compact).children(headerFigures(props2, room));
   const first = h_flex113().w_full().h(HEADER_H - SPACE.s4).items_center().gap(SPACE.s10).child(tabs3);
   if (oneRow || band.folded) return first.child(figures).child(fold);
-  return v_flex101().w_full().child(first.child(div164().flex_1()).child(fold)).child(h_flex113().w_full().h(NOTE_H).child(figures.justify_start()));
+  return v_flex101().w_full().child(first.child(div165().flex_1()).child(fold)).child(h_flex113().w_full().h(NOTE_H).child(figures.justify_start()));
 }
 function headerFigures({ t, band }, room) {
   const { working, waiting, idle, day } = band.totals;
@@ -94552,7 +94588,7 @@ function renderBody(props2, width) {
   const body = v_flex101().w_full().h(height).flex_none().gap(SPACE.s4).overflow_hidden();
   if (band.usageOff) {
     const notice = h_flex113().id("system-band-usage-off").w_full().h_full().items_center().justify_center().gap(SPACE.s10).flex_wrap().child(
-      div164().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Context and tokens need “Read session records”.")
+      div165().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Context and tokens need “Read session records”.")
     ).child(
       button2(t, {
         id: "system-band-data",
@@ -94572,7 +94608,7 @@ function renderOneLine({ t, band }, line) {
   const parts = line === "begun" ? ["The record has begun.", readFailure] : [readFailure ?? emptyLabel(band), ...notes2];
   const text3 = parts.filter((part2) => part2 !== void 0).join(" · ");
   return h_flex113().id("system-band-line").w_full().h(ONE_LINE_H).flex_none().items_center().gap(SPACE.s10).child(
-    div164().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.body).text_color(t.textMuted).tooltip(text3).child(text3)
+    div165().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.body).text_color(t.textMuted).tooltip(text3).child(text3)
   ).when(
     line === "begun",
     (el) => el.child(
@@ -94595,7 +94631,7 @@ function renderNotes({ t, band }, lines) {
       { length: lines },
       (_unused, line) => h_flex113().w_full().h(NOTE_H).gap(SPACE.s14).children(
         notes2.slice(line * perLine, (line + 1) * perLine).map(
-          (note, at) => div164().id(`system-band-note-${line * perLine + at}`).min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.caption).text_color(t.textMuted).tooltip(note).child(note)
+          (note, at) => div165().id(`system-band-note-${line * perLine + at}`).min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.caption).text_color(t.textMuted).tooltip(note).child(note)
         )
       )
     )
@@ -94651,7 +94687,7 @@ function rankingGrid(planets, width) {
 }
 function renderRanking(props2, grid) {
   const { t, band } = props2;
-  const box = div164().id("system-band-ranking").w_full().h(grid.rows * RANK_ROW_H).flex_none().overflow_hidden();
+  const box = div165().id("system-band-ranking").w_full().h(grid.rows * RANK_ROW_H).flex_none().overflow_hidden();
   if (band.lines.length === 0) return box;
   const cells2 = h_flex113().w_full().flex_wrap().whitespace_nowrap().text_size(TEXT_SIZE.compact);
   const newest2 = Math.max(...band.lines.map((line) => line.points.at(-1)?.x ?? 0));
@@ -94660,15 +94696,15 @@ function renderRanking(props2, grid) {
     const value = valueAt2(line, x, band.measure);
     return value === null ? [] : [{ line, value }];
   }).sort((a, b) => b.value - a.value);
-  const cell = (color2, text3) => div164().w(grid.cellWidth).h(RANK_ROW_H).flex_none().truncate().text_color(color2).child(text3);
+  const cell = (color2, text3) => div165().w(grid.cellWidth).h(RANK_ROW_H).flex_none().truncate().text_color(color2).child(text3);
   cells2.child(cell(t.textDim, placeText(band, x, grid.wide)));
   for (const [rank2, { line, value }] of rows3.entries()) {
     const id = `system-rank-${line.id}`;
     const ink = rankInk(t, line, line.id === band.pointedId);
     const row = h_flex113().id(id).w(grid.cellWidth).h(RANK_ROW_H).flex_none().pr(SPACE.s14).items_center().gap(SPACE.s4).overflow_hidden().cursor_pointer().tooltip(describeRanked(band, line, value, x)).child(
-      div164().flex_none().text_color(t.textDim).child(String(rank2 + 1))
-    ).child(seriesMark(t, `${id}-mark`, line.mark, ink.mark).flex_none()).child(div164().min_w(SPACE.s0).truncate().text_color(ink.name).child(line.label)).child(
-      div164().flex_none().text_color(ink.value).child(formatRanked(band, line, value, x, grid.wide))
+      div165().flex_none().text_color(t.textDim).child(String(rank2 + 1))
+    ).child(seriesMark(t, `${id}-mark`, line.mark, ink.mark).flex_none()).child(div165().min_w(SPACE.s0).truncate().text_color(ink.name).child(line.label)).child(
+      div165().flex_none().text_color(ink.value).child(formatRanked(band, line, value, x, grid.wide))
     );
     row.on_hover((over, cx) => {
       if (over) band.onPoint(line.id);
@@ -94954,13 +94990,13 @@ var SystemDayView = class {
     this.bandProps = props2;
     const height = systemBandHeight(props2);
     const part2 = this.bandView.place(bandKey(props2));
-    return { node: "release" in part2 ? div165().w_full().flex_none().child(part2) : part2, height };
+    return { node: "release" in part2 ? div166().w_full().flex_none().child(part2) : part2, height };
   }
   // Runs in the band's own view too, long after the render that gave the props. That view stays
   // while the lines do, so a press asks for the handlers of the newest render.
   drawBand() {
     const drawn = this.bandProps;
-    if (drawn === null) return div165();
+    if (drawn === null) return div166();
     this.drawnFocus = this.host.focusedPartAddress();
     const newest2 = () => this.bandProps ?? drawn;
     return renderSystemBand({
@@ -95677,10 +95713,10 @@ function syncTextInputValue(input, nextValue, setSyncing) {
 }
 
 // src/mods/simian-space/views/shell/index.ts
-import { div as div173, image as image20 } from "gpui-kit";
+import { div as div174, image as image20 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts
-import { div as div166, image as image19 } from "gpui-kit";
+import { div as div167, image as image19 } from "gpui-kit";
 var DEFAULT_ASSET_PREFIX = "mods/simian-space/sky";
 var DEFAULT_VIEWPORT_WIDTH = 960;
 var DEFAULT_VIEWPORT_HEIGHT = 540;
@@ -96282,7 +96318,7 @@ function renderGalacticBackdrop(context, options) {
     density: options.density,
     reducedMotion: effectiveReducedMotion,
     children
-  }) ?? div166().id(options.id);
+  }) ?? div167().id(options.id);
   if (options.viewportWidth === void 0 || options.viewportHeight === void 0) {
     attachSizeObserver(root, (sz, cx) => {
       const prevW = instance.getState().viewportWidth;
@@ -96320,7 +96356,7 @@ function buildShootingStarElement(input) {
     duration: plan.fadeInMs,
     easing: "ease-out"
   });
-  const carrier = div166().id(input.domPrefix).absolute().left(flying ? plan.endLeft : plan.startLeft).top(flying ? plan.endTop : plan.startTop).w(plan.width).h(plan.height).opacity(flying ? OPACITY_HIDDEN : OPACITY_VISIBLE).transition("left", { duration: plan.flightMs, easing: "ease-out" }).transition("top", { duration: plan.flightMs, easing: "ease-out" }).transition("opacity", {
+  const carrier = div167().id(input.domPrefix).absolute().left(flying ? plan.endLeft : plan.startLeft).top(flying ? plan.endTop : plan.startTop).w(plan.width).h(plan.height).opacity(flying ? OPACITY_HIDDEN : OPACITY_VISIBLE).transition("left", { duration: plan.flightMs, easing: "ease-out" }).transition("top", { duration: plan.flightMs, easing: "ease-out" }).transition("opacity", {
     duration: plan.fadeOutMs,
     delay: plan.fadeOutDelayMs,
     easing: "ease-in"
@@ -96402,13 +96438,13 @@ function quantizeDimension(raw) {
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
 import { h_flex as h_flex114 } from "gpui-base";
-import { div as div167, svg as svg45 } from "gpui-kit";
+import { div as div168, svg as svg45 } from "gpui-kit";
 function renderActionNoticeBar(t, message, onDismiss, focused = false) {
   return alert2(t, {
     id: "action-notice-bar",
     tone: "danger",
     variant: "strip",
-    contentZone: div167().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
+    contentZone: div168().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
     actionZone: button2(t, {
       id: "action-notice-dismiss",
       icon: ICONS.close,
@@ -96485,7 +96521,7 @@ function renderTimelinePip(props2, ev, nameMaxWidth, focusedId) {
     focused: focusedId === id,
     tooltip: ev.atMs !== null ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}` : `${modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
     leadingZone: icon === null ? dot(t, { tone: "muted", hollow: true }) : svg45(icon).size(ICON_SIZE.xs).flex_none().text_color(toneColor(t, ink)).accessibility_label(label3),
-    ...nameMaxWidth > 0 ? { trailingZone: div167().max_w(nameMaxWidth).truncate().child(eventTitle) } : {},
+    ...nameMaxWidth > 0 ? { trailingZone: div168().max_w(nameMaxWidth).truncate().child(eventTitle) } : {},
     onClick: (cx) => handlers.onSelectReplayEvent(ev.id, cx)
   });
 }
@@ -96515,24 +96551,24 @@ function renderFooterControls(props2, focusedId) {
       onClick: (cx) => handlers.onToggleReducedMotion(cx)
     })
   ).child(
-    div167().pl(FOOTER.clockPadLeft).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
+    div168().pl(FOOTER.clockPadLeft).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
   ).child(aboutBtn);
 }
 
 // src/mods/simian-space/views/shell/parts/focus-hint-bar.ts
 import { h_flex as h_flex115 } from "gpui-base";
-import { div as div168 } from "gpui-kit";
+import { div as div169 } from "gpui-kit";
 var FOCUS_HINT_ID = "keyboard-focus-hint";
 var FOCUS_HINT_PLACE_ID = "keyboard-focus-hint-place";
 function renderFocusHintBar(t, hint) {
   return h_flex115().id(hint.shown ? FOCUS_HINT_ID : FOCUS_HINT_PLACE_ID).when(!hint.shown, (el) => el.invisible()).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
-    div168().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint.text)
+    div169().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint.text)
   );
 }
 
 // src/mods/simian-space/views/shell/parts/factory-rail-card.ts
 import { h_flex as h_flex116, v_flex as v_flex102 } from "gpui-base";
-import { div as div169 } from "gpui-kit";
+import { div as div170 } from "gpui-kit";
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers, hasOverview, look) {
   return panel2(t, {
     surface: "panel",
@@ -96564,7 +96600,7 @@ function renderCurrentBoard(t, f, focusedId, handlers, hasOverview, look) {
       focused: focusedId === `rail-fac-${f.id}`,
       ariaRole: "button",
       tooltip: hasOverview ? `All factories · ${f.name} · ${f.sourceLabel}` : `${f.name} · ${f.sourceLabel}`,
-      titleZone: div169().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(look ? t.text : t.cyan).truncate().when(
+      titleZone: div170().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(look ? t.text : t.cyan).truncate().when(
         look !== void 0,
         (el) => el.border_b(RULE.accent).border_color(look?.hex ?? t.cyan).pb(SPACE.s1)
       ).child(f.name),
@@ -96633,7 +96669,7 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   ).when(
     railUnavailable !== null,
     (el) => el.child(
-      div169().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
+      div170().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
     )
   );
 }
@@ -96731,11 +96767,11 @@ function toNavTabItem(props2, item, focusedId) {
 }
 
 // src/mods/simian-space/views/shell/parts/legend-mark.ts
-import { div as div171 } from "gpui-kit";
+import { div as div172 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/parts/universe-rail-cards.ts
 import { h_flex as h_flex117, v_flex as v_flex104 } from "gpui-base";
-import { div as div170, svg as svg46 } from "gpui-kit";
+import { div as div171, svg as svg46 } from "gpui-kit";
 function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
   return card2(t, {
     fullWidth: false,
@@ -96744,9 +96780,9 @@ function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handle
     padding: narrowWindow ? "compact" : "md",
     gap: "tiny",
     headerZone: sectionEyebrow(t, coldStartSystem.heading),
-    contentZone: div170().font_family(HEADING_FONT).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
+    contentZone: div171().font_family(HEADING_FONT).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
     itemZones: [
-      div170().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
+      div171().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
     ],
     footerZone: button2(t, {
       id: "current-system",
@@ -96770,8 +96806,8 @@ function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home) {
     gap: "tiny",
     focused: focusedId === "rail-board-setup",
     headerZone: sectionEyebrow(t, "Factories"),
-    contentZone: div170().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home.line),
-    footerZone: h_flex117().items_center().gap(SPACE.s4).text_size(TEXT_SIZE.caption).text_color(home.settings ? t.link : t.textDim).child(div170().min_w(SPACE.s0).truncate().child(home.detail)).when(
+    contentZone: div171().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home.line),
+    footerZone: h_flex117().items_center().gap(SPACE.s4).text_size(TEXT_SIZE.caption).text_color(home.settings ? t.link : t.textDim).child(div171().min_w(SPACE.s0).truncate().child(home.detail)).when(
       home.settings,
       (row) => row.child(svg46(ICONS.chevronRight).size(ICON_SIZE.sm).flex_none().text_color(t.link))
     ),
@@ -96785,7 +96821,7 @@ function renderUniverseLegendCard(t, hasUnknownStatus, scale, surface2 = "panel"
     gap: "snug",
     headerZone: sectionEyebrow(t, "Legend & Signals"),
     itemZones: [v_flex104().gap(SPACE.s4).children(legendRows(t, hasUnknownStatus)), separator2(t)],
-    footerZone: div170().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(
+    footerZone: div171().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(
       scale === "planet" ? "Click a moon to open it." : "Click to inspect or double-click to go closer."
     )
   });
@@ -96819,11 +96855,11 @@ function legendRows(t, hasUnknownStatus) {
     legendRow(line(ICONS.idle, t.idle), STATUS_PRESENTATION.idle.label, t.idle)
   ];
   if (hasUnknownStatus) {
-    legendItems.push(legendRow(div170().w(LEGEND_SIGN_W), "No sign · status unknown", t.textDim));
+    legendItems.push(legendRow(div171().w(LEGEND_SIGN_W), "No sign · status unknown", t.textDim));
   }
   legendItems.push(
     legendRow(line(ICONS.moon, t.textDim), "Moon · child agent", t.textDim),
-    div170().text_size(TEXT_SIZE.body).text_color(t.textDim).child(
+    div171().text_size(TEXT_SIZE.body).text_color(t.textDim).child(
       "Color · provider / model\nClouds · context used\nPlanet and moon speed · token use\nDashed orbit · rate unknown"
     )
   );
@@ -96843,7 +96879,7 @@ function renderLegendMark(t, legend, hasUnknownStatus, scale, focused) {
     layout: "auto",
     onClick: legend.onPress
   }).accessibility_label("Legend");
-  const card3 = () => div171().id("universe-legend").w(LEGEND_W).ml(SPACE.s8).bg(t.canvasBg).child(renderUniverseLegendCard(t, hasUnknownStatus, scale, "dense"));
+  const card3 = () => div172().id("universe-legend").w(LEGEND_W).ml(SPACE.s8).bg(t.canvasBg).child(renderUniverseLegendCard(t, hasUnknownStatus, scale, "dense"));
   return renderAnchoredPopup({
     id: `${LEGEND_MARK_ID}-popup`,
     trigger: mark,
@@ -96970,7 +97006,7 @@ function renderLeftRail(props2) {
 
 // src/mods/simian-space/views/shell/top-bar.ts
 import { h_flex as h_flex118 } from "gpui-base";
-import { div as div172 } from "gpui-kit";
+import { div as div173 } from "gpui-kit";
 var NEEDS_YOU_WIDE_W = 122;
 var NEEDS_YOU_NARROW_W = 59;
 var DECISIONS_WIDE_W = 118;
@@ -97014,7 +97050,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   const cluster = h_flex118().flex_1().items_center().gap(tight ? SPACE.s4 : factory ? SPACE.s8 : SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId));
   if (tight) cluster.h(CONTROL.buttonH).flex_wrap();
   const crowded = (scale === "system" || scale === "planet") && tab === "universe" && isCrowded(props2);
-  const title2 = (factory ? div172().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title");
+  const title2 = (factory ? div173().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title");
   if (!crowded) cluster.child(title2);
   if (prevFactory && nextFactory) {
     cluster.child(
@@ -97049,7 +97085,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   }
   if (factory && !props2.narrowWindow)
     cluster.child(
-      div172().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
+      div173().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
     );
   return cluster.when(
     narrowUniverseContext !== null,
@@ -97067,7 +97103,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   );
 }
 function renderNarrowContext(t, context, shortName2) {
-  const node = div172().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate();
+  const node = div173().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate();
   return shortName2 === null ? node.child(context) : node.id("top-context").tooltip(context).child(shortName2);
 }
 function isCrowded(props2) {
@@ -97239,7 +97275,7 @@ function renderDecisionsSlot(props2, focusedId) {
   const slotWidth = narrowWindow ? DECISIONS_NARROW_W : DECISIONS_WIDE_W;
   const current2 = props2.factoryId === null ? null : props2.index.factoryById.get(props2.factoryId) ?? null;
   const badge3 = decisionBadge(snapshot.factories, current2);
-  if (!badge3) return tight ? null : div172().w(slotWidth).h(CONTROL.buttonH).flex_none();
+  if (!badge3) return tight ? null : div173().w(slotWidth).h(CONTROL.buttonH).flex_none();
   const { count, unread, hint } = badge3;
   const plus = unread > 0 ? "+" : "";
   return toggleChip(t, {
@@ -97289,7 +97325,7 @@ function renderWorkspaceShell(props2) {
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
   const placeSky = props2.placeSky?.path;
-  const skyZone = div173().id("simian-space-sky").absolute().inset_0().overflow_hidden();
+  const skyZone = div174().id("simian-space-sky").absolute().inset_0().overflow_hidden();
   const scene = props2.placeSky?.scene ?? "cinder";
   const customPicture = props2.placeSky?.customPicture === true || props2.placeSky?.topCustomPicture === true;
   if (scene !== "plain") {
@@ -97302,7 +97338,7 @@ function renderWorkspaceShell(props2) {
       if (!shellProps.reducedMotion) {
         for (const overlay of props2.placeSky?.overlays ?? []) {
           const overlaySrc = overlay.path ?? `mods/simian-space/sky-${scene}-base.svg`;
-          const layer2 = div173().id(`simian-space-own-blend-${overlay.id}`).absolute().inset_0().overflow_hidden().opacity(overlay.active ? OPACITY.full : SPACE.s0).transition("opacity", {
+          const layer2 = div174().id(`simian-space-own-blend-${overlay.id}`).absolute().inset_0().overflow_hidden().opacity(overlay.active ? OPACITY.full : SPACE.s0).transition("opacity", {
             duration: overlay.duration,
             ...overlay.delay !== void 0 ? { delay: overlay.delay } : {},
             easing: overlay.easing ?? "ease-out"
@@ -97317,7 +97353,7 @@ function renderWorkspaceShell(props2) {
           skyZone.child(layer2);
         }
       }
-      skyZone.child(div173().id("simian-space-sky-scrim").absolute().inset_0().bg(t.panelDenseBg));
+      skyZone.child(div174().id("simian-space-sky-scrim").absolute().inset_0().bg(t.panelDenseBg));
     } else {
       skyZone.child(
         renderGalacticBackdrop(
@@ -97349,7 +97385,7 @@ function renderWorkspaceShell(props2) {
   if (pending2) {
     const hidden = 0;
     skyZone.child(
-      div173().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
+      div174().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
         if (size2.width > 0) props2.placeSky?.loaded(cx);
       }).child(image20(pending2)).opacity(hidden)
     );

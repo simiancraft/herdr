@@ -1,5 +1,13 @@
 import { h_flex, v_flex } from 'gpui-base';
-import { type Color, type Context, div, type Path, svg } from 'gpui-kit';
+import {
+  type Color,
+  type Context,
+  div,
+  type Entity,
+  type NativeElement,
+  type Path,
+  svg,
+} from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { ICONS } from '../../model/assets.ts';
 import { button } from '../../ui/button.ts';
@@ -16,73 +24,37 @@ interface Dot {
   site: { key: string; name: string; target: { kind: string } };
   parent: { name: string } | undefined;
 }
-interface MiniProps {
+export interface PlacesProps {
   t: UiTokens;
   width: number;
+  dots: Iterable<Dot>;
+  pin: Dot | undefined;
+  focused: Dot | undefined;
+  ink: (host: string) => Color;
+  alpha: (color: Color, a: string) => Color;
+  jump: (key: string, cx: Context) => void;
+}
+interface MiniProps extends PlacesProps {
   height: number;
   bottom: number;
   right: number;
   mode: 'tree' | 'atlas' | 'cards';
   box: { x: number; y: number; width: number; height: number };
-  dots: Iterable<Dot>;
+  /** What `drawPlaces` makes of the same dots, or the view that shows it. */
+  places: NativeElement | Entity;
   regions: readonly { host: string; path: Path }[];
-  pin: Dot | undefined;
   focus: string | null;
-  ink: (host: string) => Color;
-  alpha: (color: Color, a: string) => Color;
   fit: (tab: 'tree' | 'universe', cx: Context) => void;
   open: boolean;
   toggle: (cx: Context) => void;
-  jump: (key: string, cx: Context) => void;
 }
-export function drawMinimap({
-  t,
-  width,
-  height,
-  bottom,
-  right,
-  mode,
-  box,
-  dots,
-  regions,
-  pin,
-  focus,
-  ink,
-  alpha,
-  fit,
-  jump,
-  open,
-  toggle,
-}: MiniProps) {
-  const plot = div().relative().w(width).h(height);
-  for (const { host, path } of regions)
-    plot.child(
-      globalThis.window
-        .paint_path(path, alpha(ink(host), '52'))
-        .absolute()
-        .inset_0(),
-    );
-  plot.child(
-    div()
-      .absolute()
-      .left(box.x)
-      .top(box.y)
-      .w(box.width)
-      .h(box.height)
-      .border(RULE.hairline)
-      .border_color(alpha(t.cyan, 'bf'))
-      .bg(alpha(t.cyan, '0d'))
-      .rounded(RADIUS.dot),
-  );
-
-  const options: Dot[] = [];
-  let focused: Dot | undefined;
+/** The places and the marks on them; the frame of the window's own view lies beneath. */
+export function drawPlaces({ t, width, dots, pin, focused, ink, alpha, jump }: PlacesProps) {
+  const plot = div().absolute().inset_0();
   const hits: ReturnType<typeof div>[] = [];
   for (const dot of dots) {
-    if (open) options.push(dot);
     const { x, y, site, parent, host } = dot;
     const kind = site.target.kind;
-    if (focus === `mini-${site.key}`) focused = dot;
     const size = kind === 'machine' ? 9 : kind === 'system' ? 6 : 3;
     plot.child(
       div()
@@ -155,7 +127,51 @@ export function drawMinimap({
         .border_color(t.cyan)
         .rounded(RADIUS.swatch),
     );
-  plot.children(hits);
+  return plot.children(hits);
+}
+export function drawMinimap({
+  t,
+  width,
+  height,
+  bottom,
+  right,
+  mode,
+  box,
+  dots,
+  places,
+  regions,
+  pin,
+  focused,
+  focus,
+  ink,
+  alpha,
+  fit,
+  jump,
+  open,
+  toggle,
+}: MiniProps) {
+  const plot = div().relative().w(width).h(height);
+  for (const { host, path } of regions)
+    plot.child(
+      globalThis.window
+        .paint_path(path, alpha(ink(host), '52'))
+        .absolute()
+        .inset_0(),
+    );
+  plot.child(
+    div()
+      .absolute()
+      .left(box.x)
+      .top(box.y)
+      .w(box.width)
+      .h(box.height)
+      .border(RULE.hairline)
+      .border_color(alpha(t.cyan, 'bf'))
+      .bg(alpha(t.cyan, '0d'))
+      .rounded(RADIUS.dot),
+  );
+
+  plot.child(places);
   const bar = h_flex().items_center().gap(SPACE.s4).w_full();
   for (const tab of ['universe', 'tree'] as const)
     bar.child(
@@ -205,6 +221,7 @@ export function drawMinimap({
     .child(bar);
 
   if (open) {
+    const options = [...dots];
     if (pin) {
       const distance = (dot: Dot) => Math.hypot(pin.x - dot.x, pin.y - dot.y);
       options.sort((a, b) => distance(a) - distance(b));

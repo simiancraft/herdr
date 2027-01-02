@@ -11,9 +11,10 @@ import {
 
 await installKitStandin();
 const { uiTokens } = await importMod<{ uiTokens: () => unknown }>('ui/tokens.ts');
-const { drawMinimap } = await importMod<{
-  drawMinimap: (p: Record<string, unknown>) => RecordedNode;
-}>('views/minimap/index.ts');
+type Draw = (p: Record<string, unknown>) => RecordedNode;
+const { drawMinimap, drawPlaces } = await importMod<{ drawMinimap: Draw; drawPlaces: Draw }>(
+  'views/minimap/index.ts',
+);
 test('map icons always fit and focused moon and current system have distinct marks', () => {
   const actions: string[] = [];
   const star = {
@@ -33,24 +34,29 @@ test('map icons always fit and focused moon and current system have distinct mar
     },
     parent: { name: 'Pilot' },
   };
-  const view = drawMinimap({
+  const places = {
     t: uiTokens(),
     width: 132,
+    dots: [star, moon],
+    pin: star,
+    focused: moon,
+    ink: () => '#ffffff',
+    alpha: (tone: string) => tone,
+    jump: (key: string) => actions.push(key),
+  };
+  const view = drawMinimap({
+    ...places,
+    places: drawPlaces(places),
     height: 76,
     bottom: 86,
     right: 12,
     mode: 'atlas',
     box: { x: 1, y: 2, width: 70, height: 30 },
-    dots: [star, moon],
     regions: [],
-    pin: star,
     focus: 'mini-world/helper',
-    ink: () => '#ffffff',
-    alpha: (tone: string) => tone,
     fit: (tab: string) => actions.push(tab),
     open: true,
     toggle: () => {},
-    jump: (key: string) => actions.push(key),
   });
   for (const id of ['mini-universe', 'mini-tree', 'mini-world/helper', 'choose-world/helper']) {
     const el = findById(view, id);

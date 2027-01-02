@@ -165,6 +165,7 @@ export class Explorer {
       cx.notify();
     }
     if (this.mode === 'atlas') this.atlas.galaxies.flush(cx);
+    this.minimap.flush(cx);
     const running = this.animated && (this.motion || this.orbits.moving) && !this.frozen;
     const interval = this.motion
       ? Math.min(MESSAGE_STEP_MS, this.orbits.stepMs)
@@ -188,6 +189,7 @@ export class Explorer {
   }
   close() {
     this.atlas.galaxies.close();
+    this.minimap.close();
     this.tick?.cancel();
     this.cameras.atlas.stop();
     this.cameras.tree.stop();
