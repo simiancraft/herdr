@@ -33,8 +33,14 @@ const { drawWorld } = await importMod<{ drawWorld: (...args: unknown[]) => Recor
   'bodies/spatial.ts',
 );
 const { TreeView } = await importMod<{
-  TreeView: new () => { render(p: Record<string, unknown>, handlers: object): RecordedNode };
+  TreeView: new () => {
+    render(p: Record<string, unknown>, handlers: object): RecordedNode;
+    controls(p: Record<string, unknown>): object;
+  };
 }>('views/tree/index.ts');
+const { spatialStage } = await importMod<{ spatialStage: (...args: unknown[]) => RecordedNode }>(
+  'views/universe/spatial-stage.ts',
+);
 const nowMs = 1_760_000_000_000;
 const snapshot = buildDemoSnapshot(nowMs);
 const index = indexSnapshot(snapshot);
@@ -425,7 +431,7 @@ describe('Tree canvas', () => {
     [1, 1],
   ] as const) {
     test(`tree shows ${questions} requests and ${failures} failures separately`, () => {
-      const { props, draw, click } = harness();
+      const { props, draw, stage, click } = harness();
       props.index = indexSnapshot({
         ...snapshot,
         machines: snapshot.machines.map((m) => ({ ...m, attentionCount: questions })),
@@ -443,7 +449,7 @@ describe('Tree canvas', () => {
       if (!node) throw new Error('No system tile');
       props.camera.y = 600;
       props.canvasHeight = 154;
-      const edge = findById(draw(), 'tree-more-down');
+      const edge = findById(stage(), 'tree-more-down');
       if (!edge) throw new Error('No edge');
       for (const part of [node, edge]) {
         const label = signsOf(part);
@@ -456,7 +462,7 @@ describe('Tree canvas', () => {
       expect(told.filter((line) => line.includes('1 needs you'))).toHaveLength(questions);
       expect(told.filter((line) => line.includes('1 failed'))).toHaveLength(failures);
       click('tree-more-down');
-      const after = draw();
+      const after = stage();
       const following = findById(after, 'tree-more-down');
       if (following) expect(collectText(following)).not.toEqual(collectText(edge));
       if (failures) expect(findById(after, 'tree-body-planet-arch')).not.toBeNull();
@@ -588,7 +594,7 @@ describe('Tree canvas', () => {
   });
 
   test('narrow framing preserves readable names and offers a pan to another branch', () => {
-    const { props, draw, click } = harness();
+    const { props, draw, stage, click } = harness();
     props.canvasWidth = 410;
     props.canvasHeight = 168;
     props.index = indexSnapshot({
@@ -601,16 +607,124 @@ describe('Tree canvas', () => {
     draw();
     const { y, zoom } = props.camera;
     expect(zoom).toBeGreaterThanOrEqual(0.48);
-    const jump = findById(draw(), 'tree-more-down');
+    const jump = findById(stage(), 'tree-more-down');
     if (!jump) throw new Error('No jump below');
-    expect(signsOf(jump)).toMatch(/^\[attention\] \[chevron-down\] .* · 2$/);
+    expect(signsOf(jump)).toBe('[attention] [chevron-down]');
+    expect(jump.tooltipText).toMatch(/^.+, below · 2 need you$/);
     click('tree-more-down');
     expect(props.camera.y).toBeLessThan(y);
     expect(props.camera.zoom).toBe(zoom);
-    expect(findById(draw(), 'tree-more-up')).not.toBeNull();
+    expect(findById(stage(), 'tree-more-up')).not.toBeNull();
     const lower = props.camera.y;
     click('tree-more-up');
     expect(props.camera.y).toBeGreaterThan(lower);
+  });
+
+  test('the ways up and down stand in the toolbar, and each keeps its place without the other', () => {
+    const { props, draw, stage } = harness();
+    props.camera.autoFraming = false;
+    props.canvasHeight = 300;
+    const ways = (node: RecordedNode) =>
+      ['up', 'down'].filter((way) => findById(node, `tree-more-${way}`) !== null);
+    const places = () => {
+      const zone = stage().childNodes[0]?.childNodes.find((part) => ways(part).length > 0);
+      return zone?.childNodes.map(ways);
+    };
+    props.camera.y = 0;
+    expect(places()).toEqual([[], ['down']]);
+    props.camera.y = -150;
+    expect(places()).toEqual([['up'], ['down']]);
+    props.camera.y = -4000;
+    expect(places()).toEqual([['up'], []]);
+    for (const way of ['up', 'down']) expect(findById(draw(), `tree-more-${way}`)).toBeNull();
+    props.selection = navigation;
+    expect(places()).toBeUndefined();
+  });
+
+  test('a press on a way up or down is drawn at once, also with Motion off', () => {
+    const { props, stage } = harness();
+    props.camera.autoFraming = false;
+    props.canvasHeight = 300;
+    for (const reducedMotion of [true, false]) {
+      props.reducedMotion = reducedMotion;
+      props.camera.y = 0;
+      let drawings = 0;
+      const button = findById(stage(), 'tree-more-down');
+      button?.onClick?.({ click_count: 1 }, { ...makeFakeContext(), notify: () => drawings++ });
+      expect(props.camera.y).toBeLessThan(0);
+      expect(drawings).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  test('each press leads to the next system, and none is passed over', () => {
+    const { props, stage, click } = harness();
+    const [machine] = snapshot.machines;
+    const [system] = snapshot.systems;
+    if (!(machine && system)) throw new Error('No machine and system');
+    const names = ['One', 'Two', 'Three', 'Four', 'Five'];
+    props.index = indexSnapshot({
+      ...snapshot,
+      machines: [machine],
+      systems: names.map((name) => ({ ...system, id: name, machineId: machine.id, name })),
+      bodies: names.flatMap((name) =>
+        snapshot.bodies.slice(0, 1).map((body) => ({
+          ...body,
+          id: `agent-${name}`,
+          machineId: machine.id,
+          systemId: name,
+        })),
+      ),
+    });
+    props.camera.autoFraming = false;
+    props.canvasHeight = 120;
+    props.camera.y = 0;
+    const told = (way: string) =>
+      findById(stage(), `tree-more-${way}`)?.tooltipText?.split(',')[0] ?? null;
+    const walk = (way: string) => {
+      const seen: string[] = [];
+      for (let next = told(way); next && seen.length < 9; next = told(way)) {
+        seen.push(next);
+        click(`tree-more-${way}`);
+      }
+      return seen;
+    };
+    const down = walk('down');
+    expect(down).toEqual(names.slice(-down.length));
+    expect(down.length).toBeGreaterThanOrEqual(4);
+    expect(walk('up')).toEqual(names.slice(0, -1).reverse());
+  });
+
+  test('a way up or down shortens with the toolbar, and its hover text stays whole', () => {
+    const { props, stage } = harness();
+    props.index = indexSnapshot({
+      ...snapshot,
+      systems: snapshot.systems.map((s) => ({ ...s, name: `${s.name} Long`, attentionCount: 3 })),
+    });
+    props.camera.autoFraming = false;
+    props.canvasHeight = 300;
+    props.camera.y = 0;
+    const seen = [1700, 762, 612, 410, 320].map((width) => {
+      props.canvasWidth = width;
+      const jump = findById(stage(), 'tree-more-down');
+      if (!jump) throw new Error(`No way down at ${width}`);
+      expect(jump.tooltipText).toMatch(/ Long, below · 3 need you$/);
+      expect(signsOf(jump)).toStartWith('[attention] [chevron-down]');
+      return collectText(jump)
+        .join('')
+        .replace(/^.* Long/, 'NAME');
+    });
+    expect(seen).toEqual(['NAME · 3', 'NAME', 'NAME', '', '']);
+    let longest = 0;
+    for (let width = 360; width <= 1970; width += 10) {
+      props.canvasWidth = width;
+      const jump = findById(stage(), 'tree-more-down');
+      const text = jump ? collectText(jump).join('') : '';
+      const form = [' Long', ' · '].filter((part) => text.includes(part)).length;
+      // More room never takes away what a narrower toolbar had room for.
+      expect({ width, form }).toEqual({ width, form: Math.max(form, longest) });
+      longest = form;
+    }
+    expect(longest).toBe(2);
   });
   test('machines alone do not consume the first agent reveal', () => {
     const { props, draw } = harness();
@@ -769,12 +883,18 @@ function harness() {
       onZoomSystem: (systemId: string, _cx: unknown, id?: string) => opened.push(id ?? systemId),
       onClickPlanet: (bodyId: string) => props.select({ kind: 'body', bodyId }),
     });
+  const calm = { up: () => false, move: () => false, down() {}, step() {}, wheel() {}, reset() {} };
+  /** The tree with its toolbar. */
+  const stage = () => {
+    const scene = draw();
+    return spatialStage(props, calm, 'tree', () => {}, scene, view.controls(props));
+  };
   const click = (id: string) => {
-    const element = findById(draw(), id);
+    const element = findById(stage(), id);
     if (!element?.onClick) throw new Error(`Expected clickable ${id}`);
     element.onClick({ click_count: 1 }, makeFakeContext());
   };
-  return { props, draw, click, peeked, shown, drawn, opened };
+  return { props, draw, stage, click, peeked, shown, drawn, opened };
 }
 
 function fleet(groups: readonly (readonly number[])[]) {

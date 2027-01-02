@@ -3,31 +3,34 @@ import { type Context, div, type NativeElement } from 'gpui-kit';
 import { PathTrace } from '../../../../lib/simian-herdr-ui/adapter/path-trace.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { ICONS } from '../../model/assets.ts';
-import { attentionWords } from '../../model/format/fleet.ts';
 
 import type { TreeLayout } from '../../model/tree-layout.ts';
 import { DOUBLE_WIDTH } from '../../model/tree-layout.ts';
 import { breadcrumb } from '../../ui/breadcrumb.ts';
 import { button } from '../../ui/button.ts';
-import { chevron } from '../../ui/chevron.ts';
 import { emptyState } from '../../ui/empty.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
-import {
-  type Branch,
-  Branches,
-  type Forest,
-  frameFor,
-  jumpCenter,
-  pathFor,
-  slideParents,
-} from './branches.ts';
+import { type Branch, Branches, type Forest, frameFor, pathFor, slideParents } from './branches.ts';
+import { type Jumps, jumpsOf, jumpZone } from './jumps.ts';
 import { type Lens, tile, title } from './tile.ts';
+
+const NO_JUMPS: Jumps = { up: null, down: null };
+
 export class TreeView {
   private moveUntil = 0;
   controls(p: SpatialProps) {
     const current = this.branches.style ?? (p.canvasWidth >= DOUBLE_WIDTH ? 'staggered' : 'flat');
     return {
       current,
+      jumpZone: (free: number) => {
+        const { camera } = p;
+        const go = (y: number, cx: Context) => {
+          camera.set(camera.x, y, camera.zoom, p.reducedMotion ? undefined : cx);
+          // Without a glide the camera asks for no drawing of its own.
+          cx.notify();
+        };
+        return jumpZone(p.t, this.jumps, free, go, camera.hold?.());
+      },
       choose: (style: TreeLayout, cx: Context) => {
         this.branches.style = style;
         this.pinned = null;
@@ -50,6 +53,8 @@ export class TreeView {
   private readonly branches = new Branches();
   private pinned: { key: string; y: number; zoom: number } | null = null;
   private hovered: string | null = null;
+  /** Found while the tree is drawn, for the toolbar above it. */
+  private jumps: Jumps = NO_JUMPS;
 
   leave() {
     this.hovered = null;
@@ -65,6 +70,7 @@ export class TreeView {
   ): NativeElement {
     const { camera, index, reveal, canvasWidth: width, canvasHeight: height } = p;
     const canvas = div().relative().size_full().overflow_hidden();
+    this.jumps = NO_JUMPS;
     if (!index.machineById.size)
       return canvas.child(emptyState(p.t, { variant: 'box', title: 'No machines reported' }));
     // The inspector clips the canvas without changing the family arrangement.
@@ -144,7 +150,7 @@ export class TreeView {
     };
     for (const root of forest.roots) for (const node of withAllBelow(root)) draw(node);
     if (selected) canvas.child(trail(p, forest, path, selected));
-    else if (!forest.polar) jumps(canvas, p, forest);
+    else if (!forest.polar) this.jumps = jumpsOf(p, forest);
     return canvas;
   }
 }
@@ -153,55 +159,6 @@ export class TreeView {
 // engine, and a clean-up in the middle of a render can pass Herdr's time limit.
 function withAllBelow(node: Branch): Branch[] {
   return [node, ...node.children.flatMap(withAllBelow)];
-}
-
-function jumps(canvas: NativeElement, p: SpatialProps, forest: Forest) {
-  const { camera, canvasHeight, index } = p;
-  let above: Branch | undefined;
-  let below: Branch | undefined;
-  const height = canvasHeight / camera.zoom;
-  for (const root of forest.roots) {
-    for (const system of root.children) {
-      const y = camera.y + jumpCenter(system, height) * camera.zoom;
-      const half = Math.min(canvasHeight, system.h * camera.zoom) / 2;
-      if (y - half < 0) above = system;
-      if (y + half > canvasHeight) below ??= system;
-    }
-  }
-  for (const down of [false, true]) {
-    const next = down ? below : above;
-    if (next?.kind !== 'system') continue;
-    const failed = index.attention.bySystem.get(next.value.id) ?? 0;
-    const warning = attentionWords(next.value.attentionCount, false, {
-      compact: true,
-      failed,
-    });
-    const text = title(next).slice(0, failed ? 9 : 14) + (warning ? ` · ${warning.text}` : '');
-    const jump = div().bg(p.t.canvasBg).absolute().right(SPACE.s8);
-    if (down) jump.bottom(SPACE.s8);
-    else jump.top(SPACE.s8);
-    canvas.child(
-      jump.child(
-        button(p.t, {
-          id: down ? 'tree-more-down' : 'tree-more-up',
-          ...(warning ? { icon: warning.icon } : {}),
-          label: text,
-          trailingZone: chevron(down ? 'down' : 'up', p.t.text),
-          size: 'sm',
-          tooltip: title(next),
-          onClick: (cx) =>
-            camera.set(
-              camera.x,
-              canvasHeight / 2 - jumpCenter(next, height) * camera.zoom,
-              camera.zoom,
-              p.reducedMotion ? undefined : cx,
-            ),
-          // On its way the map would change where this leads, or take it away.
-          onMouseDown: camera.hold?.(),
-        }),
-      ),
-    );
-  }
 }
 
 function frame(p: SpatialProps, forest: Forest, node: Branch, cx?: Context) {

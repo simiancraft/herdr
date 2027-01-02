@@ -77344,7 +77344,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "82a299732efa8268" : "source";
+var BUILD_MARK = true ? "2c86853769c21c0d" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -79407,8 +79407,8 @@ function tracks2(p, marks, lanes) {
 }
 
 // src/mods/simian-space/views/tree/index.ts
-import { h_flex as h_flex109 } from "gpui-base";
-import { div as div156 } from "gpui-kit";
+import { h_flex as h_flex110 } from "gpui-base";
+import { div as div157 } from "gpui-kit";
 
 // src/mods/simian-space/model/tree-layout.ts
 var MACHINE = { w: 200, h: 64 };
@@ -79846,6 +79846,10 @@ function wholeColumn(forest, node, x, zoom) {
   return EDGE3 - first * zoom;
 }
 
+// src/mods/simian-space/views/tree/jumps.ts
+import { h_flex as h_flex109 } from "gpui-base";
+import { div as div156 } from "gpui-kit";
+
 // src/mods/simian-space/views/tree/tile.ts
 import { h_flex as h_flex108, v_flex as v_flex95 } from "gpui-base";
 import { div as div155, image as image17, svg as svg43 } from "gpui-kit";
@@ -80207,13 +80211,89 @@ function planet(root, p, node, z, name, actions2) {
   root.child(content);
 }
 
+// src/mods/simian-space/views/tree/jumps.ts
+var SLOT_W = { long: 190, short: 108, signs: 38 };
+var SLOT_MIN_W = { long: 160, short: 84, signs: 38 };
+var SLOT_GAP = { long: SPACE.s8, short: SPACE.s8, signs: SPACE.s3 };
+function jumpsOf(p, forest) {
+  const { camera, canvasHeight, index } = p;
+  const height = canvasHeight / camera.zoom;
+  let up = null;
+  let down = null;
+  for (const root of forest.roots) {
+    for (const system of root.children) {
+      if (system.kind !== "system") continue;
+      const center2 = jumpCenter(system, height) * camera.zoom;
+      const half = Math.min(canvasHeight, system.h * camera.zoom) / 2;
+      const isAbove = camera.y + center2 - half < 0;
+      const isBelow = camera.y + center2 + half > canvasHeight;
+      if (!(isAbove || isBelow && down === null)) continue;
+      const count = system.value.attentionCount;
+      const failed = index.attention.bySystem.get(system.value.id) ?? 0;
+      const short = attentionWords(count, false, { compact: true, failed });
+      const told = attentionWords(count, false, { failed })?.text ?? "";
+      const warning = short && { ...short, told };
+      const jump2 = { name: title(system), warning, y: canvasHeight / 2 - center2 };
+      if (isAbove) up = jump2;
+      if (isBelow) down ??= jump2;
+    }
+  }
+  return { up, down };
+}
+function jumpZone(t, jumps, free, go, hold) {
+  const form = jumpForm(free);
+  if (!form) return null;
+  const zone = h_flex109().flex_1().min_w(0).justify_end();
+  zone.gap(SLOT_GAP[form]).px(SLOT_GAP[form]);
+  for (const side of ["up", "down"]) {
+    const slot = h_flex109().flex_1().min_w(0).max_w(SLOT_W[form]).h(CONTROL.buttonSmH);
+    const jump2 = jumps[side];
+    if (jump2) slot.child(jumpButton(t, jump2, side, form, go, hold));
+    zone.child(slot);
+  }
+  return zone;
+}
+function jumpForm(free) {
+  for (const form of ["long", "short", "signs"])
+    if (free >= 2 * SLOT_MIN_W[form] + 3 * SLOT_GAP[form]) return form;
+  return null;
+}
+function jumpButton(t, { name, warning, y }, side, form, go, hold) {
+  const place3 = side === "up" ? "above" : "below";
+  const told = `${name}, ${place3}${warning ? ` · ${warning.told}` : ""}`;
+  const text3 = form === "long" && warning ? `${name} · ${warning.text}` : name;
+  const node = button2(t, {
+    id: `tree-more-${side}`,
+    ...warning ? { icon: warning.icon } : {},
+    leadingZone: form === "signs" ? null : div156().flex_1().min_w(0).truncate().child(text3),
+    trailingZone: chevron(side, t.text),
+    size: "sm",
+    layout: "fill",
+    tooltip: told,
+    onClick: (cx) => go(y, cx),
+    // On its way the map would change where this leads, or take it away.
+    onMouseDown: hold
+  });
+  if (form === "signs") node.px(SPACE.s3).gap(SPACE.s2);
+  return node.min_w(0).accessibility_label(told);
+}
+
 // src/mods/simian-space/views/tree/index.ts
+var NO_JUMPS = { up: null, down: null };
 var TreeView = class {
   moveUntil = 0;
   controls(p) {
     const current2 = this.branches.style ?? (p.canvasWidth >= DOUBLE_WIDTH ? "staggered" : "flat");
     return {
       current: current2,
+      jumpZone: (free) => {
+        const { camera } = p;
+        const go = (y, cx) => {
+          camera.set(camera.x, y, camera.zoom, p.reducedMotion ? void 0 : cx);
+          cx.notify();
+        };
+        return jumpZone(p.t, this.jumps, free, go, camera.hold?.());
+      },
       choose: (style, cx) => {
         this.branches.style = style;
         this.pinned = null;
@@ -80235,12 +80315,15 @@ var TreeView = class {
   branches = new Branches();
   pinned = null;
   hovered = null;
+  /** Found while the tree is drawn, for the toolbar above it. */
+  jumps = NO_JUMPS;
   leave() {
     this.hovered = null;
   }
   render(p, handlers) {
     const { camera, index, reveal, canvasWidth: width, canvasHeight: height } = p;
-    const canvas = div156().relative().size_full().overflow_hidden();
+    const canvas = div157().relative().size_full().overflow_hidden();
+    this.jumps = NO_JUMPS;
     if (!index.machineById.size)
       return canvas.child(emptyState2(p.t, { variant: "box", title: "No machines reported" }));
     const layoutWidth = p.layoutWidth ?? width;
@@ -80314,59 +80397,12 @@ var TreeView = class {
     };
     for (const root of forest.roots) for (const node of withAllBelow(root)) draw(node);
     if (selected) canvas.child(trail(p, forest, path, selected));
-    else if (!forest.polar) jumps(canvas, p, forest);
+    else if (!forest.polar) this.jumps = jumpsOf(p, forest);
     return canvas;
   }
 };
 function withAllBelow(node) {
   return [node, ...node.children.flatMap(withAllBelow)];
-}
-function jumps(canvas, p, forest) {
-  const { camera, canvasHeight, index } = p;
-  let above;
-  let below;
-  const height = canvasHeight / camera.zoom;
-  for (const root of forest.roots) {
-    for (const system of root.children) {
-      const y = camera.y + jumpCenter(system, height) * camera.zoom;
-      const half = Math.min(canvasHeight, system.h * camera.zoom) / 2;
-      if (y - half < 0) above = system;
-      if (y + half > canvasHeight) below ??= system;
-    }
-  }
-  for (const down of [false, true]) {
-    const next = down ? below : above;
-    if (next?.kind !== "system") continue;
-    const failed = index.attention.bySystem.get(next.value.id) ?? 0;
-    const warning = attentionWords(next.value.attentionCount, false, {
-      compact: true,
-      failed
-    });
-    const text3 = title(next).slice(0, failed ? 9 : 14) + (warning ? ` · ${warning.text}` : "");
-    const jump2 = div156().bg(p.t.canvasBg).absolute().right(SPACE.s8);
-    if (down) jump2.bottom(SPACE.s8);
-    else jump2.top(SPACE.s8);
-    canvas.child(
-      jump2.child(
-        button2(p.t, {
-          id: down ? "tree-more-down" : "tree-more-up",
-          ...warning ? { icon: warning.icon } : {},
-          label: text3,
-          trailingZone: chevron(down ? "down" : "up", p.t.text),
-          size: "sm",
-          tooltip: title(next),
-          onClick: (cx) => camera.set(
-            camera.x,
-            canvasHeight / 2 - jumpCenter(next, height) * camera.zoom,
-            camera.zoom,
-            p.reducedMotion ? void 0 : cx
-          ),
-          // On its way the map would change where this leads, or take it away.
-          onMouseDown: camera.hold?.()
-        })
-      )
-    );
-  }
 }
 function frame2(p, forest, node, cx) {
   const room = p.canvasWidth - (p.overlayWidth ?? 0);
@@ -80431,7 +80467,7 @@ function connectors(canvas, p, lens, node, path) {
     const right = Math.min(p.canvasWidth, x2), bottom = Math.min(p.canvasHeight, Math.max(y1, y2));
     if (right < x || bottom < y) return;
     canvas.child(
-      div156().absolute().left(x).top(y).w(right - x + RULE.hairline).h(bottom - y + RULE.hairline).bg(active ? t.cyanMuted : t.borderStrong)
+      div157().absolute().left(x).top(y).w(right - x + RULE.hairline).h(bottom - y + RULE.hairline).bg(active ? t.cyanMuted : t.borderStrong)
     );
   };
   const origin = screenY(node);
@@ -80463,7 +80499,7 @@ function trail(p, forest, path, selected) {
       p.select(node.target, cx);
     }
   }));
-  return h_flex109().id("tree-trail").absolute().bottom(SPACE.s8).left(SPACE.s10).w(Math.max(1, Math.min(680, p.canvasWidth - SPACE.s20))).items_center().bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).px(SPACE.s10).py(SPACE.s4).gap(SPACE.s8).text_size(TEXT_SIZE.body).child(
+  return h_flex110().id("tree-trail").absolute().bottom(SPACE.s8).left(SPACE.s10).w(Math.max(1, Math.min(680, p.canvasWidth - SPACE.s20))).items_center().bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).px(SPACE.s10).py(SPACE.s4).gap(SPACE.s8).text_size(TEXT_SIZE.body).child(
     breadcrumb2(t, {
       items: moon ? [...items, { label: moon.label, current: true }] : items
     })
@@ -80484,8 +80520,8 @@ function trail(p, forest, path, selected) {
 }
 
 // src/mods/simian-space/views/universe/spatial-stage.ts
-import { h_flex as h_flex110, v_flex as v_flex96 } from "gpui-base";
-import { div as div157 } from "gpui-kit";
+import { h_flex as h_flex111, v_flex as v_flex96 } from "gpui-base";
+import { div as div158 } from "gpui-kit";
 var choices = [
   ["flat", "Flat", ICONS.layoutFlat],
   ["staggered", "Staggered", ICONS.layoutStaggered],
@@ -80493,6 +80529,8 @@ var choices = [
   ["radial", "Radial", ICONS.layoutRadial],
   ["fan", "Fan", ICONS.layoutFan]
 ];
+var NAMES_W2 = 730;
+var HINT_W = 1090;
 function makePlanet(worlds, t, zone, animated, selectedId) {
   return (body, size2, helpers) => drawWorld(worlds, body, size2, t, zone, animated, body.id === selectedId, helpers);
 }
@@ -80501,8 +80539,10 @@ function spatialStage(p, controls, mode, change, scene, layout) {
   if (mode === "cards" && (p.scale === "system" || p.scale === "planet"))
     return scene.relative().overflow_hidden();
   const room = p.canvasWidth - (p.overlayWidth ?? 0);
-  const tiny = mode === "tree" && room < 340;
-  const toolbar2 = h_flex110().w_full().flex_none().items_center().gap(tiny ? 1 : SPACE.s3).px(SPACE.s6).h(40).bg(t.scrimSoft);
+  const tiny = mode === "tree" && room < 390;
+  const hasPercent = mode === "tree" ? room >= 430 : p.canvasWidth > 370;
+  const hasHint = mode === "tree" ? room >= HINT_W : p.canvasWidth > 640;
+  const toolbar2 = h_flex111().w_full().flex_none().items_center().gap(tiny ? 1 : SPACE.s3).px(SPACE.s6).h(40).bg(t.scrimSoft);
   if (mode !== "tree")
     for (const k of ["atlas", "cards"])
       toolbar2.child(
@@ -80517,7 +80557,7 @@ function spatialStage(p, controls, mode, change, scene, layout) {
   if (mode === "tree" && layout)
     for (const [id, name, icon] of choices) {
       const active = layout.current === id;
-      const wide = room >= 650;
+      const wide = room >= NAMES_W2;
       toolbar2.child(
         toggleChip(t, {
           id: `tree-layout-${id}`,
@@ -80532,26 +80572,27 @@ function spatialStage(p, controls, mode, change, scene, layout) {
     }
   if (mode === "tree" && layout) {
     toolbar2.w(room);
-    if (room >= 460 && room < 650)
+    if (room >= 500 && room < NAMES_W2)
       toolbar2.child(
-        div157().text_size(TEXT_SIZE.caption).text_color(t.cyan).child(choices.find(([id]) => id === layout.current)?.[1] ?? "")
+        div158().text_size(TEXT_SIZE.caption).text_color(t.cyan).child(choices.find(([id]) => id === layout.current)?.[1] ?? "")
       );
   }
-  toolbar2.child(div157().flex_1());
+  const jumps = layout?.jumpZone(treeBarRoom(room, { tiny, hasPercent, hasHint }));
+  toolbar2.child(jumps ?? div158().flex_1());
   const inset = mode === "atlas" ? p.railWidth ?? 0 : 0;
-  const stage = div157().relative().flex_1().min_h(0).overflow_hidden();
+  const stage = div158().relative().flex_1().min_h(0).overflow_hidden();
   if (inset) {
-    stage.ml(-inset).child(div157().absolute().inset_0().left(inset).child(scene));
+    stage.ml(-inset).child(div158().absolute().inset_0().left(inset).child(scene));
   } else stage.w_full().child(scene);
   const anchor = (point) => point && { x: point.x - inset, y: point.y };
   if (mode !== "cards") {
-    if ((mode === "tree" ? room : p.canvasWidth) > (mode === "tree" ? 930 : 640))
+    if (hasHint)
       toolbar2.child(
-        div157().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child("Drag to pan   ·   Scroll to zoom")
+        div158().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child("Drag to pan   ·   Scroll to zoom")
       );
-    if ((mode === "tree" ? room : p.canvasWidth) > 370)
+    if (hasPercent)
       toolbar2.child(
-        div157().px(SPACE.s6).text_size(TEXT_SIZE.caption).text_color(t.text).child(`${Math.round(camera.zoom * 100)}%`)
+        div158().px(SPACE.s6).text_size(TEXT_SIZE.caption).text_color(t.text).child(`${Math.round(camera.zoom * 100)}%`)
       );
     const tool = (id, face, tip, click) => button2(t, { id: `spatial-${id}`, ...face, tooltip: tip, size: "xs", onClick: click });
     toolbar2.child(
@@ -80580,11 +80621,16 @@ function spatialStage(p, controls, mode, change, scene, layout) {
   }
   return v_flex96().size_full().child(toolbar2).child(stage);
 }
+function treeBarRoom(room, has) {
+  const arrangements = has.tiny ? 116 : room >= NAMES_W2 ? 392 : room >= 500 ? 246 : 176;
+  const zoom = 90 + (has.hasPercent ? 44 : 0) + (has.hasHint ? 205 : 0);
+  return room - 2 * SPACE.s6 - arrangements - zoom;
+}
 
 // src/mods/simian-space/runtime/minimap.ts
 import { v_flex as v_flex98 } from "gpui-base";
 import {
-  div as div159
+  div as div160
 } from "gpui-kit";
 
 // src/mods/simian-space/model/nav/minimap.ts
@@ -80620,9 +80666,9 @@ function destination(lens, w, h, point, minimumZoom) {
 }
 
 // src/mods/simian-space/views/minimap/index.ts
-import { h_flex as h_flex111, v_flex as v_flex97 } from "gpui-base";
+import { h_flex as h_flex112, v_flex as v_flex97 } from "gpui-base";
 import {
-  div as div158,
+  div as div159,
   svg as svg44
 } from "gpui-kit";
 
@@ -80711,15 +80757,15 @@ function spokenStrip(props2) {
 }
 function drawStripMarks(props2, pinSide) {
   const { t, marks } = props2;
-  const layer2 = div158().absolute().inset_0();
+  const layer2 = div159().absolute().inset_0();
   const ring = drawPin(props2, pinSide);
   if (ring) layer2.child(ring);
   return layer2.children(paintMarks(t, markPaths(stripCalls(props2, pinSide), marks)));
 }
 function drawPlaces(props2) {
   const { t, width, height, dots, focused, marks, away, ink, alpha: alpha2, jump: jump2, press } = props2;
-  const plot = div158().absolute().inset_0();
-  const ordinary = div158().absolute().inset_0();
+  const plot = div159().absolute().inset_0();
+  const ordinary = div159().absolute().inset_0();
   if (props2.stepsBack) ordinary.opacity(OPACITY.emphasisQuiet);
   const hits = [];
   for (const dot2 of dots) {
@@ -80730,16 +80776,16 @@ function drawPlaces(props2) {
     const mark = marks.get(site.key);
     if (mark === void 0)
       ordinary.child(
-        div158().absolute().left(x - size2 / 2).top(y - size2 / 2).size(size2).rounded(kind === "machine" ? 2 : size2).bg(away.has(host) ? alpha2(color2, AWAY_DOT) : color2)
+        div159().absolute().left(x - size2 / 2).top(y - size2 / 2).size(size2).rounded(kind === "machine" ? 2 : size2).bg(away.has(host) ? alpha2(color2, AWAY_DOT) : color2)
       );
     const id = `mini-${site.key}`;
     const hit = site.target.kind === "body" ? 7 : 24;
     const label3 = site.name + (parent ? ` · ${parent.name}` : "");
     hits.push(
       onPressClick(
-        div158().id(id).absolute().left(x - hit / 2).top(y - hit / 2).size(hit).rounded(hit).cursor_pointer().accessibility_label(label3 + spokenMark(mark)).opacity(HIDDEN).hover((s) => s.opacity(OPACITY.full).bg(alpha2(ink(host), "60"))).child(
+        div159().id(id).absolute().left(x - hit / 2).top(y - hit / 2).size(hit).rounded(hit).cursor_pointer().accessibility_label(label3 + spokenMark(mark)).opacity(HIDDEN).hover((s) => s.opacity(OPACITY.full).bg(alpha2(ink(host), "60"))).child(
           // Over the line under the picture, so that it covers nothing else.
-          h_flex111().absolute().top(height + RULE.hairline + hit / 2 - y).left(hit / 2 - x).w(width).h(CONTROL.smallMapBarH - RULE.hairline).items_center().bg(alpha2(t.panelDenseBg, "ff")).rounded(RADIUS.swatch).px(SPACE.s6).text_color(t.text).text_size(TEXT_SIZE.caption).child(div158().flex_1().min_w(0).truncate().child(label3))
+          h_flex112().absolute().top(height + RULE.hairline + hit / 2 - y).left(hit / 2 - x).w(width).h(CONTROL.smallMapBarH - RULE.hairline).items_center().bg(alpha2(t.panelDenseBg, "ff")).rounded(RADIUS.swatch).px(SPACE.s6).text_color(t.text).text_size(TEXT_SIZE.caption).child(div159().flex_1().min_w(0).truncate().child(label3))
         ),
         id,
         (_, cx) => jump2(site.key, cx),
@@ -80753,7 +80799,7 @@ function drawPlaces(props2) {
   plot.children(paintMarks(t, props2.markPaths));
   if (focused)
     plot.child(
-      div158().absolute().left(focused.x - 10).top(focused.y - 10).size(20).border(RULE.strong).border_color(t.cyan).rounded(RADIUS.swatch)
+      div159().absolute().left(focused.x - 10).top(focused.y - 10).size(20).border(RULE.strong).border_color(t.cyan).rounded(RADIUS.swatch)
     );
   return plot.children(hits);
 }
@@ -80768,7 +80814,7 @@ function drawMinimap(props2) {
   });
   if (grip)
     plot.on_mouse_down("left", grip.down).on_window_mouse_move(grip.move).on_window_mouse_up("left", (_, cx) => grip.up(cx));
-  const bar2 = h_flex111().absolute().bottom(SPACE.s0).left(SPACE.s0).items_center().gap(SPACE.s4).w_full().h(CONTROL.smallMapBarH).px(SPACE.s3).border_t(RULE.hairline).border_color(t.borderStrong).on_scroll_wheel(stopEvent);
+  const bar2 = h_flex112().absolute().bottom(SPACE.s0).left(SPACE.s0).items_center().gap(SPACE.s4).w_full().h(CONTROL.smallMapBarH).px(SPACE.s3).border_t(RULE.hairline).border_color(t.borderStrong).on_scroll_wheel(stopEvent);
   for (const tab of ["universe", "tree"])
     bar2.child(
       button2(t, {
@@ -80784,8 +80830,8 @@ function drawMinimap(props2) {
   const isLast = props2.isPast === true && pin !== void 0 && (!focused || focused === pin);
   const caption = focused?.site.name ?? placeName(props2);
   const choose = "mini-places";
-  const trigger = h_flex111().id(choose).flex_1().min_w(0).h(26).items_center().cursor_pointer().text_color(isLast ? t.textDim : t.text).text_size(TEXT_SIZE.caption).hover((s) => s.bg(t.hoverBg)).tooltip(isLast ? LAST_PLACE : "Choose a place").child(
-    h_flex111().flex_1().min_w(0).justify_end().gap(SPACE.s4).children(isLast ? [div158().flex_none().child("Last:")] : []).child(div158().min_w(0).truncate().child(caption))
+  const trigger = h_flex112().id(choose).flex_1().min_w(0).h(26).items_center().cursor_pointer().text_color(isLast ? t.textDim : t.text).text_size(TEXT_SIZE.caption).hover((s) => s.bg(t.hoverBg)).tooltip(isLast ? LAST_PLACE : "Choose a place").child(
+    h_flex112().flex_1().min_w(0).justify_end().gap(SPACE.s4).children(isLast ? [div159().flex_none().child("Last:")] : []).child(div159().min_w(0).truncate().child(caption))
   ).child(
     svg44(open ? ICONS.chevronDown : ICONS.chevronUp).size(ICON_SIZE.sm).flex_none().text_color(t.text)
   );
@@ -80810,7 +80856,7 @@ function drawPlaceList({ t, dots, pin, jump: jump2, alpha: alpha2 }, room) {
     const id = `choose-${site.key}`;
     const chosen = pin?.site.key === site.key;
     return onPressClick(
-      div158().id(id).w_full().h(LIST_ROW_H).flex_none().cursor_pointer().px(SPACE.s6).py(SPACE.s4).text_size(TEXT_SIZE.caption).truncate().tooltip(label3).text_color(chosen ? t.cyan : t.text).hover((s) => s.bg(t.hoverBg)).child(
+      div159().id(id).w_full().h(LIST_ROW_H).flex_none().cursor_pointer().px(SPACE.s6).py(SPACE.s4).text_size(TEXT_SIZE.caption).truncate().tooltip(label3).text_color(chosen ? t.cyan : t.text).hover((s) => s.bg(t.hoverBg)).child(
         chosen ? iconWord({ icon: ICONS.finished, spoken: "Chosen", word: label3, color: t.cyan }) : label3
       ),
       id,
@@ -80831,14 +80877,14 @@ function frame3(t, bg) {
 }
 function drawPicture(props2) {
   const { t, width, height, box, regions, places: places2, ink, alpha: alpha2, isPast, away } = props2;
-  const plot = div158().relative().w(width).h(height);
+  const plot = div159().relative().w(width).h(height);
   for (const { host, path } of regions)
     plot.child(
       globalThis.window.paint_path(path, alpha2(ink(host), away.has(host) ? AWAY_AREA : "52")).absolute().inset_0()
     );
   if (box)
     plot.child(
-      div158().absolute().left(box.x).top(box.y).w(box.width).h(box.height).border(RULE.hairline).border_color(isPast ? t.borderStrong : alpha2(t.cyan, "bf")).bg(alpha2(t.cyan, isPast ? "00" : "0d")).rounded(RADIUS.dot)
+      div159().absolute().left(box.x).top(box.y).w(box.width).h(box.height).border(RULE.hairline).border_color(isPast ? t.borderStrong : alpha2(t.cyan, "bf")).bg(alpha2(t.cyan, isPast ? "00" : "0d")).rounded(RADIUS.dot)
     );
   return places2 === null ? plot : plot.child(places2);
 }
@@ -80887,9 +80933,9 @@ function drawPin({ t, pin, isPast, marks }, side = PIN_SIDE) {
   if (!pin) return null;
   const isMarked = side === PIN_SIDE && marks.has(pin.site.key);
   const size2 = isMarked ? side + 6 : side;
-  const ring = div158().absolute().left(pin.x - size2 / 2).top(pin.y - size2 / 2).size(size2).rounded(RADIUS.indicatorSm).border(RULE.strong).border_color(isPast ? t.textDim : t.text).bg(t.panelDenseBg);
+  const ring = div159().absolute().left(pin.x - size2 / 2).top(pin.y - size2 / 2).size(size2).rounded(RADIUS.indicatorSm).border(RULE.strong).border_color(isPast ? t.textDim : t.text).bg(t.panelDenseBg);
   return isMarked ? ring : ring.p(SPACE.s2).child(
-    div158().size_full().rounded(RADIUS.swatch).bg(isPast ? t.textDim : t.cyan)
+    div159().size_full().rounded(RADIUS.swatch).bg(isPast ? t.textDim : t.cyan)
   );
 }
 
@@ -81046,16 +81092,16 @@ var Minimap = class {
   ground = "";
   /** The places stay as they are while the map under them moves. */
   placesView = new KeptView(
-    () => this.places === null ? div159() : drawPlaces(this.places)
+    () => this.places === null ? div160() : drawPlaces(this.places)
   );
   /** At rest, the whole of it costs the screen no drawing. */
   panelView = new KeptView(
-    () => this.panel === null ? div159() : drawMinimap({ ...this.panel, places: this.drawDots() })
+    () => this.panel === null ? div160() : drawMinimap({ ...this.panel, places: this.drawDots() })
   );
   mark = null;
   isMarkFocused = false;
   markView = new KeptView(
-    () => this.mark === null ? div159() : drawMiniMark({
+    () => this.mark === null ? div160() : drawMiniMark({
       ...this.mark,
       places: drawStripMarks(this.mark, MARK_PIN_SIDE),
       focused: this.isMarkFocused,
@@ -81201,7 +81247,7 @@ var Minimap = class {
   }
   drawDots() {
     const { panel: panel3 } = this;
-    if (panel3 === null) return div159();
+    if (panel3 === null) return div160();
     this.places = panel3;
     return this.placesView.place(this.dotsKey(panel3));
   }
@@ -81288,7 +81334,7 @@ var Minimap = class {
       press: this.pressPlace,
       mode: p?.mode ?? null,
       box,
-      places: div159(),
+      places: div160(),
       regions,
       focus: isPanel ? focus2 : null,
       fit: this.fitWhole,
@@ -81946,6 +81992,7 @@ var MapCamera = class {
   up(cx) {
     const isClick = this.start?.onPlace === false && !this.dragged;
     this.start = null;
+    this.onPlace = false;
     if (this.isInterrupted) {
       this.isInterrupted = false;
       if (this.isWholeHeld) this.glideToWhole(cx);
@@ -82503,11 +82550,11 @@ function sequence(seed2) {
 }
 
 // src/mods/simian-space/views/factory/life/row.ts
-import { h_flex as h_flex112, v_flex as v_flex100 } from "gpui-base";
-import { div as div161 } from "gpui-kit";
+import { h_flex as h_flex113, v_flex as v_flex100 } from "gpui-base";
+import { div as div162 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/carousel/carousel.ts
-import { div as div160, image as image18 } from "gpui-kit";
+import { div as div161, image as image18 } from "gpui-kit";
 var SLIDE_SCHEMA = {
   value: "string",
   index: "number",
@@ -82798,7 +82845,7 @@ function renderCarousel(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [controls, position]
-  }) ?? div160().id(options.id);
+  }) ?? div161().id(options.id);
 }
 function syncState(o, fallbackIndex) {
   const count = o.count !== void 0 && Number.isFinite(o.count) ? Math.max(0, Math.trunc(o.count)) : 0;
@@ -82881,13 +82928,13 @@ function renderLifeRow(props2, pictures, counted2) {
           ariaLabel: `${subject2.name}, ${age}`,
           tooltip: `${subject2.name} · ${age}`,
           captionZone: v_flex100().w_full().min_w(SPACE.s0).child(
-            h_flex112().w_full().min_w(SPACE.s0).gap(SPACE.s4).items_center().text_size(TEXT_SIZE.compact).text_color(ink.color).child(div161().flex_none().child(ink.glyph)).child(div161().min_w(SPACE.s0).truncate().child(subject2.name))
-          ).child(div161().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(age))
+            h_flex113().w_full().min_w(SPACE.s0).gap(SPACE.s4).items_center().text_size(TEXT_SIZE.compact).text_color(ink.color).child(div162().flex_none().child(ink.glyph)).child(div162().min_w(SPACE.s0).truncate().child(subject2.name))
+          ).child(div162().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(age))
         };
       })
     }
   );
-  return h_flex112().id("factory-life-row-band").w_full().h(lifeRowHeight(width)).flex_none().items_center().gap(SPACE.s6).px(SPACE.s12).bg(t.panelDenseBg).child(div161().flex_1().min_w(SPACE.s0).child(carousel2)).child(
+  return h_flex113().id("factory-life-row-band").w_full().h(lifeRowHeight(width)).flex_none().items_center().gap(SPACE.s6).px(SPACE.s12).bg(t.panelDenseBg).child(div162().flex_1().min_w(SPACE.s0).child(carousel2)).child(
     button2(t, {
       id: "factory-life-fold",
       variant: "bare-icon",
@@ -84326,7 +84373,7 @@ function hostWindowBridge() {
 }
 
 // src/mods/simian-space/runtime/keyboard-hold.ts
-import { div as div162 } from "gpui-kit";
+import { div as div163 } from "gpui-kit";
 var HOLD_DELAY_MS = 100;
 function holdKeyboard(cx) {
   const handle = cx.focus_handle();
@@ -84336,7 +84383,7 @@ function holdKeyboard(cx) {
     tickCx.notify();
   });
   return {
-    render: () => div162().id("keyboard-hold").size_full().overflow_hidden().track_focus(handle),
+    render: () => div163().id("keyboard-hold").size_full().overflow_hidden().track_focus(handle),
     close: () => {
       timer.cancel();
       handle.release();
@@ -95127,7 +95174,7 @@ function placeFor(snapshot, camera) {
 
 // src/mods/simian-space/runtime/planet-records.ts
 import { v_flex as v_flex101 } from "gpui-base";
-import { div as div163 } from "gpui-kit";
+import { div as div164 } from "gpui-kit";
 
 // src/mods/simian-space/model/demo/system-day.ts
 var MINUTE = 6e4;
@@ -95405,7 +95452,7 @@ var PlanetRecords = class {
     );
     if (this.sectionsView.waits)
       this.wholeWindow?.cx?.timer.after(0, (cx) => this.sectionsView.flush(cx));
-    return ["release" in part2 ? div163().w_full().flex_none().child(part2) : part2];
+    return ["release" in part2 ? div164().w_full().flex_none().child(part2) : part2];
   }
   /** Between renders: names the agents whose records are read, and keeps sections that rest. */
   flush(cx) {
@@ -95523,7 +95570,7 @@ var PlanetRecords = class {
     host.beginTabOrderPass();
     this.drawnFocus = host.focusedPartAddress();
     const style = drawn?.input.styles.get(drawn.input.planet.id);
-    if (drawn === null || style === void 0) return div163();
+    if (drawn === null || style === void 0) return div164();
     const { input, records } = drawn;
     const { stretch } = records;
     const inTurn = (at, reading) => stretch === null || this.turn >= at ? reading : DRAWING;
@@ -95986,7 +96033,7 @@ function readRecord(value) {
 }
 
 // src/mods/simian-space/runtime/system-day.ts
-import { div as div165 } from "gpui-kit";
+import { div as div166 } from "gpui-kit";
 
 // src/mods/simian-space/model/system/styles.ts
 var MARKS = [
@@ -96097,8 +96144,8 @@ function formatSince(sinceMs, nowMs) {
 }
 
 // src/mods/simian-space/views/universe/band/system-band.ts
-import { h_flex as h_flex113, v_flex as v_flex102 } from "gpui-base";
-import { div as div164 } from "gpui-kit";
+import { h_flex as h_flex114, v_flex as v_flex102 } from "gpui-base";
+import { div as div165 } from "gpui-kit";
 var TABS3 = [
   { id: "working", label: "Working", icon: ICONS.activity, tip: "Minutes working per hour" },
   { id: "turns", label: "Turns", icon: ICONS.refresh, tip: "Turns finished per hour" },
@@ -96136,7 +96183,7 @@ function renderSystemBand(props2) {
   const { inner, oneRow } = innerOf(props2);
   const box = v_flex102().id("system-band").w(inner).flex_none().px(SPACE.s8).gap(SPACE.s4).bg(t.scrimSoft).border(RULE.hairline).border_color(t.hairline).child(renderHeader(props2, inner, oneRow));
   if (!band.folded) box.child(renderBody(props2, bodyWidth(inner)));
-  return h_flex113().w_full().flex_none().justify_center().pt(SPACE.s8).child(box);
+  return h_flex114().w_full().flex_none().justify_center().pt(SPACE.s8).child(box);
 }
 function bodyHeight(props2, inner) {
   if (props2.band.folded) return 0;
@@ -96152,7 +96199,7 @@ function bodyWidth(inner) {
 function renderHeader(props2, inner, oneRow) {
   const { t, band } = props2;
   const icons = inner < ICON_TABS_W;
-  const tabs3 = h_flex113().flex_none().gap(SPACE.s4).children(
+  const tabs3 = h_flex114().flex_none().gap(SPACE.s4).children(
     TABS3.map(
       (tab) => button2(t, {
         id: `system-tab-${tab.id}`,
@@ -96175,10 +96222,10 @@ function renderHeader(props2, inner, oneRow) {
   }).accessibility_label(band.folded ? "Show the charts" : "Fold the charts");
   const beside = (icons ? ICON_TABS_ROW_W : TABS_W) + CONTROL.iconButtonSize + SPACE.s10 * 2;
   const room = bodyWidth(inner) - (oneRow || band.folded ? beside : 0);
-  const figures = h_flex113().id("system-band-totals").flex_1().min_w(SPACE.s0).overflow_hidden().gap(SPACE.s10).justify_end().whitespace_nowrap().text_size(TEXT_SIZE.compact).children(headerFigures(props2, room));
-  const first = h_flex113().w_full().h(HEADER_H - SPACE.s4).items_center().gap(SPACE.s10).child(tabs3);
+  const figures = h_flex114().id("system-band-totals").flex_1().min_w(SPACE.s0).overflow_hidden().gap(SPACE.s10).justify_end().whitespace_nowrap().text_size(TEXT_SIZE.compact).children(headerFigures(props2, room));
+  const first = h_flex114().w_full().h(HEADER_H - SPACE.s4).items_center().gap(SPACE.s10).child(tabs3);
   if (oneRow || band.folded) return first.child(figures).child(fold);
-  return v_flex102().w_full().child(first.child(div164().flex_1()).child(fold)).child(h_flex113().w_full().h(NOTE_H).child(figures.justify_start()));
+  return v_flex102().w_full().child(first.child(div165().flex_1()).child(fold)).child(h_flex114().w_full().h(NOTE_H).child(figures.justify_start()));
 }
 function headerFigures({ t, band }, room) {
   const { working, waiting, idle, day } = band.totals;
@@ -96196,7 +96243,7 @@ function headerFigures({ t, band }, room) {
   const [period, figures] = words;
   return [
     ...shown,
-    h_flex113().id("system-band-day").flex_none().gap(SPACE.s4).tooltip("Turns finished and hours worked while Simian Space recorded").child(figure(t.textDim, period)).child(figure(t.text, figures))
+    h_flex114().id("system-band-day").flex_none().gap(SPACE.s4).tooltip("Turns finished and hours worked while Simian Space recorded").child(figure(t.textDim, period)).child(figure(t.text, figures))
   ];
 }
 function figure(color2, word, icon = null) {
@@ -96215,8 +96262,8 @@ function renderBody(props2, width) {
   const { chartHeight, grid, noteLines, height } = layoutBody(props2, width);
   const body = v_flex102().w_full().h(height).flex_none().gap(SPACE.s4).overflow_hidden();
   if (band.usageOff) {
-    const notice = h_flex113().id("system-band-usage-off").w_full().h_full().items_center().justify_center().gap(SPACE.s10).flex_wrap().child(
-      div164().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Context and tokens need “Read session records”.")
+    const notice = h_flex114().id("system-band-usage-off").w_full().h_full().items_center().justify_center().gap(SPACE.s10).flex_wrap().child(
+      div165().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Context and tokens need “Read session records”.")
     ).child(
       button2(t, {
         id: "system-band-data",
@@ -96235,8 +96282,8 @@ function renderOneLine({ t, band }, line) {
   const { readFailure, notes: notes2 } = band;
   const parts = line === "begun" ? ["The record has begun.", readFailure] : [readFailure ?? emptyLabel(band), ...notes2];
   const text3 = parts.filter((part2) => part2 !== void 0).join(" · ");
-  return h_flex113().id("system-band-line").w_full().h(ONE_LINE_H).flex_none().items_center().gap(SPACE.s10).child(
-    div164().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.body).text_color(t.textMuted).tooltip(text3).child(text3)
+  return h_flex114().id("system-band-line").w_full().h(ONE_LINE_H).flex_none().items_center().gap(SPACE.s10).child(
+    div165().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.body).text_color(t.textMuted).tooltip(text3).child(text3)
   ).when(
     line === "begun",
     (el) => el.child(
@@ -96257,9 +96304,9 @@ function renderNotes({ t, band }, lines) {
   return v_flex102().id("system-band-notes").w_full().h(lines * NOTE_H).flex_none().children(
     Array.from(
       { length: lines },
-      (_unused, line) => h_flex113().w_full().h(NOTE_H).gap(SPACE.s14).children(
+      (_unused, line) => h_flex114().w_full().h(NOTE_H).gap(SPACE.s14).children(
         notes2.slice(line * perLine, (line + 1) * perLine).map(
-          (note, at) => div164().id(`system-band-note-${line * perLine + at}`).min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.caption).text_color(t.textMuted).tooltip(note).child(note)
+          (note, at) => div165().id(`system-band-note-${line * perLine + at}`).min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.caption).text_color(t.textMuted).tooltip(note).child(note)
         )
       )
     )
@@ -96313,24 +96360,24 @@ function rankingGrid(planets, width) {
 }
 function renderRanking(props2, grid) {
   const { t, band } = props2;
-  const box = div164().id("system-band-ranking").w_full().h(grid.rows * RANK_ROW_H).flex_none().overflow_hidden();
+  const box = div165().id("system-band-ranking").w_full().h(grid.rows * RANK_ROW_H).flex_none().overflow_hidden();
   if (band.lines.length === 0) return box;
-  const cells2 = h_flex113().w_full().flex_wrap().whitespace_nowrap().text_size(TEXT_SIZE.compact);
+  const cells2 = h_flex114().w_full().flex_wrap().whitespace_nowrap().text_size(TEXT_SIZE.compact);
   const newest2 = Math.max(...band.lines.map((line) => line.points.at(-1)?.x ?? 0));
   const x = placeOf2(band) ?? newest2;
   const rows3 = band.lines.flatMap((line) => {
     const value = valueAt2(line, x, band.measure);
     return value === null ? [] : [{ line, value }];
   }).sort((a, b) => b.value - a.value);
-  const cell = (color2, text3) => div164().w(grid.cellWidth).h(RANK_ROW_H).flex_none().truncate().text_color(color2).child(text3);
+  const cell = (color2, text3) => div165().w(grid.cellWidth).h(RANK_ROW_H).flex_none().truncate().text_color(color2).child(text3);
   cells2.child(cell(t.textDim, placeText(band, x, grid.wide)));
   for (const [rank2, { line, value }] of rows3.entries()) {
     const id = `system-rank-${line.id}`;
     const ink = rankInk(t, line, line.id === band.pointedId);
-    const row = h_flex113().id(id).w(grid.cellWidth).h(RANK_ROW_H).flex_none().pr(SPACE.s14).items_center().gap(SPACE.s4).overflow_hidden().cursor_pointer().tooltip(describeRanked(band, line, value, x)).child(
-      div164().flex_none().text_color(t.textDim).child(String(rank2 + 1))
-    ).child(seriesMark(t, `${id}-mark`, line.mark, ink.mark).flex_none()).child(div164().min_w(SPACE.s0).truncate().text_color(ink.name).child(line.label)).child(
-      div164().flex_none().text_color(ink.value).child(formatRanked(band, line, value, x, grid))
+    const row = h_flex114().id(id).w(grid.cellWidth).h(RANK_ROW_H).flex_none().pr(SPACE.s14).items_center().gap(SPACE.s4).overflow_hidden().cursor_pointer().tooltip(describeRanked(band, line, value, x)).child(
+      div165().flex_none().text_color(t.textDim).child(String(rank2 + 1))
+    ).child(seriesMark(t, `${id}-mark`, line.mark, ink.mark).flex_none()).child(div165().min_w(SPACE.s0).truncate().text_color(ink.name).child(line.label)).child(
+      div165().flex_none().text_color(ink.value).child(formatRanked(band, line, value, x, grid))
     );
     row.on_hover((over, cx) => {
       if (over) band.onPoint(line.id);
@@ -96652,13 +96699,13 @@ var SystemDayView = class {
     this.bandProps = props2;
     const height = systemBandHeight(props2);
     const part2 = this.bandView.place(bandKey(props2));
-    return { node: "release" in part2 ? div165().w_full().flex_none().child(part2) : part2, height };
+    return { node: "release" in part2 ? div166().w_full().flex_none().child(part2) : part2, height };
   }
   // Runs in the band's own view too, long after the render that gave the props. That view stays
   // while the lines do, so a press asks for the handlers of the newest render.
   drawBand() {
     const drawn = this.bandProps;
-    if (drawn === null) return div165();
+    if (drawn === null) return div166();
     this.drawnFocus = this.host.focusedPartAddress();
     const newest2 = () => this.bandProps ?? drawn;
     const { wholeWindow } = this.options;
@@ -97407,10 +97454,10 @@ var WholeWindow = class {
 };
 
 // src/mods/simian-space/views/shell/index.ts
-import { div as div174, image as image20 } from "gpui-kit";
+import { div as div175, image as image20 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts
-import { div as div166, image as image19 } from "gpui-kit";
+import { div as div167, image as image19 } from "gpui-kit";
 var DEFAULT_ASSET_PREFIX = "mods/simian-space/sky";
 var DEFAULT_VIEWPORT_WIDTH = 960;
 var DEFAULT_VIEWPORT_HEIGHT = 540;
@@ -98012,7 +98059,7 @@ function renderGalacticBackdrop(context, options) {
     density: options.density,
     reducedMotion: effectiveReducedMotion,
     children
-  }) ?? div166().id(options.id);
+  }) ?? div167().id(options.id);
   if (options.viewportWidth === void 0 || options.viewportHeight === void 0) {
     attachSizeObserver(root, (sz, cx) => {
       const prevW = instance.getState().viewportWidth;
@@ -98050,7 +98097,7 @@ function buildShootingStarElement(input) {
     duration: plan.fadeInMs,
     easing: "ease-out"
   });
-  const carrier = div166().id(input.domPrefix).absolute().left(flying ? plan.endLeft : plan.startLeft).top(flying ? plan.endTop : plan.startTop).w(plan.width).h(plan.height).opacity(flying ? OPACITY_HIDDEN : OPACITY_VISIBLE).transition("left", { duration: plan.flightMs, easing: "ease-out" }).transition("top", { duration: plan.flightMs, easing: "ease-out" }).transition("opacity", {
+  const carrier = div167().id(input.domPrefix).absolute().left(flying ? plan.endLeft : plan.startLeft).top(flying ? plan.endTop : plan.startTop).w(plan.width).h(plan.height).opacity(flying ? OPACITY_HIDDEN : OPACITY_VISIBLE).transition("left", { duration: plan.flightMs, easing: "ease-out" }).transition("top", { duration: plan.flightMs, easing: "ease-out" }).transition("opacity", {
     duration: plan.fadeOutMs,
     delay: plan.fadeOutDelayMs,
     easing: "ease-in"
@@ -98131,14 +98178,14 @@ function quantizeDimension(raw) {
 }
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
-import { h_flex as h_flex114 } from "gpui-base";
-import { div as div167, svg as svg45 } from "gpui-kit";
+import { h_flex as h_flex115 } from "gpui-base";
+import { div as div168, svg as svg45 } from "gpui-kit";
 function renderActionNoticeBar(t, message, onDismiss, focused = false) {
   return alert2(t, {
     id: "action-notice-bar",
     tone: "danger",
     variant: "strip",
-    contentZone: div167().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
+    contentZone: div168().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
     actionZone: button2(t, {
       id: "action-notice-dismiss",
       icon: ICONS.close,
@@ -98154,11 +98201,11 @@ function renderBottomBar(props2) {
   const { t, replayEventId } = props2;
   const focusedId = props2.focusedMemberId ?? null;
   const isInspectingEvent = replayEventId !== null;
-  return h_flex114().w_full().h(BOTTOM_BAR_H).flex_none().px(FOOTER.padX).gap(FOOTER.gap).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(renderObservationBadge(props2, isInspectingEvent, focusedId)).child(renderTimelineStrip(props2, focusedId)).child(renderFooterControls(props2, focusedId));
+  return h_flex115().w_full().h(BOTTOM_BAR_H).flex_none().px(FOOTER.padX).gap(FOOTER.gap).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(renderObservationBadge(props2, isInspectingEvent, focusedId)).child(renderTimelineStrip(props2, focusedId)).child(renderFooterControls(props2, focusedId));
 }
 function renderObservationBadge(props2, isInspectingEvent, focusedId) {
   const { t, modePresentation, handlers } = props2;
-  return h_flex114().items_center().gap(FOOTER.badgeGap).flex_none().child(
+  return h_flex115().items_center().gap(FOOTER.badgeGap).flex_none().child(
     badge2(t, {
       tone: isInspectingEvent ? "indigo" : "success",
       variant: isInspectingEvent ? "solid" : "subtle",
@@ -98187,7 +98234,7 @@ function renderObservationBadge(props2, isInspectingEvent, focusedId) {
 function renderTimelineStrip(props2, focusedId) {
   const { t, modePresentation } = props2;
   const { events, nameMaxWidth } = footerEvents(props2);
-  return h_flex114().flex_1().min_w(SPACE.s0).items_center().gap(FOOTER.eventGap).overflow_hidden().children(
+  return h_flex115().flex_1().min_w(SPACE.s0).items_center().gap(FOOTER.eventGap).overflow_hidden().children(
     events.length > 0 ? events.map((ev) => renderTimelinePip(props2, ev, nameMaxWidth, focusedId)) : [
       emptyState2(t, {
         variant: "inline",
@@ -98215,7 +98262,7 @@ function renderTimelinePip(props2, ev, nameMaxWidth, focusedId) {
     focused: focusedId === id,
     tooltip: ev.atMs !== null ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}` : `${modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
     leadingZone: icon === null ? dot(t, { tone: "muted", hollow: true }) : svg45(icon).size(ICON_SIZE.xs).flex_none().text_color(toneColor(t, ink)).accessibility_label(label3),
-    ...nameMaxWidth > 0 ? { trailingZone: div167().max_w(nameMaxWidth).truncate().child(eventTitle) } : {},
+    ...nameMaxWidth > 0 ? { trailingZone: div168().max_w(nameMaxWidth).truncate().child(eventTitle) } : {},
     onClick: (cx) => handlers.onSelectReplayEvent(ev.id, cx)
   });
 }
@@ -98224,7 +98271,7 @@ function renderFooterControls(props2, focusedId) {
   const infoOpen = tab === "settings" && settingsSection === "about";
   const aboutBtn = applyKeyboardFocusMark(
     onPressClick(
-      h_flex114().id(ABOUT_TRIGGER_ID).w(CONTROL.iconButtonSize).h(CONTROL.iconButtonSize).flex_none().items_center().justify_center().text_color(infoOpen ? t.cyan : t.textDim).cursor_pointer().tooltip(ABOUT_TITLE).hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text)).active((s) => s.bg(t.pressBg)),
+      h_flex115().id(ABOUT_TRIGGER_ID).w(CONTROL.iconButtonSize).h(CONTROL.iconButtonSize).flex_none().items_center().justify_center().text_color(infoOpen ? t.cyan : t.textDim).cursor_pointer().tooltip(ABOUT_TITLE).hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text)).active((s) => s.bg(t.pressBg)),
       ABOUT_TRIGGER_ID,
       (_e, cx) => handlers.onOpenAbout(cx)
     ).child(svg45(ICONS.info).size(ICON_SIZE.sm).flex_none()),
@@ -98232,7 +98279,7 @@ function renderFooterControls(props2, focusedId) {
     focusedId === ABOUT_TRIGGER_ID,
     "button"
   );
-  return h_flex114().items_center().gap(FOOTER.controlGap).flex_none().child(
+  return h_flex115().items_center().gap(FOOTER.controlGap).flex_none().child(
     toggleChip(t, {
       id: "toggle-reduced-motion",
       label: reducedMotion ? "Static" : "Motion",
@@ -98245,28 +98292,28 @@ function renderFooterControls(props2, focusedId) {
       onClick: (cx) => handlers.onToggleReducedMotion(cx)
     })
   ).child(
-    div167().pl(FOOTER.clockPadLeft).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
+    div168().pl(FOOTER.clockPadLeft).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
   ).child(aboutBtn);
 }
 
 // src/mods/simian-space/views/shell/parts/focus-hint-bar.ts
-import { h_flex as h_flex115 } from "gpui-base";
-import { div as div168 } from "gpui-kit";
+import { h_flex as h_flex116 } from "gpui-base";
+import { div as div169 } from "gpui-kit";
 var FOCUS_HINT_ID = "keyboard-focus-hint";
 var FOCUS_HINT_PLACE_ID = "keyboard-focus-hint-place";
 function renderFocusHintBar(t, hint) {
-  return h_flex115().id(hint.shown ? FOCUS_HINT_ID : FOCUS_HINT_PLACE_ID).when(!hint.shown, (el) => el.invisible()).w_full().flex_none().px(SPACE.s14).h(CONTROL.focusHintH).items_center().bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
-    div168().min_w(SPACE.s0).flex_1().truncate().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint.text)
+  return h_flex116().id(hint.shown ? FOCUS_HINT_ID : FOCUS_HINT_PLACE_ID).when(!hint.shown, (el) => el.invisible()).w_full().flex_none().px(SPACE.s14).h(CONTROL.focusHintH).items_center().bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
+    div169().min_w(SPACE.s0).flex_1().truncate().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint.text)
   );
 }
 
 // src/mods/simian-space/views/shell/rail.ts
 import { Scrollbar as Scrollbar3, v_flex as v_flex106 } from "gpui-base";
-import { div as div172 } from "gpui-kit";
+import { div as div173 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/parts/factory-rail-card.ts
-import { h_flex as h_flex116, v_flex as v_flex103 } from "gpui-base";
-import { div as div169 } from "gpui-kit";
+import { h_flex as h_flex117, v_flex as v_flex103 } from "gpui-base";
+import { div as div170 } from "gpui-kit";
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers, hasOverview, look) {
   return panel2(t, {
     surface: "panel",
@@ -98298,7 +98345,7 @@ function renderCurrentBoard(t, f, focusedId, handlers, hasOverview, look) {
       focused: focusedId === `rail-fac-${f.id}`,
       ariaRole: "button",
       tooltip: hasOverview ? `All factories · ${f.name} · ${f.sourceLabel}` : `${f.name} · ${f.sourceLabel}`,
-      titleZone: div169().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(look ? t.text : t.cyan).truncate().when(
+      titleZone: div170().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(look ? t.text : t.cyan).truncate().when(
         look !== void 0,
         (el) => el.border_b(RULE.accent).border_color(look?.hex ?? t.cyan).pb(SPACE.s1)
       ).child(f.name),
@@ -98367,14 +98414,14 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   ).when(
     railUnavailable !== null,
     (el) => el.child(
-      div169().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
+      div170().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
     )
   );
 }
 function renderFactoryGlyphKey(t) {
-  return h_flex116().flex_wrap().items_center().gap(SPACE.s8).text_size(TEXT_SIZE.compact).text_color(t.textDim).children(
+  return h_flex117().flex_wrap().items_center().gap(SPACE.s8).text_size(TEXT_SIZE.compact).text_color(t.textDim).children(
     FACTORY_KIND_ORDER.map(
-      (kind) => h_flex116().items_center().gap(SPACE.s4).child(kindMark(kind, t.textDim, ICON_SIZE.xs)).child(ISSUE_KIND_PRESENTATION[kind].label.toLowerCase())
+      (kind) => h_flex117().items_center().gap(SPACE.s4).child(kindMark(kind, t.textDim, ICON_SIZE.xs)).child(ISSUE_KIND_PRESENTATION[kind].label.toLowerCase())
     )
   ).child(iconWord({ icon: ICONS.branch, word: "parent", color: t.textDim, size: ICON_SIZE.xs }));
 }
@@ -98465,11 +98512,11 @@ function toNavTabItem(props2, item, focusedId) {
 }
 
 // src/mods/simian-space/views/shell/parts/legend-mark.ts
-import { div as div171 } from "gpui-kit";
+import { div as div172 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/parts/universe-rail-cards.ts
-import { h_flex as h_flex117, v_flex as v_flex105 } from "gpui-base";
-import { div as div170, svg as svg46 } from "gpui-kit";
+import { h_flex as h_flex118, v_flex as v_flex105 } from "gpui-base";
+import { div as div171, svg as svg46 } from "gpui-kit";
 function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
   return card2(t, {
     fullWidth: false,
@@ -98478,9 +98525,9 @@ function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handle
     padding: narrowWindow ? "compact" : "md",
     gap: "tiny",
     headerZone: sectionEyebrow(t, coldStartSystem.heading),
-    contentZone: div170().font_family(HEADING_FONT).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
+    contentZone: div171().font_family(HEADING_FONT).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
     itemZones: [
-      div170().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
+      div171().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
     ],
     footerZone: button2(t, {
       id: "current-system",
@@ -98504,8 +98551,8 @@ function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home) {
     gap: "tiny",
     focused: focusedId === "rail-board-setup",
     headerZone: sectionEyebrow(t, "Factories"),
-    contentZone: div170().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home.line),
-    footerZone: h_flex117().items_center().gap(SPACE.s4).text_size(TEXT_SIZE.caption).text_color(home.settings ? t.link : t.textDim).child(div170().min_w(SPACE.s0).truncate().child(home.detail)).when(
+    contentZone: div171().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home.line),
+    footerZone: h_flex118().items_center().gap(SPACE.s4).text_size(TEXT_SIZE.caption).text_color(home.settings ? t.link : t.textDim).child(div171().min_w(SPACE.s0).truncate().child(home.detail)).when(
       home.settings,
       (row) => row.child(svg46(ICONS.chevronRight).size(ICON_SIZE.sm).flex_none().text_color(t.link))
     ),
@@ -98523,20 +98570,20 @@ function renderUniverseLegendCard(t, hasUnknownStatus, scale, lens = null, surfa
       v_flex105().gap(SPACE.s4).children(legendRows(t, hasUnknownStatus)),
       separator2(t)
     ],
-    footerZone: div170().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(
+    footerZone: div171().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(
       scale === "planet" ? "Click a moon to open it." : "Click to inspect or double-click to go closer."
     )
   });
 }
 function lensRows(t, lens) {
   const { title: title2, meaning, unknown } = lensWords(lens);
-  const rows3 = v_flex105().id("legend-lens").gap(SPACE.s4).text_size(TEXT_SIZE.body).child(div170().text_color(t.cyan).child(title2)).child(div170().text_color(t.text).child(meaning));
-  if (unknown !== null) rows3.child(div170().text_color(t.textDim).child(unknown));
+  const rows3 = v_flex105().id("legend-lens").gap(SPACE.s4).text_size(TEXT_SIZE.body).child(div171().text_color(t.cyan).child(title2)).child(div171().text_color(t.text).child(meaning));
+  if (unknown !== null) rows3.child(div171().text_color(t.textDim).child(unknown));
   return rows3;
 }
 var LEGEND_SIGN_W = 16;
 function legendRow(sign, word, color2) {
-  return h_flex117().items_center().gap(SPACE.s6).text_size(TEXT_SIZE.body).text_color(color2).child(sign).child(word);
+  return h_flex118().items_center().gap(SPACE.s6).text_size(TEXT_SIZE.body).text_color(color2).child(sign).child(word);
 }
 function legendRows(t, hasUnknownStatus) {
   const ink = t.onAccent;
@@ -98563,11 +98610,11 @@ function legendRows(t, hasUnknownStatus) {
     legendRow(line(ICONS.idle, t.idle), STATUS_PRESENTATION.idle.label, t.idle)
   ];
   if (hasUnknownStatus) {
-    legendItems.push(legendRow(div170().w(LEGEND_SIGN_W), "No sign · status unknown", t.textDim));
+    legendItems.push(legendRow(div171().w(LEGEND_SIGN_W), "No sign · status unknown", t.textDim));
   }
   legendItems.push(
     legendRow(line(ICONS.moon, t.textDim), "Moon · child agent", t.textDim),
-    div170().text_size(TEXT_SIZE.body).text_color(t.textDim).child(
+    div171().text_size(TEXT_SIZE.body).text_color(t.textDim).child(
       "Color · provider / model\nClouds · context used\nPlanet and moon speed · token use\nDashed orbit · rate unknown"
     )
   );
@@ -98587,7 +98634,7 @@ function renderLegendMark(t, legend, hasUnknownStatus, scale, focused, lens = nu
     layout: "auto",
     onClick: legend.onPress
   }).accessibility_label("Legend");
-  const card3 = () => div171().id("universe-legend").w(LEGEND_W).ml(SPACE.s8).bg(t.canvasBg).child(renderUniverseLegendCard(t, hasUnknownStatus, scale, lens, "dense"));
+  const card3 = () => div172().id("universe-legend").w(LEGEND_W).ml(SPACE.s8).bg(t.canvasBg).child(renderUniverseLegendCard(t, hasUnknownStatus, scale, lens, "dense"));
   return renderAnchoredPopup({
     id: `${LEGEND_MARK_ID}-popup`,
     trigger: mark,
@@ -98631,7 +98678,7 @@ function renderLeftRail(props2) {
     const end = props2.smallMap ? parkedMap(props2.smallMap, props2.mapRail) : null;
     if (props2.mapRail) return railOnMap(t, props2.mapRail, railWidth, pad, scroll, end);
     const rail = v_flex106().w(railWidth).h_full().flex_none().child(scrollArea2({ ...scroll, fill: true, padding: pad }));
-    return end ? rail.child(div172().flex_none().px(pad).pb(pad).child(end)) : rail;
+    return end ? rail.child(div173().flex_none().px(pad).pb(pad).child(end)) : rail;
   };
   if (props2.compactMap) {
     for (const item of NAV_ITEMS)
@@ -98733,7 +98780,7 @@ function renderBesideRail(props2) {
   const { smallMap, mapRail } = props2;
   if (!smallMap?.beside) return null;
   const railWidth = railWidthOf(props2);
-  return div172().id("beside-rail").absolute().left(railWidth).bottom(railPad(railWidth)).on_mouse_down("left", (event, cx) => {
+  return div173().id("beside-rail").absolute().left(railWidth).bottom(railPad(railWidth)).on_mouse_down("left", (event, cx) => {
     smallMap.onPress(event, cx);
     cx.stop_propagation();
   }).on_scroll_wheel(stopEvent).on_pinch(stopEvent).when(
@@ -98742,7 +98789,7 @@ function renderBesideRail(props2) {
   ).child(smallMap.beside);
 }
 function parkedMap({ parked, beside, onPress, onOutsidePress, onNextPress }, map) {
-  const end = div172().id("small-map").flex_none().on_mouse_down("left", (event, cx) => {
+  const end = div173().id("small-map").flex_none().on_mouse_down("left", (event, cx) => {
     onPress(event, cx);
     cx.stop_propagation();
   }).on_scroll_wheel(stopEvent).on_pinch(stopEvent).child(parked);
@@ -98756,7 +98803,7 @@ function railOnMap(t, map, width, pad, scroll, end) {
     map.onPress(event, cx);
     cx.stop_propagation();
   }).on_scroll_wheel(stopEvent).on_pinch(stopEvent);
-  const room = div172().relative().flex_1().min_h(SPACE.s0).w(width - pad).on_size_change(({ height }, cx) => map.onRoom(pad + height, cx)).child(cards);
+  const room = div173().relative().flex_1().min_h(SPACE.s0).w(width - pad).on_size_change(({ height }, cx) => map.onRoom(pad + height, cx)).child(cards);
   if (map.scrolls) room.child(barTrack(t)).child(bar());
   const rail = v_flex106().absolute().left(pad).top(pad).bottom(pad).gap(pad).child(room);
   return end ? rail.child(end.w(width - 2 * pad)) : rail;
@@ -98770,12 +98817,12 @@ function bar() {
   );
 }
 function besideCards() {
-  return div172().absolute().top(SPACE.s0).bottom(SPACE.s0).right(SPACE.s0).w(BAR_W);
+  return div173().absolute().top(SPACE.s0).bottom(SPACE.s0).right(SPACE.s0).w(BAR_W);
 }
 
 // src/mods/simian-space/views/shell/top-bar.ts
-import { h_flex as h_flex118 } from "gpui-base";
-import { div as div173 } from "gpui-kit";
+import { h_flex as h_flex119 } from "gpui-base";
+import { div as div174 } from "gpui-kit";
 var NEEDS_YOU_WIDE_W = 122;
 var NEEDS_YOU_NARROW_W = 59;
 var DECISIONS_WIDE_W = 118;
@@ -98791,7 +98838,7 @@ function renderTopBar(props2) {
   const openedFactory = tab === "factories" && props2.factoryId !== null && !showsFactoryOverview(props2.snapshot, tab, props2.factoryId) ? props2.index.factoryById.get(props2.factoryId) : void 0;
   const openedLook = openedFactory ? props2.factoryLooks?.get(openedFactory.id) : void 0;
   const tight = props2.headerRoom === "tight";
-  return h_flex118().w_full().h(TOP_BAR_H).flex_none().px(tight ? SPACE.s8 : SPACE.s14).gap(tight ? SPACE.s6 : SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(openedLook ? RULE.accent : RULE.hairline).border_color(openedLook ? openedLook.hex : t.hairline).child(renderLeftCluster(props2, machine, sys, planet2, focusedId)).when(
+  return h_flex119().w_full().h(TOP_BAR_H).flex_none().px(tight ? SPACE.s8 : SPACE.s14).gap(tight ? SPACE.s6 : SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(openedLook ? RULE.accent : RULE.hairline).border_color(openedLook ? openedLook.hex : t.hairline).child(renderLeftCluster(props2, machine, sys, planet2, focusedId)).when(
     tab === "universe" && props2.modePresentation.allowedScanIds.size > 0,
     (el) => el.child(renderScanCluster(props2, focusedId))
   ).child(renderUtilityCluster(props2, focusedId));
@@ -98816,14 +98863,14 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   const nextFactory = factory && factories.length > 1 && factoryIndex >= 0 ? factories[(factoryIndex + 1) % factories.length] : void 0;
   const viewTitle = tab === "factories" && (showsFactoryOverview(props2.snapshot, tab, props2.factoryId) || props2.snapshot.factories.length === 0) ? "FACTORIES" : viewTitleFor(tab, scale);
   const narrowUniverseContext = tab === "universe" && props2.narrowWindow ? scale === "galaxy" && machine !== null ? machine.displayName : scale === "system" && sys !== null ? `${sys.machineName} / ${sys.name}` : scale === "planet" && planet2 !== null ? formatNarrowPlanetContext(planet2, sys) : null : null;
-  const cluster = h_flex118().flex_1().items_center().gap(tight ? SPACE.s4 : factory ? SPACE.s8 : SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId));
+  const cluster = h_flex119().flex_1().items_center().gap(tight ? SPACE.s4 : factory ? SPACE.s8 : SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId));
   if (tight) cluster.h(CONTROL.buttonH).flex_wrap();
   const crowded = (scale === "system" || scale === "planet") && tab === "universe" && isCrowded(props2);
-  const title2 = (factory ? div173().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title");
+  const title2 = (factory ? div174().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title");
   if (!crowded) cluster.child(title2);
   if (prevFactory && nextFactory) {
     cluster.child(
-      h_flex118().flex_none().items_center().gap(SPACE.s4).child(
+      h_flex119().flex_none().items_center().gap(SPACE.s4).child(
         button2(t, {
           id: "factory-prev",
           icon: ICONS.chevronLeft,
@@ -98854,7 +98901,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   }
   if (factory && !props2.narrowWindow)
     cluster.child(
-      div173().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
+      div174().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
     );
   return cluster.when(
     narrowUniverseContext !== null,
@@ -98872,7 +98919,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   );
 }
 function renderNarrowContext(t, context, shortName2) {
-  const node = div173().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate();
+  const node = div174().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate();
   return shortName2 === null ? node.child(context) : node.id("top-context").tooltip(context).child(shortName2);
 }
 function isCrowded(props2) {
@@ -98896,7 +98943,7 @@ function renderSystemSteps(props2, machine, sys, focusedId) {
       onClick: (cx) => handlers.onCrumbSystem(other.id, cx)
     }).accessibility_label(`${word} system`);
   };
-  const row = h_flex118().flex_none().items_center().gap(SPACE.s4);
+  const row = h_flex119().flex_none().items_center().gap(SPACE.s4);
   for (const stepButton of [
     step("system-prev", -1, ICONS.chevronLeft, "Previous"),
     step("system-next", 1, ICONS.chevronRight, "Next")
@@ -98907,7 +98954,7 @@ function renderSystemSteps(props2, machine, sys, focusedId) {
 }
 function renderPlanetSteps(props2, planet2, focusedId) {
   const { t, index, handlers } = props2;
-  const row = h_flex118().flex_none().items_center().gap(SPACE.s4);
+  const row = h_flex119().flex_none().items_center().gap(SPACE.s4);
   for (const { id, delta, word, key, body } of planetSteps(index, planet2.id)) {
     row.child(
       button2(t, {
@@ -98988,7 +99035,7 @@ function renderScanCluster(props2, focusedId) {
   ) : null;
   const room = props2.headerRoom ?? "wide";
   const iconOnly = room === "tight" || !cycleScans && (room === "short" || room === "middle" && visibleScans.length > 2);
-  const cluster = h_flex118().id("top-scan-cluster");
+  const cluster = h_flex119().id("top-scan-cluster");
   if (room === "tight") cluster.overflow_hidden();
   else cluster.flex_none();
   return cluster.items_center().gap(SPACE.s4).tooltip(activeScan?.legend ?? "").children(
@@ -99018,7 +99065,7 @@ function scanTooltip(label3, hint, iconOnly) {
   return iconOnly ? `${label3} · ${hint}` : hint;
 }
 function renderUtilityCluster(props2, focusedId) {
-  const cluster = h_flex118().items_center().gap(props2.headerRoom === "tight" ? SPACE.s4 : SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId));
+  const cluster = h_flex119().items_center().gap(props2.headerRoom === "tight" ? SPACE.s4 : SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId));
   const decisions = showsFactoryOverview(props2.snapshot, props2.tab, props2.factoryId) ? null : renderDecisionsSlot(props2, focusedId);
   if (decisions !== null) cluster.child(decisions);
   return cluster.child(renderModeToggle(props2, focusedId)).when(props2.isOverlay, (el) => el.child(renderCloseOverlayButton(props2, focusedId)));
@@ -99056,7 +99103,7 @@ function renderDecisionsSlot(props2, focusedId) {
   const slotWidth = narrowWindow ? DECISIONS_NARROW_W : DECISIONS_WIDE_W;
   const current2 = props2.factoryId === null ? null : props2.index.factoryById.get(props2.factoryId) ?? null;
   const badge3 = decisionBadge(snapshot.factories, current2);
-  if (!badge3) return tight ? null : div173().w(slotWidth).h(CONTROL.buttonH).flex_none();
+  if (!badge3) return tight ? null : div174().w(slotWidth).h(CONTROL.buttonH).flex_none();
   const { count, unread, hint } = badge3;
   const plus = unread > 0 ? "+" : "";
   return toggleChip(t, {
@@ -99106,7 +99153,7 @@ function renderWorkspaceShell(props2) {
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
   const placeSky = props2.placeSky?.path;
-  const skyZone = div174().id("simian-space-sky").absolute().inset_0().overflow_hidden();
+  const skyZone = div175().id("simian-space-sky").absolute().inset_0().overflow_hidden();
   const scene = props2.placeSky?.scene ?? "cinder";
   const customPicture = props2.placeSky?.customPicture === true || props2.placeSky?.topCustomPicture === true;
   if (scene !== "plain") {
@@ -99119,7 +99166,7 @@ function renderWorkspaceShell(props2) {
       if (!shellProps.reducedMotion) {
         for (const overlay of props2.placeSky?.overlays ?? []) {
           const overlaySrc = overlay.path ?? `mods/simian-space/sky-${scene}-base.svg`;
-          const layer2 = div174().id(`simian-space-own-blend-${overlay.id}`).absolute().inset_0().overflow_hidden().opacity(overlay.active ? OPACITY.full : SPACE.s0).transition("opacity", {
+          const layer2 = div175().id(`simian-space-own-blend-${overlay.id}`).absolute().inset_0().overflow_hidden().opacity(overlay.active ? OPACITY.full : SPACE.s0).transition("opacity", {
             duration: overlay.duration,
             ...overlay.delay !== void 0 ? { delay: overlay.delay } : {},
             easing: overlay.easing ?? "ease-out"
@@ -99134,7 +99181,7 @@ function renderWorkspaceShell(props2) {
           skyZone.child(layer2);
         }
       }
-      skyZone.child(div174().id("simian-space-sky-scrim").absolute().inset_0().bg(t.panelDenseBg));
+      skyZone.child(div175().id("simian-space-sky-scrim").absolute().inset_0().bg(t.panelDenseBg));
     } else {
       skyZone.child(
         renderGalacticBackdrop(
@@ -99166,7 +99213,7 @@ function renderWorkspaceShell(props2) {
   if (pending2) {
     const hidden = 0;
     skyZone.child(
-      div174().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
+      div175().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
         if (size2.width > 0) props2.placeSky?.loaded(cx);
       }).child(image20(pending2)).opacity(hidden)
     );

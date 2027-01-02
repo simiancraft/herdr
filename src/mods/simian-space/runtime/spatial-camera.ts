@@ -402,6 +402,8 @@ export class MapCamera {
   up(cx?: Context) {
     const isClick = this.start?.onPlace === false && !this.dragged;
     this.start = null;
+    // What was held may lie beside the map, where no `down` followed.
+    this.onPlace = false;
     if (this.isInterrupted) {
       this.isInterrupted = false;
       if (this.isWholeHeld) this.glideToWhole(cx);

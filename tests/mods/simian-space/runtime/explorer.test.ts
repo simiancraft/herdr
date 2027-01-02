@@ -288,6 +288,11 @@ test('a click counts for the sky unless it began on a place, also when the drawi
   c.down(0, 0);
   c.set(0, 0, 2);
   expect(c.up()).toBe(true);
+  // A button beside the map holds it without a `down`; the next press is one on the sky again.
+  c.hold()();
+  expect(c.up()).toBe(false);
+  c.down(0, 0);
+  expect(c.up()).toBe(true);
 });
 
 test('a press on a picture of the old size ends the glide, and a map still to be fitted is fitted', () => {
