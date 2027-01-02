@@ -4,7 +4,7 @@
  */
 
 import { ScrollHandle } from 'gpui-base';
-import type { AsyncContext, Context, Task } from 'gpui-kit';
+import type { Context, Task } from 'gpui-kit';
 import { createKitHost, type KitHost } from '../../../lib/simian-herdr-ui/adapter/host.ts';
 import type { KitRenderContext } from '../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import { RetainedPictures } from '../../../lib/simian-herdr-ui/adapter/retained-pictures.ts';
@@ -15,6 +15,7 @@ import type { ActivityView } from '../model/activity/types.ts';
 import type { Steps } from '../model/steps.ts';
 import { CLEAR_BUTTON_ID, EventsScreenState } from '../views/events/activity/screen-state.ts';
 import { runInSlices } from './slices.ts';
+import type { WholeWindow } from './whole-window.ts';
 
 /** The rows near the screen are chosen anew each time the page moved this far. */
 const SCROLL_STEP_PX = 120;
@@ -35,7 +36,7 @@ export class ActivityController {
   private isSettlingPictures = false;
   private readonly host: KitHost = createKitHost();
   private readonly tokens = simianSpaceTokens();
-  private cx: AsyncContext | null = null;
+  private wholeWindow: WholeWindow | null = null;
   private onFocusLost: (by: 'press' | 'keyboard') => void = () => {};
   private drawings = 0;
   /** The part that had the keys when it was last looked at. */
@@ -46,8 +47,8 @@ export class ActivityController {
   private missing: { readonly address: string; readonly drawings: number } | null = null;
 
   /** `onFocusLost` gives the keys back to the window; `by` says how they had come here. */
-  init(cx: AsyncContext, onFocusLost: (by: 'press' | 'keyboard') => void): void {
-    this.cx = cx;
+  init(wholeWindow: WholeWindow, onFocusLost: (by: 'press' | 'keyboard') => void): void {
+    this.wholeWindow = wholeWindow;
     this.onFocusLost = onFocusLost;
     this.scroll ??= ScrollHandle.new();
   }
@@ -60,12 +61,14 @@ export class ActivityController {
 
   /** Does the work of a view before it is drawn; run it in a task. */
   *prepare(view: ActivityView): Steps<void> {
-    if (this.cx !== null) yield* this.state.prepare(view, this.cx);
+    const cx = this.wholeWindow?.cx;
+    if (cx) yield* this.state.prepare(view, cx);
   }
 
   /** Runs what a press asks for, with the window's context. */
   readonly act = (run: (cx: Context) => void): void => {
-    if (this.cx !== null) run(this.cx);
+    const cx = this.wholeWindow?.cx;
+    if (cx) run(cx);
   };
 
   /** Draws again after a choice, once the work for it is done beside the drawing. */
@@ -151,7 +154,7 @@ export class ActivityController {
     this.stills.close();
     this.scroll?.release();
     this.scroll = null;
-    this.cx = null;
+    this.wholeWindow = null;
     this.host.dispose();
   }
 
@@ -179,10 +182,10 @@ export class ActivityController {
     }
     if (this.drawings === missing.drawings) return;
     this.missing = null;
-    if (this.cx !== null && address !== CLEAR_ADDRESS && stops.includes(CLEAR_ADDRESS)) {
+    if (this.wholeWindow !== null && address !== CLEAR_ADDRESS && stops.includes(CLEAR_ADDRESS)) {
       this.lastFocused = CLEAR_ADDRESS;
       if (this.reached === address) this.reached = CLEAR_ADDRESS;
-      host.focusPart(CLEAR_ADDRESS, this.cx);
+      host.focusPart(CLEAR_ADDRESS, this.wholeWindow.cx ?? undefined);
       cx.notify();
       return;
     }
@@ -207,8 +210,8 @@ export class ActivityController {
 
   // Asked for while drawing; the host makes views only afterwards.
   private settlePictures(): void {
-    const { cx } = this;
-    if (cx === null || this.isSettlingPictures) return;
+    const cx = this.wholeWindow?.cx;
+    if (!cx || this.isSettlingPictures) return;
     this.isSettlingPictures = true;
     cx.spawn(async (task) => {
       await task.sleep(0);

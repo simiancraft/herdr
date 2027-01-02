@@ -9,9 +9,11 @@ import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import { bodyWords, formatNarrowPlanetContext } from '../../model/format/agent.ts';
+import { nextScan, nextScanHint } from '../../model/mode.ts';
 import { needsYouHint } from '../../model/next-need.ts';
 import { SCAN_MODES, viewTitleFor } from '../../model/presentation.ts';
 import { openBody, planetSteps } from '../../model/select/planet-steps.ts';
+import { NO_SCAN_GAPS } from '../../model/select/scan-gaps.ts';
 import type { Body, Machine, ScanMode, System } from '../../model/types.ts';
 import { type BreadcrumbItem, breadcrumb } from '../../ui/breadcrumb.ts';
 import { button } from '../../ui/button.ts';
@@ -346,8 +348,9 @@ function renderScanCluster(props: ShellProps, focusedId: string | null): NativeE
   const visibleScans = SCAN_MODES.filter((s) => props.modePresentation.allowedScanIds.has(s.id));
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = props.modePresentation.cycleScansOnNarrow && props.narrowWindow;
-  const nextScan =
-    visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
+  const gaps = props.scanGaps ?? NO_SCAN_GAPS;
+  const next = nextScan(props.modePresentation, scan, gaps);
+  const nextLabel = visibleScans.find((s) => s.id === next)?.label ?? '';
   const room = props.headerRoom ?? 'wide';
   const iconOnly =
     room === 'tight' ||
@@ -374,20 +377,20 @@ function renderScanCluster(props: ShellProps, focusedId: string | null): NativeE
             iconOnly,
             size: 'sm',
             focused: focusedId === `scan-${s.id}`,
-            tooltip: scanTooltip(s, cycleScans ? nextScan?.label : undefined, iconOnly),
-            onClick: (cx) => handlers.onSelectScan(cycleScans && nextScan ? nextScan.id : s.id, cx),
+            disabled: gaps.has(s.id),
+            tooltip: scanTooltip(
+              s.label,
+              cycleScans ? nextScanHint(nextLabel, gaps) : (gaps.get(s.id) ?? s.legend),
+              iconOnly,
+            ),
+            onClick: (cx) => handlers.onSelectScan(cycleScans ? next : s.id, cx),
           }),
         ),
     );
 }
 
-function scanTooltip(
-  scan: { readonly label: string; readonly legend: string },
-  next: string | undefined,
-  iconOnly: boolean,
-): string {
-  const action = next === undefined ? scan.legend : `Next scan · ${next}`;
-  return iconOnly ? `${scan.label} · ${action}` : action;
+function scanTooltip(label: string, hint: string, iconOnly: boolean): string {
+  return iconOnly ? `${label} · ${hint}` : hint;
 }
 
 function renderUtilityCluster(props: ShellProps, focusedId: string | null): NativeElement {

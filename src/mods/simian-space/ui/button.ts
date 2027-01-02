@@ -50,6 +50,8 @@ interface BaseButtonOptions {
   focused?: boolean | undefined;
   tooltip?: string | undefined;
   onClick?: ((cx: Context) => void) | undefined;
+  /** For a button that moves: called at the press, before the click. */
+  onMouseDown?: (() => void) | undefined;
 }
 export interface StandardButtonOptions extends BaseButtonOptions {
   variant?: 'standard' | undefined;
@@ -328,7 +330,10 @@ function attachInteraction(
     const onClick = o.onClick;
     if (pointer) el.cursor_pointer();
     el.hover(hover);
-    onPressClick(el, o.id, (_e, cx) => onClick(cx), { stopMouseDown });
+    onPressClick(el, o.id, (_e, cx) => onClick(cx), {
+      stopMouseDown,
+      onMouseDown: o.onMouseDown,
+    });
   } else if (o.disabled === true && disabledOpacity !== null) {
     el.opacity(disabledOpacity);
   }

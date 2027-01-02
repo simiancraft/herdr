@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { CutRender } from '../../../../../src/lib/simian-herdr-ui/adapter/cut-render.ts';
 import {
   ABOUT_LINKS,
   ABOUT_TITLE,
@@ -730,7 +731,7 @@ test('renders Board of <login>, discovered repos, repository cards with stepper/
   }>('runtime/registration-view.ts');
   const { RepoProvisioning } = await importMod<{
     RepoProvisioning: new () => {
-      dialogHost: { focusedPartAddress: () => string | null; focusPart: (addr: string) => void };
+      dialogHost: { focusedPartAddress: () => string | null };
       register: {
         skillDirs: [];
         entries: Array<{
@@ -810,6 +811,7 @@ test('renders Board of <login>, discovered repos, repository cards with stepper/
     machineLabel: 'This machine',
     folder: '/work/aurora',
     skillDir: '/skills/bd',
+    ring: 'cancel',
     dryRun: {
       title: 'aurora_burndown_operator',
       owner: 'example',
@@ -822,7 +824,6 @@ test('renders Board of <login>, discovered repos, repository cards with stepper/
       notLinkedReason: null,
     },
   };
-  prov.dialogHost.focusPart('registration-provision-dialog-cancel:root');
 
   const copied: string[] = [];
   const state = {
@@ -880,7 +881,11 @@ test('renders Board of <login>, discovered repos, repository cards with stepper/
   expect(findById(root, 'registration-finish-repo-r-3')).not.toBeNull();
   // Confirm AlertDialog renders in its full-viewport backdrop overlay (mounted in modalZone) with focus on Cancel.
   const tokens = uiTokens();
-  const modalRoot = renderProvisionConfirmDialog(tokens, state);
+  const drawConfirm = (shown: object) =>
+    new CutRender().draw(() =>
+      renderProvisionConfirmDialog(tokens, shown, { hasKeys: true, takeKeys: () => {} }),
+    );
+  const modalRoot = drawConfirm(state);
   expect(modalRoot).not.toBeNull();
   expect(modalRoot?.idName).toBe('registration-provision-overlay');
   expect(modalRoot?.isAbsolute).toBe(true);
@@ -1102,6 +1107,7 @@ test('renders Board of <login>, discovered repos, repository cards with stepper/
     machineLabel: 'This machine',
     folder: '/work/aurora',
     skillDir: '/skills/bd',
+    ring: 'cancel',
     dryRun: {
       title: 'aurora_burndown_operator',
       owner: 'example',
@@ -1126,15 +1132,17 @@ test('renders Board of <login>, discovered repos, repository cards with stepper/
     },
   };
   prov.confirm = makeConfirm();
-  const firstModal = renderProvisionConfirmDialog(tokens, reopenState);
+  const firstModal = drawConfirm(reopenState);
   expect(firstModal).not.toBeNull();
+  firstModal?.mouseDown.get('left')?.({}, makeFakeContext());
   clickNode(firstModal as RecordedNode, 'registration-provision-dialog-cancel');
   expect(prov.confirm).toBeNull();
   expect(queuedCount).toBe(0);
 
   prov.confirm = makeConfirm();
-  const secondModal = renderProvisionConfirmDialog(tokens, reopenState);
+  const secondModal = drawConfirm(reopenState);
   expect(secondModal).not.toBeNull();
+  secondModal?.mouseDown.get('left')?.({}, makeFakeContext());
   clickNode(secondModal as RecordedNode, 'registration-provision-dialog-confirm');
   expect(prov.confirm).toBeNull();
   expect(queuedCount).toBe(1);

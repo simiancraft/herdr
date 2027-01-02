@@ -19,13 +19,14 @@ import {
   AGENT_USAGE_SWITCH_LABEL,
 } from '../format/usage.ts';
 import { railNavLayout } from '../geometry.ts';
-import type { ShellModePresentation } from '../mode.ts';
+import { nextScan, nextScanHint, type ShellModePresentation } from '../mode.ts';
 import { destinationGridCell, destinationHint, NAV_DESTINATIONS } from '../nav/destinations.ts';
 import { showsSmallMap } from '../nav/minimap.ts';
 import { visibleSettingsSections } from '../nav/settings.ts';
 import type { NavAction } from '../nav/state.ts';
 import { needsYouHint } from '../next-need.ts';
 import { planetSteps } from '../select/planet-steps.ts';
+import { NO_SCAN_GAPS, type ScanGaps } from '../select/scan-gaps.ts';
 import {
   activeFactory,
   resolveColdStartSystem,
@@ -64,6 +65,8 @@ interface BuildFocusPathInput {
   readonly tab: TopTab;
   readonly scale: UniverseScale;
   readonly scan: ScanMode;
+  /** None when it is not given. */
+  readonly scanGaps?: ScanGaps;
   readonly machineId: string | null;
   readonly systemId: string | null;
   readonly planetId: string | null;
@@ -361,10 +364,9 @@ function appendBackAndScanStops(stops: FocusStop[], input: BuildFocusPathInput):
   const visibleScans = SCAN_SPECS.filter((s) => modePresentation.allowedScanIds.has(s.id));
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = modePresentation.cycleScansOnNarrow && narrowWindow;
-  const nextScan =
-    visibleScans.length > 0
-      ? visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length]
-      : undefined;
+  const gaps = input.scanGaps ?? NO_SCAN_GAPS;
+  const next = nextScan(modePresentation, scan, gaps);
+  const nextLabel = visibleScans.find((s) => s.id === next)?.label ?? '';
   const renderedScans = visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id);
   if (renderedScans.length > 0) {
     stops.push({
@@ -372,8 +374,9 @@ function appendBackAndScanStops(stops: FocusStop[], input: BuildFocusPathInput):
       orientation: renderedScans.length > 1 ? 'horizontal' : 'single',
       members: renderedScans.map((s) => ({
         id: `scan-${s.id}`,
-        target: { kind: 'scan', scan: cycleScans && nextScan ? nextScan.id : s.id },
-        hint: cycleScans ? `Next scan · ${nextScan?.label ?? ''}` : s.legend,
+        target: { kind: 'scan', scan: cycleScans ? next : s.id },
+        ...(gaps.has(s.id) ? { disabled: true } : {}),
+        hint: cycleScans ? nextScanHint(nextLabel, gaps) : (gaps.get(s.id) ?? s.legend),
       })),
     });
   }

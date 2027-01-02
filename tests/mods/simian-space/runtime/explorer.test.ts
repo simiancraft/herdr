@@ -116,8 +116,15 @@ const { MapCamera } = await importMod<{
     wheel(d: number, p: { x: number; y: number }): void;
     down(x: number, y: number): void;
     move(x: number, y: number): boolean;
-    up(): void;
+    up(cx?: unknown): boolean;
+    hold(): () => void;
+    click(): boolean;
     dragged: boolean;
+    readonly fitZoom: number;
+    readonly initialized: boolean;
+    step(factor: number): void;
+    set(x: number, y: number, zoom: number, cx?: unknown): void;
+    reset(cx?: unknown): void;
     readonly place: unknown;
     returnTo(place: unknown): void;
   };
@@ -133,7 +140,14 @@ const { Explorer } = await importMod<{
   ) => {
     chosen: unknown;
     readonly chosenKey: string;
-    readonly cameras: { readonly atlas: InstanceType<typeof MapCamera> };
+    readonly cameras: {
+      readonly atlas: InstanceType<typeof MapCamera> & { readonly isGoingWhole: boolean };
+    };
+    prepared: unknown;
+    readonly reveal: unknown;
+    readonly atlas: { prepare(snapshot: unknown): boolean };
+    showWhole(left: NavState, cx: unknown): void;
+    returnToUniverse(snapshot: unknown): void;
     cards(): void;
     begin(reduced: boolean): void;
     flush(cx: unknown): void;
@@ -182,6 +196,196 @@ test('resizing keeps the selected card stable and clears a narrow overlay once',
   c.resize(1100, 700);
   expect(c.x).toBe(after);
   expect(c.zoom).toBe(zoom);
+});
+
+test('a drag ends when the window changes or the map is set elsewhere', () => {
+  for (const change of [
+    (c: InstanceType<typeof MapCamera>) => c.resize(900, 700),
+    (c: InstanceType<typeof MapCamera>) => c.set(0, 0, 2),
+  ]) {
+    const c = new MapCamera();
+    c.resize(1000, 800);
+    c.fit(0, 0, 300, 300);
+    c.down(0, 0);
+    expect(c.move(40, 0)).toBe(true);
+    change(c);
+    expect(c.move(80, 0)).toBe(false);
+  }
+});
+
+test('a press whose release never comes is forgotten by what moves the map', () => {
+  const cx = { notify: () => {} };
+  for (const move of [
+    (c: InstanceType<typeof MapCamera>) => c.reset(cx),
+    (c: InstanceType<typeof MapCamera>) => c.set(0, 0, 2, cx),
+  ]) {
+    const c = new MapCamera();
+    c.resize(1000, 800);
+    c.fit(0, 0, 300, 300);
+    c.down(0, 0);
+    move(c);
+    const { x } = c;
+    expect(c.move(40, 0)).toBe(false);
+    expect(c.x).toBe(x);
+    c.hold()();
+    c.reset();
+    c.down(0, 0);
+    expect(c.up()).toBe(true);
+  }
+});
+
+test('a click counts for the sky unless it began on a place, also when the drawing moves the map', () => {
+  const c = new MapCamera();
+  c.resize(1000, 800);
+  c.fit(0, 0, 300, 300);
+  c.hold()();
+  c.down(0, 0);
+  expect(c.up()).toBe(false);
+  c.down(0, 0);
+  c.set(0, 0, 2);
+  expect(c.up()).toBe(true);
+});
+
+test('a press on a picture of the old size ends the glide, and a map still to be fitted is fitted', () => {
+  const steps = new Set<unknown>();
+  const cx = {
+    notify() {},
+    timer: {
+      every(_ms: number, step: unknown) {
+        steps.add(step);
+        return { cancel: () => steps.delete(step) };
+      },
+    },
+  };
+  const c = new MapCamera();
+  c.resize(1000, 800);
+  c.fit(0, 0, 3000, 3000);
+  c.step(2);
+  c.reset(cx);
+  const gliding = c.hold();
+  c.resize(1200, 800);
+  expect(steps.size).toBe(1);
+  gliding();
+  expect(steps.size).toBe(0);
+
+  c.reset();
+  const resting = c.hold();
+  c.resize(700, 500);
+  resting();
+  c.fit(0, 0, 3000, 3000);
+  expect(c.zoom).toBe(c.fitZoom);
+});
+
+test('the click that the host still reports after a drag of a place is none', () => {
+  const c = new MapCamera();
+  c.resize(1000, 800);
+  c.fit(0, 0, 3000, 3000);
+  const press = (by: number) => {
+    c.hold()();
+    c.down(0, 0);
+    c.move(by, 0);
+  };
+  for (const isReleasedFirst of [false, true]) {
+    press(60);
+    const { x } = c;
+    if (isReleasedFirst) c.up();
+    expect([isReleasedFirst, c.click()]).toEqual([isReleasedFirst, false]);
+    c.up();
+    expect(c.x).toBe(x);
+    // Less than a drag, and the next press starts anew.
+    press(3);
+    if (isReleasedFirst) c.up();
+    expect([isReleasedFirst, c.click()]).toEqual([isReleasedFirst, true]);
+    c.up();
+  }
+});
+
+test('a click holds the map whether it comes before the release or after it', () => {
+  for (const order of ['click first', 'release first', 'no click']) {
+    const steps = new Set<(cx: unknown) => void>();
+    const cx = {
+      notify() {},
+      timer: {
+        every(_ms: number, step: (cx: unknown) => void) {
+          steps.add(step);
+          return { cancel: () => steps.delete(step) };
+        },
+      },
+    };
+    const c = new MapCamera();
+    c.resize(1000, 800);
+    c.fit(0, 0, 300, 300);
+    c.step(2);
+    const { zoom } = c;
+    c.reset(cx);
+    expect(steps.size).toBe(1);
+    c.hold()();
+    c.down(0, 0);
+    expect(steps.size).toBe(0);
+    if (order === 'click first') expect(c.click()).toBe(true);
+    expect(c.up(cx)).toBe(false);
+    if (order === 'release first') expect(c.click()).toBe(true);
+    expect([order, steps.size, c.zoom]).toEqual([order, order === 'no click' ? 1 : 0, zoom]);
+    expect(c.place).toMatchObject({ isWhole: true });
+    // A card that opens beside the place takes room from the map, but is no hand.
+    c.resize(700, 800, true);
+    expect(c.place).toMatchObject({ isWhole: true });
+    // A later press on the map at rest sends it nowhere.
+    if (order === 'no click') continue;
+    c.hold()();
+    c.up(cx);
+    expect([order, steps.size]).toEqual([order, 0]);
+    if (order === 'click first') c.wheel(120, { x: 200, y: 300 });
+    else c.set(10, 20, 2);
+    expect(c.place).toMatchObject({ isWhole: false });
+
+    // A button that leads elsewhere says so before the release.
+    c.reset(cx);
+    c.hold()();
+    c.set(10, 20, 2);
+    c.up(cx);
+    expect([order, steps.size]).toEqual([order, 0]);
+  }
+});
+
+test.each<[string, (c: InstanceType<typeof MapCamera>) => void]>([
+  ['the wheel', (c) => c.wheel(120, { x: 200, y: 300 })],
+  ['the zoom button', (c) => c.step(1.25)],
+  [
+    'a drag',
+    (c) => {
+      c.down(0, 0);
+      c.move(60, 0);
+    },
+  ],
+  ['a place shown', (c) => c.set(10, 20, 2)],
+  ['a smaller window', (c) => c.resize(600, 800)],
+  [
+    'a larger window with its drawing',
+    (c) => {
+      c.resize(1300, 800);
+      c.fit(0, 0, 300, 300);
+    },
+  ],
+  [
+    'a panel beside a card',
+    (c) => {
+      c.resize(1000, 800, true);
+      c.resize(700, 800, true, 300);
+    },
+  ],
+])('a press on a place in the old picture keeps what %s has changed since', (_name, move) => {
+  const [pressed, other] = [new MapCamera(), new MapCamera()];
+  for (const c of [pressed, other]) {
+    c.resize(1000, 800);
+    c.fit(0, 0, 300, 300);
+  }
+  const press = pressed.hold();
+  for (const c of [pressed, other]) move(c);
+  press();
+  for (const c of [pressed, other]) c.fit(0, 0, 300, 300);
+  const pose = ({ x, y, zoom }: InstanceType<typeof MapCamera>) => [x, y, zoom];
+  expect(pose(pressed)).toEqual(pose(other));
 });
 
 test('automatic atlas fit follows late systems until the user zooms', () => {
@@ -302,6 +506,59 @@ test('Back from the steps of an open agent marks the last one on the map, at the
     expect(explorer.chosenKey).toBe(chosen === other ? 'star/sys-nav' : `world/${shown.bodyId}`);
     expect([camera.x, camera.y, camera.zoom]).toEqual(before);
   }
+});
+
+/** The map has been opened from a sun's own screen, and its places are not ready yet. */
+function leaveSun() {
+  const snapshot = buildDemoSnapshot(1_800_000_000_000);
+  const explorer = new Explorer(
+    new AgentWorlds(),
+    () => {},
+    () => {},
+  );
+  explorer.atlas.prepare(snapshot);
+  explorer.prepared = snapshot;
+  explorer.begin(false);
+  explorer.cards();
+  const nav = createInitialNavState({ demo: true, initialTab: null, initialScale: null });
+  const open = wayInto({ kind: 'system', systemId: 'sys-nav' }, indexSnapshot(snapshot));
+  if (!open) throw new Error('Expected a way into the sun');
+  explorer.showWhole(navigate(nav, open.action, snapshot, indexSnapshot(snapshot)), {});
+  const camera = explorer.cameras.atlas;
+  camera.fit(0, 0, 300, 300, true);
+  expect(camera.isGoingWhole).toBe(true);
+  return { explorer, camera, snapshot };
+}
+
+test('the whole map still follows when the places have moved closer together meanwhile', () => {
+  const { explorer, camera, snapshot } = leaveSun();
+  explorer.returnToUniverse({ ...snapshot, systems: [], bodies: [] });
+  expect(camera.initialized).toBe(false);
+  expect(camera.isGoingWhole).toBe(true);
+});
+
+type Camera = InstanceType<typeof MapCamera>;
+const drag = (camera: Camera, by: number) => {
+  camera.down(0, 0);
+  camera.move(by, 0);
+  camera.up();
+};
+test.each<[string, (camera: Camera) => void]>([
+  ['a wheel', (camera) => camera.wheel(-1, { x: 0, y: 0 })],
+  ['a button that zooms', (camera) => camera.step(1.25)],
+  ['a drag', (camera) => drag(camera, 40)],
+  ['a jump on the small map', (camera) => camera.set(0, 0, 2, { notify: () => {} })],
+  ['the button that fits', (camera) => camera.reset({ notify: () => {} })],
+])('%s wins over a place whose data is still on the way', (_name, move) => {
+  const { explorer, camera } = leaveSun();
+  // The press of a click is no move, and neither is what the drawing does itself.
+  drag(camera, 2);
+  camera.set(0, 0, 1);
+  expect(explorer.reveal).toEqual({ kind: 'system', systemId: 'sys-nav' });
+  expect(camera.isGoingWhole).toBe(true);
+  move(camera);
+  expect(explorer.reveal).toBeNull();
+  expect(camera.isGoingWhole).toBe(false);
 });
 
 test('messages go along with the steps of the orbits and never ask for more renders', () => {

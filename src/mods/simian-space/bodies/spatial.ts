@@ -22,6 +22,12 @@ interface SpatialCamera {
   readonly autoFraming: boolean;
   readonly initialized: boolean;
   readonly dragged: boolean;
+  /** What to call at the press on something that moves with the map; take it while drawing that. */
+  hold?(): () => void;
+  /** From that press until the release. */
+  readonly isHolding?: boolean;
+  /** What to ask at the click on it; false at the end of a drag. */
+  click(): boolean;
   set(x: number, y: number, zoom: number, cx?: Context): void;
   fit(x: number, y: number, width: number, height: number, followBounds?: boolean): void;
 }
@@ -41,6 +47,10 @@ export interface SpatialProps {
   systemId: string | null;
   planetId: string | null;
   selection: SelectionTarget;
+  /** The place one came from: marked as if it were chosen, without its card. */
+  marked?: SelectionTarget | undefined;
+  /** A click beside every place, which takes the mark away. */
+  clickSky?: (cx: Context) => void;
   reducedMotion: boolean;
   preferDirectoriesWhenEmpty: boolean;
   nowMs: number;

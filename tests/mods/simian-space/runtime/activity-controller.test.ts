@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import type { AsyncContext, Context, NativeElement } from 'gpui-kit';
+import type { Context, NativeElement } from 'gpui-kit';
 import { buildActivity } from '../../../../src/mods/simian-space/model/activity/build.ts';
 import { type NestedViewClass, nestedView } from '../../../nested-view.ts';
 import { importMod, installKitStandin, makeFakeContext, scrollMock } from '../kit-standin.ts';
 import { crowdInput } from '../model/activity/crowd.ts';
 import { HOUR, localMs } from '../model/activity/fixtures.ts';
 import { taskTracker } from '../settle.ts';
+import { wholeWindow } from './whole-window-standin.ts';
 
 await installKitStandin();
 const { ActivityController } = await importMod<
@@ -74,7 +75,7 @@ function harness() {
     },
   };
   const controller = new ActivityController();
-  controller.init(cx as unknown as AsyncContext, (by) => {
+  controller.init(wholeWindow(cx), (by) => {
     rootFocused.push(by);
   });
   controller.state.screen = 'activity';

@@ -18,6 +18,7 @@ import {
   renderComponentsWaiting,
 } from '../views/settings/sections/components-waiting.ts';
 import { BUILD_MARK, type ComponentsFile, type ComponentsScreen } from './components-contract.ts';
+import type { WholeWindow } from './whole-window.ts';
 
 /** Reading the file stops the window for a moment, so the pressed tab is drawn first. */
 const DRAWN_CHECK_MS = 8;
@@ -35,7 +36,7 @@ export class ComponentsLoader {
   private drawn = false;
   private closed = false;
 
-  private cx: AsyncContext | null = null;
+  private wholeWindow: WholeWindow | null = null;
   private readonly needs: ComponentsNeeds;
   private readonly read: () => Promise<ComponentsFile>;
 
@@ -45,28 +46,29 @@ export class ComponentsLoader {
     this.read = read;
   }
 
-  init(cx: AsyncContext): void {
-    this.cx = cx;
+  init(wholeWindow: WholeWindow): void {
+    this.wholeWindow = wholeWindow;
   }
 
   /** The Components screen opens: brings its file in, once until the mod loads again. */
   readonly enter = (): void => {
     this.shown = true;
-    if (this.cx === null || this.screen !== null || this.task !== null) return;
+    const cx = this.wholeWindow?.cx;
+    if (!cx || this.screen !== null || this.task !== null) return;
     this.problem = null;
     this.canRetry = false;
     this.drawn = false;
-    this.task = this.cx.spawn(async (cx) => {
-      await this.afterDrawing(cx);
+    this.task = cx.spawn(async (task) => {
+      await this.afterDrawing(task);
       // Whoever has left by now does not pay for the file; the next visit asks again.
       try {
         if (this.shown && !this.closed) await this.open();
       } finally {
         this.task = null;
-        if (!this.closed) cx.notify();
+        if (!this.closed) task.notify();
       }
     });
-    this.cx.notify();
+    cx.notify();
   };
 
   leave(): void {
@@ -168,7 +170,7 @@ export class ComponentsLoader {
 
   close(): void {
     this.closed = true;
-    this.cx = null;
+    this.wholeWindow = null;
     this.task?.cancel();
     this.task = null;
     this.screen?.close();

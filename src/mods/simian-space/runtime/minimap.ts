@@ -1,16 +1,19 @@
-import type { Context, Path } from 'gpui-kit';
+import { type Context, div, type Path } from 'gpui-kit';
 import { PathTrace } from '../../../lib/simian-herdr-ui/adapter/path-trace.ts';
 import { destination, footprint, miniSize, projection } from '../model/nav/minimap.ts';
 import { border } from '../views/atlas/hulls.ts';
 import { type AtlasPositions, homeOf, keyFor, type Site } from '../views/atlas/positions.ts';
 import { alpha, machineColor } from '../views/atlas/spiral.ts';
-import { drawMinimap } from '../views/minimap/index.ts';
+import { drawMinimap, drawPlaces, type PlacesProps } from '../views/minimap/index.ts';
 import { pathFor, TREE_MIN_ZOOM } from '../views/tree/branches.ts';
 import type { TreeView } from '../views/tree/index.ts';
 import type { Projection } from '../views/universe/spatial-stage.ts';
 import type { UniverseCanvasProps } from '../views/universe/types.ts';
+import { KeptView } from './kept-view.ts';
+import type { WholeWindow } from './whole-window.ts';
 
-type Options = UniverseCanvasProps & Pick<Parameters<TreeView['render']>[0], 'select' | 'camera'>;
+type Options = UniverseCanvasProps &
+  Pick<Parameters<TreeView['render']>[0], 'select' | 'camera' | 'marked'>;
 type Tab = 'tree' | 'universe';
 
 export class Minimap {
@@ -40,6 +43,22 @@ export class Minimap {
     this.action?.(key, cx);
   }
   private cache?: ReturnType<typeof chart>;
+  private places: PlacesProps | null = null;
+  /** The places stay as they are while the map under them moves. */
+  private readonly placesView = new KeptView(() =>
+    this.places === null ? div() : drawPlaces(this.places),
+  );
+  private readonly wholeWindow: WholeWindow;
+  constructor(wholeWindow: WholeWindow) {
+    this.wholeWindow = wholeWindow;
+  }
+  /** Between renders: gives places that rest a view of their own. */
+  flush(cx: Context): void {
+    this.placesView.flush(cx);
+  }
+  close(): void {
+    this.placesView.release();
+  }
   render(
     p: Options,
     mode: Projection,
@@ -59,8 +78,8 @@ export class Minimap {
     const { width, height, bottom } = miniSize(w, mode);
     if (!this.cache || this.cache.sites !== atlas.sites || this.cache.map.width !== width)
       this.cache = chart(atlas, width, height);
-    const { map, dots, regions } = this.cache;
-    const selected = keyFor(p.selection);
+    const { map, dots, list, regions } = this.cache;
+    const selected = keyFor(p.selection) || (p.marked ? keyFor(p.marked) : '');
     const place =
       mode !== 'cards'
         ? ''
@@ -129,27 +148,36 @@ export class Minimap {
     };
     if (folded && !this.open && !focus?.startsWith('mini-')) return null;
     this.drawn = true;
-    return drawMinimap({
+    const slots = p.machineSlots;
+    const places = {
       t,
       width,
+      dots: list,
+      pin,
+      focused: focus?.startsWith('mini-') ? dots.get(focus.slice('mini-'.length)) : undefined,
+      ink: (host: string) => machineColor(host, slots?.get(host)),
+      alpha,
+      jump: (key: string, cx: Context) => this.activate(key, this.wholeWindow.insteadOf(cx)),
+    };
+    this.places = places;
+    let names = '';
+    for (const { site } of list) names += `${site.name}\n`;
+    return drawMinimap({
+      ...places,
+      places: this.placesView.place([t, this.cache, names, pin, places.focused]),
       height,
       bottom: inset?.bottom ?? bottom,
       mode,
       right: inset?.right ?? (p.overlayWidth ?? 0) + 12,
       box,
-      dots: dots.values(),
       regions,
-      pin,
       focus,
-      ink: (host) => machineColor(host, p.machineSlots?.get(host)),
-      alpha,
       fit: (tab, cx) => this.activate(tab, cx),
       open: this.open,
       toggle: (cx) => {
         this.open = !this.open;
         cx.notify();
       },
-      jump: (key, cx) => this.activate(key, cx),
     });
   }
 }
@@ -178,5 +206,5 @@ function chart(atlas: Readonly<AtlasPositions>, width: number, height: number) {
     }
     regions.push({ host, path: shape.close().build() });
   }
-  return { map, dots, regions, sites: atlas.sites };
+  return { map, dots, list: [...dots.values()], regions, sites: atlas.sites };
 }

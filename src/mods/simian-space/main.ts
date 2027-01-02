@@ -4,7 +4,7 @@ import { clearClickGesture } from '../../lib/simian-herdr-ui/adapter/click-gestu
 import { CutRender, currentDrawing } from '../../lib/simian-herdr-ui/adapter/cut-render.ts';
 import { createSurfaceHandlers } from './handlers.ts';
 import { formatCommandErrorNotice, openExternalUrl } from './io/commands.ts';
-import { isChecking, isWindowVisible } from './io/herdr.ts';
+import { isChecking, isWindowActive, isWindowVisible } from './io/herdr.ts';
 import type { ParsedModProps } from './io/props.ts';
 import { readModProps } from './io/props.ts';
 import {
@@ -41,15 +41,17 @@ import { OpenPlanet } from './runtime/open-planet.ts';
 import { PlaceSkies } from './runtime/place-skies.ts';
 import { PlanetRecords } from './runtime/planet-records.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
-import { renderProvisionConfirmDialog } from './runtime/registration-view.ts';
+import { renderProvisionConfirmDialog, shownConfirmRing } from './runtime/registration-view.ts';
 import { ScriptLoads } from './runtime/script-loads.ts';
 import { SystemDayView } from './runtime/system-day.ts';
 import { ViewHandles } from './runtime/view-handles.ts';
+import { WholeWindow } from './runtime/whole-window.ts';
 import { AgentRosterView } from './views/agents/roster-view.ts';
 import { DATA_LOADS_ROW } from './views/settings/sections/data.ts';
 import { renderWorkspaceShell } from './views/shell/index.ts';
 
 const FOCUS_WATCH_INTERVAL_MS = 100;
+const CONFIRM_LOOK_MS = 10;
 
 interface SimianSpaceOptions {
   readonly openUrl?: (url: string, cx: Context) => { readonly error: string | null };
@@ -89,7 +91,9 @@ export default class SimianSpace extends View {
     prepareActivity: (view) => this.activity.prepare(view),
     onObserved: (nowMs) => this.agentsView.recordingStarted(nowMs),
   });
+  private readonly wholeWindow = new WholeWindow();
   private readonly systemDay = new SystemDayView({
+    wholeWindow: this.wholeWindow,
     unsaved: () => this.live.unsavedHistory(),
     saveFailure: () => this.live.saveFailure,
     trails: {
@@ -118,9 +122,16 @@ export default class SimianSpace extends View {
     this.worlds,
     (t, cx) => this.dispatch(explorerTargetAction(t), cx),
     (tab, cx) => this.dispatch({ type: 'switch-tab', tab }, cx),
+    (event, cx) => this.onRootMouseDown(event, cx),
+    this.wholeWindow,
   );
   private readonly meter = new DrawingMeter();
-  private readonly cutRender = new CutRender(() => this.meter.noteCut());
+  private readonly cutRender = new CutRender(() => {
+    this.meter.noteCut();
+    // Until the next finished drawing Herdr shows an error, and the page hears no key.
+    this.focus.noteAway();
+    this.live.factorySettings.provisioning.resetRing();
+  });
   private readonly components = new ComponentsLoader(
     {
       worlds: this.worlds,
@@ -135,6 +146,7 @@ export default class SimianSpace extends View {
   private readonly loads = new ScriptLoads();
   private clockTask: Task | null = null;
   private focusWatchTask: Task | null = null;
+  private confirmLookTask: Task | null = null;
   private actionNotice: string | null = null;
   private legendOpen = false;
   private viewportWidth = 1600;
@@ -256,10 +268,11 @@ export default class SimianSpace extends View {
     const initialTab = cameraFields(this.nav.camera).tab;
     this.focus.init(cx, { isOverlay: this.modProps.overlay !== null, initialTab });
     if (initialTab === 'tree') this.explorer.enter('tree');
-    this.components.init(cx);
+    this.wholeWindow.keep(cx);
+    this.components.init(this.wholeWindow);
     if (isSection(cameraFields(this.nav.camera), 'components')) this.components.enter();
-    this.activity.init(cx, (by) => this.focus.recoverKeys(by));
-    this.planetRecords.init(cx, {
+    this.activity.init(this.wholeWindow, (by) => this.focus.recoverKeys(by));
+    this.planetRecords.init(this.wholeWindow, {
       onLeave: () => this.focus.focusRoot(),
       onGone: (by) => this.focus.recoverKeys(by),
     });
@@ -286,6 +299,8 @@ export default class SimianSpace extends View {
         this.live.tick(this.nav, tickCx);
       });
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
+        this.wholeWindow.keep(tickCx);
+        this.watchConfirmRing(tickCx);
         if (!isWindowVisible()) {
           // Nobody looks: whoever comes back finds every row in a fresh order.
           this.systemDay.leave();
@@ -323,6 +338,8 @@ export default class SimianSpace extends View {
     this.clockTask = null;
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
+    this.confirmLookTask?.cancel();
+    this.confirmLookTask = null;
     this.live.close(cx);
     this.systemDay.close();
     this.planetRecords.close();
@@ -331,6 +348,7 @@ export default class SimianSpace extends View {
     this.explorer.close();
     this.worlds.close();
     this.components.close();
+    this.wholeWindow.forget();
     this.activity.close();
     this.focus.close();
     this.handles.close();
@@ -379,7 +397,14 @@ export default class SimianSpace extends View {
     const { snapshot, index } = this.currentData();
     const prev = this.nav;
     const next = navigate(prev, action, snapshot, index);
-    if (next === prev) return;
+    const isToMap = action.type === 'switch-tab' && action.tab === 'universe';
+    if (next === prev) {
+      if (!isToMap) return;
+      this.explorer.showWhole(prev, cx);
+      if (prev.selection.kind !== 'none') this.dispatch({ type: 'close-inspector' }, cx);
+      cx.notify();
+      return;
+    }
     this.agentsView.sortCursor = null;
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
@@ -403,10 +428,10 @@ export default class SimianSpace extends View {
       next.camera.scale !== 'all'
     )
       this.explorer.cards();
+    else if (!restoredMap && isToMap) this.explorer.showWhole(prev, cx);
     else if (
       !restoredMap &&
-      (prev.camera.tab !== next.camera.tab ||
-        (action.type === 'switch-tab' && action.tab === 'universe')) &&
+      prev.camera.tab !== next.camera.tab &&
       (next.camera.tab === 'tree' || next.camera.tab === 'universe')
     ) {
       const from: SelectionTarget | undefined =
@@ -466,6 +491,49 @@ export default class SimianSpace extends View {
       (action, innerCx) => this.dispatch(action, innerCx),
       this.nav.camera.tab === 'tree',
     );
+  }
+
+  private watchConfirmRing(cx: Context): void {
+    const { provisioning } = this.live.factorySettings;
+    const isReset = this.lookForKeys();
+    if (provisioning.confirm === null) {
+      this.confirmLookTask?.cancel();
+      this.confirmLookTask = null;
+      return;
+    }
+    this.confirmLookTask ??= cx.timer.every(CONFIRM_LOOK_MS, (lookCx) => {
+      const hasLeft = this.lookForKeys();
+      const isCreateDue = provisioning.isCreateDue();
+      if (isCreateDue) this.live.factorySettings.queueConfirmedSetup();
+      if (hasLeft || isCreateDue) lookCx.notify();
+    });
+    if (isReset || (shownConfirmRing(provisioning) !== null) !== this.focus.hasKeys()) cx.notify();
+  }
+
+  /** Notes when the keys are elsewhere; Herdr does not say when they leave. */
+  private lookForKeys(): boolean {
+    this.cutRender.notice();
+    const { provisioning } = this.live.factorySettings;
+    const isOpen = provisioning.confirm !== null;
+    const isAway = isOpen ? !this.focus.hasKeys() : this.focus.isAway();
+    if (isWindowActive() && !isAway) {
+      if (!isOpen) this.focus.settleKeys();
+      return false;
+    }
+    this.focus.noteAway();
+    return provisioning.resetRing();
+  }
+
+  private onTab(direction: 'next' | 'prev', cx: Context): void {
+    const { provisioning } = this.live.factorySettings;
+    if (provisioning.confirm === null) {
+      this.focus.handleTabAction(direction, cx);
+      return;
+    }
+    cx.stop_propagation();
+    if (this.focus.hasKeys()) provisioning.moveRing();
+    else this.focus.takeKeysFromPress();
+    cx.notify();
   }
 
   private blurBoardUrl(): void {
@@ -531,7 +599,10 @@ export default class SimianSpace extends View {
     const rootHandle = this.focus.getRootHandle();
 
     const focusedMemberId = this.focus.focusedMemberId();
-    const modalZone = renderProvisionConfirmDialog(frame.t, this.live.factorySettings);
+    const modalZone = renderProvisionConfirmDialog(frame.t, this.live.factorySettings, {
+      hasKeys: this.focus.hasKeys(),
+      takeKeys: () => this.focus.takeKeysFromPress(),
+    });
     const factoryLooks = this.live.resolveFactoryLooks(this.nav.demoMode, snapshot);
     const camFields = cameraFields(this.nav.camera);
     const inFactoriesSettings =
@@ -644,16 +715,8 @@ export default class SimianSpace extends View {
       .key_context(FOCUS_KEY_CONTEXT)
       .tab_index(0)
       .when(rootHandle !== null, (el) => (rootHandle ? el.track_focus(rootHandle) : el))
-      .on_action(ACTION_FOCUS_NEXT, (_e, cx) =>
-        this.live.factorySettings.provisioning.confirm !== null
-          ? cx.stop_propagation()
-          : this.focus.handleTabAction('next', cx),
-      )
-      .on_action(ACTION_FOCUS_PREV, (_e, cx) =>
-        this.live.factorySettings.provisioning.confirm !== null
-          ? cx.stop_propagation()
-          : this.focus.handleTabAction('prev', cx),
-      )
+      .on_action(ACTION_FOCUS_NEXT, (_e, cx) => this.onTab('next', cx))
+      .on_action(ACTION_FOCUS_PREV, (_e, cx) => this.onTab('prev', cx))
       .on_action(ACTION_ESCAPE, (_e, cx) => {
         if (this.live.factorySettings.provisioning.confirm !== null) {
           this.live.factorySettings.cancelRepositorySetup(cx);
@@ -678,9 +741,22 @@ export default class SimianSpace extends View {
       )
       .on_key_down((e, cx) => {
         clearClickGesture();
+        const isNewActivation = this.focus.isNewActivation(e);
         if (this.live.factorySettings.provisioning.confirm !== null) {
           if (e.keystroke === ESCAPE_KEY) this.live.factorySettings.cancelRepositorySetup(cx);
-          else cx.stop_propagation();
+          // A text field that kept the keys gets its letters only when the page lets them pass.
+          else if (this.focus.hasKeys()) cx.stop_propagation();
+          this.focus.takeKey(e);
+          if (!isNewActivation) this.live.factorySettings.provisioning.dropCreate();
+          else if (!this.focus.isUnsureKey(e) && this.focus.hasKeys())
+            this.live.factorySettings.pressConfirmRing(
+              shownConfirmRing(this.live.factorySettings.provisioning),
+              cx,
+            );
+          return;
+        }
+        if (this.focus.isTakenKey(e)) {
+          cx.stop_propagation();
           return;
         }
         this.focus.handleKeyDown(e, cx);

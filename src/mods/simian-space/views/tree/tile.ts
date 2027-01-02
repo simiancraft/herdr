@@ -106,14 +106,19 @@ export function tile(
     root
       .transition('left', { duration: 220, easing: 'ease-out' })
       .transition('top', { duration: 220, easing: 'ease-out' });
-  onPressClick(root, node.key, (e, cx) => {
-    if (camera.dragged) return;
-    if (node.kind === 'body') actions.agent(e.click_count, cx);
-    else if (e.click_count <= 1) {
-      if (node.kind === 'system') actions.view(cx);
-      else actions.fold(cx);
-    }
-  });
+  onPressClick(
+    root,
+    node.key,
+    (e, cx) => {
+      if (!camera.click()) return;
+      if (node.kind === 'body') actions.agent(e.click_count, cx);
+      else if (e.click_count <= 1) {
+        if (node.kind === 'system') actions.view(cx);
+        else actions.fold(cx);
+      }
+    },
+    { onMouseDown: camera.hold?.() },
+  );
   if (node.kind !== 'machine') root.on_hover(actions.hover);
   if (z < 0.47 || (actions.radial && z < 0.7)) {
     const alert =
@@ -513,7 +518,7 @@ function planet(
         tooltip: hint,
         disabled: !available,
         onClick: (cx) => {
-          if (!p.camera.dragged) p.openTerminal(body, cx);
+          if (p.camera.click()) p.openTerminal(body, cx);
         },
       })
         .px(SPACE.s2)
@@ -564,7 +569,7 @@ function planet(
           ),
         id,
         (_, cx) => {
-          if (!p.camera.dragged) p.select({ kind: 'body', bodyId: waiting.id }, cx);
+          if (p.camera.click()) p.select({ kind: 'body', bodyId: waiting.id }, cx);
         },
       ),
     );
@@ -610,10 +615,10 @@ function planet(
         body.id,
         p.planet,
         (id, cx) => {
-          if (!p.camera.dragged) p.select({ kind: 'body', bodyId: id }, cx);
+          if (p.camera.click()) p.select({ kind: 'body', bodyId: id }, cx);
         },
         (id, cx) => {
-          if (!p.camera.dragged) actions.zoom(id, cx);
+          if (p.camera.click()) actions.zoom(id, cx);
         },
       ),
     );

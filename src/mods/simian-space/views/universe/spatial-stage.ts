@@ -22,7 +22,8 @@ interface Controls {
   reset: (cx: Context) => void;
   down: (x: number, y: number) => void;
   move: (x: number, y: number) => boolean;
-  up: () => void;
+  /** True when this was a click on the sky. */
+  up: (cx: Context) => boolean;
   wheel: (delta: number, anchor?: { x: number; y: number }) => void;
 }
 export function makePlanet(
@@ -150,7 +151,10 @@ export function spatialStage(
       .on_window_mouse_move((e, cx) => {
         if (controls.move(e.position.x, e.position.y)) cx.notify();
       })
-      .on_window_mouse_up('left', () => controls.up());
+      .on_window_mouse_up('left', (e, cx) => {
+        // The second press of a double click can land here because the first one moved a button.
+        if (controls.up(cx) && e.click_count === 1) p.clickSky?.(cx);
+      });
   }
   return v_flex().size_full().child(toolbar).child(stage);
 }

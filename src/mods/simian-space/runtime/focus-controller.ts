@@ -35,6 +35,7 @@ import { INSPECTOR_W } from '../model/geometry.ts';
 import { drawnScan, shellModePresentation } from '../model/mode.ts';
 import type { NavAction, NavState } from '../model/nav/state.ts';
 import { cameraFields, canNavigateBack } from '../model/nav/state.ts';
+import { scanGaps } from '../model/select/scan-gaps.ts';
 import { activeFactory } from '../model/select/selection.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { SimianSpaceSnapshot, TopTab } from '../model/types.ts';
@@ -99,6 +100,11 @@ export interface FocusControllerDeps {
   pageParts?: readonly PagePartFocus[];
 }
 
+/** Now and then Herdr reports a held key as released and pressed again in the same moment. */
+const FALSE_RELEASE_MS = 20;
+/** A key that was held when the window came back repeats within this time. */
+const HELD_KEY_SHOWS_MS = 5000;
+
 /**
  * Coordinates keyboard focus ownership, key-repeat gating, Escape ladder progression,
  * and pointer/keyboard focus parity for the root Simian Space view.
@@ -113,6 +119,13 @@ export class FocusController {
   private aboutError: AboutOpenError | null = null;
   private lastHint: string | null = null;
   private readonly heldActivationKeys = new Set<ActivationKeyToken>();
+  /** When Enter and Space were last released; `Infinity` while one is down. */
+  private readonly keyReleasedAtMs = new Map<ActivationKeyToken, number>();
+  /** Keys of a confirmation; the page below does not hear them until they go down again. */
+  private readonly takenKeys = new Set<ActivationKeyToken>();
+  /** Keys that may have gone down where the page could not hear it. */
+  private readonly unsureKeys = new Set<ActivationKeyToken>();
+  private lastAwayAtMs = 0;
 
   constructor(deps: FocusControllerDeps) {
     this.deps = deps;
@@ -124,6 +137,7 @@ export class FocusController {
     this.heldActivationKeys.clear();
     this.pointerFocused = false;
     this.aboutError = null;
+    this.noteAway();
     if (!isChecking()) {
       bindKeysOnce(globalThis, SCOPED_KEY_BINDINGS, cx);
       if (options.isOverlay) {
@@ -179,6 +193,57 @@ export class FocusController {
     if (by === 'press') this.takeKeysFromPress();
     else this.focusHandle?.focus();
     this.state = { ...this.state, displaced: true };
+  }
+
+  /** True while the page has the keys itself, and no part or text field of it. */
+  hasKeys(): boolean {
+    return this.focusHandle?.is_focused() === true;
+  }
+
+  /** True when a key may go down unheard. The page hears those of its search and address fields. */
+  isAway(): boolean {
+    return this.focusedInput === null && !this.hasKeys();
+  }
+
+  /**
+   * True for an Enter or Space that goes down now, and not for one that is still held down. Takes
+   * every key press of the page. Only the release ends it, however late the next repeat comes, and
+   * also when the window or the page loses the keys meanwhile.
+   */
+  isNewActivation(event: KeyEvent): boolean {
+    const token = activationKeyToken(event.key);
+    if (token === null) return false;
+    const sinceReleaseMs = Date.now() - (this.keyReleasedAtMs.get(token) ?? 0);
+    this.keyReleasedAtMs.set(token, Number.POSITIVE_INFINITY);
+    const isNew = event.is_held !== true && sinceReleaseMs >= FALSE_RELEASE_MS;
+    if (isNew) this.takenKeys.delete(token);
+    return isNew;
+  }
+
+  /** The keys are elsewhere now. An Enter that goes down there and is held looks new when it comes. */
+  noteAway(): void {
+    this.lastAwayAtMs = Date.now();
+    this.unsureKeys.add('enter').add('space');
+  }
+
+  settleKeys(): void {
+    if (Date.now() - this.lastAwayAtMs >= HELD_KEY_SHOWS_MS) this.unsureKeys.clear();
+  }
+
+  /** True until the page has heard the release of a key that may have gone down elsewhere. */
+  isUnsureKey(event: KeyEvent): boolean {
+    const token = activationKeyToken(event.key);
+    return token !== null && this.unsureKeys.has(token);
+  }
+
+  takeKey(event: KeyEvent): void {
+    const token = activationKeyToken(event.key);
+    if (token !== null) this.takenKeys.add(token);
+  }
+
+  isTakenKey(event: KeyEvent): boolean {
+    const token = activationKeyToken(event.key);
+    return token !== null && this.takenKeys.has(token);
   }
 
   onInputFocus(kind: 'lane-search' | 'board-url'): void {
@@ -281,9 +346,10 @@ export class FocusController {
         INSPECTOR_W,
         cam.tab === 'universe' || (cam.tab === 'tree' && inspectorOpen),
       );
+    const place = this.deps.onMap?.() ? 'map' : cam.scale;
     const modePresentation =
-      precomputed?.modePresentation ??
-      shellModePresentation(snapshot.mode, this.deps.onMap?.() ? 'map' : cam.scale);
+      precomputed?.modePresentation ?? shellModePresentation(snapshot.mode, place);
+    const gaps = scanGaps(snapshot, index, place, cam.systemId);
     return buildFocusPath({
       agentsView: this.deps.agentsView,
       nowMs: Date.now(),
@@ -291,7 +357,8 @@ export class FocusController {
       index,
       tab: cam.tab,
       scale: cam.scale,
-      scan: drawnScan(modePresentation, nav.scan),
+      scan: drawnScan(modePresentation, nav.scan, gaps),
+      scanGaps: gaps,
       machineId: cam.machineId,
       systemId: cam.systemId,
       planetId: cam.planetId,
@@ -579,6 +646,8 @@ export class FocusController {
     const token = activationKeyToken(event.key);
     if (token !== null) {
       this.heldActivationKeys.delete(token);
+      this.keyReleasedAtMs.set(token, Date.now());
+      this.unsureKeys.delete(token);
     }
   }
 

@@ -866,6 +866,9 @@ function harness() {
       zoom: 0.65,
       fitZoom: 0.35,
       dragged: false,
+      click() {
+        return !this.dragged;
+      },
       fit() {},
       set(x: number, y: number, zoom: number) {
         Object.assign(this, { x, y, zoom });

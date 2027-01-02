@@ -8,6 +8,7 @@ import type {
   AgentTrail,
   AgentTrailState,
 } from '../../../../src/mods/simian-space/model/session/trail.ts';
+import { WholeWindow } from '../../../../src/mods/simian-space/runtime/whole-window.ts';
 import { type NestedViewClass, nestedView } from '../../../nested-view.ts';
 import {
   collectText,
@@ -361,7 +362,8 @@ describe('runtime/system-day', () => {
   });
 
   test('the band has a view of its own, which a reading redraws and a press leaves', () => {
-    const view = new SystemDayView({ unsaved: () => [], trails });
+    const window = new WholeWindow();
+    const view = new SystemDayView({ unsaved: () => [], trails, wholeWindow: window });
     let whole = 0;
     let made = 0;
     const live: { render(): unknown }[] = [];
@@ -379,6 +381,7 @@ describe('runtime/system-day', () => {
         return entity;
       },
     } as unknown as Context;
+    window.keep(owner);
     const pressed: string[] = [];
     const frame = (selectedId: string | null = null) => {
       view.begin();

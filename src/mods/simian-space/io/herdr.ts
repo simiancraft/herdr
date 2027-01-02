@@ -60,6 +60,12 @@ export function isWindowVisible(deps?: Pick<HerdrReaderDeps, 'window'>): boolean
   return (deps?.window ?? herdrWindow)()?.visible !== false;
 }
 
+/** Returns false only when the system reports that another window has the keys. */
+export function isWindowActive(hostWindow: unknown = readGlobalHostWindow()): boolean {
+  if (!isRecord(hostWindow) || typeof hostWindow.is_window_active !== 'function') return true;
+  return Reflect.apply(hostWindow.is_window_active, hostWindow, []) !== false;
+}
+
 /** Wires Herdr host I/O functions for `AgentUsagePoller` inside `io/`. */
 export function createHerdrAgentUsageDeps(callbacks: {
   isDemoMode: () => boolean;

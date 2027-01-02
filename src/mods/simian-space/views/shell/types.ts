@@ -3,6 +3,7 @@
 import type { Context } from 'gpui-kit';
 import type { ResolvedFactoryLook } from '../../model/factory/looks.ts';
 import type { ShellModePresentation } from '../../model/mode.ts';
+import type { ScanGaps } from '../../model/select/scan-gaps.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type {
   ScanMode,
@@ -44,6 +45,8 @@ export interface ShellProps {
   systemFromTree?: boolean;
   scale: UniverseScale;
   scan: ScanMode;
+  /** None when it is not given. */
+  scanGaps?: ScanGaps;
   machineId: string | null;
   systemId: string | null;
   planetId: string | null;

@@ -65,6 +65,8 @@ export class AtlasView {
   inspecting = false;
   private readonly door = new DoorAtPlace();
   private readonly suns: Suns = { marks: new Map(), pressed: null };
+  /** The name under the button that is down. Planets go on and would push it out of its slot. */
+  private heldName: { readonly key: string; readonly slot: number } | null = null;
   prepare(snapshot: SimianSpaceSnapshot, returning = false) {
     const updated = this.positions.prepare(snapshot);
     const compact = returning ? this.positions.compactAlternative(snapshot) : null;
@@ -114,6 +116,7 @@ export class AtlasView {
     const reveal = p.reveal && sites.get(keyFor(p.reveal));
     if (reveal) focus(p, homeOf(reveal, sites));
     const selectedKey = keyFor(p.selection);
+    const markedKey = selectedKey || (p.marked ? keyFor(p.marked) : '');
     // Keep small crews recognizable at Fit. Below Fit, shrink with the camera.
     const profile = fitProfile(p);
     // The camera reserves 54 px on every edge. Allow for two enlarged
@@ -226,7 +229,7 @@ export class AtlasView {
       const { site, radius, color, sun } = mark;
       if (!visible(p, mark, radius)) continue;
       const { source } = site;
-      const selected = site.key === selectedKey;
+      const selected = site.key === markedKey;
       const size = radius * 2;
       const hit = sun ? sun.ring : Math.max(16, size);
       mark.tooltip =
@@ -289,7 +292,7 @@ export class AtlasView {
           ? m.site.target.kind === 'body'
             ? 0
             : 1
-          : m.site.key === selectedKey
+          : m.site.key === markedKey
             ? 2
             : failures.has(m.site.key)
               ? 2.5
@@ -298,8 +301,13 @@ export class AtlasView {
                 : m.site.target.kind === 'system'
                   ? 4
                   : 5;
+    if (!camera.isHolding) this.heldName = null;
+    const held = this.heldName;
     const order = new Map<Mark, number>();
     for (const mark of candidates) order.set(mark, priority(mark));
+    // The held name is the first of its kind, so that the others make room for it.
+    const first = candidates.find((mark) => mark.site.key === held?.key);
+    if (first) order.set(first, first.site.target.kind === 'machine' ? -2 : -0.5);
     candidates.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
     let doorAt: Box | null = null;
     const settleMoving = () => {
@@ -324,7 +332,7 @@ export class AtlasView {
       }
       const urgent = attention.has(site.key);
       const machine = site.target.kind === 'machine';
-      const selected = site.key === selectedKey;
+      const selected = site.key === markedKey;
       const failed = failures.has(site.key);
       if (
         !(urgent || selected || failed || mark.endpoint) &&
@@ -346,14 +354,15 @@ export class AtlasView {
       const gap = selected && doorAt ? Math.max(near, DOOR_SIDE / 2 + 3) : near;
       // Try the nearest positions first. Only search additional rows when crowded.
       const rows = urgent || failed || site.target.kind === 'body' ? 5 : 0;
-      slots: for (let slot = 0; slot < 4 + 2 * rows; slot++) {
+      const heldSlot = site.key === held?.key ? held.slot : null;
+      slots: for (let slot = heldSlot ?? 0; slot < 4 + 2 * rows; slot++) {
         const side = slot === 2 || slot === 3;
         const cx = side ? x + (slot === 2 ? 1 : -1) * (gap + w / 2) : x;
         const offset = gap + (slot < 4 ? 0 : Math.floor((slot - 2) / 2) * (h + 4));
         const top = side ? y - h / 2 : slot % 2 === 0 ? y + offset : y - offset - h;
         if (top < 4 || top + h > p.canvasHeight - 4) continue;
         const center = Math.min(p.canvasWidth - NAME_EDGE - w / 2, Math.max(w / 2 + NAME_EDGE, cx));
-        for (const r of occupied) {
+        for (const r of slot === heldSlot ? [] : occupied) {
           if (
             top < r.y + r.h + 2 &&
             top + h > r.y - 2 &&
@@ -362,7 +371,10 @@ export class AtlasView {
             continue slots;
         }
         occupied.push({ x: center, y: top, w, h });
-        labels.push(glide(label(p, mark, selected, w, top, center - w / 2, urgent, failed)));
+        const hold = () => {
+          this.heldName = { key: site.key, slot };
+        };
+        labels.push(glide(label(p, mark, selected, w, top, center - w / 2, urgent, failed, hold)));
         break;
       }
     }
@@ -454,7 +466,8 @@ function focus(p: SpatialProps, anchor: Site, cx?: Context) {
   const { canvasWidth: w, canvasHeight: h } = p;
   // Keep the selected agent visible throughout its orbit by framing the system
   // envelope, including every helper. The camera is independent of orbital phase.
-  const inset = w >= 720 ? 290 : 0;
+  const hasCard = keyFor(p.selection) !== '';
+  const inset = hasCard && w >= 720 ? 290 : 0;
   let span = anchor.extent * 2 + 72;
   if (anchor.target.kind === 'machine') {
     for (const child of anchor.children)
@@ -508,6 +521,7 @@ interface ButtonPlace {
   readonly top?: number;
   readonly height?: number;
   readonly hint?: boolean;
+  readonly onPress?: () => void;
   /** Given where suns can stand close together: a press goes to the nearest of them. */
   readonly suns?: Suns | undefined;
 }
@@ -521,11 +535,12 @@ function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string, place: 
   // A message that passes below this shows its text now, and a press means what shows its text.
   if (p.hoveredMessage) return el;
   if (place.hint !== false) el.tooltip(mark.tooltip ?? mark.site.name);
+  const hold = p.camera.hold?.();
   return onPressClick(
     el,
     elId,
     (e, cx) => {
-      if (p.camera.dragged) return;
+      if (!p.camera.click()) return;
       const site = suns?.pressed ?? mark.site;
       if (wayInto(site.target, p.index)) {
         p.pressPlace(site.target, e.click_count, cx);
@@ -537,6 +552,8 @@ function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string, place: 
     {
       // The drawing is often replaced before the release, so the choice is made at the press.
       onMouseDown: ({ local_position: at }) => {
+        hold?.();
+        place.onPress?.();
         if (suns)
           suns.pressed = at ? nearestTo({ x: left + at.x, y: top + at.y }, mark, suns) : null;
       },
@@ -553,6 +570,7 @@ function label(
   left: number,
   urgent: boolean,
   failed: boolean,
+  onPress: () => void,
 ) {
   const { site, color } = mark;
   const isMachine = site.target.kind === 'machine';
@@ -561,6 +579,7 @@ function label(
     left,
     top,
     height: isMachine ? 43 : 22,
+    onPress,
   })
     .flex()
     .flex_col()

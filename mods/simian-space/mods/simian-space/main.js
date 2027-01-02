@@ -260,6 +260,7 @@ var CutRender = class {
     this.left -= 1;
     return this.left === 0;
   }
+  /** Calls `onCut` when the last render was cut and nobody has noticed it yet. Never in a render. */
   notice() {
     if (!this.open || this.noticed) return;
     this.noticed = true;
@@ -497,8 +498,8 @@ function computeSystemRowLayout(opts) {
   const whole2 = Math.max(1, Math.floor((room + gap2 - connectors2(columns)) / stride));
   if (whole2 < opts.peerCount) {
     const frameBeside = (cards) => frameFor2(cards, room - 2 * (gap2 + SYSTEM_PEEK_W));
-    const fits = whole2 === 1 || frameBeside(whole2) >= SYSTEM_MIN_FRAME_SIZE;
-    const wanted = fits ? Math.min(frameSize, frameBeside(whole2)) : frameBeside(whole2 - 1);
+    const fits2 = whole2 === 1 || frameBeside(whole2) >= SYSTEM_MIN_FRAME_SIZE;
+    const wanted = fits2 ? Math.min(frameSize, frameBeside(whole2)) : frameBeside(whole2 - 1);
     frameSize = Math.max(SYSTEM_MIN_FRAME_SIZE, wanted);
   }
   return {
@@ -2249,11 +2250,11 @@ function publishDaySaved(text3, date, beside, maxBytes) {
     }
   }
 }
-function joinPart(day, found) {
-  if (found === null || found === "empty") return day;
-  const read = found === "rejected" || found.kind === "damaged" ? null : found.record;
+function joinPart(day, found2) {
+  if (found2 === null || found2 === "empty") return day;
+  const read = found2 === "rejected" || found2.kind === "damaged" ? null : found2.record;
   const record = day.record === null || read === null ? day.record ?? read : mergeDayRecords(day.record, read);
-  const isWhole3 = day.problem === null && found !== "rejected" && found.kind === "whole";
+  const isWhole3 = day.problem === null && found2 !== "rejected" && found2.kind === "whole";
   return { record, problem: isWhole3 ? null : problemOf(record) };
 }
 function problemOf(record) {
@@ -2342,6 +2343,10 @@ function isChecking(deps) {
 }
 function isWindowVisible(deps) {
   return (deps?.window ?? herdrWindow)()?.visible !== false;
+}
+function isWindowActive(hostWindow = readGlobalHostWindow()) {
+  if (!isRecord(hostWindow) || typeof hostWindow.is_window_active !== "function") return true;
+  return Reflect.apply(hostWindow.is_window_active, hostWindow, []) !== false;
 }
 function createHerdrAgentUsageDeps(callbacks) {
   return {
@@ -3225,14 +3230,14 @@ function resolveAttentionAnchorIndex(anchor, currentAddresses) {
   for (let i = anchorPrevIdx + 1; i < anchor.previousAddresses.length; i += 1) {
     const candidate = anchor.previousAddresses[i];
     if (candidate === void 0) continue;
-    const found = currentIndexByAddress.get(candidate);
-    if (found !== void 0) return found;
+    const found2 = currentIndexByAddress.get(candidate);
+    if (found2 !== void 0) return found2;
   }
   for (let i = anchorPrevIdx - 1; i >= 0; i -= 1) {
     const candidate = anchor.previousAddresses[i];
     if (candidate === void 0) continue;
-    const found = currentIndexByAddress.get(candidate);
-    if (found !== void 0) return found;
+    const found2 = currentIndexByAddress.get(candidate);
+    if (found2 !== void 0) return found2;
   }
   return null;
 }
@@ -3969,8 +3974,8 @@ function showsFactoryOverview(snapshot, tab, factoryId) {
 }
 function activeFactory(snapshot, index, factoryId) {
   if (factoryId !== null) {
-    const found = index.factoryById.get(factoryId);
-    if (found !== void 0) return found;
+    const found2 = index.factoryById.get(factoryId);
+    if (found2 !== void 0) return found2;
   }
   return factoryId === null && snapshot.mode === "live" && !snapshot.registered ? snapshot.factories[0] ?? null : null;
 }
@@ -5148,6 +5153,8 @@ var UNSEEN = { perMin: null, isLowerBound: true };
 var AGENT_USAGE_SWITCH_ID = "settings-agent-usage-switch";
 var AGENT_USAGE_SWITCH_LABEL = "Read session records";
 var AGENT_USAGE_OFF_TOOLTIP = `Turn on “${AGENT_USAGE_SWITCH_LABEL}” in Settings > Data for messages, token rates, and context.`;
+var AGENT_USAGE_OFF_LINES = `Turn on “${AGENT_USAGE_SWITCH_LABEL}”
+in Settings > Data.`;
 var AGENTS_USAGE_OFF_BANNER = [
   `${AGENT_USAGE_SWITCH_LABEL} · Off`,
   "Settings › Data"
@@ -6561,7 +6568,12 @@ function viewTitleFor(tab, scale) {
 }
 
 // src/mods/simian-space/model/mode.ts
-var LIVE_SCAN_IDS = /* @__PURE__ */ new Set(["activity", "attention"]);
+var LIVE_SCAN_IDS = /* @__PURE__ */ new Set([
+  "activity",
+  "attention",
+  "consumption",
+  "context"
+]);
 var DEMO_SCAN_IDS = /* @__PURE__ */ new Set([
   "activity",
   "attention",
@@ -6679,7 +6691,7 @@ var LIVE_SHELL_PRESENTATION = {
   modeToggleActive: false,
   returnFromEventLabel: "Back to live",
   allowedScanIds: LIVE_SCAN_IDS,
-  cycleScansOnNarrow: false,
+  cycleScansOnNarrow: true,
   preferDirectoriesWhenEmpty: true,
   footerEmptyText: LIVE_EVENTS_PRESENTATION.footerEmptyText,
   footerTimePrefix: LIVE_EVENTS_PRESENTATION.timePrefix
@@ -6702,8 +6714,15 @@ var SHELL_PRESENTATIONS = {
 function shellModePresentation(mode, place3 = "system") {
   return SHELL_PRESENTATIONS[mode][place3];
 }
-function drawnScan(shell, chosen) {
-  return shell.allowedScanIds.has(chosen) ? chosen : "activity";
+function drawnScan(shell, chosen, gaps) {
+  return shell.allowedScanIds.has(chosen) && !gaps.has(chosen) ? chosen : "activity";
+}
+function nextScan(shell, scan, gaps) {
+  const ids = [...shell.allowedScanIds].filter((id) => !gaps.has(id));
+  return ids[(ids.indexOf(scan) + 1) % ids.length] ?? scan;
+}
+function nextScanHint(label3, gaps) {
+  return [`Next scan · ${label3}`, ...new Set(gaps.values())].join("\n");
 }
 function atEveryPlace(shell) {
   const at = (place3) => {
@@ -7182,6 +7201,67 @@ function planetSteps(index, bodyId) {
     { id: "planet-prev", delta: -1, word: "Previous", key: "[", body: before },
     { id: "planet-next", delta: 1, word: "Next", key: "]", body: after }
   ];
+}
+
+// src/mods/simian-space/model/select/scan.ts
+function contextBand(used, capacity) {
+  if (used === null || capacity === null || !Number.isFinite(used) || !Number.isFinite(capacity) || capacity <= 0 || used < 0) {
+    return "unknown";
+  }
+  const ratio = used / capacity;
+  if (ratio >= 0.85) return "full";
+  if (ratio >= 0.65) return "warm";
+  return "ok";
+}
+function scanEmphasis(scan, body, hasBlockedMoon) {
+  switch (scan) {
+    case "attention":
+      return body.status === "blocked" || body.status === "error" || hasBlockedMoon ? "normal" : "quiet";
+    case "context": {
+      if (body.contextUsed === null || body.contextCapacity === null || !Number.isFinite(body.contextUsed) || !Number.isFinite(body.contextCapacity) || body.contextCapacity <= 0 || body.contextUsed < 0) {
+        return "unknown";
+      }
+      return body.contextUsed / body.contextCapacity >= 0.7 ? "normal" : "low";
+    }
+    case "activity":
+    case "communication":
+    case "consumption":
+    case "ownership":
+      return "normal";
+  }
+}
+
+// src/mods/simian-space/model/select/scan-gaps.ts
+var NO_SCAN_GAPS = /* @__PURE__ */ new Map();
+var MEASURES = [
+  {
+    scan: "consumption",
+    isKnown: hasTokenRate,
+    missing: "No agent here reports its token use yet."
+  },
+  {
+    scan: "context",
+    isKnown: (body) => contextBand(body.contextUsed, body.contextCapacity) !== "unknown",
+    missing: "No agent here reports its context yet."
+  }
+];
+var found = /* @__PURE__ */ new WeakMap();
+function scanGaps(snapshot, index, place3, systemId) {
+  if (place3 !== "system" || systemId === null) return NO_SCAN_GAPS;
+  const known = found.get(snapshot) ?? /* @__PURE__ */ new Map();
+  found.set(snapshot, known);
+  const gaps = known.get(systemId) ?? gapsOf(snapshot, index, systemId);
+  known.set(systemId, gaps);
+  return gaps;
+}
+function gapsOf(snapshot, index, systemId) {
+  const planets = index.peersBySystem.get(systemId) ?? [];
+  const gaps = /* @__PURE__ */ new Map();
+  for (const { scan, isKnown, missing } of MEASURES) {
+    if (!planets.some(isKnown))
+      gaps.set(scan, snapshot.usage === "off" ? AGENT_USAGE_OFF_LINES : missing);
+  }
+  return gaps;
 }
 
 // src/mods/simian-space/model/select/snapshot-index.ts
@@ -8136,8 +8216,8 @@ function appendBackAndScanStops(stops, input) {
     const idx = current2 ? factories.findIndex((item) => item.id === current2.id) : -1;
     if (idx >= 0) {
       const prev = factories[(idx - 1 + factories.length) % factories.length];
-      const next = factories[(idx + 1) % factories.length];
-      if (prev && next) {
+      const next2 = factories[(idx + 1) % factories.length];
+      if (prev && next2) {
         backCrumbMembers.push(
           {
             id: "factory-prev",
@@ -8146,8 +8226,8 @@ function appendBackAndScanStops(stops, input) {
           },
           {
             id: "factory-next",
-            target: { kind: "select-factory", factoryId: next.id },
-            hint: `Next: ${next.name}`
+            target: { kind: "select-factory", factoryId: next2.id },
+            hint: `Next: ${next2.name}`
           }
         );
       }
@@ -8163,7 +8243,9 @@ function appendBackAndScanStops(stops, input) {
   const visibleScans = SCAN_SPECS.filter((s) => modePresentation.allowedScanIds.has(s.id));
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = modePresentation.cycleScansOnNarrow && narrowWindow;
-  const nextScan = visibleScans.length > 0 ? visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length] : void 0;
+  const gaps = input.scanGaps ?? NO_SCAN_GAPS;
+  const next = nextScan(modePresentation, scan, gaps);
+  const nextLabel = visibleScans.find((s) => s.id === next)?.label ?? "";
   const renderedScans = visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id);
   if (renderedScans.length > 0) {
     stops.push({
@@ -8171,8 +8253,9 @@ function appendBackAndScanStops(stops, input) {
       orientation: renderedScans.length > 1 ? "horizontal" : "single",
       members: renderedScans.map((s) => ({
         id: `scan-${s.id}`,
-        target: { kind: "scan", scan: cycleScans && nextScan ? nextScan.id : s.id },
-        hint: cycleScans ? `Next scan · ${nextScan?.label ?? ""}` : s.legend
+        target: { kind: "scan", scan: cycleScans ? next : s.id },
+        ...gaps.has(s.id) ? { disabled: true } : {},
+        hint: cycleScans ? nextScanHint(nextLabel, gaps) : gaps.get(s.id) ?? s.legend
       }))
     });
   }
@@ -9821,17 +9904,17 @@ function createTabOrderCoordinator(deps) {
     }
   };
 }
-function collectRecorded(item, recorded, belowRecorded, found) {
-  if (item === null || typeof item !== "object") return found;
+function collectRecorded(item, recorded, belowRecorded, found2) {
+  if (item === null || typeof item !== "object") return found2;
   if (Array.isArray(item)) {
-    for (const entry of item) collectRecorded(entry, recorded, belowRecorded, found);
-    return found;
+    for (const entry of item) collectRecorded(entry, recorded, belowRecorded, found2);
+    return found2;
   }
   const own = recorded.get(item);
-  for (const value of own ?? []) found.add(value);
-  if (own !== void 0 && !belowRecorded) return found;
+  for (const value of own ?? []) found2.add(value);
+  if (own !== void 0 && !belowRecorded) return found2;
   const { childNodes } = item;
-  return Array.isArray(childNodes) ? collectRecorded(childNodes, recorded, belowRecorded, found) : found;
+  return Array.isArray(childNodes) ? collectRecorded(childNodes, recorded, belowRecorded, found2) : found2;
 }
 
 // src/lib/simian-herdr-ui/adapter/host.ts
@@ -31970,9 +32053,9 @@ function stepBack(track, cursor, here) {
   return stretch;
 }
 function lastMarkBefore(marks, limit) {
-  let found;
-  for (const mark of marks) if (Math.floor(mark.x) < limit) found = mark;
-  return found;
+  let found2;
+  for (const mark of marks) if (Math.floor(mark.x) < limit) found2 = mark;
+  return found2;
 }
 
 // src/lib/simian-herdr-ui/roles.ts
@@ -32459,8 +32542,8 @@ function definePrimitive(definition) {
         return matches.sort((a, b) => a.order - b.order);
       },
       partProps: (slotName, key = "") => {
-        const found = registeredParts.get(key.length > 0 ? `${slotName}:${key}` : slotName);
-        return found?.props;
+        const found2 = registeredParts.get(key.length > 0 ? `${slotName}:${key}` : slotName);
+        return found2?.props;
       }
     };
     const api = definition.api(context);
@@ -32865,11 +32948,11 @@ function renderLaneSwatch(id, swatch, tokens4) {
   );
   return box.child(renderPaths(`${id}-diamond`, diamond, size2));
 }
-function keptOrMade(cache, key, limit, fits, make) {
+function keptOrMade(cache, key, limit, fits2, make) {
   const kept2 = cache.get(key) ?? [];
   const [first] = kept2;
-  if (first !== void 0 && fits(first)) return first;
-  const item = kept2.find(fits) ?? make();
+  if (first !== void 0 && fits2(first)) return first;
+  const item = kept2.find(fits2) ?? make();
   cache.set(key, [item, ...kept2.filter((other) => other !== item).slice(0, limit - 1)]);
   return item;
 }
@@ -33712,16 +33795,16 @@ function shownMarks(entry, evidence, keys) {
   return entry.momentKeys.filter((key) => keys.has(key)).length;
 }
 function entriesOf(entries, keys) {
-  const found = [];
+  const found2 = [];
   let missing = keys.size;
   for (const entry of entries) {
     if (missing === 0) break;
     let held = 0;
     for (const key of entry.momentKeys) if (keys.has(key)) held += 1;
-    if (held > 0) found.push(entry);
+    if (held > 0) found2.push(entry);
     missing -= held;
   }
-  return found;
+  return found2;
 }
 function canBeBeforeRange({ axis, tiles }, evidence) {
   switch (evidence.kind) {
@@ -34354,9 +34437,9 @@ function firstEntryBefore(entries, atMs, from) {
   return lo;
 }
 function lastDay(list, holds) {
-  let found;
-  for (const day of list.days) if (holds(day)) found = day;
-  return found;
+  let found2;
+  for (const day of list.days) if (holds(day)) found2 = day;
+  return found2;
 }
 function rowTopPx(list, row) {
   if (row >= list.rowCount) return list.heightPx;
@@ -34427,13 +34510,13 @@ var EventsScreenState = class {
   content(view, notices) {
     const choice = this.held?.choice ?? this.choice();
     this.drawn = { view, choice };
-    const found = this.find(view, choice.evidence);
+    const found2 = this.find(view, choice.evidence);
     const noticeKey = notices.map((notice) => JSON.stringify(notice)).join();
-    const key = [found, choice.isExpanded, noticeKey];
+    const key = [found2, choice.isExpanded, noticeKey];
     if (this.shown === null || !this.shown.key.every((part2, index) => part2 === key[index])) {
-      this.shown = { key, value: arrange(view, found, choice, notices) };
+      this.shown = { key, value: arrange(view, found2, choice, notices) };
     }
-    return { ...this.chartOf(view), ...found, ...this.shown.value };
+    return { ...this.chartOf(view), ...found2, ...this.shown.value };
   }
   /** True once after evidence was chosen, when its entries are drawn. */
   takeReveal() {
@@ -34500,15 +34583,15 @@ var EventsScreenState = class {
     if (old !== void 0) return old;
     const marks = evidence === null ? null : findEvidence(view, evidence);
     const highlighted = marks?.keys ?? null;
-    const found = {
+    const found2 = {
       evidence,
       highlighted,
       beforeRange: marks?.beforeRange ?? 0,
       litLanes: new Set(view.agentLanes.filter((lane) => holdsAny(lane, highlighted))),
       entries: entryList(shownEntries(view, evidence, highlighted), view.axis.toMs)
     };
-    kept2.set(evidence, found);
-    return found;
+    kept2.set(evidence, found2);
+    return found2;
   }
 };
 function buildChart(view) {
@@ -34581,7 +34664,7 @@ var ActivityController = class {
   isSettlingPictures = false;
   host = createKitHost();
   tokens = simianSpaceTokens();
-  cx = null;
+  wholeWindow = null;
   onFocusLost = () => {
   };
   drawings = 0;
@@ -34592,8 +34675,8 @@ var ActivityController = class {
   /** A focused part that was not among the drawn ones, and how many drawings there were then. */
   missing = null;
   /** `onFocusLost` gives the keys back to the window; `by` says how they had come here. */
-  init(cx, onFocusLost) {
-    this.cx = cx;
+  init(wholeWindow, onFocusLost) {
+    this.wholeWindow = wholeWindow;
     this.onFocusLost = onFocusLost;
     this.scroll ??= ScrollHandle.new();
   }
@@ -34604,11 +34687,13 @@ var ActivityController = class {
   }
   /** Does the work of a view before it is drawn; run it in a task. */
   *prepare(view) {
-    if (this.cx !== null) yield* this.state.prepare(view, this.cx);
+    const cx = this.wholeWindow?.cx;
+    if (cx) yield* this.state.prepare(view, cx);
   }
   /** Runs what a press asks for, with the window's context. */
   act = (run2) => {
-    if (this.cx !== null) run2(this.cx);
+    const cx = this.wholeWindow?.cx;
+    if (cx) run2(cx);
   };
   /** Draws again after a choice, once the work for it is done beside the drawing. */
   refresh = () => this.act((cx) => {
@@ -34663,9 +34748,9 @@ var ActivityController = class {
     this.host.clearFocus();
   }
   focusBoundary(edge, cx) {
-    const found = this.host.focusBoundary(edge, cx);
+    const found2 = this.host.focusBoundary(edge, cx);
     this.reached = this.host.focusedPartAddress();
-    return found;
+    return found2;
   }
   moveFocus(direction, cx) {
     const result = this.host.moveFocus(direction, cx);
@@ -34682,7 +34767,7 @@ var ActivityController = class {
     this.stills.close();
     this.scroll?.release();
     this.scroll = null;
-    this.cx = null;
+    this.wholeWindow = null;
     this.host.dispose();
   }
   // A focused part that scrolled out of the drawing would take the keys with it. A part that
@@ -34707,10 +34792,10 @@ var ActivityController = class {
     }
     if (this.drawings === missing.drawings) return;
     this.missing = null;
-    if (this.cx !== null && address !== CLEAR_ADDRESS && stops.includes(CLEAR_ADDRESS)) {
+    if (this.wholeWindow !== null && address !== CLEAR_ADDRESS && stops.includes(CLEAR_ADDRESS)) {
       this.lastFocused = CLEAR_ADDRESS;
       if (this.reached === address) this.reached = CLEAR_ADDRESS;
-      host.focusPart(CLEAR_ADDRESS, this.cx);
+      host.focusPart(CLEAR_ADDRESS, this.wholeWindow.cx ?? void 0);
       cx.notify();
       return;
     }
@@ -34733,8 +34818,8 @@ var ActivityController = class {
   }
   // Asked for while drawing; the host makes views only afterwards.
   settlePictures() {
-    const { cx } = this;
-    if (cx === null || this.isSettlingPictures) return;
+    const cx = this.wholeWindow?.cx;
+    if (!cx || this.isSettlingPictures) return;
     this.isSettlingPictures = true;
     cx.spawn(async (task) => {
       await task.sleep(0);
@@ -38417,7 +38502,19 @@ var AgentTurning = class {
   // Only the last picture actually shown is pinned, never a queue or a timer.
   still(id, drawn) {
     const frame3 = this.bodies.get(id);
-    return frame3 && (frame3.size >= 256 || drawn <= frame3.size * 4 / 3) ? frame3.path : void 0;
+    return frame3 && fits(frame3, drawn) ? frame3.path : void 0;
+  }
+  /**
+   * One picture for as long as the planet turns elsewhere, and the last one when it stops. It is a
+   * turning picture, too: the drawn planet has other continents.
+   */
+  quiet(id, drawn, working) {
+    const frame3 = this.bodies.get(id);
+    if (!frame3) return void 0;
+    const isTurning = working && this.enabled;
+    if (!(isTurning && frame3.quiet && fits(frame3.quiet, drawn)))
+      frame3.quiet = { path: frame3.path, size: frame3.size };
+    return fits(frame3.quiet, drawn) ? frame3.quiet.path : void 0;
   }
   prune(keep) {
     for (const id of this.bodies.keys()) if (!keep(id)) this.bodies.delete(id);
@@ -38477,7 +38574,8 @@ var AgentTurning = class {
         size: size2,
         path: stream.displayed,
         phase: stream.phase,
-        paths: stream.paths
+        paths: stream.paths,
+        quiet: held?.key === def.key ? held.quiet : void 0
       });
       if (this.bodies.size > MAX_FRAMES) {
         const first = this.bodies.keys().next();
@@ -38601,7 +38699,9 @@ var AgentTurning = class {
         }
       });
     }
-    const retained = new Set(Array.from(this.bodies.values(), (frame3) => frame3.path));
+    const retained = new Set(
+      [...this.bodies.values()].flatMap((frame3) => [frame3.path, frame3.quiet?.path])
+    );
     for (const path of this.retired)
       if (!retained.has(path)) {
         this.pipeline.store.unlinkTurningFrame(path);
@@ -38683,6 +38783,9 @@ var AgentTurning = class {
     this.streams.clear();
   }
 };
+function fits(picture, drawn) {
+  return picture.size >= 256 || drawn <= picture.size * 4 / 3;
+}
 function place(s, diameter, inSight) {
   s.diameter = Math.max(s.diameter, diameter);
   s.places.push(inSight);
@@ -38739,6 +38842,16 @@ var AgentWorlds = class {
     if (inSight === void 0) return this;
     return {
       lookup: (body, visible2, drawn, selected, diameter) => this.lookup(body, visible2, drawn, selected, diameter, inSight)
+    };
+  }
+  /** The same pictures for a list beside the turning planets: each stays while its planet turns. */
+  quiet() {
+    return {
+      lookup: (body, _visible, drawn = 96) => {
+        const picture = this.lookup(body, false, drawn);
+        const path = this.turning.quiet(body.id, drawn, body.status === "working");
+        return { ...picture, path: path ?? picture.path };
+      }
     };
   }
   lookup(body, visible2 = false, drawn = 96, selected = false, diameter = drawn, inSight) {
@@ -39022,7 +39135,9 @@ function buildFrameContext(params) {
     INSPECTOR_W,
     cam.tab === "universe" || cam.tab === "tree" && nav.selection.kind !== "none"
   );
-  const modePresentation = shellModePresentation(snapshot.mode, onMap ? "map" : cam.scale);
+  const place3 = onMap ? "map" : cam.scale;
+  const modePresentation = shellModePresentation(snapshot.mode, place3);
+  const gaps = scanGaps(snapshot, index, place3, cam.systemId);
   const physicalWidth = Math.max(0, viewportWidth - budget.railWidth - budget.inspectorWidth);
   if (cam.tab === "agents") budget.canvasWidth = physicalWidth;
   return {
@@ -39034,7 +39149,8 @@ function buildFrameContext(params) {
     factoryState,
     expandedSet: new Set(nav.expandedLists),
     modePresentation,
-    scan: drawnScan(modePresentation, nav.scan),
+    scan: drawnScan(modePresentation, nav.scan, gaps),
+    scanGaps: gaps,
     eventsPresentation: eventsModePresentation(snapshot.mode, {
       hasUnknownStatus: index.hasUnknownStatus
     }),
@@ -39241,7 +39357,10 @@ function attachInteraction(el, o, stopMouseDown, disabledOpacity, pointer, hover
     const onClick = o.onClick;
     if (pointer) el.cursor_pointer();
     el.hover(hover);
-    onPressClick(el, o.id, (_e, cx) => onClick(cx), { stopMouseDown });
+    onPressClick(el, o.id, (_e, cx) => onClick(cx), {
+      stopMouseDown,
+      onMouseDown: o.onMouseDown
+    });
   } else if (o.disabled === true && disabledOpacity !== null) {
     el.opacity(disabledOpacity);
   }
@@ -40302,12 +40421,12 @@ var menuPrimitive = definePrimitive({
       }
     );
     const activate = (itemId, source = "programmatic") => {
-      const found = findItem(itemId);
-      if (found === void 0 || context.store.get().disabled || found.props.disabled === true) {
+      const found2 = findItem(itemId);
+      if (found2 === void 0 || context.store.get().disabled || found2.props.disabled === true) {
         return false;
       }
       typeahead.reset();
-      const { props: props2 } = found;
+      const { props: props2 } = found2;
       const details = {
         reason: source === "programmatic" ? "imperative" : "item-press",
         source
@@ -40376,8 +40495,8 @@ var menuPrimitive = definePrimitive({
       roving,
       typeahead,
       isChecked: (id) => {
-        const found = findItem(id);
-        return found !== void 0 && isItemChecked(context.store.get(), id, found.props);
+        const found2 = findItem(id);
+        return found2 !== void 0 && isItemChecked(context.store.get(), id, found2.props);
       },
       getRadioValue: (groupKey) => change.latest("radioValues")[groupKey],
       slotOf: (id) => findItem(id)?.slot,
@@ -42122,6 +42241,7 @@ function renderAgentsRosterList(props2) {
   } = props2;
   const peak = index.usage === "off" ? void 0 : usageSummary(sorted);
   const rowHeight = agentRowHeight(layout, props2.stacked === true, index.usage !== "off");
+  const pictures = props2.worlds?.quiet?.() ?? props2.worlds;
   return virtualList2({
     id: "agents-list",
     viewportId: "agents-list-viewport",
@@ -42145,7 +42265,7 @@ function renderAgentsRosterList(props2) {
         t,
         body,
         reducedMotion: props2.reducedMotion,
-        world: props2.worlds?.lookup(body, false, 32),
+        world: pictures?.lookup(body, false, 32),
         moons: index.moonsByParent.get(body.id) ?? [],
         placedSystem: index.systemById.get(body.systemId) ?? null,
         hostUnavailable: isHostUnavailable(body, index),
@@ -47460,13 +47580,13 @@ function activityChart(t, row, layout, maximum2, now, open, look) {
   );
 }
 function tokensFor(color2) {
-  let found = chartTokens.get(color2);
-  if (found === void 0) {
+  let found2 = chartTokens.get(color2);
+  if (found2 === void 0) {
     const series1 = color2 ?? tokens.colors.series1;
-    found = { ...tokens, colors: { ...tokens.colors, series1, series2: CLOSED_ISSUES_BAR_COLOR } };
-    chartTokens.set(color2, found);
+    found2 = { ...tokens, colors: { ...tokens.colors, series1, series2: CLOSED_ISSUES_BAR_COLOR } };
+    chartTokens.set(color2, found2);
   }
-  return found;
+  return found2;
 }
 function factoryCard(t, row, w, sky, now, focus2, open, retry, look) {
   const { factory: f, counts, line, phases } = row;
@@ -48412,34 +48532,6 @@ function renderAttentionPagination(props2, totalCount, hiddenCount, showAllAtten
 // src/mods/simian-space/views/inspector/subjects/body.ts
 import { h_flex as h_flex42, v_flex as v_flex35 } from "gpui-base";
 import { div as div60 } from "gpui-kit";
-
-// src/mods/simian-space/model/select/scan.ts
-function contextBand(used, capacity) {
-  if (used === null || capacity === null || !Number.isFinite(used) || !Number.isFinite(capacity) || capacity <= 0 || used < 0) {
-    return "unknown";
-  }
-  const ratio = used / capacity;
-  if (ratio >= 0.85) return "full";
-  if (ratio >= 0.65) return "warm";
-  return "ok";
-}
-function scanEmphasis(scan, body, hasBlockedMoon) {
-  switch (scan) {
-    case "attention":
-      return body.status === "blocked" || body.status === "error" || hasBlockedMoon ? "normal" : "quiet";
-    case "context": {
-      if (body.contextUsed === null || body.contextCapacity === null || !Number.isFinite(body.contextUsed) || !Number.isFinite(body.contextCapacity) || body.contextCapacity <= 0 || body.contextUsed < 0) {
-        return "unknown";
-      }
-      return body.contextUsed / body.contextCapacity >= 0.7 ? "normal" : "low";
-    }
-    case "activity":
-    case "communication":
-    case "consumption":
-    case "ownership":
-      return "normal";
-  }
-}
 
 // src/mods/simian-space/marks/context-meter.ts
 function contextMeter(t, used, capacity, compact = false, usage = "on") {
@@ -54713,7 +54805,7 @@ function besideCandidates(request, area) {
   const candidates = [];
   const width = nameWidth3 + valueWidth2;
   const after = endX + markRoom2;
-  const fits = (side, left, centre) => {
+  const fits2 = (side, left, centre) => {
     const half = area.rowHeight / 2;
     if (left < 0 || left + width > area.right) return;
     if (centre !== endY && (centre - half < area.top || centre + half > area.bottom)) return;
@@ -54721,7 +54813,7 @@ function besideCandidates(request, area) {
   };
   const shift = area.rowHeight * BESIDE_SHIFT;
   const apart = area.rowHeight / 2 + markRoom2;
-  fits("after", after, endY);
+  fits2("after", after, endY);
   if (area.overflow === "inside" && valueWidth2 > 0 && after + valueWidth2 <= area.right) {
     const nameRight = endX - markRoom2;
     const left = nameRight - nameWidth3;
@@ -54736,14 +54828,14 @@ function besideCandidates(request, area) {
       });
     }
   }
-  fits("after", after, endY - shift);
-  fits("after", after, endY + shift);
-  fits("after", endX - width / 2, endY - apart);
-  fits("after", endX - width / 2, endY + apart);
+  fits2("after", after, endY - shift);
+  fits2("after", after, endY + shift);
+  fits2("after", endX - width / 2, endY - apart);
+  fits2("after", endX - width / 2, endY + apart);
   const before = endX - markRoom2 - width;
-  fits("before", before, endY - shift);
-  fits("before", before, endY + shift);
-  fits("before", before, endY);
+  fits2("before", before, endY - shift);
+  fits2("before", before, endY + shift);
+  fits2("before", before, endY);
   return candidates;
 }
 function boxOf({ left, width, centre }, rowHeight) {
@@ -55191,16 +55283,16 @@ function renderTrendReading(context, options, plot, shapes, x, onRowPress) {
   const room = plot.height - frame3;
   const eventText = events.join(" · ");
   const roomy = ranked2.length * ROW <= room - footerHeight(eventText);
-  const fits = roomy || ranked2.length * DENSE_ROW <= room - footerHeight(eventText);
+  const fits2 = roomy || ranked2.length * DENSE_ROW <= room - footerHeight(eventText);
   const footerFor = (hidden) => [hidden > 0 ? `${hidden} more` : "", eventText].filter((text3) => text3 !== "").join(" · ");
   const strong = ranked2.findIndex(({ line }) => line.emphasis === "strong");
-  const ranks = fits ? ranked2.map((_line, rank2) => rank2) : chooseReadingRows(
+  const ranks = fits2 ? ranked2.map((_line, rank2) => rank2) : chooseReadingRows(
     ranked2.length,
     (room - footerHeight(footerFor(ranked2.length))) / DENSE_ROW,
     strong === -1 ? null : strong
   );
   const footer = footerFor(ranked2.length - ranks.length);
-  const withRanks = options.readingRanks === true || !fits;
+  const withRanks = options.readingRanks === true || !fits2;
   const placement = placeReadingPanel({
     guideX,
     width,
@@ -56451,8 +56543,8 @@ function expandObservedTurns(laneKey, events) {
 function attachBody(drafts, body) {
   const agent = parseHistoryAgentAddress(body.address, body.createdMs ?? null);
   if (agent === null) return;
-  const found = agent.startMs === null ? latestAtSlot(drafts, agent) : drafts.byKey.get(laneKeyFor(agent));
-  const target = found ?? terminalDraft(drafts, agent);
+  const found2 = agent.startMs === null ? latestAtSlot(drafts, agent) : drafts.byKey.get(laneKeyFor(agent));
+  const target = found2 ?? terminalDraft(drafts, agent);
   if (target.body === null) target.body = body;
 }
 function latestAtSlot(drafts, agent) {
@@ -57078,8 +57170,8 @@ function tokenSeries(trail2, kind, fromMs, toMs) {
 }
 
 // src/mods/simian-space/model/record/work-record.ts
-function workRecord(found, items, fromMs, toMs) {
-  if (found === null) return null;
+function workRecord(found2, items, fromMs, toMs) {
+  if (found2 === null) return null;
   const several = new Set(items.map((item) => item.repository.toLowerCase())).size > 1;
   const nameOf = ({ repository, number }) => `${several ? shortName(repository) : ""}#${number}`;
   const lastMs = toMs - 1;
@@ -57111,8 +57203,8 @@ function workRecord(found, items, fromMs, toMs) {
       ([id, { name, atMs }]) => atMs === null || atMs < fromMs ? [] : [{ id, name, atMs: Math.min(lastMs, atMs) }]
     ).sort((a, b) => a.atMs - b.atMs),
     counts,
-    elsewhere: found.elsewhere,
-    atLeast: found.atLeast,
+    elsewhere: found2.elsewhere,
+    atLeast: found2.atLeast,
     issueCount: issues.size
   };
 }
@@ -57208,7 +57300,7 @@ function ofHelpers({ helpers, atLeast }) {
 function formatCount({ value, atLeast }) {
   return `${atLeast ? "≥" : ""}${formatTokens(value)}`;
 }
-function describeWorkHour(stretch, work, atMs, fits = () => true) {
+function describeWorkHour(stretch, work, atMs, fits2 = () => true) {
   const { pulls, issues } = workAt(work, atMs);
   const named = new Set(pulls.flatMap((pull) => pull.closed));
   const shorten = nameShortener();
@@ -57222,7 +57314,7 @@ function describeWorkHour(stretch, work, atMs, fits = () => true) {
   };
   if (items.length === 0) return `${formatHour(stretch, atMs)}: no pull request`;
   let shown = Math.min(items.length, NAMED_ITEMS);
-  while (shown > 1 && !fits(textOf(shown))) shown -= 1;
+  while (shown > 1 && !fits2(textOf(shown))) shown -= 1;
   return textOf(shown);
 }
 function describeMerged({ counts, elsewhere, atLeast }) {
@@ -58240,9 +58332,9 @@ function isOnPage(focusedId) {
   return PLACES.some(([id]) => focusedId.startsWith(id));
 }
 function focusBand(layout, view, focusedId) {
-  const found = PLACES.find(([id]) => focusedId.startsWith(id));
-  if (found === void 0) return null;
-  const [, place3, at] = found;
+  const found2 = PLACES.find(([id]) => focusedId.startsWith(id));
+  if (found2 === void 0) return null;
+  const [, place3, at] = found2;
   const { top, height } = bandOf(layout, place3);
   const shown = Math.min(height, view);
   return { top: at === "start" ? top : top + height - shown, height: shown };
@@ -58540,8 +58632,8 @@ function anchorOf(row, offset) {
 }
 function offsetOfAnchor(row, anchor, resized = false) {
   if (anchor === null || row.cards.length === 0) return 0;
-  const found = row.cards.findIndex((card3) => card3.id === anchor.id);
-  const at = found >= 0 ? found : Math.min(anchor.at, row.cards.length - 1);
+  const found2 = row.cards.findIndex((card3) => card3.id === anchor.id);
+  const at = found2 >= 0 ? found2 : Math.min(anchor.at, row.cards.length - 1);
   const into = resized && anchor.into < 0 ? 0 - restBeside(row, at) : anchor.into;
   return clampToRow(row, startOf(row, at) + into);
 }
@@ -62420,20 +62512,20 @@ function classifyLabels(labels2) {
   if (!labels2 || labels2.length === 0) {
     return { kind: null, conflict: false };
   }
-  const found = /* @__PURE__ */ new Set();
+  const found2 = /* @__PURE__ */ new Set();
   for (const label3 of labels2) {
     const kind = classifySingleLabel(label3);
     if (kind !== null) {
-      found.add(kind);
+      found2.add(kind);
     }
   }
-  if (found.size === 0) {
+  if (found2.size === 0) {
     return { kind: null, conflict: false };
   }
-  if (found.size > 1) {
+  if (found2.size > 1) {
     return { kind: null, conflict: true };
   }
-  const [only] = found;
+  const [only] = found2;
   return { kind: only ?? null, conflict: false };
 }
 function classifyTitle(title2) {
@@ -64092,9 +64184,9 @@ function createLifeScoreReader() {
     const mine = ranks.find((rank2) => rank2.factoryId === racer.factoryId)?.place ?? null;
     const of = ranks.filter((rank2) => rank2.place !== null).length;
     const day = Math.floor((atMs - racer.birthMs) / DAY_MS5);
-    const found = mine === null || of < 2 ? null : { place: mine, of, day, atMs };
-    ranked2 = { key, rank: found };
-    return found;
+    const found2 = mine === null || of < 2 ? null : { place: mine, of, day, atMs };
+    ranked2 = { key, rank: found2 };
+    return found2;
   };
   return (subjects, openedId, metric2, axis, gate = OPEN) => {
     may = gate;
@@ -69052,8 +69144,8 @@ async function writeCompactJsonFile(path, payload, deps) {
 var FILE = "repositories.json";
 function getSkillDirForMachine(register, machine) {
   if (!register) return null;
-  const found = register.skillDirs.find((entry) => entry.machine === machine);
-  return found?.path ?? null;
+  const found2 = register.skillDirs.find((entry) => entry.machine === machine);
+  return found2?.path ?? null;
 }
 function repositoryNamedBy(raw) {
   if (!(isRecord(raw) && typeof raw.repository === "string")) return null;
@@ -69362,6 +69454,7 @@ function renderRepositoryCard(params) {
 function statusOf({ state, entry, now }) {
   const prov = state.provisioning;
   if (prov.isCheckingGitHub(entry.id)) return "Checking GitHub…";
+  if (prov.preparing.has(entry.id)) return "Checking before setup…";
   if (prov.isRunningLocally(entry.id)) {
     const step = prov.stepByRepo.get(entry.id);
     if (step === "lanes") return "Writing the lanes…";
@@ -69443,11 +69536,15 @@ function appendPathFields(card3, params, stop) {
       })
     );
 }
-function renderPathField({ t, state, entry, machineLabel, now }, field) {
+function isLocked({ state, entry, now }) {
+  return state.provisioning.preparing.has(entry.id) || isProvisionLockActive(entry, now);
+}
+function renderPathField(params, field) {
+  const { t, state, entry, machineLabel } = params;
   const { row, action } = registrationParts(t, state.busy);
   const { kind, inputId, actionId, name, example, value, actionLabel, save } = field;
   const input = renderInput(
-    { ...kitContext(), host: state.provisioning.dialogHost },
+    { ...kitContext(), host: state.provisioning.pathHost },
     {
       id: `${inputId}-${entry.id}`,
       ariaLabel: `${name} path on ${machineLabel}`,
@@ -69457,7 +69554,7 @@ function renderPathField({ t, state, entry, machineLabel, now }, field) {
       onValueChange: (path) => state.setRemotePathDraft(entry.id, kind, path)
     }
   );
-  return row().child(div144().flex_1().min_w(160).child(input)).child(action(`${actionId}-${entry.id}`, actionLabel, save, isProvisionLockActive(entry, now)));
+  return row().child(div144().flex_1().min_w(160).child(input)).child(action(`${actionId}-${entry.id}`, actionLabel, save, isLocked(params)));
 }
 function appendStop(card3, { t, state, entry }, { kind, sentence: sentence2, nextStep, command: command2 }) {
   const { action, notice } = registrationParts(t, state.busy);
@@ -69484,9 +69581,9 @@ function appendStop(card3, { t, state, entry }, { kind, sentence: sentence2, nex
   );
 }
 function renderActions2(params, stop) {
-  const { t, state, snapshot, entry, machineLabel, now } = params;
+  const { t, state, snapshot, entry, machineLabel } = params;
   const { row, action } = registrationParts(t, state.busy);
-  const locked = isProvisionLockActive(entry, now);
+  const locked = isLocked(params);
   const spaceFolders = collectSpaceFolders(snapshot, entry.machine);
   const actions2 = row();
   const addAction = (id, title2, run2, disabled = locked) => actions2.child(action(`${id}-${entry.id}`, title2, run2, disabled));
@@ -72299,8 +72396,8 @@ function thinContext(all, resets) {
   return pick(context, (at) => keep[at] === 1);
 }
 function coarseStretch(spanMs) {
-  const fits = (ms) => spanMs <= ms * AGENT_TRAIL_MAX_COARSE;
-  return AGENT_TRAIL_COARSE_STRETCHES_MS.find(fits) ?? spanMs;
+  const fits2 = (ms) => spanMs <= ms * AGENT_TRAIL_MAX_COARSE;
+  return AGENT_TRAIL_COARSE_STRETCHES_MS.find(fits2) ?? spanMs;
 }
 function pick({ atMs, used }, wanted) {
   const isWanted = (_value, at) => wanted(at);
@@ -72536,8 +72633,8 @@ var AgentTrailPoller = class {
     if (memory?.state.kind !== "ready" || memory.repositories === this.deps.repositories()) {
       return false;
     }
-    const found = memory.state.trail.pullRequests;
-    return found !== null && found.links.length + found.elsewhere > 0;
+    const found2 = memory.state.trail.pullRequests;
+    return found2 !== null && found2.links.length + found2.elsewhere > 0;
   }
   stale(generation) {
     return this.closed || this.generation !== generation || this.deps.enabled() !== true;
@@ -76326,16 +76423,41 @@ var PROVISION_DIALOG_SKIN = {
     }
   }
 };
-function renderProvisionConfirmDialog(t, state) {
+var CONFIRM_PARTS = {
+  cancel: "registration-provision-dialog-cancel:root",
+  confirm: "registration-provision-dialog-confirm:root"
+};
+function shownConfirmRing({ confirm, dialogHost }) {
+  const shown = dialogHost.focusedPartAddress();
+  if (confirm === null) return null;
+  if (shown === CONFIRM_PARTS.confirm) return "confirm";
+  return shown === CONFIRM_PARTS.cancel ? "cancel" : null;
+}
+function renderProvisionConfirmDialog(t, state, { hasKeys, takeKeys }) {
   const confirm = state.provisioning?.confirm;
   if (!confirm) return null;
+  state.provisioning.noteConfirmDrawing(currentDrawing());
+  const { dialogHost } = state.provisioning;
+  if (hasKeys) dialogHost.requestFocus(CONFIRM_PARTS[confirm.ring]);
+  else if (shownConfirmRing(state.provisioning) !== null) dialogHost.clearFocus();
+  const answer = (details, run2) => {
+    takeKeys();
+    if (state.provisioning.takesPress()) run2();
+    else details.cancel();
+  };
+  const onPress = (_event, cx) => {
+    cx.stop_propagation();
+    state.provisioning.notePress();
+    takeKeys();
+    cx.notify();
+  };
   const { label: label3 } = registrationParts(t, state.busy);
   const exists2 = confirm.dryRun.exists !== null;
   const dialogEl = renderAlertDialog(
     {
       tokens: simianSpaceTokens(),
       skin: PROVISION_DIALOG_SKIN,
-      host: state.provisioning.dialogHost,
+      host: dialogHost,
       density: "regular",
       reducedMotion: true
     },
@@ -76358,15 +76480,11 @@ function renderProvisionConfirmDialog(t, state) {
       onOpenChange: (open) => {
         if (!open) state.cancelRepositorySetup();
       },
-      onCancel: () => {
-        state.cancelRepositorySetup();
-      },
-      onConfirm: () => {
-        state.queueConfirmedSetup();
-      }
+      onCancel: (details) => answer(details, () => state.cancelRepositorySetup()),
+      onConfirm: (details) => answer(details, () => state.queueConfirmedSetup())
     }
   );
-  return div146().id("registration-provision-overlay").absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("left", stopEvent).on_mouse_down("right", stopEvent).on_mouse_down("middle", stopEvent).on_mouse_up("left", stopEvent).on_mouse_up("right", stopEvent).on_mouse_up("middle", stopEvent).on_scroll_wheel(stopEvent).child(dialogEl);
+  return div146().id("registration-provision-overlay").absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("left", onPress).on_mouse_down("right", onPress).on_mouse_down("middle", onPress).on_mouse_up("left", stopEvent).on_mouse_up("right", stopEvent).on_mouse_up("middle", stopEvent).on_scroll_wheel(stopEvent).child(dialogEl);
 }
 
 // src/mods/simian-space/runtime/canvas-zones.ts
@@ -76381,6 +76499,7 @@ function buildShellProps(frame3, options) {
     systemFromTree: systemFromTree(frame3.nav),
     scale: cam.scale,
     scan: frame3.scan,
+    scanGaps: frame3.scanGaps,
     machineId: cam.machineId,
     systemId: cam.systemId,
     planetId: cam.planetId,
@@ -76850,7 +76969,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "b37e4f358ca3dcda" : "source";
+var BUILD_MARK = true ? "d7488a3ca5d4c914" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -76866,7 +76985,7 @@ var ComponentsLoader = class {
   shown = false;
   drawn = false;
   closed = false;
-  cx = null;
+  wholeWindow = null;
   needs;
   read;
   constructor(needs, read) {
@@ -76874,26 +76993,27 @@ var ComponentsLoader = class {
     this.host = createKitHost(needs.drawing, needs.onKeysGone);
     this.read = read;
   }
-  init(cx) {
-    this.cx = cx;
+  init(wholeWindow) {
+    this.wholeWindow = wholeWindow;
   }
   /** The Components screen opens: brings its file in, once until the mod loads again. */
   enter = () => {
     this.shown = true;
-    if (this.cx === null || this.screen !== null || this.task !== null) return;
+    const cx = this.wholeWindow?.cx;
+    if (!cx || this.screen !== null || this.task !== null) return;
     this.problem = null;
     this.canRetry = false;
     this.drawn = false;
-    this.task = this.cx.spawn(async (cx) => {
-      await this.afterDrawing(cx);
+    this.task = cx.spawn(async (task) => {
+      await this.afterDrawing(task);
       try {
         if (this.shown && !this.closed) await this.open();
       } finally {
         this.task = null;
-        if (!this.closed) cx.notify();
+        if (!this.closed) task.notify();
       }
     });
-    this.cx.notify();
+    cx.notify();
   };
   leave() {
     this.shown = false;
@@ -76975,7 +77095,7 @@ var ComponentsLoader = class {
   }
   close() {
     this.closed = true;
-    this.cx = null;
+    this.wholeWindow = null;
     this.task?.cancel();
     this.task = null;
     this.screen?.close();
@@ -77148,7 +77268,7 @@ var DrawingMeter = class {
 
 // src/mods/simian-space/runtime/explorer.ts
 import { v_flex as v_flex98 } from "gpui-base";
-import { div as div159 } from "gpui-kit";
+import { div as div160 } from "gpui-kit";
 
 // src/mods/simian-space/views/atlas/index.ts
 import { div as div153, svg as svg42 } from "gpui-kit";
@@ -77199,8 +77319,9 @@ var DoorAtPlace = class {
       icon: way.icon,
       tooltip: way.tooltip,
       onClick: (cx) => {
-        if (!p.camera.dragged) p.enterPlace(way, cx);
-      }
+        if (p.camera.click()) p.enterPlace(way, cx);
+      },
+      onMouseDown: p.camera.hold?.()
     }).absolute().left(box.x - DOOR_SIDE / 2).top(box.y).w(DOOR_SIDE).h(DOOR_SIDE).px(SPACE.s0).border_color(p.t.cyan).text_color(p.t.cyan).accessibility_label(way.tooltip);
   }
 };
@@ -77227,7 +77348,7 @@ function crossed(box, orbits) {
   return count;
 }
 function farthest(spots, moving) {
-  let found;
+  let found2;
   let most = -1;
   for (const spot of spots) {
     const { x, y } = spot.box;
@@ -77237,10 +77358,10 @@ function farthest(spots, moving) {
     );
     if (room > most) {
       most = room;
-      found = spot;
+      found2 = spot;
     }
   }
-  return found;
+  return found2;
 }
 function spotsAround({ x, y, reach: near }) {
   const spots = [];
@@ -78201,8 +78322,9 @@ function traffic(p, marks, glideMs, sinceMs) {
           }),
           `traffic-${msg.id}`,
           (_ev, cx) => {
-            if (!p.camera.dragged) p.select({ kind: "exchange", exchangeId: msg.id }, cx);
-          }
+            if (p.camera.click()) p.select({ kind: "exchange", exchangeId: msg.id }, cx);
+          },
+          { onMouseDown: p.camera.hold?.() }
         ).tooltip(
           [
             `${a.site.name} and ${b.site.name} · ${items.length} ${items.length === 1 ? "message" : "messages"}`,
@@ -78244,6 +78366,8 @@ var AtlasView = class {
   inspecting = false;
   door = new DoorAtPlace();
   suns = { marks: /* @__PURE__ */ new Map(), pressed: null };
+  /** The name under the button that is down. Planets go on and would push it out of its slot. */
+  heldName = null;
   prepare(snapshot, returning = false) {
     const updated = this.positions.prepare(snapshot);
     const compact = returning ? this.positions.compactAlternative(snapshot) : null;
@@ -78289,6 +78413,7 @@ var AtlasView = class {
     const reveal = p.reveal && sites.get(keyFor(p.reveal));
     if (reveal) focus(p, homeOf(reveal, sites));
     const selectedKey = keyFor(p.selection);
+    const markedKey = selectedKey || (p.marked ? keyFor(p.marked) : "");
     const profile = fitProfile(p);
     const padding = Math.min(profile.padding, this.positions.maxPadding);
     if (this.padding !== padding || this.fitBase !== profile.base) {
@@ -78387,7 +78512,7 @@ var AtlasView = class {
       const { site, radius: radius2, color: color2, sun } = mark;
       if (!visible(p, mark, radius2)) continue;
       const { source } = site;
-      const selected = site.key === selectedKey;
+      const selected = site.key === markedKey;
       const size2 = radius2 * 2;
       const hit = sun ? sun.ring : Math.max(16, size2);
       mark.tooltip = this.hints.get(site.key) ?? ("role" in source ? [site.name, ...detail(p, source).map(({ text: text3, tip }) => tip ?? text3)].join("\n") : site.name);
@@ -78425,9 +78550,13 @@ var AtlasView = class {
       else canvas.child(glide(box));
       candidates.push(mark);
     }
-    const priority2 = (m) => m.site.target.kind === "machine" ? -1 : attention.has(m.site.key) ? m.site.target.kind === "body" ? 0 : 1 : m.site.key === selectedKey ? 2 : failures.has(m.site.key) ? 2.5 : m.endpoint ? 3 : m.site.target.kind === "system" ? 4 : 5;
+    const priority2 = (m) => m.site.target.kind === "machine" ? -1 : attention.has(m.site.key) ? m.site.target.kind === "body" ? 0 : 1 : m.site.key === markedKey ? 2 : failures.has(m.site.key) ? 2.5 : m.endpoint ? 3 : m.site.target.kind === "system" ? 4 : 5;
+    if (!camera.isHolding) this.heldName = null;
+    const held = this.heldName;
     const order = /* @__PURE__ */ new Map();
     for (const mark of candidates) order.set(mark, priority2(mark));
+    const first = candidates.find((mark) => mark.site.key === held?.key);
+    if (first) order.set(first, first.site.target.kind === "machine" ? -2 : -0.5);
     candidates.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
     let doorAt = null;
     const settleMoving = () => {
@@ -78451,7 +78580,7 @@ var AtlasView = class {
       }
       const urgent = attention.has(site.key);
       const machine = site.target.kind === "machine";
-      const selected = site.key === selectedKey;
+      const selected = site.key === markedKey;
       const failed = failures.has(site.key);
       if (!(urgent || selected || failed || mark.endpoint) && site.target.kind === "body" && radius2 < 5 && candidates.length > 40)
         continue;
@@ -78464,19 +78593,23 @@ var AtlasView = class {
       const near = mark.reach + (machine ? 3 : 6);
       const gap2 = selected && doorAt ? Math.max(near, DOOR_SIDE / 2 + 3) : near;
       const rows3 = urgent || failed || site.target.kind === "body" ? 5 : 0;
-      slots: for (let slot = 0; slot < 4 + 2 * rows3; slot++) {
+      const heldSlot = site.key === held?.key ? held.slot : null;
+      slots: for (let slot = heldSlot ?? 0; slot < 4 + 2 * rows3; slot++) {
         const side = slot === 2 || slot === 3;
         const cx = side ? x + (slot === 2 ? 1 : -1) * (gap2 + w / 2) : x;
         const offset = gap2 + (slot < 4 ? 0 : Math.floor((slot - 2) / 2) * (h + 4));
         const top = side ? y - h / 2 : slot % 2 === 0 ? y + offset : y - offset - h;
         if (top < 4 || top + h > p.canvasHeight - 4) continue;
         const center2 = Math.min(p.canvasWidth - NAME_EDGE - w / 2, Math.max(w / 2 + NAME_EDGE, cx));
-        for (const r of occupied) {
+        for (const r of slot === heldSlot ? [] : occupied) {
           if (top < r.y + r.h + 2 && top + h > r.y - 2 && Math.abs(r.x - center2) < (w + r.w) / 2 + 3)
             continue slots;
         }
         occupied.push({ x: center2, y: top, w, h });
-        labels2.push(glide(label2(p, mark, selected, w, top, center2 - w / 2, urgent, failed)));
+        const hold = () => {
+          this.heldName = { key: site.key, slot };
+        };
+        labels2.push(glide(label2(p, mark, selected, w, top, center2 - w / 2, urgent, failed, hold)));
         break;
       }
     }
@@ -78538,7 +78671,8 @@ function visible(p, { x, y }, r) {
 }
 function focus(p, anchor, cx) {
   const { canvasWidth: w, canvasHeight: h } = p;
-  const inset = w >= 720 ? 290 : 0;
+  const hasCard = keyFor(p.selection) !== "";
+  const inset = hasCard && w >= 720 ? 290 : 0;
   let span2 = anchor.extent * 2 + 72;
   if (anchor.target.kind === "machine") {
     for (const child of anchor.children)
@@ -78560,7 +78694,7 @@ function sunAreas(p, suns) {
   return areas;
 }
 function nearestTo(at, mark, { marks }) {
-  let found = mark;
+  let found2 = mark;
   let least = Math.hypot(at.x - mark.x, at.y - mark.y);
   for (const other of marks.values()) {
     if (other.site.target.kind !== "system") continue;
@@ -78569,11 +78703,11 @@ function nearestTo(at, mark, { marks }) {
     const reach = Math.max(SUN_AREA / 2, other.radius);
     const distance2 = Math.hypot(dx, dy);
     if (dx <= reach && dy <= reach && distance2 < least) {
-      found = other;
+      found2 = other;
       least = distance2;
     }
   }
-  return found.site;
+  return found2.site;
 }
 function buttonAt(p, mark, side, id, place3 = {}) {
   const { left = mark.x - side / 2, top = mark.y - side / 2, height, suns } = place3;
@@ -78583,11 +78717,12 @@ function buttonAt(p, mark, side, id, place3 = {}) {
   else el.w(side).h(height);
   if (p.hoveredMessage) return el;
   if (place3.hint !== false) el.tooltip(mark.tooltip ?? mark.site.name);
+  const hold = p.camera.hold?.();
   return onPressClick(
     el,
     elId,
     (e, cx) => {
-      if (p.camera.dragged) return;
+      if (!p.camera.click()) return;
       const site = suns?.pressed ?? mark.site;
       if (wayInto(site.target, p.index)) {
         p.pressPlace(site.target, e.click_count, cx);
@@ -78599,20 +78734,23 @@ function buttonAt(p, mark, side, id, place3 = {}) {
     {
       // The drawing is often replaced before the release, so the choice is made at the press.
       onMouseDown: ({ local_position: at }) => {
+        hold?.();
+        place3.onPress?.();
         if (suns)
           suns.pressed = at ? nearestTo({ x: left + at.x, y: top + at.y }, mark, suns) : null;
       }
     }
   );
 }
-function label2(p, mark, selected, w, top, left, urgent, failed) {
+function label2(p, mark, selected, w, top, left, urgent, failed, onPress) {
   const { site, color: color2 } = mark;
   const isMachine = site.target.kind === "machine";
   const t = p.t;
   const target = buttonAt(p, mark, w, "atlas-label-", {
     left,
     top,
-    height: isMachine ? 43 : 22
+    height: isMachine ? 43 : 22,
+    onPress
   }).flex().flex_col().justify_center().bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate).hover((s) => s.bg(t.hoverBg)).border_t(urgent || mark.endpoint ? RULE.medium : RULE.hairline).border_color(
     mark.endpoint ? t.cyan : urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : alpha(color2, "88")
   ).px(SPACE.s6).text_center().truncate().text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body).child(
@@ -79135,14 +79273,19 @@ function tile(p, lens, node, selected, actions2) {
   const root = div155().id(node.key).absolute().left(Math.round(lens.x + z * node.x)).top(Math.round(lens.y + z * (node.center - node.h / 2))).w(Math.round(node.w * z)).h(Math.round(node.h * z)).overflow_hidden().bg(selected ? t.scrimSelected : t.scrimCard).border(selected ? RULE.medium : RULE.hairline).border_color(selected ? t.cyan : node.children.length ? t.borderStrong : t.hairline).font_family(HEADING_FONT2).text_color(t.text).cursor_pointer().hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted)).accessibility_label(`${action} ${name}`);
   if (actions2.moving)
     root.transition("left", { duration: 220, easing: "ease-out" }).transition("top", { duration: 220, easing: "ease-out" });
-  onPressClick(root, node.key, (e, cx) => {
-    if (camera.dragged) return;
-    if (node.kind === "body") actions2.agent(e.click_count, cx);
-    else if (e.click_count <= 1) {
-      if (node.kind === "system") actions2.view(cx);
-      else actions2.fold(cx);
-    }
-  });
+  onPressClick(
+    root,
+    node.key,
+    (e, cx) => {
+      if (!camera.click()) return;
+      if (node.kind === "body") actions2.agent(e.click_count, cx);
+      else if (e.click_count <= 1) {
+        if (node.kind === "system") actions2.view(cx);
+        else actions2.fold(cx);
+      }
+    },
+    { onMouseDown: camera.hold?.() }
+  );
   if (node.kind !== "machine") root.on_hover(actions2.hover);
   if (z < 0.47 || actions2.radial && z < 0.7) {
     const alert3 = node.kind === "body" ? node.value.status === "blocked" || p.index.helperSummaryByBody.get(node.value.id)?.blocked.length : node.value.attentionCount;
@@ -79387,7 +79530,7 @@ function planet(root, p, node, z, name, actions2) {
         tooltip: hint,
         disabled: !available,
         onClick: (cx) => {
-          if (!p.camera.dragged) p.openTerminal(body, cx);
+          if (p.camera.click()) p.openTerminal(body, cx);
         }
       }).px(SPACE.s2).h(24).flex_none().accessibility_label("Open terminal")
     );
@@ -79420,7 +79563,7 @@ function planet(root, p, node, z, name, actions2) {
         ),
         id,
         (_, cx) => {
-          if (!p.camera.dragged) p.select({ kind: "body", bodyId: waiting.id }, cx);
+          if (p.camera.click()) p.select({ kind: "body", bodyId: waiting.id }, cx);
         }
       )
     );
@@ -79462,10 +79605,10 @@ function planet(root, p, node, z, name, actions2) {
         body.id,
         p.planet,
         (id, cx) => {
-          if (!p.camera.dragged) p.select({ kind: "body", bodyId: id }, cx);
+          if (p.camera.click()) p.select({ kind: "body", bodyId: id }, cx);
         },
         (id, cx) => {
-          if (!p.camera.dragged) actions2.zoom(id, cx);
+          if (p.camera.click()) actions2.zoom(id, cx);
         }
       )
     );
@@ -79565,7 +79708,7 @@ var TreeView = class {
             },
             fold: (cx) => fold(node, cx),
             view: (cx) => {
-              if (camera.dragged) return;
+              if (!camera.click()) return;
               if (node.kind === "system") handlers.onZoomSystem(node.value.id, cx);
               if (node.kind === "body")
                 handlers.onZoomSystem(node.value.systemId, cx, node.value.id);
@@ -79626,7 +79769,9 @@ function jumps(canvas, p, forest) {
             canvasHeight / 2 - jumpCenter(next, height) * camera.zoom,
             camera.zoom,
             p.reducedMotion ? void 0 : cx
-          )
+          ),
+          // On its way the map would change where this leads, or take it away.
+          onMouseDown: camera.hold?.()
         })
       )
     );
@@ -79835,50 +79980,29 @@ function spatialStage(p, controls, mode, change, scene, layout) {
       cx.notify();
     }).on_mouse_down("left", (e) => controls.down(e.position.x, e.position.y)).on_window_mouse_move((e, cx) => {
       if (controls.move(e.position.x, e.position.y)) cx.notify();
-    }).on_window_mouse_up("left", () => controls.up());
+    }).on_window_mouse_up("left", (e, cx) => {
+      if (controls.up(cx) && e.click_count === 1) p.clickSky?.(cx);
+    });
   }
   return v_flex96().size_full().child(toolbar2).child(stage);
 }
 
+// src/mods/simian-space/runtime/minimap.ts
+import { div as div159 } from "gpui-kit";
+
 // src/mods/simian-space/views/minimap/index.ts
 import { h_flex as h_flex111, v_flex as v_flex97 } from "gpui-base";
-import { div as div158, svg as svg44 } from "gpui-kit";
+import {
+  div as div158,
+  svg as svg44
+} from "gpui-kit";
 var HIDDEN = 0;
-function drawMinimap({
-  t,
-  width,
-  height,
-  bottom,
-  right,
-  mode,
-  box,
-  dots,
-  regions,
-  pin,
-  focus: focus2,
-  ink,
-  alpha: alpha2,
-  fit,
-  jump,
-  open,
-  toggle: toggle2
-}) {
-  const plot = div158().relative().w(width).h(height);
-  for (const { host, path } of regions)
-    plot.child(
-      globalThis.window.paint_path(path, alpha2(ink(host), "52")).absolute().inset_0()
-    );
-  plot.child(
-    div158().absolute().left(box.x).top(box.y).w(box.width).h(box.height).border(RULE.hairline).border_color(alpha2(t.cyan, "bf")).bg(alpha2(t.cyan, "0d")).rounded(RADIUS.dot)
-  );
-  const options = [];
-  let focused;
+function drawPlaces({ t, width, dots, pin, focused, ink, alpha: alpha2, jump }) {
+  const plot = div158().absolute().inset_0();
   const hits = [];
   for (const dot2 of dots) {
-    if (open) options.push(dot2);
     const { x, y, site, parent, host } = dot2;
     const kind = site.target.kind;
-    if (focus2 === `mini-${site.key}`) focused = dot2;
     const size2 = kind === "machine" ? 9 : kind === "system" ? 6 : 3;
     plot.child(
       div158().absolute().left(x - size2 / 2).top(y - size2 / 2).size(size2).rounded(kind === "machine" ? 2 : size2).bg(kind === "body" ? t.text : ink(host))
@@ -79905,7 +80029,38 @@ function drawMinimap({
     plot.child(
       div158().absolute().left(focused.x - 10).top(focused.y - 10).size(20).border(RULE.strong).border_color(t.cyan).rounded(RADIUS.swatch)
     );
-  plot.children(hits);
+  return plot.children(hits);
+}
+function drawMinimap({
+  t,
+  width,
+  height,
+  bottom,
+  right,
+  mode,
+  box,
+  dots,
+  places: places2,
+  regions,
+  pin,
+  focused,
+  focus: focus2,
+  ink,
+  alpha: alpha2,
+  fit,
+  jump,
+  open,
+  toggle: toggle2
+}) {
+  const plot = div158().relative().w(width).h(height);
+  for (const { host, path } of regions)
+    plot.child(
+      globalThis.window.paint_path(path, alpha2(ink(host), "52")).absolute().inset_0()
+    );
+  plot.child(
+    div158().absolute().left(box.x).top(box.y).w(box.width).h(box.height).border(RULE.hairline).border_color(alpha2(t.cyan, "bf")).bg(alpha2(t.cyan, "0d")).rounded(RADIUS.dot)
+  );
+  plot.child(places2);
   const bar = h_flex111().items_center().gap(SPACE.s4).w_full();
   for (const tab of ["universe", "tree"])
     bar.child(
@@ -79927,6 +80082,7 @@ function drawMinimap({
   bar.child(onPressClick(trigger, choose, (_, cx) => toggle2(cx), { stopMouseDown: true }));
   const panel3 = v_flex97().absolute().bottom(open ? 0 : bottom).right(open ? 0 : right).w(width + 14).p(SPACE.s6).gap(SPACE.s4).bg(open ? alpha2(t.panelDenseBg, "ff") : t.panelDenseBg).rounded(RADIUS.indicatorSm).border(RULE.hairline).border_color(t.borderStrong).child(plot).child(bar);
   if (open) {
+    const options = [...dots];
     if (pin) {
       const distance2 = (dot2) => Math.hypot(pin.x - dot2.x, pin.y - dot2.y);
       options.sort((a, b) => distance2(a) - distance2(b));
@@ -79959,6 +80115,136 @@ function drawMinimap({
   return panel3;
 }
 
+// src/mods/simian-space/runtime/still-parts.ts
+var StillParts = class {
+  parts = /* @__PURE__ */ new Map();
+  spent = [];
+  frame = 0;
+  begin() {
+    this.frame += 1;
+  }
+  /** `key` names everything `draw` reads. A changed part is drawn at once, in place. */
+  part(id, key, draw) {
+    const held = this.parts.get(id);
+    if (held && sameKey(held.key, key)) {
+      held.settled = true;
+      held.frame = this.frame;
+      return held.view?.entity ?? draw();
+    }
+    if (held?.view) this.spent.push(held.view);
+    this.parts.set(id, { key, draw, settled: false, frame: this.frame, view: null });
+    return draw();
+  }
+  /** The host makes no view during a render; the watch does it between two. */
+  flush(cx) {
+    for (const view of this.spent.splice(0)) view.release();
+    if (!makesViews(cx)) return;
+    for (const [id, part2] of this.parts) {
+      if (part2.frame < this.frame) {
+        part2.view?.release();
+        this.parts.delete(id);
+      } else if (part2.view) {
+        part2.view.look(cx);
+      } else if (part2.settled) {
+        part2.view = new OwnView(cx, part2.draw);
+      }
+    }
+  }
+  release() {
+    for (const view of this.spent.splice(0)) view.release();
+    for (const part2 of this.parts.values()) part2.view?.release();
+    this.parts.clear();
+  }
+};
+function sameKey(a, b) {
+  return a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
+}
+
+// src/mods/simian-space/runtime/kept-view.ts
+var KeptView = class {
+  view = null;
+  key = null;
+  news = null;
+  /** Unchanged since an earlier frame, so the view pays off. */
+  settled = false;
+  /** The view shows the part as it is now. */
+  current = false;
+  /** The view stays in place, but something new waits for the watch. */
+  behind = false;
+  inFrame = false;
+  draw;
+  constructor(draw) {
+    this.draw = draw;
+  }
+  /** True while the view stands for the part, so that it can redraw without the screen. */
+  get shown() {
+    return this.current;
+  }
+  /**
+   * True while the last frame holds the view. The watch makes it between two renders, and until the
+   * next one the screen keeps the part drawn in place, which no redraw of the view reaches.
+   */
+  get placed() {
+    return this.inFrame;
+  }
+  /** True while the view has something new to show that the watch has not asked for yet. */
+  get waits() {
+    return this.behind;
+  }
+  /**
+   * `key` names everything `draw` reads, except what the part itself redraws for, and `news`: the
+   * object that may show a moment later, such as a new reading.
+   */
+  place(key, news = null) {
+    const isNew = this.news !== news;
+    this.news = news;
+    if (this.key !== null && sameKey(this.key, key)) {
+      if (isNew) this.redraw();
+      this.settled = true;
+      this.inFrame = this.current;
+      return this.current && this.view !== null ? this.view.entity : this.draw();
+    }
+    this.key = key;
+    this.renew();
+    return this.draw();
+  }
+  /** Lets the next watch redraw the view alone; false where the part is drawn in place. */
+  redraw() {
+    this.behind = this.current;
+    return this.behind;
+  }
+  /** The view no longer shows the part as it is. */
+  renew() {
+    this.settled = false;
+    this.current = false;
+    this.behind = false;
+    this.inFrame = false;
+  }
+  /** The part is not shown for now: nothing it was drawn from is kept. */
+  forget() {
+    this.key = null;
+    this.news = null;
+    this.renew();
+  }
+  /** The host makes no view during a render; the watch does it between two. */
+  flush(cx) {
+    this.view?.look(cx);
+    if (!this.settled || this.current && !this.behind || !makesViews(cx)) return;
+    this.behind = false;
+    if (this.view !== null) {
+      cx.notify(this.view.entity);
+    } else {
+      this.view = new OwnView(cx, this.draw);
+    }
+    this.current = true;
+  }
+  release() {
+    this.view?.release();
+    this.view = null;
+    this.forget();
+  }
+};
+
 // src/mods/simian-space/runtime/minimap.ts
 var Minimap = class {
   open = false;
@@ -79987,6 +80273,22 @@ var Minimap = class {
     this.action?.(key, cx);
   }
   cache;
+  places = null;
+  /** The places stay as they are while the map under them moves. */
+  placesView = new KeptView(
+    () => this.places === null ? div159() : drawPlaces(this.places)
+  );
+  wholeWindow;
+  constructor(wholeWindow) {
+    this.wholeWindow = wholeWindow;
+  }
+  /** Between renders: gives places that rest a view of their own. */
+  flush(cx) {
+    this.placesView.flush(cx);
+  }
+  close() {
+    this.placesView.release();
+  }
   render(p, mode, atlas, tree2, focus2, fit, folded = false, inset) {
     const { t, camera, canvasHeight: h, index } = p;
     const w = p.canvasWidth - (p.overlayWidth ?? 0);
@@ -79995,8 +80297,8 @@ var Minimap = class {
     const { width, height, bottom } = miniSize(w, mode);
     if (!this.cache || this.cache.sites !== atlas.sites || this.cache.map.width !== width)
       this.cache = chart2(atlas, width, height);
-    const { map, dots, regions } = this.cache;
-    const selected = keyFor(p.selection);
+    const { map, dots, list, regions } = this.cache;
+    const selected = keyFor(p.selection) || (p.marked ? keyFor(p.marked) : "");
     const place3 = mode !== "cards" ? "" : p.planetId ? `world/${p.planetId}` : p.systemId ? `star/${p.systemId}` : p.machineId ? `galaxy/${p.machineId}` : "";
     const pin = (p.scale === "planet" ? dots.get(place3) : void 0) || dots.get(selected) || dots.get(place3);
     let anchor = pin ?? { x: width / 2, y: height / 2 };
@@ -80052,27 +80354,37 @@ var Minimap = class {
     };
     if (folded && !this.open && !focus2?.startsWith("mini-")) return null;
     this.drawn = true;
-    return drawMinimap({
+    const slots = p.machineSlots;
+    const places2 = {
       t,
       width,
+      dots: list,
+      pin,
+      focused: focus2?.startsWith("mini-") ? dots.get(focus2.slice("mini-".length)) : void 0,
+      ink: (host) => machineColor(host, slots?.get(host)),
+      alpha,
+      jump: (key, cx) => this.activate(key, this.wholeWindow.insteadOf(cx))
+    };
+    this.places = places2;
+    let names = "";
+    for (const { site } of list) names += `${site.name}
+`;
+    return drawMinimap({
+      ...places2,
+      places: this.placesView.place([t, this.cache, names, pin, places2.focused]),
       height,
       bottom: inset?.bottom ?? bottom,
       mode,
       right: inset?.right ?? (p.overlayWidth ?? 0) + 12,
       box,
-      dots: dots.values(),
       regions,
-      pin,
       focus: focus2,
-      ink: (host) => machineColor(host, p.machineSlots?.get(host)),
-      alpha,
       fit: (tab, cx) => this.activate(tab, cx),
       open: this.open,
       toggle: (cx) => {
         this.open = !this.open;
         cx.notify();
-      },
-      jump: (key, cx) => this.activate(key, cx)
+      }
     });
   }
 };
@@ -80094,7 +80406,7 @@ function chart2(atlas, width, height) {
     }
     regions.push({ host, path: shape.close().build() });
   }
-  return { map, dots, regions, sites: atlas.sites };
+  return { map, dots, list: [...dots.values()], regions, sites: atlas.sites };
 }
 
 // src/lib/simian-herdr-ui/behaviors/viewport.ts
@@ -80178,7 +80490,20 @@ var MapCamera = class {
   box = { x: 0, y: 0, width: 1, height: 1 };
   size = { width: 0, height: 0 };
   tween = null;
+  /** Counts what moves the map besides the steps of a glide. */
+  moves = 0;
+  /** The whole follows once the place it starts at is drawn. */
+  isWholeNext = false;
   start = null;
+  onPlace = false;
+  /** A press stopped the map on its way to the whole, where Back still leads. */
+  isWholeHeld = false;
+  /** That press may still turn out to be no click; then the map goes on. */
+  isInterrupted = false;
+  /** Where the release let it go on, which may come before the click. */
+  wentOnAt = null;
+  /** The hand moves the map, which ends whatever was still to come. */
+  onHand;
   automatic = true;
   initialized = false;
   dragged = false;
@@ -80201,19 +80526,26 @@ var MapCamera = class {
   keepVisible = false;
   resize(width, height, selected = false, left = 0, covered = 0) {
     const changed = width !== this.size.width || height !== this.size.height || this.left !== left || this.covered !== covered;
+    if (changed) this.moves += 1;
     const shift = this.left - left;
     this.left = left;
     this.covered = covered;
+    if (this.isGlidingToWhole) {
+      this.hadSelection = selected;
+      this.size = { width, height };
+      return;
+    }
     this.keepVisible = this.initialized && changed && selected;
     const preserve = this.keepVisible || this.initialized && changed && this.hadSelection;
     this.hadSelection = selected;
     if (preserve) {
-      this.set(this.x + shift, this.y, this.zoom);
+      this.show(this.x + shift, this.y, this.zoom);
       this.size = { width, height };
       return;
     }
     if (this.initialized && (width !== this.size.width || height !== this.size.height)) {
-      this.stop();
+      this.halt();
+      this.endDrag();
       this.pose = panViewport(
         this.pose,
         (width - this.size.width) / 2,
@@ -80234,7 +80566,7 @@ var MapCamera = class {
     };
     const dx = nudge(x, w, Math.max(1, this.size.width - this.covered));
     const dy = nudge(y, h, this.size.height);
-    this.pose = panViewport(this.pose, dx, dy);
+    this.moveTo(panViewport(this.pose, dx, dy));
     return { dx, dy };
   }
   fit(x, y, width, height, followBounds = false) {
@@ -80242,7 +80574,7 @@ var MapCamera = class {
     const changed = old.x !== x || old.y !== y || old.width !== width || old.height !== height;
     this.box = { x, y, width, height };
     if (!this.initialized || followBounds && this.automatic && changed && !this.start)
-      this.reset();
+      this.glideToWhole();
   }
   /** What the small map takes of the lower right corner, with its margins. */
   fitInset = null;
@@ -80264,17 +80596,43 @@ var MapCamera = class {
     return this.fitted().zoom;
   }
   reset(cx) {
-    const t = this.fitted();
-    this.set(t.panX, t.panY, t.zoom, cx);
-    this.automatic = true;
+    this.stop();
+    if (cx) this.onHand?.();
+    if (this.initialized) this.glideToWhole(cx);
+    else cx?.notify();
+  }
+  /** The next drawing shows the whole at once. */
+  refit() {
+    this.stop();
+    this.initialized = false;
+  }
+  /** The next drawing may still move the map to a place; the whole follows with `goOn`. */
+  wholeNext() {
+    this.isWholeNext = true;
+  }
+  goOn(cx) {
+    if (!this.isWholeNext) return;
+    this.isWholeNext = false;
+    this.glideToWhole(cx);
+  }
+  get isGoingWhole() {
+    return this.isWholeNext || this.isGlidingToWhole;
+  }
+  get isGlidingToWhole() {
+    return this.tween !== null && this.automatic;
   }
   get place() {
-    return { pose: this.pose, size: this.size, left: this.left, covered: this.covered };
+    const { pose, size: size2, left, covered } = this;
+    return { pose, size: size2, left, covered, isWhole: this.isGoingWhole || this.isWholeHeld };
   }
   /** Stands there again, also when the map has grown in the meantime. */
   returnTo(place3) {
+    if (place3.isWhole) {
+      this.refit();
+      return;
+    }
     this.stop();
-    this.pose = place3.pose;
+    this.moveTo(place3.pose);
     this.size = place3.size;
     this.left = place3.left;
     this.covered = place3.covered;
@@ -80284,65 +80642,159 @@ var MapCamera = class {
     this.dragged = false;
   }
   stop() {
+    this.isWholeNext = false;
+    this.halt();
+    this.start = null;
+    this.onPlace = false;
+    this.isWholeHeld = false;
+    this.isInterrupted = false;
+    this.wentOnAt = null;
+  }
+  halt() {
     this.tween?.cancel();
     this.tween = null;
-    this.start = null;
   }
+  moveTo(pose) {
+    this.pose = pose;
+    this.moves += 1;
+  }
+  /** With a context it is the hand that moves the map, and that wins. */
   set(x, y, z, cx) {
-    this.stop();
+    this.isWholeHeld = false;
+    this.isInterrupted = false;
+    this.show(x, y, z, cx);
+  }
+  show(x, y, z, cx) {
+    this.endDrag();
+    if (cx) {
+      this.isWholeNext = false;
+      this.start = null;
+      this.onHand?.();
+    }
+    const goal = { panX: x, panY: y, zoom: clampViewportZoom(z, this.limits) };
+    this.glide(() => goal, cx);
+  }
+  glideToWhole(cx) {
+    this.glide(() => this.fitted(), cx);
+    this.automatic = true;
+  }
+  glide(goal, cx) {
+    this.halt();
+    const isPlaced = this.initialized;
     this.initialized = true;
     this.automatic = false;
-    const zoom = clampViewportZoom(z, this.limits);
-    if (!cx || this.reduced || !cx.timer) {
-      this.pose = { panX: x, panY: y, zoom };
+    if (!cx || this.reduced || !cx.timer || !isPlaced) {
+      this.moveTo(goal());
       cx?.notify();
       return;
     }
-    const began = Date.now(), a = this.pose;
+    const began = Date.now();
+    const a = this.pose;
     this.tween = cx.timer.every(16, (tick) => {
       const phase = Math.min(1, (Date.now() - began) / 290);
       const k = 1 - (1 - phase) ** 3;
+      const b = goal();
       this.pose = {
-        panX: a.panX + k * (x - a.panX),
-        panY: a.panY + k * (y - a.panY),
-        zoom: a.zoom + k * (zoom - a.zoom)
+        panX: a.panX + k * (b.panX - a.panX),
+        panY: a.panY + k * (b.panY - a.panY),
+        zoom: a.zoom + k * (b.zoom - a.zoom)
       };
-      if (phase === 1) this.stop();
+      if (phase === 1) this.halt();
       tick.notify();
     });
   }
-  wheel(deltaY, local) {
+  /** The hand takes the map, also before the next drawing. */
+  grab() {
     this.stop();
+    this.initialized = true;
+    this.onHand?.();
+  }
+  wheel(deltaY, local) {
+    this.grab();
     this.automatic = false;
-    this.pose = applyWheelZoom(
+    const zoomed = applyWheelZoom(
       this.pose,
       { deltaY, localX: local?.x, localY: local?.y },
       this.size,
       1.14,
       this.limits
-    ) ?? this.pose;
+    );
+    if (zoomed) this.moveTo(zoomed);
   }
   step(factor, anchor = { x: this.size.width / 2, y: this.size.height / 2 }) {
-    this.stop();
+    this.grab();
     this.automatic = false;
-    this.pose = stepViewportZoom(this.pose, factor, anchor, this.limits);
+    this.moveTo(stepViewportZoom(this.pose, factor, anchor, this.limits));
   }
+  /**
+   * For what moves with the map, taken while it is drawn: a press keeps it under the pointer until
+   * the release. The glide can be ahead of the picture that was pressed, so the map goes back to
+   * that, unless something else has moved it since. `down` follows, and `click` at the click.
+   */
+  hold() {
+    const { pose, moves } = this;
+    return () => {
+      const { isGoingWhole } = this;
+      const { isWhole: isWhole3 } = this.place;
+      if (this.moves === moves) {
+        this.grab();
+        this.pose = pose;
+      } else {
+        this.stop();
+        this.onHand?.();
+      }
+      this.onPlace = true;
+      this.isWholeHeld = isWhole3;
+      this.isInterrupted = isGoingWhole;
+    };
+  }
+  /** From the press on something held until its release. */
+  get isHolding() {
+    return this.start?.onPlace === true;
+  }
+  /** Whether the release on something held is a click. The map then stays where it was pressed. */
+  click() {
+    if (this.dragged) return false;
+    this.isInterrupted = false;
+    if (this.pose === this.wentOnAt) this.halt();
+    this.wentOnAt = null;
+    return true;
+  }
+  /** A press on the sky leaves the map on its way; only a drag takes it. */
   down(x, y) {
-    this.stop();
-    this.start = { x, y, at: this.pose };
+    this.start = { x, y, at: this.pose, onPlace: this.onPlace };
+    this.onPlace = false;
     this.dragged = false;
   }
   move(x, y) {
-    if (!this.start) return false;
-    const dx = x - this.start.x, dy = y - this.start.y;
-    if (Math.hypot(dx, dy) < 4 && !this.dragged) return false;
-    this.dragged = true;
-    this.automatic = false;
-    this.pose = panViewport(this.start.at, dx, dy);
+    const { start } = this;
+    if (!start) return false;
+    const dx = x - start.x, dy = y - start.y;
+    if (!this.dragged) {
+      if (Math.hypot(dx, dy) < 4) return false;
+      this.grab();
+      start.at = this.pose;
+      this.start = start;
+      this.dragged = true;
+      this.automatic = false;
+    }
+    this.moveTo(panViewport(start.at, dx, dy));
     return true;
   }
-  up() {
+  /** Where the map has been set elsewhere, a drag would pull it back; a press may still be a click. */
+  endDrag() {
+    if (this.dragged) this.start = null;
+  }
+  /** True when this was a click on the sky. */
+  up(cx) {
+    const isClick = this.start?.onPlace === false && !this.dragged;
     this.start = null;
+    if (this.isInterrupted) {
+      this.isInterrupted = false;
+      this.glideToWhole(cx);
+      this.wentOnAt = this.pose;
+    }
+    return isClick;
   }
 };
 
@@ -80367,7 +80819,7 @@ var MINI_ROOM_W = 36;
 var MESSAGE_STEP_MS = 250;
 var Explorer = class {
   machineSlots = /* @__PURE__ */ new Map();
-  minimap = new Minimap();
+  minimap;
   tree = new TreeView();
   atlas = new AtlasView();
   cameras = { tree: new MapCamera(), atlas: new MapCamera() };
@@ -80378,6 +80830,7 @@ var Explorer = class {
   requested = null;
   prepared = null;
   reveal = null;
+  marked;
   interval = 0;
   lastScene = "";
   scene = "";
@@ -80392,10 +80845,16 @@ var Explorer = class {
   worlds;
   select;
   switchTab;
-  constructor(worlds, select2, switchTab) {
+  press;
+  constructor(worlds, select2, switchTab, press, wholeWindow) {
+    this.minimap = new Minimap(wholeWindow);
+    this.press = press;
     this.switchTab = switchTab;
     this.worlds = worlds;
     this.select = select2;
+    this.cameras.atlas.onHand = () => {
+      this.reveal = null;
+    };
   }
   /** The mark of what is chosen on the map, in the small map's words; empty elsewhere. */
   get chosenKey() {
@@ -80421,6 +80880,7 @@ var Explorer = class {
     this.prepared = null;
     this.chosen = { kind: "none" };
     this.reveal = null;
+    this.marked = void 0;
     this.frozen = null;
     for (const camera of Object.values(this.cameras)) {
       camera.stop();
@@ -80469,6 +80929,8 @@ var Explorer = class {
       cx.notify();
     }
     if (this.mode === "atlas") this.atlas.galaxies.flush(cx);
+    if (this.mode === "atlas" && this.reveal === null) this.cameras.atlas.goOn(cx);
+    this.minimap.flush(cx);
     const running = this.animated && (this.motion || this.orbits.moving) && !this.frozen;
     const interval = this.motion ? Math.min(MESSAGE_STEP_MS, this.orbits.stepMs) : this.orbits.stepMs;
     if (this.tick && running && this.interval !== interval) {
@@ -80489,6 +80951,7 @@ var Explorer = class {
   }
   close() {
     this.atlas.galaxies.close();
+    this.minimap.close();
     this.tick?.cancel();
     this.cameras.atlas.stop();
     this.cameras.tree.stop();
@@ -80499,9 +80962,43 @@ var Explorer = class {
     this.cameras[this.mode === "tree" ? "tree" : "atlas"].stop();
     this.mode = mode;
     this.frozen = null;
+    this.marked = void 0;
     const target = selection && selection.kind !== "none" ? selection : this.chosen;
     this.reveal = target.kind === "body" || target.kind === "system" || target.kind === "machine" ? target : null;
     this.chosen = this.reveal ?? { kind: "none" };
+  }
+  /**
+   * The whole map with no card open, as the navigation shows it. It starts at the place one leaves,
+   * which stays marked; without motion, or without such a place, it is whole at once.
+   */
+  showWhole(left, cx) {
+    const { tab } = left.camera;
+    if (tab === "tree" && this.mode === "atlas") return;
+    const from = this.placeOf(left);
+    const camera = this.cameras.atlas;
+    const isOpen = tab === "universe" && this.mode === "atlas";
+    this.chosen = { kind: "none" };
+    if (isOpen && this.animated) {
+      if (this.reveal === null) camera.reset(cx);
+      else camera.wholeNext();
+      return;
+    }
+    this.reveal = this.animated ? from : null;
+    camera.refit();
+    if (this.reveal !== null) camera.wholeNext();
+    if (isOpen) return;
+    this.cameras.tree.stop();
+    this.mode = "atlas";
+    this.frozen = null;
+    this.marked = from ?? void 0;
+  }
+  placeOf({ camera, selection }) {
+    const { tab, planetId, systemId, machineId } = cameraFields(camera);
+    if (planetId !== null) return { kind: "body", bodyId: planetId };
+    if (systemId !== null) return { kind: "system", systemId };
+    if (machineId !== null) return { kind: "machine", machineId };
+    const chosen = selection.kind === "none" ? this.chosen : selection;
+    return tab === "tree" && keyFor(chosen) ? chosen : null;
   }
   mapOrigins = /* @__PURE__ */ new WeakMap();
   // Navigation records the scale. Remember whether that scale was drawn as a map, and its place.
@@ -80509,25 +81006,35 @@ var Explorer = class {
     this.rings.visit(next.camera);
     const entry = next.history.at(-1);
     if (prev.camera.tab === "tree" && next.camera.tab !== "tree") {
-      this.tree.leave();
-      this.cameras.tree.stop();
+      const { tree: tree2 } = this.cameras;
       if (entry && entry !== prev.history.at(-1) && action.type !== "back")
-        this.mapOrigins.set(entry, { chosen: this.chosen });
+        this.mapOrigins.set(entry, { chosen: this.chosen, isTreeWhole: tree2.place.isWhole });
+      this.tree.leave();
+      tree2.stop();
     }
     const last = prev.history.at(-1);
     if (next.camera.tab === "tree" && last?.camera.tab === "tree" && next.history.length < prev.history.length) {
+      this.cameras.atlas.stop();
       this.mode = "tree";
       this.reveal = null;
-      this.chosen = chosenAfterSteps(prev, this.mapOrigins.get(last)?.chosen ?? { kind: "none" });
+      this.marked = void 0;
+      const origin2 = this.mapOrigins.get(last);
+      this.chosen = chosenAfterSteps(prev, origin2?.chosen ?? { kind: "none" });
+      if (origin2?.isTreeWhole) this.cameras.tree.refit();
       return true;
     }
     if (this.mode === "atlas" && prev.camera.tab === "universe" && entry && entry !== prev.history.at(-1) && action.type !== "back")
-      this.mapOrigins.set(entry, { chosen: this.chosen, place: this.cameras.atlas.place });
+      this.mapOrigins.set(entry, {
+        chosen: this.chosen,
+        marked: this.marked,
+        place: this.cameras.atlas.place
+      });
     if (action.type !== "back" || !last || next.history.length >= prev.history.length) return false;
     const origin = this.mapOrigins.get(last);
     if (!origin) return false;
     this.mode = "atlas";
     this.reveal = null;
+    this.marked = origin.marked;
     const chosen = chosenAfterSteps(prev, origin.chosen);
     this.chosen = isListed(chosen, index) ? chosen : { kind: "none" };
     if (origin.place) this.cameras.atlas.returnTo(origin.place);
@@ -80539,13 +81046,16 @@ var Explorer = class {
     this.requested = snapshot;
     this.prepared = snapshot;
     if (repacked) {
-      this.cameras.atlas.stop();
-      this.cameras.atlas.initialized = false;
+      const { atlas } = this.cameras;
+      const { isGoingWhole } = atlas;
+      atlas.refit();
+      if (isGoingWhole) atlas.wholeNext();
       this.reveal ??= this.chosen.kind === "none" ? null : this.chosen;
     }
   }
   cards() {
     this.cameras.atlas.stop();
+    this.marked = void 0;
     this.mode = "cards";
     this.frozen = null;
   }
@@ -80577,6 +81087,10 @@ var Explorer = class {
       props2.overlayWidth
     );
     camera.reduced = props2.reducedMotion;
+    if (props2.reducedMotion && mode === "atlas" && camera.isGoingWhole) {
+      camera.refit();
+      this.reveal = null;
+    }
     if (mode === "tree") camera.fitInset = mapped ? miniCorner(available, mode) : null;
     this.requested = props2.snapshot;
     const change = (next, cx, target) => {
@@ -80588,6 +81102,7 @@ var Explorer = class {
         return;
       }
       camera.stop();
+      this.marked = void 0;
       this.mode = next;
       this.frozen = null;
       const dest = target ?? selection;
@@ -80609,6 +81124,7 @@ var Explorer = class {
     const select2 = (target, cx) => {
       if (this.mode !== mode) return;
       this.chosen = target;
+      this.marked = void 0;
       if (target.kind === "exchange" || mode === "tree" && target.kind === "body")
         this.select(target, cx);
       else if (props2.selection.kind !== "none") this.select({ kind: "none" }, cx);
@@ -80635,6 +81151,12 @@ var Explorer = class {
       },
       reveal: this.reveal,
       selection,
+      marked: this.marked,
+      clickSky: (cx) => {
+        if (this.marked === void 0) return;
+        this.marked = void 0;
+        cx.notify();
+      },
       machineSlots: this.machineSlots,
       select: select2,
       pressPlace: (target, clickCount, cx) => props2.placeHandlers.onPressPlace(target, clickCount, () => select2(target, cx), cx),
@@ -80656,16 +81178,16 @@ var Explorer = class {
     const fit = (tab, cx) => {
       this.fitTree = tab === "tree" && mode !== "tree";
       this.switchTab(tab, cx);
+      if (tab === "universe") return;
       this.enter(tab);
       this.chosen = { kind: "none" };
       this.reveal = null;
-      if (props2.selection.kind !== "none" && tab === "tree" === (mode === "tree"))
-        this.select({ kind: "none" }, cx);
-      const next = this.cameras[tab === "tree" ? "tree" : "atlas"];
-      if (mode === (tab === "tree" ? "tree" : "atlas")) next.reset(cx);
+      if (props2.selection.kind !== "none" && mode === "tree") this.select({ kind: "none" }, cx);
+      const { tree: tree2 } = this.cameras;
+      if (mode === "tree") tree2.reset(cx);
       else {
-        next.stop();
-        next.initialized = false;
+        tree2.stop();
+        tree2.initialized = false;
       }
       cx.notify();
     };
@@ -80702,9 +81224,15 @@ var Explorer = class {
     );
     const stage = props2.band ? v_flex98().size_full().child(props2.band.node).child(toolbarStage.flex_1().min_h(0).w_full()) : toolbarStage;
     const mini = place3 === null && mapped ? drawMinimap2() : null;
-    return mini ? div159().relative().size_full().child(
-      footer ? div159().absolute().left(0).right(0).top(0).bottom(footer).child(stage) : stage
-    ).child(mini) : stage;
+    return mini ? div160().relative().size_full().child(
+      footer ? div160().absolute().left(0).right(0).top(0).bottom(footer).child(stage) : stage
+    ).child(
+      // A press on the small map is none on the map that lies under it.
+      mini.on_mouse_down("left", (event, cx) => {
+        this.press(event, cx);
+        cx.stop_propagation();
+      })
+    ) : stage;
   }
 };
 function isListed(target, index) {
@@ -80789,10 +81317,10 @@ function sequence(seed2) {
 
 // src/mods/simian-space/views/factory/life/row.ts
 import { h_flex as h_flex112, v_flex as v_flex99 } from "gpui-base";
-import { div as div161 } from "gpui-kit";
+import { div as div162 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/carousel/carousel.ts
-import { div as div160, image as image18 } from "gpui-kit";
+import { div as div161, image as image18 } from "gpui-kit";
 var SLIDE_SCHEMA = {
   value: "string",
   index: "number",
@@ -81083,7 +81611,7 @@ function renderCarousel(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [controls, position]
-  }) ?? div160().id(options.id);
+  }) ?? div161().id(options.id);
 }
 function syncState(o, fallbackIndex) {
   const count = o.count !== void 0 && Number.isFinite(o.count) ? Math.max(0, Math.trunc(o.count)) : 0;
@@ -81166,13 +81694,13 @@ function renderLifeRow(props2, pictures, counted2) {
           ariaLabel: `${subject2.name}, ${age}`,
           tooltip: `${subject2.name} · ${age}`,
           captionZone: v_flex99().w_full().min_w(SPACE.s0).child(
-            h_flex112().w_full().min_w(SPACE.s0).gap(SPACE.s4).items_center().text_size(TEXT_SIZE.compact).text_color(ink.color).child(div161().flex_none().child(ink.glyph)).child(div161().min_w(SPACE.s0).truncate().child(subject2.name))
-          ).child(div161().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(age))
+            h_flex112().w_full().min_w(SPACE.s0).gap(SPACE.s4).items_center().text_size(TEXT_SIZE.compact).text_color(ink.color).child(div162().flex_none().child(ink.glyph)).child(div162().min_w(SPACE.s0).truncate().child(subject2.name))
+          ).child(div162().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(age))
         };
       })
     }
   );
-  return h_flex112().id("factory-life-row-band").w_full().h(lifeRowHeight(width)).flex_none().items_center().gap(SPACE.s6).px(SPACE.s12).bg(t.panelDenseBg).child(div161().flex_1().min_w(SPACE.s0).child(carousel2)).child(
+  return h_flex112().id("factory-life-row-band").w_full().h(lifeRowHeight(width)).flex_none().items_center().gap(SPACE.s6).px(SPACE.s12).bg(t.panelDenseBg).child(div162().flex_1().min_w(SPACE.s0).child(carousel2)).child(
     button2(t, {
       id: "factory-life-fold",
       variant: "bare-icon",
@@ -81190,51 +81718,6 @@ function ageWords(subject2, nowMs) {
   if (start !== null) return `${Math.max(0, Math.floor((nowMs - start) / DAY_MS5))}d`;
   const { kind } = subject2.state;
   return kind === "ready" || kind === "stale" ? "no record" : kind.replace("-", " ");
-}
-
-// src/mods/simian-space/runtime/still-parts.ts
-var StillParts = class {
-  parts = /* @__PURE__ */ new Map();
-  spent = [];
-  frame = 0;
-  begin() {
-    this.frame += 1;
-  }
-  /** `key` names everything `draw` reads. A changed part is drawn at once, in place. */
-  part(id, key, draw) {
-    const held = this.parts.get(id);
-    if (held && sameKey(held.key, key)) {
-      held.settled = true;
-      held.frame = this.frame;
-      return held.view?.entity ?? draw();
-    }
-    if (held?.view) this.spent.push(held.view);
-    this.parts.set(id, { key, draw, settled: false, frame: this.frame, view: null });
-    return draw();
-  }
-  /** The host makes no view during a render; the watch does it between two. */
-  flush(cx) {
-    for (const view of this.spent.splice(0)) view.release();
-    if (!makesViews(cx)) return;
-    for (const [id, part2] of this.parts) {
-      if (part2.frame < this.frame) {
-        part2.view?.release();
-        this.parts.delete(id);
-      } else if (part2.view) {
-        part2.view.look(cx);
-      } else if (part2.settled) {
-        part2.view = new OwnView(cx, part2.draw);
-      }
-    }
-  }
-  release() {
-    for (const view of this.spent.splice(0)) view.release();
-    for (const part2 of this.parts.values()) part2.view?.release();
-    this.parts.clear();
-  }
-};
-function sameKey(a, b) {
-  return a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
 }
 
 // src/mods/simian-space/runtime/factory-life.ts
@@ -81966,6 +82449,8 @@ function bindKeysOnce(engine, bindings, cx) {
 }
 
 // src/mods/simian-space/runtime/focus-controller.ts
+var FALSE_RELEASE_MS = 20;
+var HELD_KEY_SHOWS_MS = 5e3;
 var FocusController = class {
   deps;
   state = createInitialFocusState({ isOverlay: false, initialTab: "universe" });
@@ -81976,6 +82461,13 @@ var FocusController = class {
   aboutError = null;
   lastHint = null;
   heldActivationKeys = /* @__PURE__ */ new Set();
+  /** When Enter and Space were last released; `Infinity` while one is down. */
+  keyReleasedAtMs = /* @__PURE__ */ new Map();
+  /** Keys of a confirmation; the page below does not hear them until they go down again. */
+  takenKeys = /* @__PURE__ */ new Set();
+  /** Keys that may have gone down where the page could not hear it. */
+  unsureKeys = /* @__PURE__ */ new Set();
+  lastAwayAtMs = 0;
   constructor(deps) {
     this.deps = deps;
   }
@@ -81985,6 +82477,7 @@ var FocusController = class {
     this.heldActivationKeys.clear();
     this.pointerFocused = false;
     this.aboutError = null;
+    this.noteAway();
     if (!isChecking()) {
       bindKeysOnce(globalThis, SCOPED_KEY_BINDINGS, cx);
       if (options.isOverlay) {
@@ -82034,6 +82527,49 @@ var FocusController = class {
     if (by === "press") this.takeKeysFromPress();
     else this.focusHandle?.focus();
     this.state = { ...this.state, displaced: true };
+  }
+  /** True while the page has the keys itself, and no part or text field of it. */
+  hasKeys() {
+    return this.focusHandle?.is_focused() === true;
+  }
+  /** True when a key may go down unheard. The page hears those of its search and address fields. */
+  isAway() {
+    return this.focusedInput === null && !this.hasKeys();
+  }
+  /**
+   * True for an Enter or Space that goes down now, and not for one that is still held down. Takes
+   * every key press of the page. Only the release ends it, however late the next repeat comes, and
+   * also when the window or the page loses the keys meanwhile.
+   */
+  isNewActivation(event) {
+    const token = activationKeyToken(event.key);
+    if (token === null) return false;
+    const sinceReleaseMs = Date.now() - (this.keyReleasedAtMs.get(token) ?? 0);
+    this.keyReleasedAtMs.set(token, Number.POSITIVE_INFINITY);
+    const isNew = event.is_held !== true && sinceReleaseMs >= FALSE_RELEASE_MS;
+    if (isNew) this.takenKeys.delete(token);
+    return isNew;
+  }
+  /** The keys are elsewhere now. An Enter that goes down there and is held looks new when it comes. */
+  noteAway() {
+    this.lastAwayAtMs = Date.now();
+    this.unsureKeys.add("enter").add("space");
+  }
+  settleKeys() {
+    if (Date.now() - this.lastAwayAtMs >= HELD_KEY_SHOWS_MS) this.unsureKeys.clear();
+  }
+  /** True until the page has heard the release of a key that may have gone down elsewhere. */
+  isUnsureKey(event) {
+    const token = activationKeyToken(event.key);
+    return token !== null && this.unsureKeys.has(token);
+  }
+  takeKey(event) {
+    const token = activationKeyToken(event.key);
+    if (token !== null) this.takenKeys.add(token);
+  }
+  isTakenKey(event) {
+    const token = activationKeyToken(event.key);
+    return token !== null && this.takenKeys.has(token);
   }
   onInputFocus(kind) {
     this.focusedInput = kind;
@@ -82111,7 +82647,9 @@ var FocusController = class {
       INSPECTOR_W,
       cam.tab === "universe" || cam.tab === "tree" && inspectorOpen
     );
-    const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode, this.deps.onMap?.() ? "map" : cam.scale);
+    const place3 = this.deps.onMap?.() ? "map" : cam.scale;
+    const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode, place3);
+    const gaps = scanGaps(snapshot, index, place3, cam.systemId);
     return buildFocusPath({
       agentsView: this.deps.agentsView,
       nowMs: Date.now(),
@@ -82119,7 +82657,8 @@ var FocusController = class {
       index,
       tab: cam.tab,
       scale: cam.scale,
-      scan: drawnScan(modePresentation, nav.scan),
+      scan: drawnScan(modePresentation, nav.scan, gaps),
+      scanGaps: gaps,
       machineId: cam.machineId,
       systemId: cam.systemId,
       planetId: cam.planetId,
@@ -82382,6 +82921,8 @@ var FocusController = class {
     const token = activationKeyToken(event.key);
     if (token !== null) {
       this.heldActivationKeys.delete(token);
+      this.keyReleasedAtMs.set(token, Date.now());
+      this.unsureKeys.delete(token);
     }
   }
   handleKeyDown(event, cx) {
@@ -82592,7 +83133,7 @@ function hostWindowBridge() {
 }
 
 // src/mods/simian-space/runtime/keyboard-hold.ts
-import { div as div162 } from "gpui-kit";
+import { div as div163 } from "gpui-kit";
 var HOLD_DELAY_MS = 100;
 function holdKeyboard(cx) {
   const handle = cx.focus_handle();
@@ -82602,7 +83143,7 @@ function holdKeyboard(cx) {
     tickCx.notify();
   });
   return {
-    render: () => div162().id("keyboard-hold").size_full().overflow_hidden().track_focus(handle),
+    render: () => div163().id("keyboard-hold").size_full().overflow_hidden().track_focus(handle),
     close: () => {
       timer.cancel();
       handle.release();
@@ -82687,7 +83228,7 @@ function closedIssuesByPull(wanted, sources) {
   const closedMs = new Map(
     sources.flatMap((source) => [...momentTimes(source.activity, "closed-issue")])
   );
-  const found = /* @__PURE__ */ new Map();
+  const found2 = /* @__PURE__ */ new Map();
   for (const card3 of sources.flatMap((source) => source.cards)) {
     if (card3.itemType !== "issue" || card3.trackerState !== "closed") continue;
     const pull = pullRequestOf(card3.prUrl);
@@ -82695,12 +83236,12 @@ function closedIssuesByPull(wanted, sources) {
     const { repository, number } = card3;
     if (repository === null || number === null) continue;
     const key = itemKey(repository, number);
-    const issues = found.get(pull) ?? /* @__PURE__ */ new Map();
+    const issues = found2.get(pull) ?? /* @__PURE__ */ new Map();
     issues.set(key, { repository, number, closedMs: closedMs.get(key) ?? null });
-    found.set(pull, issues);
+    found2.set(pull, issues);
   }
   return new Map(
-    [...found].map(([pull, issues]) => [
+    [...found2].map(([pull, issues]) => [
       pull,
       [...issues.values()].sort((a, b) => a.number - b.number)
     ])
@@ -85712,18 +86253,18 @@ function pickLocalFolder(prompt) {
 
 // src/mods/simian-space/runtime/board-setup/add-board.ts
 async function addBoard(params) {
-  const { repository, machine, found, operator, registerBoard } = params;
+  const { repository, machine, found: found2, operator, registerBoard } = params;
   const saved = await registerBoard({
     name: chooseProvisionedFactoryName({
       repository,
-      boardTitle: found.name,
+      boardTitle: found2.name,
       operator,
       existingNames: []
     }),
     repository,
-    boardTitle: found.name,
+    boardTitle: found2.name,
     operator,
-    url: found.url,
+    url: found2.url,
     machine
   });
   if (saved) return null;
@@ -85878,22 +86419,22 @@ async function findExactExpectedBoard(machine, expectedTitle, expectedOwner, cur
 // src/mods/simian-space/runtime/board-setup/check-boards.ts
 async function checkForCreatedBoard(params) {
   const { entry, now } = params;
-  const found = await findExactExpectedBoard(
+  const found2 = await findExactExpectedBoard(
     entry.machine,
     entry.expectedBoardTitle ?? entry.boardTitle ?? null,
     entry.expectedBoardOwner ?? null,
     params.current,
     params.run
   );
-  if (found) {
+  if (found2) {
     return {
       status: "found",
       change: {
         kind: "release-lock",
         id: entry.id,
         phase: "lanes-missing",
-        boardUrl: found.url,
-        boardTitle: found.name
+        boardUrl: found2.url,
+        boardTitle: found2.name
       },
       stop: describeProvisionStop("lanes-missing")
     };
@@ -86159,11 +86700,22 @@ async function pointAtBoard(params, tools, urlForCount) {
 
 // src/mods/simian-space/runtime/repo-provisioning.ts
 var ACTIVE_PROVISIONS = /* @__PURE__ */ new Set();
+var DOUBLE_PRESS_MS = 500;
+var HELD_KEY_REPEATS_MS = 150;
 var DEFAULT_POINTER_RETRY_DELAYS_MS = [3e3, 3e3, 3e3, 3e3];
 var REGISTER_PATH = "data/simian-space/repositories.json";
 var MAX_NAMED_PARTS = 3;
 var RepoProvisioning = class {
-  dialogHost = createKitHost();
+  pathHost = createKitHost();
+  /**
+   * Shows the ring of the confirmation and never hands out the keys: they stay with the page, and
+   * a button that had them would take them along when the confirmation closes.
+   */
+  dialogHost = {
+    ...createKitHost(),
+    scheduleFocusSync: () => void 0,
+    focusPressedPart: () => void 0
+  };
   register = null;
   confirm = null;
   copiedKey = "";
@@ -86173,12 +86725,21 @@ var RepoProvisioning = class {
   stepByRepo = /* @__PURE__ */ new Map();
   /** Repositories whose card waits for a read of GitHub (Check boards or a board read-back). */
   checkingByRepo = /* @__PURE__ */ new Set();
+  /** Repositories whose check before the confirmation still runs, also after the screen was left. */
+  preparing = /* @__PURE__ */ new Set();
   stopByRepo = /* @__PURE__ */ new Map();
   checkoutChoicesByRepo = /* @__PURE__ */ new Map();
   skillChoicesByRepo = /* @__PURE__ */ new Map();
   checkoutDraftByRepo = /* @__PURE__ */ new Map();
   skillDraftByRepo = /* @__PURE__ */ new Map();
   editingPathByRepo = /* @__PURE__ */ new Map();
+  /** The last render of the confirmation; Herdr shows nothing of one that it cuts. */
+  confirmDrawing = null;
+  confirmShownAtMs = 0;
+  /** Counts the checks; only the newest one may open the confirmation. */
+  lastCheck = 0;
+  /** The mouse went down in this confirmation, and it took an answer then. */
+  isPressTaken = false;
   deps;
   constructor(deps = {}) {
     this.deps = deps;
@@ -86223,7 +86784,8 @@ var RepoProvisioning = class {
     this.skillDraftByRepo.clear();
     this.editingPathByRepo.clear();
   }
-  async loadLocal() {
+  /** `keepsStops` is for entering the screen: a check that ended meanwhile found why it cannot go on. */
+  async loadLocal(keepsStops = false) {
     let reg;
     try {
       reg = await readRepositoryRegister(this.deps.cache);
@@ -86234,7 +86796,7 @@ var RepoProvisioning = class {
     this.isFileUnreadable = false;
     this.register = reg;
     for (const entry of reg.entries) {
-      if (entry.folder) {
+      if (entry.folder && !keepsStops) {
         this.clearCheckoutStop(entry.id);
       }
     }
@@ -86388,10 +86950,13 @@ var RepoProvisioning = class {
   }
   /**
    * Runs `board.ts --dry-run` (strictly read-only) and opens the confirm dialog on success.
-   * Writes nothing to GitHub or the checkout.
+   * Writes nothing to GitHub or the checkout. Nobody is asked when the cards are not shown by then,
+   * when a later check has begun, or when the repository has changed meanwhile.
    */
   async prepareSetup(params) {
-    const { entry, machineLabel, spaceFolders } = params;
+    const { entry, machineLabel, spaceFolders, isShown } = params;
+    this.lastCheck += 1;
+    const check = this.lastCheck;
     const nowMs = (this.deps.now ?? Date.now)();
     this.stopByRepo.delete(entry.id);
     this.lastWarning = null;
@@ -86460,6 +87025,10 @@ var RepoProvisioning = class {
       );
       return false;
     }
+    const { entries } = this.register ?? await this.loadLocal(true);
+    const now = entries.find(({ id }) => id === entry.id);
+    if (now?.phase !== entry.phase || now.folder !== folder) return false;
+    if (check !== this.lastCheck || isShown?.() === false) return false;
     this.confirm = {
       entryId: entry.id,
       repository: entry.repository,
@@ -86467,10 +87036,55 @@ var RepoProvisioning = class {
       machineLabel,
       folder,
       skillDir: skill.path,
-      dryRun: dry.dryRun
+      dryRun: dry.dryRun,
+      ring: "cancel",
+      createAtMs: null
     };
-    this.dialogHost.focusPart("registration-provision-dialog-cancel:root");
+    this.confirmDrawing = { isFinished: false };
     return true;
+  }
+  noteConfirmDrawing(drawing) {
+    if (this.confirmDrawing?.isFinished === false) {
+      this.confirmShownAtMs = (this.deps.now ?? Date.now)();
+      this.isPressTaken = false;
+    }
+    this.confirmDrawing = drawing;
+  }
+  /** True once the confirmation has been on the screen for longer than a double press takes. */
+  takesAnswer() {
+    if (this.confirm === null || this.confirmDrawing?.isFinished === false) return false;
+    return (this.deps.now ?? Date.now)() - this.confirmShownAtMs >= DOUBLE_PRESS_MS;
+  }
+  notePress() {
+    this.isPressTaken = this.takesAnswer();
+  }
+  /** A mouse press answers with its release, and must have begun when it could answer already. */
+  takesPress() {
+    return this.isPressTaken && this.takesAnswer();
+  }
+  /** The ring goes back to Cancel when the keys leave: whoever comes back decides anew. */
+  resetRing() {
+    if (this.confirm === null || this.confirm.ring === "cancel") return false;
+    this.confirm = { ...this.confirm, ring: "cancel", createAtMs: null };
+    return true;
+  }
+  /** The board waits for a moment in which no key goes down, so that no held key creates one. */
+  noteCreate() {
+    if (this.confirm === null) return;
+    this.confirm = { ...this.confirm, createAtMs: (this.deps.now ?? Date.now)() };
+  }
+  dropCreate() {
+    if (this.confirm !== null) this.confirm = { ...this.confirm, createAtMs: null };
+  }
+  isCreateDue() {
+    const pressedAtMs = this.confirm?.createAtMs ?? Number.POSITIVE_INFINITY;
+    return (this.deps.now ?? Date.now)() - pressedAtMs >= HELD_KEY_REPEATS_MS;
+  }
+  /** There are two buttons, so both ways lead to the other one. */
+  moveRing() {
+    if (this.confirm === null || !this.takesAnswer()) return;
+    const ring = this.confirm.ring === "cancel" ? "confirm" : "cancel";
+    this.confirm = { ...this.confirm, ring, createAtMs: null };
   }
   takePendingConfirm() {
     const plan = this.confirm;
@@ -86500,12 +87114,12 @@ var RepoProvisioning = class {
         this.stepByRepo.set(entry.id, "added");
         params.host.notify();
         const { url } = plan.dryRun.exists;
-        const found = await this.whileChecking(
+        const found2 = await this.whileChecking(
           entry.id,
           () => params.host.notify(),
           () => readOpenBoard(url, entry.machine, params.current, this.deps.exec)
         );
-        if (!found) {
+        if (!found2) {
           this.stopByRepo.set(
             entry.id,
             describeProvisionStop("unknown", {
@@ -86517,7 +87131,7 @@ var RepoProvisioning = class {
         const unsaved = await addBoard({
           repository: entry.repository,
           machine: entry.machine,
-          found,
+          found: found2,
           operator: plan.dryRun.operator || void 0,
           registerBoard: params.registerBoard
         });
@@ -86651,7 +87265,7 @@ var RepoProvisioning = class {
   async addExistingBoard(params) {
     const { entry } = params;
     const boardUrl = entry.boardUrl ?? null;
-    const found = boardUrl ? await this.whileChecking(
+    const found2 = boardUrl ? await this.whileChecking(
       entry.id,
       params.notify,
       () => readOpenBoard(boardUrl, entry.machine, params.current, this.deps.exec)
@@ -86668,7 +87282,7 @@ var RepoProvisioning = class {
         return null;
       }
     });
-    if (!found) {
+    if (!found2) {
       this.stopByRepo.set(
         entry.id,
         describeProvisionStop("unknown", {
@@ -86680,7 +87294,7 @@ var RepoProvisioning = class {
     const unsaved = await addBoard({
       repository: entry.repository,
       machine: entry.machine,
-      found,
+      found: found2,
       registerBoard: params.registerBoard
     });
     if (unsaved) {
@@ -86871,16 +87485,16 @@ var FactorySettings = class {
     this.found = [];
     this.pendingRepos = [];
     this.pendingConfirmedPlan = null;
-    this.provisioning.reset();
+    if (!active) this.provisioning.reset();
     this.undo = null;
     this.message = "";
     this.machine = null;
     this.editing = null;
     this.draft = "";
     this.sync("");
-    if (active) this.load(host);
+    if (active) this.load(host, true);
   }
-  load(host) {
+  load(host, isEntering = false) {
     this.run(host, "Reading registered factories…", async (current2) => {
       let register;
       try {
@@ -86903,7 +87517,7 @@ var FactorySettings = class {
       this.pendingRepos = [];
       this.lastRead.clear();
       try {
-        await this.provisioning.loadLocal();
+        await this.provisioning.loadLocal(isEntering);
       } catch {
       }
       if (!current2()) return;
@@ -86926,11 +87540,11 @@ var FactorySettings = class {
   }
   find(cx) {
     this.run(loaderHost(cx), "Looking for boards…", async (current2) => {
-      const { boards: found, pendingRepos, warnings } = await discoverBoards(this.machine, current2);
+      const { boards: found2, pendingRepos, warnings } = await discoverBoards(this.machine, current2);
       if (!current2()) return;
       const knownBoards = new Set(this.register?.entries.map((e) => e.url.toLowerCase()));
       const knownRepos = new Set(this.provisioning.entries.map((e) => e.repository.toLowerCase()));
-      this.found = found.filter((b) => !knownBoards.has(b.url.toLowerCase()));
+      this.found = found2.filter((b) => !knownBoards.has(b.url.toLowerCase()));
       this.pendingRepos = pendingRepos.filter((r) => !knownRepos.has(r.repository.toLowerCase()));
       this.discoveryWarning = warnings.join(" ");
       this.message = this.found.length ? "Choose boards to register." : this.pendingRepos.length ? "No other open boards found. Repositories without a board are listed below." : "No other open boards found.";
@@ -86954,15 +87568,29 @@ var FactorySettings = class {
     });
   }
   prepareRepositorySetup(entry, machineLabel, spaceFolders, cx) {
-    this.run(loaderHost(cx), `Checking ${entry.repository}…`, async (current2) => {
-      const ok = await this.provisioning.prepareSetup({
-        entry,
-        machineLabel,
-        spaceFolders
-      });
-      if (!current2()) return;
-      this.message = ok ? "" : "";
+    this.run(loaderHost(cx), `Checking ${entry.repository}…`, async (current2, task) => {
+      const { preparing } = this.provisioning;
+      preparing.add(entry.id);
+      try {
+        await this.provisioning.prepareSetup({
+          entry,
+          machineLabel,
+          spaceFolders,
+          isShown: () => this.active
+        });
+      } finally {
+        preparing.delete(entry.id);
+        if (this.active) task.notify();
+      }
+      if (current2()) this.message = "";
     });
+  }
+  /** Enter or Space; it answers only for the ring that the last drawing shows. */
+  pressConfirmRing(shown, cx) {
+    const { confirm } = this.provisioning;
+    if (shown === null || shown !== confirm?.ring || !this.provisioning.takesAnswer()) return;
+    if (shown === "confirm") this.provisioning.noteCreate();
+    else this.cancelRepositorySetup(cx);
   }
   queueConfirmedSetup() {
     const plan = this.provisioning.takePendingConfirm();
@@ -88533,13 +89161,13 @@ async function saveRecordFile(record, expected, deps = {}) {
       await writeWholeFile(path, text3, expected, deps.writeTextFile);
       return { saved: true, text: text3, bytes };
     } catch {
-      let found;
+      let found2;
       try {
-        found = await readWholeFile(path, deps.readTextFile);
+        found2 = await readWholeFile(path, deps.readTextFile);
       } catch {
         return { saved: false, reason: "write-failed" };
       }
-      if (found !== expected) return { saved: false, reason: "changed" };
+      if (found2 !== expected) return { saved: false, reason: "changed" };
       if (attempt > 0 || expected !== null) return { saved: false, reason: "write-failed" };
       try {
         await (deps.mkdir ?? mkdir6)(recordsDir(deps), { recursive: true });
@@ -89044,10 +89672,10 @@ function repositoryOf(record, name) {
   return record?.repositories.find((repo) => repo.name === key) ?? emptyRepository(key);
 }
 function replaceRepository(record, repo) {
-  const found = record.repositories.some((entry) => entry.name === repo.name);
+  const found2 = record.repositories.some((entry) => entry.name === repo.name);
   return {
     ...record,
-    repositories: found ? record.repositories.map((entry) => entry.name === repo.name ? repo : entry) : [...record.repositories, repo]
+    repositories: found2 ? record.repositories.map((entry) => entry.name === repo.name ? repo : entry) : [...record.repositories, repo]
   };
 }
 function firstReadingComplete(repo) {
@@ -89419,10 +90047,10 @@ var FactoryRecords = class {
     return this.running.size < MAX_RECORD_RUNS ? this.take(() => true, taken) : void 0;
   }
   /** Finds the first due factory that fits and is not in `taken`, and adds it there. */
-  take(fits, taken) {
-    const found = this.dueSlots(this.now()).find((slot) => fits(slot) && !taken?.has(slot));
-    if (found !== void 0) taken?.add(found);
-    return found;
+  take(fits2, taken) {
+    const found2 = this.dueSlots(this.now()).find((slot) => fits2(slot) && !taken?.has(slot));
+    if (found2 !== void 0) taken?.add(found2);
+    return found2;
   }
   dueSlots(nowMs) {
     if (this.closed || !this.options.visible() || this.options.io.checking()) return [];
@@ -89978,8 +90606,8 @@ var LiveData = class {
    * What became of the pull requests of a ready trail, from what was already read for the
    * factories. The same array while neither changes.
    */
-  pullRequests(found) {
-    return this.outcomes.read(found.links, this.liveFactories);
+  pullRequests(found2) {
+    return this.outcomes.read(found2.links, this.liveFactories);
   }
   /**
    * The invented pull requests and background tasks of a demo agent, or null for one without.
@@ -93241,7 +93869,7 @@ function placeFor(snapshot, camera) {
 
 // src/mods/simian-space/runtime/planet-records.ts
 import { v_flex as v_flex100 } from "gpui-base";
-import { div as div163 } from "gpui-kit";
+import { div as div164 } from "gpui-kit";
 
 // src/mods/simian-space/model/demo/system-day.ts
 var MINUTE = 6e4;
@@ -93357,91 +93985,6 @@ function random(seed2) {
   };
 }
 
-// src/mods/simian-space/runtime/kept-view.ts
-var KeptView = class {
-  view = null;
-  key = null;
-  news = null;
-  /** Unchanged since an earlier frame, so the view pays off. */
-  settled = false;
-  /** The view shows the part as it is now. */
-  current = false;
-  /** The view stays in place, but something new waits for the watch. */
-  behind = false;
-  inFrame = false;
-  draw;
-  constructor(draw) {
-    this.draw = draw;
-  }
-  /** True while the view stands for the part, so that it can redraw without the screen. */
-  get shown() {
-    return this.current;
-  }
-  /**
-   * True while the last frame holds the view. The watch makes it between two renders, and until the
-   * next one the screen keeps the part drawn in place, which no redraw of the view reaches.
-   */
-  get placed() {
-    return this.inFrame;
-  }
-  /** True while the view has something new to show that the watch has not asked for yet. */
-  get waits() {
-    return this.behind;
-  }
-  /**
-   * `key` names everything `draw` reads, except what the part itself redraws for, and `news`: the
-   * object that may show a moment later, such as a new reading.
-   */
-  place(key, news = null) {
-    const isNew = this.news !== news;
-    this.news = news;
-    if (this.key !== null && sameKey(this.key, key)) {
-      if (isNew) this.redraw();
-      this.settled = true;
-      this.inFrame = this.current;
-      return this.current && this.view !== null ? this.view.entity : this.draw();
-    }
-    this.key = key;
-    this.renew();
-    return this.draw();
-  }
-  /** Lets the next watch redraw the view alone; false where the part is drawn in place. */
-  redraw() {
-    this.behind = this.current;
-    return this.behind;
-  }
-  /** The view no longer shows the part as it is. */
-  renew() {
-    this.settled = false;
-    this.current = false;
-    this.behind = false;
-    this.inFrame = false;
-  }
-  /** The part is not shown for now: nothing it was drawn from is kept. */
-  forget() {
-    this.key = null;
-    this.news = null;
-    this.renew();
-  }
-  /** The host makes no view during a render; the watch does it between two. */
-  flush(cx) {
-    this.view?.look(cx);
-    if (!this.settled || this.current && !this.behind || !makesViews(cx)) return;
-    this.behind = false;
-    if (this.view !== null) {
-      cx.notify(this.view.entity);
-    } else {
-      this.view = new OwnView(cx, this.draw);
-    }
-    this.current = true;
-  }
-  release() {
-    this.view?.release();
-    this.view = null;
-    this.forget();
-  }
-};
-
 // src/mods/simian-space/runtime/planet-scroll.ts
 import { ScrollHandle as ScrollHandle2 } from "gpui-base";
 var MOON = "orbit-moon-";
@@ -93544,8 +94087,7 @@ var PlanetRecords = class {
   drawn = null;
   /** What is not drawn from the newest reading yet: the sections below, then the strip. */
   former = null;
-  /** Of the whole window; the sections' own view would redraw only itself. */
-  cx = null;
+  wholeWindow = null;
   keys = { onLeave: () => {
   }, onGone: () => {
   } };
@@ -93559,8 +94101,8 @@ var PlanetRecords = class {
   constructor(source) {
     this.source = source;
   }
-  init(cx, keys) {
-    this.cx = cx;
+  init(wholeWindow, keys) {
+    this.wholeWindow = wholeWindow;
     this.keys = keys;
     this.scroll.tend();
   }
@@ -93585,8 +94127,8 @@ var PlanetRecords = class {
     if (this.drawnId !== drawnId) {
       this.drawnId = drawnId;
       this.former = null;
-      this.turn = this.cx === null ? TURN.rest : 0;
-    } else if (before !== void 0 && before !== records && this.cx !== null) {
+      this.turn = this.wholeWindow === null ? TURN.rest : 0;
+    } else if (before !== void 0 && before !== records && this.wholeWindow !== null) {
       this.former = { records: before, window: this.window, step: "below" };
     }
     const { context } = records;
@@ -93603,8 +94145,9 @@ var PlanetRecords = class {
       ],
       records
     );
-    if (this.sectionsView.waits) this.cx?.timer.after(0, (cx) => this.sectionsView.flush(cx));
-    return ["release" in part2 ? div163().w_full().flex_none().child(part2) : part2];
+    if (this.sectionsView.waits)
+      this.wholeWindow?.cx?.timer.after(0, (cx) => this.sectionsView.flush(cx));
+    return ["release" in part2 ? div164().w_full().flex_none().child(part2) : part2];
   }
   /** Between renders: names the agents whose records are read, and keeps sections that rest. */
   flush(cx) {
@@ -93648,9 +94191,9 @@ var PlanetRecords = class {
     if (had) this.keys.onLeave();
   }
   focusBoundary(edge, cx) {
-    const found = this.shown !== null && this.host.focusBoundary(edge, cx);
-    if (found) this.follow(cx);
-    return found;
+    const found2 = this.shown !== null && this.host.focusBoundary(edge, cx);
+    if (found2) this.follow(cx);
+    return found2;
   }
   moveFocus(direction, cx) {
     const result = this.host.moveFocus(direction, cx);
@@ -93706,7 +94249,7 @@ var PlanetRecords = class {
     this.ask([]);
     this.sectionsView.release();
     this.scroll.release();
-    this.cx = null;
+    this.wholeWindow = null;
     this.host.dispose();
   }
   ask(addresses) {
@@ -93722,7 +94265,7 @@ var PlanetRecords = class {
     host.beginTabOrderPass();
     this.drawnFocus = host.focusedPartAddress();
     const style = drawn?.input.styles.get(drawn.input.planet.id);
-    if (drawn === null || style === void 0) return div163();
+    if (drawn === null || style === void 0) return div164();
     const { input, records } = drawn;
     const { stretch } = records;
     const inTurn = (at, reading) => stretch === null || this.turn >= at ? reading : DRAWING;
@@ -93741,7 +94284,8 @@ var PlanetRecords = class {
         this.pointedMs = atMs;
       },
       onOpenData: () => {
-        if (this.cx !== null) (this.drawn?.input ?? input).onOpenData(this.cx);
+        const cx = this.wholeWindow?.cx;
+        if (cx) (this.drawn?.input ?? input).onOpenData(cx);
       }
     };
     const context = renderContextSection({
@@ -93797,8 +94341,8 @@ var PlanetRecords = class {
     const trail2 = trailOf(state);
     const readAtMs = state?.kind === "ready" ? state.readAtMs : null;
     const until = trail2 === null ? null : recordEnd(trail2, readAtMs, input.nowMs, input.ended === true);
-    const found = trail2?.pullRequests ?? null;
-    const items = found === null ? NO_ITEMS : demo ? this.demoRecords.get(planet2.address)?.items ?? NO_ITEMS : this.source.pullRequests(found);
+    const found2 = trail2?.pullRequests ?? null;
+    const items = found2 === null ? NO_ITEMS : demo ? this.demoRecords.get(planet2.address)?.items ?? NO_ITEMS : this.source.pullRequests(found2);
     const toMs = trail2 === null ? 0 : axisEnd(trail2, readAtMs, input.nowMs, until);
     const others = off ? [] : othersOf(input).map((body) => ({ body, state: this.trailState(input, body) }));
     const key = [
@@ -94184,7 +94728,7 @@ function readRecord(value) {
 }
 
 // src/mods/simian-space/runtime/system-day.ts
-import { div as div165 } from "gpui-kit";
+import { div as div166 } from "gpui-kit";
 
 // src/mods/simian-space/model/system/styles.ts
 var MARKS = [
@@ -94296,7 +94840,7 @@ function formatSince(sinceMs, nowMs) {
 
 // src/mods/simian-space/views/universe/band/system-band.ts
 import { h_flex as h_flex113, v_flex as v_flex101 } from "gpui-base";
-import { div as div164 } from "gpui-kit";
+import { div as div165 } from "gpui-kit";
 var TABS3 = [
   { id: "working", label: "Working", icon: ICONS.activity, tip: "Minutes working per hour" },
   { id: "turns", label: "Turns", icon: ICONS.refresh, tip: "Turns finished per hour" },
@@ -94370,7 +94914,7 @@ function renderHeader(props2, inner, oneRow) {
   const figures = h_flex113().id("system-band-totals").flex_1().min_w(SPACE.s0).overflow_hidden().gap(SPACE.s10).justify_end().whitespace_nowrap().text_size(TEXT_SIZE.compact).children(headerFigures(props2, room));
   const first = h_flex113().w_full().h(HEADER_H - SPACE.s4).items_center().gap(SPACE.s10).child(tabs3);
   if (oneRow || band.folded) return first.child(figures).child(fold);
-  return v_flex101().w_full().child(first.child(div164().flex_1()).child(fold)).child(h_flex113().w_full().h(NOTE_H).child(figures.justify_start()));
+  return v_flex101().w_full().child(first.child(div165().flex_1()).child(fold)).child(h_flex113().w_full().h(NOTE_H).child(figures.justify_start()));
 }
 function headerFigures({ t, band }, room) {
   const { working, waiting, idle, day } = band.totals;
@@ -94408,7 +94952,7 @@ function renderBody(props2, width) {
   const body = v_flex101().w_full().h(height).flex_none().gap(SPACE.s4).overflow_hidden();
   if (band.usageOff) {
     const notice = h_flex113().id("system-band-usage-off").w_full().h_full().items_center().justify_center().gap(SPACE.s10).flex_wrap().child(
-      div164().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Context and tokens need “Read session records”.")
+      div165().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Context and tokens need “Read session records”.")
     ).child(
       button2(t, {
         id: "system-band-data",
@@ -94428,7 +94972,7 @@ function renderOneLine({ t, band }, line) {
   const parts = line === "begun" ? ["The record has begun.", readFailure] : [readFailure ?? emptyLabel(band), ...notes2];
   const text3 = parts.filter((part2) => part2 !== void 0).join(" · ");
   return h_flex113().id("system-band-line").w_full().h(ONE_LINE_H).flex_none().items_center().gap(SPACE.s10).child(
-    div164().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.body).text_color(t.textMuted).tooltip(text3).child(text3)
+    div165().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.body).text_color(t.textMuted).tooltip(text3).child(text3)
   ).when(
     line === "begun",
     (el) => el.child(
@@ -94451,7 +94995,7 @@ function renderNotes({ t, band }, lines) {
       { length: lines },
       (_unused, line) => h_flex113().w_full().h(NOTE_H).gap(SPACE.s14).children(
         notes2.slice(line * perLine, (line + 1) * perLine).map(
-          (note, at) => div164().id(`system-band-note-${line * perLine + at}`).min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.caption).text_color(t.textMuted).tooltip(note).child(note)
+          (note, at) => div165().id(`system-band-note-${line * perLine + at}`).min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.caption).text_color(t.textMuted).tooltip(note).child(note)
         )
       )
     )
@@ -94507,7 +95051,7 @@ function rankingGrid(planets, width) {
 }
 function renderRanking(props2, grid) {
   const { t, band } = props2;
-  const box = div164().id("system-band-ranking").w_full().h(grid.rows * RANK_ROW_H).flex_none().overflow_hidden();
+  const box = div165().id("system-band-ranking").w_full().h(grid.rows * RANK_ROW_H).flex_none().overflow_hidden();
   if (band.lines.length === 0) return box;
   const cells2 = h_flex113().w_full().flex_wrap().whitespace_nowrap().text_size(TEXT_SIZE.compact);
   const newest2 = Math.max(...band.lines.map((line) => line.points.at(-1)?.x ?? 0));
@@ -94516,15 +95060,15 @@ function renderRanking(props2, grid) {
     const value = valueAt2(line, x, band.measure);
     return value === null ? [] : [{ line, value }];
   }).sort((a, b) => b.value - a.value);
-  const cell = (color2, text3) => div164().w(grid.cellWidth).h(RANK_ROW_H).flex_none().truncate().text_color(color2).child(text3);
+  const cell = (color2, text3) => div165().w(grid.cellWidth).h(RANK_ROW_H).flex_none().truncate().text_color(color2).child(text3);
   cells2.child(cell(t.textDim, placeText(band, x, grid.wide)));
   for (const [rank2, { line, value }] of rows3.entries()) {
     const id = `system-rank-${line.id}`;
     const ink = rankInk(t, line, line.id === band.pointedId);
     const row = h_flex113().id(id).w(grid.cellWidth).h(RANK_ROW_H).flex_none().pr(SPACE.s14).items_center().gap(SPACE.s4).overflow_hidden().cursor_pointer().tooltip(describeRanked(band, line, value, x)).child(
-      div164().flex_none().text_color(t.textDim).child(String(rank2 + 1))
-    ).child(seriesMark(t, `${id}-mark`, line.mark, ink.mark).flex_none()).child(div164().min_w(SPACE.s0).truncate().text_color(ink.name).child(line.label)).child(
-      div164().flex_none().text_color(ink.value).child(formatRanked(band, line, value, x, grid.wide))
+      div165().flex_none().text_color(t.textDim).child(String(rank2 + 1))
+    ).child(seriesMark(t, `${id}-mark`, line.mark, ink.mark).flex_none()).child(div165().min_w(SPACE.s0).truncate().text_color(ink.name).child(line.label)).child(
+      div165().flex_none().text_color(ink.value).child(formatRanked(band, line, value, x, grid.wide))
     );
     row.on_hover((over, cx) => {
       if (over) band.onPoint(line.id);
@@ -94712,8 +95256,6 @@ var SystemDayView = class {
   bandProps = null;
   /** The part with the keys, as the band was last drawn. */
   drawnFocus = null;
-  /** Redraws the whole screen, also when a press inside the band's own view asks for it. */
-  owner = null;
   options;
   constructor(options) {
     this.options = options;
@@ -94810,27 +95352,28 @@ var SystemDayView = class {
     this.bandProps = props2;
     const height = systemBandHeight(props2);
     const part2 = this.bandView.place(bandKey(props2));
-    return { node: "release" in part2 ? div165().w_full().flex_none().child(part2) : part2, height };
+    return { node: "release" in part2 ? div166().w_full().flex_none().child(part2) : part2, height };
   }
   // Runs in the band's own view too, long after the render that gave the props. That view stays
   // while the lines do, so a press asks for the handlers of the newest render.
   drawBand() {
     const drawn = this.bandProps;
-    if (drawn === null) return div165();
+    if (drawn === null) return div166();
     this.drawnFocus = this.host.focusedPartAddress();
     const newest2 = () => this.bandProps ?? drawn;
+    const { wholeWindow } = this.options;
     return renderSystemBand({
       ...drawn,
       band: {
         ...drawn.band,
         readingX: this.readingX,
         pointedId: this.pointedId,
-        onMeasure: (next, cx) => newest2().band.onMeasure(next, this.owner ?? cx),
-        onFold: (folded, cx) => newest2().band.onFold(folded, this.owner ?? cx),
-        onShowChart: (cx) => newest2().band.onShowChart(this.owner ?? cx)
+        onMeasure: (next, cx) => newest2().band.onMeasure(next, wholeWindow?.insteadOf(cx) ?? cx),
+        onFold: (folded, cx) => newest2().band.onFold(folded, wholeWindow?.insteadOf(cx) ?? cx),
+        onShowChart: (cx) => newest2().band.onShowChart(wholeWindow?.insteadOf(cx) ?? cx)
       },
-      onSelect: (bodyId, cx) => newest2().onSelect(bodyId, this.owner ?? cx),
-      onOpenData: (cx) => newest2().onOpenData(this.owner ?? cx)
+      onSelect: (bodyId, cx) => newest2().onSelect(bodyId, wholeWindow?.insteadOf(cx) ?? cx),
+      onOpenData: (cx) => newest2().onOpenData(wholeWindow?.insteadOf(cx) ?? cx)
     });
   }
   /** The styles of a system's planets, which they keep on every screen until they end. */
@@ -94844,7 +95387,6 @@ var SystemDayView = class {
   }
   /** Between renders: reads the record and names the shown agents. */
   flush(cx) {
-    this.owner = cx;
     this.scroll.tend();
     const keysMoved = this.shown && this.host.focusedPartAddress() !== this.drawnFocus;
     if (keysMoved && !(this.bandView.redraw() && this.bandView.placed)) cx.notify();
@@ -95181,8 +95723,8 @@ function missingText(body, why) {
   }
 }
 function ownColor(provider) {
-  const found = PROVIDERS[provider];
-  const color2 = found?.colors[2];
+  const found2 = PROVIDERS[provider];
+  const color2 = found2?.colors[2];
   return color2 === void 0 ? null : `#${color2.toString(16).padStart(6, "0")}`;
 }
 function palette() {
@@ -95532,11 +96074,31 @@ function syncTextInputValue(input, nextValue, setSyncing) {
   }
 }
 
+// src/mods/simian-space/runtime/whole-window.ts
+var WholeWindow = class {
+  kept = null;
+  /** From `init`, where the window itself runs, and then from each look of its watch. */
+  keep(cx) {
+    this.kept = cx;
+  }
+  /** The window's context; null until `init`. */
+  get cx() {
+    return this.kept;
+  }
+  /** The context for what a press asks of the window; `cx` is the one that the press got. */
+  insteadOf(cx) {
+    return this.kept ?? cx;
+  }
+  forget() {
+    this.kept = null;
+  }
+};
+
 // src/mods/simian-space/views/shell/index.ts
-import { div as div173, image as image20 } from "gpui-kit";
+import { div as div174, image as image20 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts
-import { div as div166, image as image19 } from "gpui-kit";
+import { div as div167, image as image19 } from "gpui-kit";
 var DEFAULT_ASSET_PREFIX = "mods/simian-space/sky";
 var DEFAULT_VIEWPORT_WIDTH = 960;
 var DEFAULT_VIEWPORT_HEIGHT = 540;
@@ -96138,7 +96700,7 @@ function renderGalacticBackdrop(context, options) {
     density: options.density,
     reducedMotion: effectiveReducedMotion,
     children
-  }) ?? div166().id(options.id);
+  }) ?? div167().id(options.id);
   if (options.viewportWidth === void 0 || options.viewportHeight === void 0) {
     attachSizeObserver(root, (sz, cx) => {
       const prevW = instance.getState().viewportWidth;
@@ -96176,7 +96738,7 @@ function buildShootingStarElement(input) {
     duration: plan.fadeInMs,
     easing: "ease-out"
   });
-  const carrier = div166().id(input.domPrefix).absolute().left(flying ? plan.endLeft : plan.startLeft).top(flying ? plan.endTop : plan.startTop).w(plan.width).h(plan.height).opacity(flying ? OPACITY_HIDDEN : OPACITY_VISIBLE).transition("left", { duration: plan.flightMs, easing: "ease-out" }).transition("top", { duration: plan.flightMs, easing: "ease-out" }).transition("opacity", {
+  const carrier = div167().id(input.domPrefix).absolute().left(flying ? plan.endLeft : plan.startLeft).top(flying ? plan.endTop : plan.startTop).w(plan.width).h(plan.height).opacity(flying ? OPACITY_HIDDEN : OPACITY_VISIBLE).transition("left", { duration: plan.flightMs, easing: "ease-out" }).transition("top", { duration: plan.flightMs, easing: "ease-out" }).transition("opacity", {
     duration: plan.fadeOutMs,
     delay: plan.fadeOutDelayMs,
     easing: "ease-in"
@@ -96258,13 +96820,13 @@ function quantizeDimension(raw) {
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
 import { h_flex as h_flex114 } from "gpui-base";
-import { div as div167, svg as svg45 } from "gpui-kit";
+import { div as div168, svg as svg45 } from "gpui-kit";
 function renderActionNoticeBar(t, message, onDismiss, focused = false) {
   return alert2(t, {
     id: "action-notice-bar",
     tone: "danger",
     variant: "strip",
-    contentZone: div167().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
+    contentZone: div168().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
     actionZone: button2(t, {
       id: "action-notice-dismiss",
       icon: ICONS.close,
@@ -96341,7 +96903,7 @@ function renderTimelinePip(props2, ev, nameMaxWidth, focusedId) {
     focused: focusedId === id,
     tooltip: ev.atMs !== null ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}` : `${modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
     leadingZone: icon === null ? dot(t, { tone: "muted", hollow: true }) : svg45(icon).size(ICON_SIZE.xs).flex_none().text_color(toneColor(t, ink)).accessibility_label(label3),
-    ...nameMaxWidth > 0 ? { trailingZone: div167().max_w(nameMaxWidth).truncate().child(eventTitle) } : {},
+    ...nameMaxWidth > 0 ? { trailingZone: div168().max_w(nameMaxWidth).truncate().child(eventTitle) } : {},
     onClick: (cx) => handlers.onSelectReplayEvent(ev.id, cx)
   });
 }
@@ -96371,24 +96933,24 @@ function renderFooterControls(props2, focusedId) {
       onClick: (cx) => handlers.onToggleReducedMotion(cx)
     })
   ).child(
-    div167().pl(FOOTER.clockPadLeft).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
+    div168().pl(FOOTER.clockPadLeft).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
   ).child(aboutBtn);
 }
 
 // src/mods/simian-space/views/shell/parts/focus-hint-bar.ts
 import { h_flex as h_flex115 } from "gpui-base";
-import { div as div168 } from "gpui-kit";
+import { div as div169 } from "gpui-kit";
 var FOCUS_HINT_ID = "keyboard-focus-hint";
 var FOCUS_HINT_PLACE_ID = "keyboard-focus-hint-place";
 function renderFocusHintBar(t, hint) {
   return h_flex115().id(hint.shown ? FOCUS_HINT_ID : FOCUS_HINT_PLACE_ID).when(!hint.shown, (el) => el.invisible()).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
-    div168().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint.text)
+    div169().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint.text)
   );
 }
 
 // src/mods/simian-space/views/shell/parts/factory-rail-card.ts
 import { h_flex as h_flex116, v_flex as v_flex102 } from "gpui-base";
-import { div as div169 } from "gpui-kit";
+import { div as div170 } from "gpui-kit";
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers, hasOverview, look) {
   return panel2(t, {
     surface: "panel",
@@ -96420,7 +96982,7 @@ function renderCurrentBoard(t, f, focusedId, handlers, hasOverview, look) {
       focused: focusedId === `rail-fac-${f.id}`,
       ariaRole: "button",
       tooltip: hasOverview ? `All factories · ${f.name} · ${f.sourceLabel}` : `${f.name} · ${f.sourceLabel}`,
-      titleZone: div169().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(look ? t.text : t.cyan).truncate().when(
+      titleZone: div170().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(look ? t.text : t.cyan).truncate().when(
         look !== void 0,
         (el) => el.border_b(RULE.accent).border_color(look?.hex ?? t.cyan).pb(SPACE.s1)
       ).child(f.name),
@@ -96489,7 +97051,7 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   ).when(
     railUnavailable !== null,
     (el) => el.child(
-      div169().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
+      div170().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
     )
   );
 }
@@ -96587,11 +97149,11 @@ function toNavTabItem(props2, item, focusedId) {
 }
 
 // src/mods/simian-space/views/shell/parts/legend-mark.ts
-import { div as div171 } from "gpui-kit";
+import { div as div172 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/parts/universe-rail-cards.ts
 import { h_flex as h_flex117, v_flex as v_flex104 } from "gpui-base";
-import { div as div170, svg as svg46 } from "gpui-kit";
+import { div as div171, svg as svg46 } from "gpui-kit";
 function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
   return card2(t, {
     fullWidth: false,
@@ -96600,9 +97162,9 @@ function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handle
     padding: narrowWindow ? "compact" : "md",
     gap: "tiny",
     headerZone: sectionEyebrow(t, coldStartSystem.heading),
-    contentZone: div170().font_family(HEADING_FONT).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
+    contentZone: div171().font_family(HEADING_FONT).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
     itemZones: [
-      div170().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
+      div171().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
     ],
     footerZone: button2(t, {
       id: "current-system",
@@ -96626,8 +97188,8 @@ function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home) {
     gap: "tiny",
     focused: focusedId === "rail-board-setup",
     headerZone: sectionEyebrow(t, "Factories"),
-    contentZone: div170().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home.line),
-    footerZone: h_flex117().items_center().gap(SPACE.s4).text_size(TEXT_SIZE.caption).text_color(home.settings ? t.link : t.textDim).child(div170().min_w(SPACE.s0).truncate().child(home.detail)).when(
+    contentZone: div171().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home.line),
+    footerZone: h_flex117().items_center().gap(SPACE.s4).text_size(TEXT_SIZE.caption).text_color(home.settings ? t.link : t.textDim).child(div171().min_w(SPACE.s0).truncate().child(home.detail)).when(
       home.settings,
       (row) => row.child(svg46(ICONS.chevronRight).size(ICON_SIZE.sm).flex_none().text_color(t.link))
     ),
@@ -96641,7 +97203,7 @@ function renderUniverseLegendCard(t, hasUnknownStatus, scale, surface2 = "panel"
     gap: "snug",
     headerZone: sectionEyebrow(t, "Legend & Signals"),
     itemZones: [v_flex104().gap(SPACE.s4).children(legendRows(t, hasUnknownStatus)), separator2(t)],
-    footerZone: div170().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(
+    footerZone: div171().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(
       scale === "planet" ? "Click a moon to open it." : "Click to inspect or double-click to go closer."
     )
   });
@@ -96675,11 +97237,11 @@ function legendRows(t, hasUnknownStatus) {
     legendRow(line(ICONS.idle, t.idle), STATUS_PRESENTATION.idle.label, t.idle)
   ];
   if (hasUnknownStatus) {
-    legendItems.push(legendRow(div170().w(LEGEND_SIGN_W), "No sign · status unknown", t.textDim));
+    legendItems.push(legendRow(div171().w(LEGEND_SIGN_W), "No sign · status unknown", t.textDim));
   }
   legendItems.push(
     legendRow(line(ICONS.moon, t.textDim), "Moon · child agent", t.textDim),
-    div170().text_size(TEXT_SIZE.body).text_color(t.textDim).child(
+    div171().text_size(TEXT_SIZE.body).text_color(t.textDim).child(
       "Color · provider / model\nClouds · context used\nPlanet and moon speed · token use\nDashed orbit · rate unknown"
     )
   );
@@ -96699,7 +97261,7 @@ function renderLegendMark(t, legend, hasUnknownStatus, scale, focused) {
     layout: "auto",
     onClick: legend.onPress
   }).accessibility_label("Legend");
-  const card3 = () => div171().id("universe-legend").w(LEGEND_W).ml(SPACE.s8).bg(t.canvasBg).child(renderUniverseLegendCard(t, hasUnknownStatus, scale, "dense"));
+  const card3 = () => div172().id("universe-legend").w(LEGEND_W).ml(SPACE.s8).bg(t.canvasBg).child(renderUniverseLegendCard(t, hasUnknownStatus, scale, "dense"));
   return renderAnchoredPopup({
     id: `${LEGEND_MARK_ID}-popup`,
     trigger: mark,
@@ -96826,7 +97388,7 @@ function renderLeftRail(props2) {
 
 // src/mods/simian-space/views/shell/top-bar.ts
 import { h_flex as h_flex118 } from "gpui-base";
-import { div as div172 } from "gpui-kit";
+import { div as div173 } from "gpui-kit";
 var NEEDS_YOU_WIDE_W = 122;
 var NEEDS_YOU_NARROW_W = 59;
 var DECISIONS_WIDE_W = 118;
@@ -96870,7 +97432,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   const cluster = h_flex118().flex_1().items_center().gap(tight ? SPACE.s4 : factory ? SPACE.s8 : SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId));
   if (tight) cluster.h(CONTROL.buttonH).flex_wrap();
   const crowded = (scale === "system" || scale === "planet") && tab === "universe" && isCrowded(props2);
-  const title2 = (factory ? div172().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title");
+  const title2 = (factory ? div173().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title");
   if (!crowded) cluster.child(title2);
   if (prevFactory && nextFactory) {
     cluster.child(
@@ -96905,7 +97467,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   }
   if (factory && !props2.narrowWindow)
     cluster.child(
-      div172().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
+      div173().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
     );
   return cluster.when(
     narrowUniverseContext !== null,
@@ -96923,7 +97485,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   );
 }
 function renderNarrowContext(t, context, shortName2) {
-  const node = div172().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate();
+  const node = div173().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate();
   return shortName2 === null ? node.child(context) : node.id("top-context").tooltip(context).child(shortName2);
 }
 function isCrowded(props2) {
@@ -97029,7 +97591,9 @@ function renderScanCluster(props2, focusedId) {
   const visibleScans = SCAN_MODES.filter((s) => props2.modePresentation.allowedScanIds.has(s.id));
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = props2.modePresentation.cycleScansOnNarrow && props2.narrowWindow;
-  const nextScan = visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
+  const gaps = props2.scanGaps ?? NO_SCAN_GAPS;
+  const next = nextScan(props2.modePresentation, scan, gaps);
+  const nextLabel = visibleScans.find((s) => s.id === next)?.label ?? "";
   const room = props2.headerRoom ?? "wide";
   const iconOnly = room === "tight" || !cycleScans && (room === "short" || room === "middle" && visibleScans.length > 2);
   const cluster = h_flex118().id("top-scan-cluster");
@@ -97046,15 +97610,19 @@ function renderScanCluster(props2, focusedId) {
         iconOnly,
         size: "sm",
         focused: focusedId === `scan-${s.id}`,
-        tooltip: scanTooltip(s, cycleScans ? nextScan?.label : void 0, iconOnly),
-        onClick: (cx) => handlers.onSelectScan(cycleScans && nextScan ? nextScan.id : s.id, cx)
+        disabled: gaps.has(s.id),
+        tooltip: scanTooltip(
+          s.label,
+          cycleScans ? nextScanHint(nextLabel, gaps) : gaps.get(s.id) ?? s.legend,
+          iconOnly
+        ),
+        onClick: (cx) => handlers.onSelectScan(cycleScans ? next : s.id, cx)
       })
     )
   );
 }
-function scanTooltip(scan, next, iconOnly) {
-  const action = next === void 0 ? scan.legend : `Next scan · ${next}`;
-  return iconOnly ? `${scan.label} · ${action}` : action;
+function scanTooltip(label3, hint, iconOnly) {
+  return iconOnly ? `${label3} · ${hint}` : hint;
 }
 function renderUtilityCluster(props2, focusedId) {
   const cluster = h_flex118().items_center().gap(props2.headerRoom === "tight" ? SPACE.s4 : SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId));
@@ -97095,7 +97663,7 @@ function renderDecisionsSlot(props2, focusedId) {
   const slotWidth = narrowWindow ? DECISIONS_NARROW_W : DECISIONS_WIDE_W;
   const current2 = props2.factoryId === null ? null : props2.index.factoryById.get(props2.factoryId) ?? null;
   const badge3 = decisionBadge(snapshot.factories, current2);
-  if (!badge3) return tight ? null : div172().w(slotWidth).h(CONTROL.buttonH).flex_none();
+  if (!badge3) return tight ? null : div173().w(slotWidth).h(CONTROL.buttonH).flex_none();
   const { count, unread, hint } = badge3;
   const plus = unread > 0 ? "+" : "";
   return toggleChip(t, {
@@ -97145,7 +97713,7 @@ function renderWorkspaceShell(props2) {
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
   const placeSky = props2.placeSky?.path;
-  const skyZone = div173().id("simian-space-sky").absolute().inset_0().overflow_hidden();
+  const skyZone = div174().id("simian-space-sky").absolute().inset_0().overflow_hidden();
   const scene = props2.placeSky?.scene ?? "cinder";
   const customPicture = props2.placeSky?.customPicture === true || props2.placeSky?.topCustomPicture === true;
   if (scene !== "plain") {
@@ -97158,7 +97726,7 @@ function renderWorkspaceShell(props2) {
       if (!shellProps.reducedMotion) {
         for (const overlay of props2.placeSky?.overlays ?? []) {
           const overlaySrc = overlay.path ?? `mods/simian-space/sky-${scene}-base.svg`;
-          const layer2 = div173().id(`simian-space-own-blend-${overlay.id}`).absolute().inset_0().overflow_hidden().opacity(overlay.active ? OPACITY.full : SPACE.s0).transition("opacity", {
+          const layer2 = div174().id(`simian-space-own-blend-${overlay.id}`).absolute().inset_0().overflow_hidden().opacity(overlay.active ? OPACITY.full : SPACE.s0).transition("opacity", {
             duration: overlay.duration,
             ...overlay.delay !== void 0 ? { delay: overlay.delay } : {},
             easing: overlay.easing ?? "ease-out"
@@ -97173,7 +97741,7 @@ function renderWorkspaceShell(props2) {
           skyZone.child(layer2);
         }
       }
-      skyZone.child(div173().id("simian-space-sky-scrim").absolute().inset_0().bg(t.panelDenseBg));
+      skyZone.child(div174().id("simian-space-sky-scrim").absolute().inset_0().bg(t.panelDenseBg));
     } else {
       skyZone.child(
         renderGalacticBackdrop(
@@ -97205,7 +97773,7 @@ function renderWorkspaceShell(props2) {
   if (pending2) {
     const hidden = 0;
     skyZone.child(
-      div173().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
+      div174().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
         if (size2.width > 0) props2.placeSky?.loaded(cx);
       }).child(image20(pending2)).opacity(hidden)
     );
@@ -97259,6 +97827,7 @@ function renderWorkspaceShell(props2) {
 
 // src/mods/simian-space/main.ts
 var FOCUS_WATCH_INTERVAL_MS = 100;
+var CONFIRM_LOOK_MS = 10;
 var SimianSpace = class extends View2 {
   injectedOpenUrl;
   constructor(options) {
@@ -97289,7 +97858,9 @@ var SimianSpace = class extends View2 {
     prepareActivity: (view) => this.activity.prepare(view),
     onObserved: (nowMs) => this.agentsView.recordingStarted(nowMs)
   });
+  wholeWindow = new WholeWindow();
   systemDay = new SystemDayView({
+    wholeWindow: this.wholeWindow,
     unsaved: () => this.live.unsavedHistory(),
     saveFailure: () => this.live.saveFailure,
     trails: {
@@ -97302,7 +97873,7 @@ var SimianSpace = class extends View2 {
   planetRecords = new PlanetRecords({
     agentTrail: (address) => this.live.agentTrail(address),
     wantTrails: (addresses) => this.live.wantTrails(addresses, "planet"),
-    pullRequests: (found) => this.live.pullRequests(found),
+    pullRequests: (found2) => this.live.pullRequests(found2),
     demoWork: (address, atMs) => this.live.demoWork(address, atMs)
   });
   agentsView = new AgentRosterView(
@@ -97317,10 +97888,16 @@ var SimianSpace = class extends View2 {
   explorer = new Explorer(
     this.worlds,
     (t, cx) => this.dispatch(explorerTargetAction(t), cx),
-    (tab, cx) => this.dispatch({ type: "switch-tab", tab }, cx)
+    (tab, cx) => this.dispatch({ type: "switch-tab", tab }, cx),
+    (event, cx) => this.onRootMouseDown(event, cx),
+    this.wholeWindow
   );
   meter = new DrawingMeter();
-  cutRender = new CutRender(() => this.meter.noteCut());
+  cutRender = new CutRender(() => {
+    this.meter.noteCut();
+    this.focus.noteAway();
+    this.live.factorySettings.provisioning.resetRing();
+  });
   components = new ComponentsLoader(
     {
       worlds: this.worlds,
@@ -97335,6 +97912,7 @@ var SimianSpace = class extends View2 {
   loads = new ScriptLoads();
   clockTask = null;
   focusWatchTask = null;
+  confirmLookTask = null;
   actionNotice = null;
   legendOpen = false;
   viewportWidth = 1600;
@@ -97444,10 +98022,11 @@ var SimianSpace = class extends View2 {
     const initialTab = cameraFields(this.nav.camera).tab;
     this.focus.init(cx, { isOverlay: this.modProps.overlay !== null, initialTab });
     if (initialTab === "tree") this.explorer.enter("tree");
-    this.components.init(cx);
+    this.wholeWindow.keep(cx);
+    this.components.init(this.wholeWindow);
     if (isSection(cameraFields(this.nav.camera), "components")) this.components.enter();
-    this.activity.init(cx, (by) => this.focus.recoverKeys(by));
-    this.planetRecords.init(cx, {
+    this.activity.init(this.wholeWindow, (by) => this.focus.recoverKeys(by));
+    this.planetRecords.init(this.wholeWindow, {
       onLeave: () => this.focus.focusRoot(),
       onGone: (by) => this.focus.recoverKeys(by)
     });
@@ -97468,6 +98047,8 @@ var SimianSpace = class extends View2 {
         this.live.tick(this.nav, tickCx);
       });
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
+        this.wholeWindow.keep(tickCx);
+        this.watchConfirmRing(tickCx);
         if (!isWindowVisible()) {
           this.systemDay.leave();
           this.agentsView.leave();
@@ -97503,6 +98084,8 @@ var SimianSpace = class extends View2 {
     this.clockTask = null;
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
+    this.confirmLookTask?.cancel();
+    this.confirmLookTask = null;
     this.live.close(cx);
     this.systemDay.close();
     this.planetRecords.close();
@@ -97511,6 +98094,7 @@ var SimianSpace = class extends View2 {
     this.explorer.close();
     this.worlds.close();
     this.components.close();
+    this.wholeWindow.forget();
     this.activity.close();
     this.focus.close();
     this.handles.close();
@@ -97547,7 +98131,14 @@ var SimianSpace = class extends View2 {
     const { snapshot, index } = this.currentData();
     const prev = this.nav;
     const next = navigate(prev, action, snapshot, index);
-    if (next === prev) return;
+    const isToMap = action.type === "switch-tab" && action.tab === "universe";
+    if (next === prev) {
+      if (!isToMap) return;
+      this.explorer.showWhole(prev, cx);
+      if (prev.selection.kind !== "none") this.dispatch({ type: "close-inspector" }, cx);
+      cx.notify();
+      return;
+    }
     this.agentsView.sortCursor = null;
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
@@ -97566,7 +98157,8 @@ var SimianSpace = class extends View2 {
     const restoredMap = this.explorer.restoreMap(prev, next, action, index);
     if (!restoredMap && next.camera.tab === "universe" && prev.camera !== next.camera && next.camera.scale !== "all")
       this.explorer.cards();
-    else if (!restoredMap && (prev.camera.tab !== next.camera.tab || action.type === "switch-tab" && action.tab === "universe") && (next.camera.tab === "tree" || next.camera.tab === "universe")) {
+    else if (!restoredMap && isToMap) this.explorer.showWhole(prev, cx);
+    else if (!restoredMap && prev.camera.tab !== next.camera.tab && (next.camera.tab === "tree" || next.camera.tab === "universe")) {
       const from = leftPlanetId !== null ? { kind: "body", bodyId: leftPlanetId } : prev.camera.tab === "tree" || prev.camera.tab === "universe" ? prev.selection : void 0;
       this.explorer.enter(next.camera.tab, from);
     }
@@ -97615,6 +98207,46 @@ var SimianSpace = class extends View2 {
       (action, innerCx) => this.dispatch(action, innerCx),
       this.nav.camera.tab === "tree"
     );
+  }
+  watchConfirmRing(cx) {
+    const { provisioning } = this.live.factorySettings;
+    const isReset = this.lookForKeys();
+    if (provisioning.confirm === null) {
+      this.confirmLookTask?.cancel();
+      this.confirmLookTask = null;
+      return;
+    }
+    this.confirmLookTask ??= cx.timer.every(CONFIRM_LOOK_MS, (lookCx) => {
+      const hasLeft = this.lookForKeys();
+      const isCreateDue = provisioning.isCreateDue();
+      if (isCreateDue) this.live.factorySettings.queueConfirmedSetup();
+      if (hasLeft || isCreateDue) lookCx.notify();
+    });
+    if (isReset || shownConfirmRing(provisioning) !== null !== this.focus.hasKeys()) cx.notify();
+  }
+  /** Notes when the keys are elsewhere; Herdr does not say when they leave. */
+  lookForKeys() {
+    this.cutRender.notice();
+    const { provisioning } = this.live.factorySettings;
+    const isOpen = provisioning.confirm !== null;
+    const isAway = isOpen ? !this.focus.hasKeys() : this.focus.isAway();
+    if (isWindowActive() && !isAway) {
+      if (!isOpen) this.focus.settleKeys();
+      return false;
+    }
+    this.focus.noteAway();
+    return provisioning.resetRing();
+  }
+  onTab(direction, cx) {
+    const { provisioning } = this.live.factorySettings;
+    if (provisioning.confirm === null) {
+      this.focus.handleTabAction(direction, cx);
+      return;
+    }
+    cx.stop_propagation();
+    if (this.focus.hasKeys()) provisioning.moveRing();
+    else this.focus.takeKeysFromPress();
+    cx.notify();
   }
   blurBoardUrl() {
     this.handles.boardUrlInput?.blur();
@@ -97668,7 +98300,10 @@ var SimianSpace = class extends View2 {
     this.focus.syncForRender(focusPath, activeTab);
     const rootHandle = this.focus.getRootHandle();
     const focusedMemberId = this.focus.focusedMemberId();
-    const modalZone = renderProvisionConfirmDialog(frame3.t, this.live.factorySettings);
+    const modalZone = renderProvisionConfirmDialog(frame3.t, this.live.factorySettings, {
+      hasKeys: this.focus.hasKeys(),
+      takeKeys: () => this.focus.takeKeysFromPress()
+    });
     const factoryLooks = this.live.resolveFactoryLooks(this.nav.demoMode, snapshot);
     const camFields = cameraFields(this.nav.camera);
     const inFactoriesSettings = activeTab === "settings" && camFields.settingsSection === "factories";
@@ -97767,13 +98402,7 @@ var SimianSpace = class extends View2 {
       modalZone,
       ...buildHudOverlay !== void 0 ? { buildHudOverlay } : {},
       onInspectorMouseDown: (e, cx) => this.onRootMouseDown(e, cx)
-    }).id("simian-space-root").key_context(FOCUS_KEY_CONTEXT).tab_index(0).when(rootHandle !== null, (el) => rootHandle ? el.track_focus(rootHandle) : el).on_action(
-      ACTION_FOCUS_NEXT,
-      (_e, cx) => this.live.factorySettings.provisioning.confirm !== null ? cx.stop_propagation() : this.focus.handleTabAction("next", cx)
-    ).on_action(
-      ACTION_FOCUS_PREV,
-      (_e, cx) => this.live.factorySettings.provisioning.confirm !== null ? cx.stop_propagation() : this.focus.handleTabAction("prev", cx)
-    ).on_action(ACTION_ESCAPE, (_e, cx) => {
+    }).id("simian-space-root").key_context(FOCUS_KEY_CONTEXT).tab_index(0).when(rootHandle !== null, (el) => rootHandle ? el.track_focus(rootHandle) : el).on_action(ACTION_FOCUS_NEXT, (_e, cx) => this.onTab("next", cx)).on_action(ACTION_FOCUS_PREV, (_e, cx) => this.onTab("prev", cx)).on_action(ACTION_ESCAPE, (_e, cx) => {
       if (this.live.factorySettings.provisioning.confirm !== null) {
         this.live.factorySettings.cancelRepositorySetup(cx);
         return;
@@ -97791,9 +98420,21 @@ var SimianSpace = class extends View2 {
       (el) => this.pointer.trackTreeRelease(el, (action, cx) => this.dispatch(action, cx))
     ).on_key_down((e, cx) => {
       clearClickGesture();
+      const isNewActivation = this.focus.isNewActivation(e);
       if (this.live.factorySettings.provisioning.confirm !== null) {
         if (e.keystroke === ESCAPE_KEY) this.live.factorySettings.cancelRepositorySetup(cx);
-        else cx.stop_propagation();
+        else if (this.focus.hasKeys()) cx.stop_propagation();
+        this.focus.takeKey(e);
+        if (!isNewActivation) this.live.factorySettings.provisioning.dropCreate();
+        else if (!this.focus.isUnsureKey(e) && this.focus.hasKeys())
+          this.live.factorySettings.pressConfirmRing(
+            shownConfirmRing(this.live.factorySettings.provisioning),
+            cx
+          );
+        return;
+      }
+      if (this.focus.isTakenKey(e)) {
+        cx.stop_propagation();
         return;
       }
       this.focus.handleKeyDown(e, cx);

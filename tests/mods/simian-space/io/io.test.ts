@@ -57,6 +57,7 @@ const {
 } = await import('../../../../src/mods/simian-space/io/commands.ts');
 const {
   isChecking: herdrIsChecking,
+  isWindowActive,
   isWindowVisible,
   readHerdrInput,
   readWindowViewportSize,
@@ -1653,6 +1654,14 @@ describe('io/commands overlay failure ordering', () => {
 });
 
 describe('io/herdr reader', () => {
+  test('a window counts as inactive only when the system says so', () => {
+    expect(isWindowActive({ is_window_active: () => false })).toBe(false);
+    expect(isWindowActive({ is_window_active: () => true })).toBe(true);
+    expect(isWindowActive({ is_window_active: () => undefined })).toBe(true);
+    expect(isWindowActive({})).toBe(true);
+    expect(isWindowActive(null)).toBe(true);
+  });
+
   test('isChecking, isWindowVisible, and readHerdrInput normalize and validate Herdr store rows via injected fakes', () => {
     expect(herdrIsChecking({ checking: () => true })).toBe(true);
     expect(herdrIsChecking({ checking: () => false })).toBe(false);

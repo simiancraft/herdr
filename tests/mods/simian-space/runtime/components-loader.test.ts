@@ -11,6 +11,7 @@ import {
   resetHerdrMock,
 } from '../kit-standin.ts';
 import { drawnComponents, until } from '../settle.ts';
+import { wholeWindow } from './whole-window-standin.ts';
 
 await installKitStandin();
 
@@ -62,7 +63,7 @@ function setUp() {
         answers.push({ give, fail });
       }),
   );
-  loader.init(cx as never);
+  loader.init(wholeWindow(cx));
   const draw = () => loader.renderCanvas(false, 1120, null) as unknown as RecordedNode;
   const says = () => collectText(draw()).join(' ');
   const asked = (times: number) => until(() => answers.length === times, `asked ${times} times`);

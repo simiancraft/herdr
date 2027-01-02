@@ -56,7 +56,12 @@ export interface ShellModePresentation {
   readonly footerTimePrefix: string;
 }
 
-const LIVE_SCAN_IDS: ReadonlySet<ScanMode> = new Set<ScanMode>(['activity', 'attention']);
+const LIVE_SCAN_IDS: ReadonlySet<ScanMode> = new Set<ScanMode>([
+  'activity',
+  'attention',
+  'consumption',
+  'context',
+]);
 const DEMO_SCAN_IDS: ReadonlySet<ScanMode> = new Set<ScanMode>([
   'activity',
   'attention',
@@ -208,7 +213,7 @@ const LIVE_SHELL_PRESENTATION: ShellModePresentation = {
   modeToggleActive: false,
   returnFromEventLabel: 'Back to live',
   allowedScanIds: LIVE_SCAN_IDS,
-  cycleScansOnNarrow: false,
+  cycleScansOnNarrow: true,
   preferDirectoriesWhenEmpty: true,
   footerEmptyText: LIVE_EVENTS_PRESENTATION.footerEmptyText,
   footerTimePrefix: LIVE_EVENTS_PRESENTATION.timePrefix,
@@ -240,9 +245,28 @@ export function shellModePresentation(
   return SHELL_PRESENTATIONS[mode][place];
 }
 
-/** The scan that is drawn: the chosen one where it is shown, Activity anywhere else. */
-export function drawnScan(shell: ShellModePresentation, chosen: ScanMode): ScanMode {
-  return shell.allowedScanIds.has(chosen) ? chosen : 'activity';
+/** The scan that is drawn: the chosen one where it is shown and can answer, else Activity. */
+export function drawnScan(
+  shell: ShellModePresentation,
+  chosen: ScanMode,
+  gaps: ReadonlyMap<ScanMode, string>,
+): ScanMode {
+  return shell.allowedScanIds.has(chosen) && !gaps.has(chosen) ? chosen : 'activity';
+}
+
+/** Where one chip stands for all scans, its press leads on to the next one that can answer. */
+export function nextScan(
+  shell: ShellModePresentation,
+  scan: ScanMode,
+  gaps: ReadonlyMap<ScanMode, string>,
+): ScanMode {
+  const ids = [...shell.allowedScanIds].filter((id) => !gaps.has(id));
+  return ids[(ids.indexOf(scan) + 1) % ids.length] ?? scan;
+}
+
+/** The hint of that chip; it also says why it passes over a scan. */
+export function nextScanHint(label: string, gaps: ReadonlyMap<ScanMode, string>): string {
+  return [`Next scan · ${label}`, ...new Set(gaps.values())].join('\n');
 }
 
 function atEveryPlace(

@@ -89,7 +89,16 @@ function drawer(mode: 'live' | 'demo', place: ScanPlace): (scan: ScanMode) => st
       motionTime: 0,
       freeze: () => {},
       animate: () => {},
-      camera: { x: 600, y: 350, zoom: 0.65, fitZoom: 0.35, dragged: false, fit() {}, set() {} },
+      camera: {
+        x: 600,
+        y: 350,
+        zoom: 0.65,
+        fitZoom: 0.35,
+        dragged: false,
+        click: () => true,
+        fit() {},
+        set() {},
+      },
       reveal: null,
       select: () => {},
       pressPlace: () => {},
@@ -108,8 +117,10 @@ describe('a scan is shown where it changes the drawing, and only there', () => {
       expect(plain.length).toBeGreaterThan(1000);
       expect(draw('activity')).toBe(plain);
       const answering = QUESTIONS.filter((scan) => draw(scan) !== plain);
-      // Live offers Attention alone, whatever else would answer.
-      const offered = mode === 'live' ? answering.filter((id) => id === 'attention') : answering;
+      // Live knows no messages and no accounts, so it never offers the scans that ask for them.
+      const offered = answering.filter(
+        (id) => mode === 'demo' || (id !== 'communication' && id !== 'ownership'),
+      );
       const shown = [...shellModePresentation(mode, place).allowedScanIds];
       expect(shown, mode).toEqual(offered.length > 0 ? ['activity', ...offered] : []);
     }

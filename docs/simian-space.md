@@ -183,7 +183,7 @@ The planets stand in one row that scrolls sideways. The order is set when the sy
 
 ### Scans | Ask a different question in the same place
 
-Live starts with **Activity**. **Attention** dims other work. Demo also offers Communication, Consumption, Context, and Ownership. Keep the camera still when switching scans. A scan is shown only where it changes the drawing: a system has all of its mode, the cards of all machines and of one machine have Activity and Attention, and the map and a planet's own screen have none. Where the chosen scan is not shown, Activity is drawn and marked; the choice comes back where it is.
+Live starts with **Activity**. **Attention** dims other work. A system in Live also has **Consumption** and **Context**; Demo adds Communication and Ownership. Where no agent of the system has a number yet, or **Read session records** is off, their chips stand there disabled, and the tooltip says what is missing. Keep the camera still when switching scans. A scan is shown only where it changes the drawing: a system has all of its mode, the cards of all machines and of one machine have Activity and Attention, and the map and a planet's own screen have none. Where the chosen scan is not shown, Activity is drawn and marked; the choice comes back where it is.
 
 ## 4 · Planet and Moon | Inspect and assist
 

@@ -5,7 +5,8 @@
  */
 
 import type { Context } from 'gpui-kit';
-import { createKitHost } from '../../../lib/simian-herdr-ui/adapter/host.ts';
+import type { Drawing } from '../../../lib/simian-herdr-ui/adapter/cut-render.ts';
+import { createKitHost, type KitHost } from '../../../lib/simian-herdr-ui/adapter/host.ts';
 import type { FactoryLoaderHost } from '../io/async-host.ts';
 import { runBoardDryRun } from '../io/board-setup/dry-run.ts';
 import {
@@ -55,7 +56,13 @@ export interface ProvisionConfirmState {
   readonly folder: string;
   readonly skillDir: string;
   readonly dryRun: ParsedBoardScriptOutput;
+  /** The button that Enter and Space press. */
+  readonly ring: ConfirmButton;
+  /** When Enter or Space pressed the button that creates the board. */
+  readonly createAtMs: number | null;
 }
+
+export type ConfirmButton = 'cancel' | 'confirm';
 
 export interface ProvisioningDeps {
   readonly exec?: ExecFn | undefined;
@@ -67,6 +74,10 @@ export interface ProvisioningDeps {
 }
 
 const ACTIVE_PROVISIONS = new Set<string>();
+/** The second half of a double press that opened the confirmation ends within this time. */
+const DOUBLE_PRESS_MS = 500;
+/** A key that went down while the keys were elsewhere, too shortly to be seen, repeats within this time. */
+const HELD_KEY_REPEATS_MS = 150;
 /** Four 3 s pauses (five dry-run attempts over ~15 s) while waiting for GitHub project list lag. */
 const DEFAULT_POINTER_RETRY_DELAYS_MS: readonly number[] = [3_000, 3_000, 3_000, 3_000];
 
@@ -75,7 +86,16 @@ const MAX_NAMED_PARTS = 3;
 
 /** Manages repository entries, dry-run confirmation, and single-flight board setup. */
 export class RepoProvisioning {
-  readonly dialogHost = createKitHost();
+  readonly pathHost = createKitHost();
+  /**
+   * Shows the ring of the confirmation and never hands out the keys: they stay with the page, and
+   * a button that had them would take them along when the confirmation closes.
+   */
+  readonly dialogHost: KitHost = {
+    ...createKitHost(),
+    scheduleFocusSync: () => undefined,
+    focusPressedPart: () => undefined,
+  };
   register: RepositoryRegister | null = null;
   confirm: ProvisionConfirmState | null = null;
   copiedKey = '';
@@ -85,12 +105,21 @@ export class RepoProvisioning {
   readonly stepByRepo = new Map<string, ProvisionActiveStep>();
   /** Repositories whose card waits for a read of GitHub (Check boards or a board read-back). */
   readonly checkingByRepo = new Set<string>();
+  /** Repositories whose check before the confirmation still runs, also after the screen was left. */
+  readonly preparing = new Set<string>();
   readonly stopByRepo = new Map<string, ProvisionStopNotice>();
   readonly checkoutChoicesByRepo = new Map<string, readonly CheckoutCandidate[]>();
   readonly skillChoicesByRepo = new Map<string, readonly string[]>();
   readonly checkoutDraftByRepo = new Map<string, string>();
   readonly skillDraftByRepo = new Map<string, string>();
   readonly editingPathByRepo = new Map<string, 'checkout' | 'skill'>();
+  /** The last render of the confirmation; Herdr shows nothing of one that it cuts. */
+  private confirmDrawing: Drawing | null = null;
+  private confirmShownAtMs = 0;
+  /** Counts the checks; only the newest one may open the confirmation. */
+  private lastCheck = 0;
+  /** The mouse went down in this confirmation, and it took an answer then. */
+  private isPressTaken = false;
   private readonly deps: ProvisioningDeps;
 
   constructor(deps: ProvisioningDeps = {}) {
@@ -144,7 +173,8 @@ export class RepoProvisioning {
     this.editingPathByRepo.clear();
   }
 
-  async loadLocal(): Promise<RepositoryRegister> {
+  /** `keepsStops` is for entering the screen: a check that ended meanwhile found why it cannot go on. */
+  async loadLocal(keepsStops = false): Promise<RepositoryRegister> {
     let reg: RepositoryRegister;
     try {
       reg = await readRepositoryRegister(this.deps.cache);
@@ -155,7 +185,7 @@ export class RepoProvisioning {
     this.isFileUnreadable = false;
     this.register = reg;
     for (const entry of reg.entries) {
-      if (entry.folder) {
+      if (entry.folder && !keepsStops) {
         this.clearCheckoutStop(entry.id);
       }
     }
@@ -345,14 +375,18 @@ export class RepoProvisioning {
 
   /**
    * Runs `board.ts --dry-run` (strictly read-only) and opens the confirm dialog on success.
-   * Writes nothing to GitHub or the checkout.
+   * Writes nothing to GitHub or the checkout. Nobody is asked when the cards are not shown by then,
+   * when a later check has begun, or when the repository has changed meanwhile.
    */
   async prepareSetup(params: {
     readonly entry: RepositoryEntry;
     readonly machineLabel: string;
     readonly spaceFolders: readonly string[];
+    readonly isShown?: () => boolean;
   }): Promise<boolean> {
-    const { entry, machineLabel, spaceFolders } = params;
+    const { entry, machineLabel, spaceFolders, isShown } = params;
+    this.lastCheck += 1;
+    const check = this.lastCheck;
     const nowMs = (this.deps.now ?? Date.now)();
     this.stopByRepo.delete(entry.id);
     this.lastWarning = null;
@@ -426,6 +460,11 @@ export class RepoProvisioning {
       return false;
     }
 
+    const { entries } = this.register ?? (await this.loadLocal(true));
+    const now = entries.find(({ id }) => id === entry.id);
+    if (now?.phase !== entry.phase || now.folder !== folder) return false;
+    if (check !== this.lastCheck || isShown?.() === false) return false;
+
     this.confirm = {
       entryId: entry.id,
       repository: entry.repository,
@@ -434,9 +473,63 @@ export class RepoProvisioning {
       folder,
       skillDir: skill.path,
       dryRun: dry.dryRun,
+      ring: 'cancel',
+      createAtMs: null,
     };
-    this.dialogHost.focusPart('registration-provision-dialog-cancel:root');
+    this.confirmDrawing = { isFinished: false };
     return true;
+  }
+
+  noteConfirmDrawing(drawing: Drawing | null): void {
+    if (this.confirmDrawing?.isFinished === false) {
+      this.confirmShownAtMs = (this.deps.now ?? Date.now)();
+      this.isPressTaken = false;
+    }
+    this.confirmDrawing = drawing;
+  }
+
+  /** True once the confirmation has been on the screen for longer than a double press takes. */
+  takesAnswer(): boolean {
+    if (this.confirm === null || this.confirmDrawing?.isFinished === false) return false;
+    return (this.deps.now ?? Date.now)() - this.confirmShownAtMs >= DOUBLE_PRESS_MS;
+  }
+
+  notePress(): void {
+    this.isPressTaken = this.takesAnswer();
+  }
+
+  /** A mouse press answers with its release, and must have begun when it could answer already. */
+  takesPress(): boolean {
+    return this.isPressTaken && this.takesAnswer();
+  }
+
+  /** The ring goes back to Cancel when the keys leave: whoever comes back decides anew. */
+  resetRing(): boolean {
+    if (this.confirm === null || this.confirm.ring === 'cancel') return false;
+    this.confirm = { ...this.confirm, ring: 'cancel', createAtMs: null };
+    return true;
+  }
+
+  /** The board waits for a moment in which no key goes down, so that no held key creates one. */
+  noteCreate(): void {
+    if (this.confirm === null) return;
+    this.confirm = { ...this.confirm, createAtMs: (this.deps.now ?? Date.now)() };
+  }
+
+  dropCreate(): void {
+    if (this.confirm !== null) this.confirm = { ...this.confirm, createAtMs: null };
+  }
+
+  isCreateDue(): boolean {
+    const pressedAtMs = this.confirm?.createAtMs ?? Number.POSITIVE_INFINITY;
+    return (this.deps.now ?? Date.now)() - pressedAtMs >= HELD_KEY_REPEATS_MS;
+  }
+
+  /** There are two buttons, so both ways lead to the other one. */
+  moveRing(): void {
+    if (this.confirm === null || !this.takesAnswer()) return;
+    const ring = this.confirm.ring === 'cancel' ? 'confirm' : 'cancel';
+    this.confirm = { ...this.confirm, ring, createAtMs: null };
   }
 
   takePendingConfirm(): ProvisionConfirmState | null {

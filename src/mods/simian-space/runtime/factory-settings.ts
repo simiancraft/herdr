@@ -15,7 +15,7 @@ import { parseBoardUrl, parseRepositoryAddress } from '../model/board-url.ts';
 import { parseBoardPages } from '../model/factory/parse.ts';
 import { chooseProvisionedFactoryName, type RepositoryEntry } from '../model/provisioning.ts';
 import type { LiveFactories } from './live-factories.ts';
-import { RepoProvisioning } from './repo-provisioning.ts';
+import { type ConfirmButton, RepoProvisioning } from './repo-provisioning.ts';
 import { loaderHost } from './snapshot-store.ts';
 
 export class FactorySettings {
@@ -98,17 +98,18 @@ export class FactorySettings {
     this.found = [];
     this.pendingRepos = [];
     this.pendingConfirmedPlan = null;
-    this.provisioning.reset();
+    // What a check or a setup found out meanwhile is still there on the way back.
+    if (!active) this.provisioning.reset();
     this.undo = null;
     this.message = '';
     this.machine = null;
     this.editing = null;
     this.draft = '';
     this.sync('');
-    if (active) this.load(host);
+    if (active) this.load(host, true);
   }
 
-  load(host: FactoryLoaderHost) {
+  load(host: FactoryLoaderHost, isEntering = false) {
     this.run(host, 'Reading registered factories…', async (current) => {
       let register: Register;
       try {
@@ -131,7 +132,7 @@ export class FactorySettings {
       this.pendingRepos = [];
       this.lastRead.clear();
       try {
-        await this.provisioning.loadLocal();
+        await this.provisioning.loadLocal(isEntering);
       } catch {
         /* Keep factory list usable if repositories.json cannot be read. */
       }
@@ -201,15 +202,31 @@ export class FactorySettings {
     spaceFolders: readonly string[],
     cx: Context,
   ) {
-    this.run(loaderHost(cx), `Checking ${entry.repository}…`, async (current) => {
-      const ok = await this.provisioning.prepareSetup({
-        entry,
-        machineLabel,
-        spaceFolders,
-      });
-      if (!current()) return;
-      this.message = ok ? '' : '';
+    this.run(loaderHost(cx), `Checking ${entry.repository}…`, async (current, task) => {
+      const { preparing } = this.provisioning;
+      preparing.add(entry.id);
+      try {
+        await this.provisioning.prepareSetup({
+          entry,
+          machineLabel,
+          spaceFolders,
+          isShown: () => this.active,
+        });
+      } finally {
+        preparing.delete(entry.id);
+        // `run` draws the end only for someone who has stayed.
+        if (this.active) task.notify();
+      }
+      if (current()) this.message = '';
     });
+  }
+
+  /** Enter or Space; it answers only for the ring that the last drawing shows. */
+  pressConfirmRing(shown: ConfirmButton | null, cx: Context) {
+    const { confirm } = this.provisioning;
+    if (shown === null || shown !== confirm?.ring || !this.provisioning.takesAnswer()) return;
+    if (shown === 'confirm') this.provisioning.noteCreate();
+    else this.cancelRepositorySetup(cx);
   }
 
   queueConfirmedSetup() {

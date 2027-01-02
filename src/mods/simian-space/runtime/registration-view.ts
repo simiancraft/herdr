@@ -1,7 +1,11 @@
 import { type InputState, v_flex } from 'gpui-base';
 import { type Context, div, type NativeElement } from 'gpui-kit';
 import { onPressClick, stopEvent } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
-import { renderAlertDialog } from '../../../lib/simian-herdr-ui/components/alert-dialog/alert-dialog.ts';
+import { currentDrawing } from '../../../lib/simian-herdr-ui/adapter/cut-render.ts';
+import {
+  type AlertDialogActionDetails,
+  renderAlertDialog,
+} from '../../../lib/simian-herdr-ui/components/alert-dialog/alert-dialog.ts';
 import { renderCard } from '../../../lib/simian-herdr-ui/components/card/card.ts';
 import { renderCheckbox } from '../../../lib/simian-herdr-ui/components/checkbox/checkbox.ts';
 import type { KitSkin } from '../../../lib/simian-herdr-ui/skins/contract.ts';
@@ -23,6 +27,7 @@ import type { FactoryLooksRegistrationAdapter } from './factory-looks-view.ts';
 import type { FactorySettings } from './factory-settings.ts';
 import { renderRegisteredFactoryCard } from './registered-factory-card.ts';
 import { registrationParts } from './registration-parts.ts';
+import type { ConfirmButton, RepoProvisioning } from './repo-provisioning.ts';
 import { loaderHost } from './snapshot-store.ts';
 
 export function renderRegistration(
@@ -353,6 +358,25 @@ const PROVISION_DIALOG_SKIN: KitSkin = {
   },
 };
 
+/** The keys stay with the page while the confirmation is open; the ring shows only when it has them. */
+interface ConfirmKeys {
+  readonly hasKeys: boolean;
+  readonly takeKeys: () => void;
+}
+
+const CONFIRM_PARTS: Readonly<Record<ConfirmButton, string>> = {
+  cancel: 'registration-provision-dialog-cancel:root',
+  confirm: 'registration-provision-dialog-confirm:root',
+};
+
+/** The button whose ring the last drawing of the confirmation shows. */
+export function shownConfirmRing({ confirm, dialogHost }: RepoProvisioning): ConfirmButton | null {
+  const shown = dialogHost.focusedPartAddress();
+  if (confirm === null) return null;
+  if (shown === CONFIRM_PARTS.confirm) return 'confirm';
+  return shown === CONFIRM_PARTS.cancel ? 'cancel' : null;
+}
+
 /**
  * Renders the full-viewport confirm modal for board provisioning (mounted in the
  * shell's `modalZone` so the dark veil covers the whole screen below the window header
@@ -361,16 +385,33 @@ const PROVISION_DIALOG_SKIN: KitSkin = {
 export function renderProvisionConfirmDialog(
   t: UiTokens,
   state: FactorySettings,
+  { hasKeys, takeKeys }: ConfirmKeys,
 ): NativeElement | null {
   const confirm = state.provisioning?.confirm;
   if (!confirm) return null;
+  state.provisioning.noteConfirmDrawing(currentDrawing());
+  const { dialogHost } = state.provisioning;
+  if (hasKeys) dialogHost.requestFocus(CONFIRM_PARTS[confirm.ring]);
+  else if (shownConfirmRing(state.provisioning) !== null) dialogHost.clearFocus();
+  const answer = (details: AlertDialogActionDetails, run: () => void) => {
+    takeKeys();
+    if (state.provisioning.takesPress()) run();
+    else details.cancel();
+  };
+  // Herdr gives a pressed button the keys already when the mouse goes down.
+  const onPress = (_event: unknown, cx: Context) => {
+    cx.stop_propagation();
+    state.provisioning.notePress();
+    takeKeys();
+    cx.notify();
+  };
   const { label } = registrationParts(t, state.busy);
   const exists = confirm.dryRun.exists !== null;
   const dialogEl = renderAlertDialog(
     {
       tokens: simianSpaceTokens(),
       skin: PROVISION_DIALOG_SKIN,
-      host: state.provisioning.dialogHost,
+      host: dialogHost,
       density: 'regular',
       reducedMotion: true,
     },
@@ -400,12 +441,8 @@ export function renderProvisionConfirmDialog(
       onOpenChange: (open) => {
         if (!open) state.cancelRepositorySetup();
       },
-      onCancel: () => {
-        state.cancelRepositorySetup();
-      },
-      onConfirm: () => {
-        state.queueConfirmedSetup();
-      },
+      onCancel: (details) => answer(details, () => state.cancelRepositorySetup()),
+      onConfirm: (details) => answer(details, () => state.queueConfirmedSetup()),
     },
   );
   return div()
@@ -417,9 +454,9 @@ export function renderProvisionConfirmDialog(
     .items_center()
     .justify_center()
     .p(SPACE.s16)
-    .on_mouse_down('left', stopEvent)
-    .on_mouse_down('right', stopEvent)
-    .on_mouse_down('middle', stopEvent)
+    .on_mouse_down('left', onPress)
+    .on_mouse_down('right', onPress)
+    .on_mouse_down('middle', onPress)
     .on_mouse_up('left', stopEvent)
     .on_mouse_up('right', stopEvent)
     .on_mouse_up('middle', stopEvent)

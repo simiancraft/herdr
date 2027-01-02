@@ -8,7 +8,9 @@ import type { Body } from '../../../model/types.ts';
 import { SPACE, type UiTokens } from '../../../ui/tokens.ts';
 import type { StripProps } from './agent-strip.ts';
 
-export type PortraitSource = StripProps['worlds'];
+export type PortraitSource =
+  | (NonNullable<StripProps['worlds']> & { quiet?: () => NonNullable<StripProps['worlds']> })
+  | undefined;
 
 export function providerMark(body: Body, identity = agentIdentity(body)): NativeElement {
   if (identity.provider === 'unknown') {

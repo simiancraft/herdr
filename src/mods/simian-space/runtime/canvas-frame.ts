@@ -4,6 +4,7 @@ import type { FactoryLoadState } from '../model/factory/load.ts';
 import { INSPECTOR_W } from '../model/geometry.ts';
 import { drawnScan, eventsModePresentation, shellModePresentation } from '../model/mode.ts';
 import { cameraFields, type NavState } from '../model/nav/state.ts';
+import { type ScanGaps, scanGaps } from '../model/select/scan-gaps.ts';
 import { activeFactory } from '../model/select/selection.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { Factory, ScanMode, SimianSpaceSnapshot } from '../model/types.ts';
@@ -37,6 +38,7 @@ export interface FrameContext {
   modePresentation: ReturnType<typeof shellModePresentation>;
   /** What is drawn and marked; `nav.scan` keeps the choice where it is not shown. */
   scan: ScanMode;
+  scanGaps: ScanGaps;
   eventsPresentation: ReturnType<typeof eventsModePresentation>;
   budget: ReturnType<typeof computeCanvasBudget>;
   /** The space beside the rail; the shell's 320 px planning minimum can exceed it. */
@@ -84,7 +86,9 @@ export function buildFrameContext(params: {
     INSPECTOR_W,
     cam.tab === 'universe' || (cam.tab === 'tree' && nav.selection.kind !== 'none'),
   );
-  const modePresentation = shellModePresentation(snapshot.mode, onMap ? 'map' : cam.scale);
+  const place = onMap ? 'map' : cam.scale;
+  const modePresentation = shellModePresentation(snapshot.mode, place);
+  const gaps = scanGaps(snapshot, index, place, cam.systemId);
   const physicalWidth = Math.max(0, viewportWidth - budget.railWidth - budget.inspectorWidth);
   if (cam.tab === 'agents') budget.canvasWidth = physicalWidth;
   return {
@@ -96,7 +100,8 @@ export function buildFrameContext(params: {
     factoryState,
     expandedSet: new Set(nav.expandedLists),
     modePresentation,
-    scan: drawnScan(modePresentation, nav.scan),
+    scan: drawnScan(modePresentation, nav.scan, gaps),
+    scanGaps: gaps,
     eventsPresentation: eventsModePresentation(snapshot.mode, {
       hasUnknownStatus: index.hasUnknownStatus,
     }),

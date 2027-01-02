@@ -54,6 +54,7 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
   } = props;
   const peak = index.usage === 'off' ? undefined : usageSummary(sorted);
   const rowHeight = agentRowHeight(layout, props.stacked === true, index.usage !== 'off');
+  const pictures = props.worlds?.quiet?.() ?? props.worlds;
 
   return virtualList({
     id: 'agents-list',
@@ -78,7 +79,7 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
         t,
         body,
         reducedMotion: props.reducedMotion,
-        world: props.worlds?.lookup(body, false, 32),
+        world: pictures?.lookup(body, false, 32),
         moons: index.moonsByParent.get(body.id) ?? [],
         placedSystem: index.systemById.get(body.systemId) ?? null,
         hostUnavailable: isHostUnavailable(body, index),
