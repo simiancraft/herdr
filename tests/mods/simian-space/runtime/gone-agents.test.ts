@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { buildActivity } from '../../../../src/mods/simian-space/model/activity/build.ts';
 import { flowWindows, liveWindows } from '../../../../src/mods/simian-space/model/flow/live.ts';
-import { formatStretchState } from '../../../../src/mods/simian-space/model/format/activity.ts';
+import {
+  formatActivityTiles,
+  formatStretchState,
+} from '../../../../src/mods/simian-space/model/format/activity.ts';
+import { summarizeAllAgentsForDay } from '../../../../src/mods/simian-space/model/history/aggregate.ts';
 import { sliceChangesAndSpans } from '../../../../src/mods/simian-space/model/history/observed.ts';
 import {
   mergeDayRecords,
@@ -396,6 +400,41 @@ test('a machine that answers is observed, also while nobody is there', () => {
   expect(keptOf(opened, [at(10)], null)).toEqual([]);
 });
 
+test('what was seen before a pause, or after it, says nothing of the pause', () => {
+  const day = (after: (minute: number) => Look) =>
+    hour((minute) => {
+      if (minute >= 20 && minute < 40) return null;
+      return minute < 20 ? { near: null, far: WORKING } : after(minute);
+    });
+  const lost: Look = { near: null, far: null, desk: 'unavailable' };
+  const times = [10, 30, 45, 55].map(at);
+  const seenAgain = day((minute) => (minute < 50 ? { near: null, far: WORKING } : lost));
+  expect(keptOf(seenAgain, times)).toEqual([30, 55].map(at));
+  expect(
+    keptOf(
+      day(() => lost),
+      times,
+    ),
+  ).toEqual([30, 45, 55].map(at));
+});
+
+test('an agent that has gone does not keep its machine observed', () => {
+  const recorder = new HistoryRecorder({ isChecking: () => false });
+  for (let minute = 0; minute <= 60; minute += 0.25) {
+    const isAway = minute >= 30 && minute < 50;
+    const input = inputOf({
+      near: null,
+      far: isAway ? null : WORKING,
+      desk: isAway ? 'unavailable' : 'ready',
+    });
+    const closed = { address: 'desk/t3', state: 'live', status: 'idle', createdMs: BORN, turn: 2 };
+    const terminals = minute < 10 ? [...input.terminals, closed] : input.terminals;
+    recorder.observe({ ...input, terminals } as unknown as LiveInput, [], at(minute));
+  }
+  const day = recorder.pendingRecords().reduce(mergeDayRecords);
+  expect(keptOf(day, [20, 40, 55].map(at))).toEqual([at(40)]);
+});
+
 test('an agent of unknown state does not put its neighbours out of reach', () => {
   const recorder = new HistoryRecorder({ isChecking: () => false });
   for (let minute = 0; minute <= 60; minute += 0.25) {
@@ -425,4 +464,66 @@ test('a day that is cut does not bring back an agent that was gone by then', () 
   }));
   const kept = sliceChangesAndSpans(day.spans, day.changes, 10);
   expect(kept.changes.every(({ agent }) => agent.terminal === 't1')).toBe(true);
+});
+
+test.each([
+  ['closed', { far: null }],
+  ['out of reach', { far: null, desk: 'unavailable' }],
+] as const)('an agent %s in the very look at which a day is cut stays so', (_, lost) => {
+  const day = hour((minute) => ({
+    ...(minute < 20 ? { far: WORKING } : lost),
+    near: [Math.floor(minute) % 2 === 0 ? 'working' : 'idle', 5],
+  }));
+  const keep = day.changes.filter(({ atMs }) => atMs >= at(20)).length;
+  const kept = [keep, keep - 1].map((count) => ({
+    ...day,
+    ...sliceChangesAndSpans(day.spans, day.changes, count),
+  }));
+  expect(kept.map(({ spans }) => spans[0]?.startMs)).toEqual([at(20), at(20)]);
+  for (const cut of kept) {
+    const [far] = summarizeAllAgentsForDay([cut], cut.date).filter(
+      ({ agent }) => agent.terminal === 't2',
+    );
+    expect(far?.workingSec ?? 0).toBe(0);
+  }
+});
+
+test('a count that misses something never stands beside the word that all was observed', () => {
+  const wordsOf = (day: HistoryDayRecord) => {
+    const tiles = formatActivityTiles(
+      laneOf(day, 't2', ['t1', 'desk/t2']).view.tiles,
+      () => '',
+      at(60),
+    );
+    return tiles.find(({ kind }) => kind === 'finished-turns');
+  };
+  const oneLook = (far: (minute: number) => Seen) =>
+    hour((minute) =>
+      minute === 20
+        ? { near: WORKING, far: null, desk: 'loading' }
+        : { near: WORKING, far: far(minute) },
+    );
+  expect(wordsOf(oneLook(() => WORKING))).toMatchObject({
+    headline: 'None seen',
+    detail: 'Not everything was observed',
+    tooltip: expect.stringContaining('Not everything was observed.'),
+  });
+  const finished = wordsOf(oneLook((minute) => ['working', minute < 30 ? 5 : 6]));
+  expect(finished).toMatchObject({ atLeast: true, headline: '1' });
+  expect(finished?.tooltip).toContain('Not everything was observed.');
+  const whole = wordsOf(hour(() => ({ near: WORKING, far: WORKING })));
+  expect(whole).toMatchObject({ atLeast: false, headline: '0' });
+  expect(whole?.tooltip).toContain('All of this time was observed.');
+});
+
+test('the recorder counts an agent that goes, or is out of reach, as a change', () => {
+  for (const desk of ['ready', 'unavailable'] as const) {
+    const recorder = new HistoryRecorder({ isChecking: () => false });
+    recorder.observe(inputOf({ near: WORKING, far: WORKING }), [], at(0));
+    const before = recorder.recordedChanges;
+    for (const minute of [0.25, 0.5]) {
+      recorder.observe(inputOf({ near: WORKING, far: null, desk }), [], at(minute));
+      expect(recorder.recordedChanges).toBe(before + 1);
+    }
+  }
 });

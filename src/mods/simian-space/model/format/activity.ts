@@ -347,7 +347,7 @@ function finishedTurnsText(tile: FinishedTurnsTile, nowMs: number): ActivityTile
     };
   }
   const { count } = data.turns;
-  const observed = observedWords(data.coverage);
+  const observed = observedWords(data.coverage, data.atLeast);
   const agents = formatCountNoun(data.agents.count, 'agent', 'agents');
   const ended = data.ended.count > 0 ? ` · ${data.ended.count} ended` : '';
   const read = data.readAfterwards.count;
@@ -373,14 +373,14 @@ function finishedTurnsText(tile: FinishedTurnsTile, nowMs: number): ActivityTile
   };
 }
 
-function observedWords(coverage: AgentLane['coverage']): string {
+function observedWords(coverage: AgentLane['coverage'], isAnyAgentMissed: boolean): string {
   switch (coverage.coverage) {
     case 'none':
       return 'None of this time was observed';
     case 'part':
       return `${observedPercent(coverage.observedShare)} of this time was observed`;
     case 'full':
-      return 'All of this time was observed';
+      return isAnyAgentMissed ? 'Not everything was observed' : 'All of this time was observed';
   }
 }
 

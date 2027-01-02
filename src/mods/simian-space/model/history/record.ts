@@ -11,6 +11,13 @@ import { countOtherKeys, isNonNegativeSafeInt, isRecord } from '../guards.ts';
 import { isValidEpochMs } from '../time.ts';
 import { utf8ByteLength } from '../utf8-length.ts';
 import {
+  countLaterRows,
+  type LaterLists,
+  mergeLaterLists,
+  newestLaterRows,
+  parseLaterLists,
+} from './later-lists.ts';
+import {
   coalesceSpans,
   cutLegacyFullFileAtNextSpan,
   deduplicateAndSortChanges,
@@ -53,6 +60,8 @@ const LEGACY_FULL_FILE_SLACK_BYTES = 512;
 
 const knownAgentKeys = new WeakMap<HistoryAgentKey, string>();
 
+const NO_LATER_LISTS: LaterLists = new Map();
+
 const DAY_KEYS = new Set([
   'version',
   'date',
@@ -71,7 +80,7 @@ const TALK_KEYS = new Set(['at', 'from', 'to']);
 
 /** What the text of a file is to this build. */
 export type DayReading =
-  /** `record` holds everything that is in the text. */
+  /** `record` holds everything that is in the text, also the lists that only a later build knows. */
   | { readonly kind: 'whole'; readonly record: HistoryDayRecord }
   /** A day, but with more in it than this build can read: most likely a later one wrote it. */
   | { readonly kind: 'foreign'; readonly record: HistoryDayRecord | null }
@@ -113,6 +122,10 @@ export function mergeDayRecords(a: HistoryDayRecord, b: HistoryDayRecord): Histo
   ]);
   const readAfterwards = dropObserved(mergedAfterwards, spans, changes);
   const talks = deduplicateAndSortTalks([...(a.talks ?? []), ...(b.talks ?? [])]);
+  const laterLists = mergeLaterLists(
+    a.laterLists ?? NO_LATER_LISTS,
+    b.laterLists ?? NO_LATER_LISTS,
+  );
   return {
     version: HISTORY_SCHEMA_VERSION,
     date: a.date,
@@ -121,6 +134,7 @@ export function mergeDayRecords(a: HistoryDayRecord, b: HistoryDayRecord): Histo
     boardHours,
     ...(readAfterwards.length > 0 ? { readAfterwards } : {}),
     ...(talks.length > 0 ? { talks } : {}),
+    ...(laterLists.size > 0 ? { laterLists } : {}),
   };
 }
 
@@ -170,7 +184,8 @@ export function readDayText(
 /**
  * Strictly validates an untrusted JSON value (`version: 1` or `version: 2`) into a
  * `HistoryDayRecord` (`version: 2`), or returns null.
- * Drops any extra fields so titles, names, or free text can never enter the record.
+ * Drops any extra fields so titles, names, or free text can never enter the record. Only what
+ * `later-lists.ts` takes stays, and no text in that is longer than an identifier.
  */
 export function parseDayRecord(
   raw: unknown,
@@ -186,7 +201,7 @@ export function parseDayRecord(
  * `spans` to the first kept change (rolling active agents' pre-cut state into the cut span's
  * starting state so every agent remains true and dropped time becomes an honest gap), while
  * leaving `boardHours`, `talks`, and `readAfterwards` untouched unless they themselves exceed
- * `maxBytes`.
+ * `maxBytes`. The lists of a later build are cut last.
  */
 export function serializeDayRecordBounded(
   record: HistoryDayRecord,
@@ -202,6 +217,7 @@ export function serializeDayRecordBounded(
     coalescedSpans,
     dedupedChanges,
   );
+  const laterLists = record.laterLists ?? NO_LATER_LISTS;
   const normalized: HistoryDayRecord = {
     version: HISTORY_SCHEMA_VERSION,
     date: record.date,
@@ -210,6 +226,7 @@ export function serializeDayRecordBounded(
     boardHours: mergedBoardHours,
     ...(fullReadAfterwards.length > 0 ? { readAfterwards: fullReadAfterwards } : {}),
     ...(dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}),
+    laterLists,
   };
 
   const whole = writeDay(normalized);
@@ -261,6 +278,13 @@ export function serializeDayRecordBounded(
     {
       count: spans.length,
       keepNewest: (keep) => ({ ...withoutAfterwards, boardHours: [], spans: newest(spans, keep) }),
+    },
+    {
+      count: countLaterRows(laterLists),
+      keepNewest: (keep) => ({
+        ...createEmptyDayRecord(record.date),
+        laterLists: newestLaterRows(laterLists, keep),
+      }),
     },
   ];
   let { bytes } = whole;
@@ -859,7 +883,6 @@ function decodeDay(
   tally: Tally,
 ): HistoryDayRecord | null {
   if (!isRecord(raw)) return null;
-  tally.dropped += countOtherKeys(raw, DAY_KEYS);
   const isLegacyV1 = raw.version === HISTORY_LEGACY_SCHEMA_VERSION;
   if (!isLegacyV1 && raw.version !== HISTORY_SCHEMA_VERSION) return null;
   if (typeof raw.date !== 'string' || parseLocalDateKey(raw.date) === null) return null;
@@ -870,6 +893,8 @@ function decodeDay(
 
   const parsedSpansAndChanges = parseWireSpansAndChanges(raw, parseSafeIdentifier);
   if (parsedSpansAndChanges === null) return null;
+  const { lists: laterLists, refused } = parseLaterLists(raw, DAY_KEYS);
+  tally.dropped += isLegacyV1 ? countOtherKeys(raw, DAY_KEYS) : refused;
   tally.dropped += parsedSpansAndChanges.dropped;
 
   const boardHours = parseEach(raw.boardHours, parseBoardHour, tally);
@@ -905,5 +930,6 @@ function decodeDay(
     boardHours: mergeBoardHours(boardHours),
     ...(readAfterwards.length > 0 ? { readAfterwards } : {}),
     ...(talks.length > 0 ? { talks } : {}),
+    ...(laterLists.size > 0 && !isLegacyV1 ? { laterLists } : {}),
   };
 }

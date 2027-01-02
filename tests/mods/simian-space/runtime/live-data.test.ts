@@ -282,6 +282,77 @@ describe('LiveData coordinator', () => {
     }
   });
 
+  test('reads neither boards nor session records while the window is hidden', async () => {
+    let clock = new Date(2026, 5, 15, 10).getTime();
+    const now = spyOn(Date, 'now').mockImplementation(() => clock);
+    const host = { visible: true };
+    const runs: string[] = [];
+    const entry = {
+      id: 'f-sun',
+      name: 'sun',
+      url: 'https://github.com/orgs/example/projects/81',
+      machine: null,
+    };
+    const files: Record<string, unknown> = {
+      'factories.json': { version: 1, entries: [entry] },
+      'agent-usage.json': { version: 1, enabled: true },
+    };
+    Object.assign(herdrMock, {
+      window: () => ({ visible: host.visible, platform: 'linux' }),
+      machines: () => [{ name: null, layout: 'ready' }],
+      terminals: () => [
+        {
+          address: 't1',
+          state: 'live',
+          status: 'working',
+          created_ms: 1_760_000_000_000,
+          foreground: { pid: 100, argv: ['claude'] },
+          program: { name: 'claude' },
+        },
+      ],
+      readTextFile: (path: string) => {
+        const name = Object.keys(files).find((file) => path.endsWith(`/${file}`));
+        return Promise.resolve(name === undefined ? null : JSON.stringify(files[name]));
+      },
+      writeTextFile: () => Promise.resolve(true),
+      exec: (command: string) => {
+        runs.push(command);
+        return Promise.resolve({ code: 1, stdout: '', stderr: '' });
+      },
+    });
+    const live = new LiveData({ isDemoMode: () => false, onSyncBoardUrl: () => {} });
+    const nav = createInitialNavState({
+      demo: false,
+      initialTab: 'factories',
+      initialSettingsSection: null,
+      initialScale: null,
+    });
+    const cx = makeFakeContext() as never;
+    /** What was started in ten minutes, in which both readings fall due. */
+    const tenMinutes = async () => {
+      runs.length = 0;
+      for (let i = 0; i < 40; i += 1) {
+        clock += 15_000;
+        live.tick(nav, cx);
+        await new Promise((done) => setImmediate(done));
+      }
+      return [...new Set(runs)].sort();
+    };
+    try {
+      live.start(nav, cx);
+      live.setUsageEnabled(true);
+      await until(() => live.registeredFactoryIds?.length === 1, 'the factory is known');
+      expect(await tenMinutes()).toEqual(['gh', 'sh']);
+      host.visible = false;
+      expect(await tenMinutes()).toEqual([]);
+      host.visible = true;
+      expect(await tenMinutes()).toEqual(['gh', 'sh']);
+    } finally {
+      live.close(cx);
+      now.mockRestore();
+    }
+  });
+
   test('a window that opens hidden waits for its machines, and reads no board into the hour', () => {
     const hour = new Date(2026, 5, 15, 10).getTime();
     const now = spyOn(Date, 'now').mockImplementation(() => hour + 60_000);

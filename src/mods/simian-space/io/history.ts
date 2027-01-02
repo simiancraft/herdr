@@ -22,6 +22,7 @@ import { mkdir, readdir, unlink } from 'fs/promises';
 import { appHome, checking, readTextFile } from 'herdr';
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr exposes the bare module.
 import { join } from 'path';
+import { fitLaterLists } from '../model/history/later-lists.ts';
 import {
   type DayReading,
   mergeDayRecords,
@@ -68,7 +69,7 @@ export type SaveHistoryResult =
       readonly saved: true;
       readonly bytes: number;
       readonly trimmed: boolean;
-      /** Nothing that was there before is in the file it went into. */
+      /** The file it went into held no look at the agents before, whoever began that file. */
       readonly isNewFile: boolean;
       readonly attempts: number;
     }
@@ -329,7 +330,9 @@ async function saveOnce(
       }
     }
     publishDaySaved(next.text, date, beside, deps?.maxBytes);
-    return { bytes: next.bytes, trimmed: next.trimmed, isNewFile: next.isNewFile };
+    const isNewFile =
+      next.isNewFile || (reading?.kind === 'whole' && reading.record.spans.length === 0);
+    return { bytes: next.bytes, trimmed: next.trimmed, isNewFile };
   }
   return 'io-error';
 }
@@ -350,8 +353,10 @@ function nextText(
   maxBytes: number,
 ): SavedText & { readonly text: string } {
   if (prior?.kind === 'whole') {
-    const whole = serializeDayRecordBounded(mergeDayRecords(prior.record, delta), Infinity);
-    if (whole.bytes <= maxBytes) return { ...whole, isNewFile: false };
+    const day = mergeDayRecords(prior.record, delta);
+    const whole = serializeDayRecordBounded(day, Infinity);
+    const isFull = whole.bytes > maxBytes || !fitLaterLists(day.laterLists);
+    if (!isFull) return { ...whole, isNewFile: false };
   }
   return { ...serializeDayRecordBounded(delta, maxBytes), isNewFile: true };
 }

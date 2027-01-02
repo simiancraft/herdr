@@ -899,6 +899,73 @@ import { mkdir, readdir, unlink } from "fs/promises";
 import { appHome, checking, readTextFile as readTextFile2 } from "herdr";
 import { join } from "path";
 
+// src/mods/simian-space/model/history/later-lists.ts
+var MAX_LISTS = 8;
+var MAX_ROWS = 4e3;
+var MAX_ROW_LENGTH = 8;
+var MAX_TEXT_LENGTH = 64;
+var KEY_PATTERN = /^[a-z][A-Za-z0-9]{0,31}$/;
+function parseLaterLists(raw, known) {
+  const keys = Object.keys(raw).filter((key) => !known.has(key));
+  const sizes = keys.map((key) => Array.isArray(raw[key]) ? raw[key].length : 0);
+  if (keys.length > MAX_LISTS || sizes.reduce((sum, size2) => sum + size2, 0) > MAX_ROWS) {
+    return { lists: /* @__PURE__ */ new Map(), refused: keys.length };
+  }
+  const lists = /* @__PURE__ */ new Map();
+  for (const key of keys) {
+    const rows3 = raw[key];
+    if (isLaterKey(key) && Array.isArray(rows3) && rows3.every(isLaterRow)) {
+      lists.set(key, inOrder(rows3));
+    }
+  }
+  return { lists, refused: keys.length - lists.size };
+}
+function mergeLaterLists(a, b) {
+  if (a.size === 0 || b.size === 0) return a.size === 0 ? b : a;
+  const out = new Map(a);
+  for (const [key, rows3] of b) out.set(key, inOrder([...a.get(key) ?? [], ...rows3]));
+  return out;
+}
+function countLaterRows(lists) {
+  let count = 0;
+  for (const rows3 of lists.values()) count += rows3.length;
+  return count;
+}
+function fitLaterLists(lists = /* @__PURE__ */ new Map()) {
+  return lists.size <= MAX_LISTS && countLaterRows(lists) <= MAX_ROWS;
+}
+function newestLaterRows(lists, keep) {
+  const all = [...lists].flatMap(([key, rows3]) => rows3.map((row) => ({ key, row })));
+  all.sort((x, y) => x.row[0] - y.row[0]);
+  const out = /* @__PURE__ */ new Map();
+  for (const { key, row } of all.slice(Math.max(0, all.length - keep))) {
+    const rows3 = out.get(key);
+    if (rows3 === void 0) out.set(key, [row]);
+    else rows3.push(row);
+  }
+  return out;
+}
+function isLaterKey(key) {
+  return KEY_PATTERN.test(key) && !(key in Object.prototype);
+}
+function isLaterRow(raw) {
+  if (!Array.isArray(raw) || raw.length > MAX_ROW_LENGTH) return false;
+  return isValidEpochMs(raw[0]) && raw.every(isLaterValue);
+}
+function isLaterValue(value) {
+  if (typeof value === "string") return value.length <= MAX_TEXT_LENGTH;
+  if (typeof value === "number") return !Number.isInteger(value) || Number.isSafeInteger(value);
+  return value === null || typeof value === "boolean";
+}
+function inOrder(rows3) {
+  const byText = /* @__PURE__ */ new Map();
+  for (const row of rows3) {
+    const text3 = JSON.stringify(row);
+    if (!byText.has(text3)) byText.set(text3, row);
+  }
+  return [...byText.values()].sort((x, y) => x[0] - y[0]);
+}
+
 // src/mods/simian-space/model/utf8-length.ts
 function utf8ByteLength(text3) {
   let bytes = 0;
@@ -1124,16 +1191,14 @@ function sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep) {
   if (activeAtCut.size === 0) {
     return { spans: cutSpans, changes: keptTail };
   }
-  const sightedAtCut = /* @__PURE__ */ new Set();
+  const saidAtCut = /* @__PURE__ */ new Set();
   for (const c of keptTail) {
     if (c.atMs > cutMs) break;
-    if (c.atMs === cutMs && c.from === null) {
-      sightedAtCut.add(formatHistoryAgentKey(c.agent));
-    }
+    if (c.from === null || c.turn === null) saidAtCut.add(formatHistoryAgentKey(c.agent));
   }
   const rolled = [];
   for (const [key, snap] of activeAtCut.entries()) {
-    if (sightedAtCut.has(key)) continue;
+    if (saidAtCut.has(key)) continue;
     rolled.push({
       atMs: cutMs,
       agent: snap.agent,
@@ -1331,7 +1396,8 @@ function stringifyWireRecord(record) {
         from: talk.from,
         to: talk.to
       }))
-    } : {}
+    } : {},
+    ...Object.fromEntries(record.laterLists ?? [])
   });
 }
 function parseWireSpansAndChanges(raw, parseSafeId) {
@@ -1542,6 +1608,7 @@ var PHASE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
 var OBSERVED_TURN_MATCH_TOLERANCE_MS = 3e4;
 var LEGACY_FULL_FILE_SLACK_BYTES = 512;
 var knownAgentKeys = /* @__PURE__ */ new WeakMap();
+var NO_LATER_LISTS = /* @__PURE__ */ new Map();
 var DAY_KEYS = /* @__PURE__ */ new Set([
   "version",
   "date",
@@ -1576,6 +1643,10 @@ function mergeDayRecords(a, b) {
   ]);
   const readAfterwards = dropObserved(mergedAfterwards, spans, changes);
   const talks = deduplicateAndSortTalks([...a.talks ?? [], ...b.talks ?? []]);
+  const laterLists = mergeLaterLists(
+    a.laterLists ?? NO_LATER_LISTS,
+    b.laterLists ?? NO_LATER_LISTS
+  );
   return {
     version: HISTORY_SCHEMA_VERSION,
     date: a.date,
@@ -1583,7 +1654,8 @@ function mergeDayRecords(a, b) {
     changes,
     boardHours,
     ...readAfterwards.length > 0 ? { readAfterwards } : {},
-    ...talks.length > 0 ? { talks } : {}
+    ...talks.length > 0 ? { talks } : {},
+    ...laterLists.size > 0 ? { laterLists } : {}
   };
 }
 function filterAfterwardsAgainstObserved(records, spans, changes) {
@@ -1618,6 +1690,7 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
     coalescedSpans,
     dedupedChanges
   );
+  const laterLists = record.laterLists ?? NO_LATER_LISTS;
   const normalized = {
     version: HISTORY_SCHEMA_VERSION,
     date: record.date,
@@ -1625,7 +1698,8 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
     changes: dedupedChanges,
     boardHours: mergedBoardHours,
     ...fullReadAfterwards.length > 0 ? { readAfterwards: fullReadAfterwards } : {},
-    ...dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}
+    ...dedupedTalks.length > 0 ? { talks: dedupedTalks } : {},
+    laterLists
   };
   const whole2 = writeDay(normalized);
   if (whole2.bytes <= maxBytes) return { ...whole2, trimmed: false };
@@ -1674,6 +1748,13 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
     {
       count: spans.length,
       keepNewest: (keep) => ({ ...withoutAfterwards, boardHours: [], spans: newest(spans, keep) })
+    },
+    {
+      count: countLaterRows(laterLists),
+      keepNewest: (keep) => ({
+        ...createEmptyDayRecord(record.date),
+        laterLists: newestLaterRows(laterLists, keep)
+      })
     }
   ];
   let { bytes } = whole2;
@@ -2136,7 +2217,6 @@ function parseJson(text3) {
 }
 function decodeDay(raw, expectedDate, options, tally) {
   if (!isRecord(raw)) return null;
-  tally.dropped += countOtherKeys(raw, DAY_KEYS);
   const isLegacyV1 = raw.version === HISTORY_LEGACY_SCHEMA_VERSION;
   if (!isLegacyV1 && raw.version !== HISTORY_SCHEMA_VERSION) return null;
   if (typeof raw.date !== "string" || parseLocalDateKey(raw.date) === null) return null;
@@ -2146,6 +2226,8 @@ function decodeDay(raw, expectedDate, options, tally) {
   }
   const parsedSpansAndChanges = parseWireSpansAndChanges(raw, parseSafeIdentifier);
   if (parsedSpansAndChanges === null) return null;
+  const { lists: laterLists, refused } = parseLaterLists(raw, DAY_KEYS);
+  tally.dropped += isLegacyV1 ? countOtherKeys(raw, DAY_KEYS) : refused;
   tally.dropped += parsedSpansAndChanges.dropped;
   const boardHours = parseEach(raw.boardHours, parseBoardHour, tally);
   const rawAfterwards = parseEach(raw.readAfterwards, parseAfterwardsRecord, tally);
@@ -2175,7 +2257,8 @@ function decodeDay(raw, expectedDate, options, tally) {
     changes: effectiveChanges,
     boardHours: mergeBoardHours(boardHours),
     ...readAfterwards.length > 0 ? { readAfterwards } : {},
-    ...talks.length > 0 ? { talks } : {}
+    ...talks.length > 0 ? { talks } : {},
+    ...laterLists.size > 0 && !isLegacyV1 ? { laterLists } : {}
   };
 }
 
@@ -2372,7 +2455,8 @@ async function saveOnce(delta, deps) {
       }
     }
     publishDaySaved(next.text, date, beside, deps?.maxBytes);
-    return { bytes: next.bytes, trimmed: next.trimmed, isNewFile: next.isNewFile };
+    const isNewFile = next.isNewFile || reading?.kind === "whole" && reading.record.spans.length === 0;
+    return { bytes: next.bytes, trimmed: next.trimmed, isNewFile };
   }
   return "io-error";
 }
@@ -2382,8 +2466,10 @@ function onlyReadable(delta) {
 }
 function nextText(prior, delta, maxBytes) {
   if (prior?.kind === "whole") {
-    const whole2 = serializeDayRecordBounded(mergeDayRecords(prior.record, delta), Infinity);
-    if (whole2.bytes <= maxBytes) return { ...whole2, isNewFile: false };
+    const day = mergeDayRecords(prior.record, delta);
+    const whole2 = serializeDayRecordBounded(day, Infinity);
+    const isFull = whole2.bytes > maxBytes || !fitLaterLists(day.laterLists);
+    if (!isFull) return { ...whole2, isNewFile: false };
   }
   return { ...serializeDayRecordBounded(delta, maxBytes), isNewFile: true };
 }
@@ -7047,7 +7133,7 @@ function finishedTurnsText(tile2, nowMs) {
     };
   }
   const { count } = data.turns;
-  const observed2 = observedWords(data.coverage);
+  const observed2 = observedWords(data.coverage, data.atLeast);
   const agents3 = formatCountNoun(data.agents.count, "agent", "agents");
   const ended = data.ended.count > 0 ? ` · ${data.ended.count} ended` : "";
   const read = data.readAfterwards.count;
@@ -7071,14 +7157,14 @@ function finishedTurnsText(tile2, nowMs) {
     tooltip: `Show the finished turns (${covers}). ${observed2}.${readWords}`
   };
 }
-function observedWords(coverage) {
+function observedWords(coverage, isAnyAgentMissed) {
   switch (coverage.coverage) {
     case "none":
       return "None of this time was observed";
     case "part":
       return `${observedPercent(coverage.observedShare)} of this time was observed`;
     case "full":
-      return "All of this time was observed";
+      return isAnyAgentMissed ? "Not everything was observed" : "All of this time was observed";
   }
 }
 function observedPercent(share) {
@@ -77353,7 +77439,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "59ca6a79ff22d273" : "source";
+var BUILD_MARK = true ? "ae1ea805e2c523f0" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
