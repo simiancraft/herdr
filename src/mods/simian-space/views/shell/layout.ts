@@ -121,9 +121,10 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
   const canvas = v_flex().flex_1().min_w(SPACE.s0).h_full();
   const isOverPage = narrowWindow && inspectorZone !== null;
   // The line of hints takes its room from the page alone: the rail with the small map stays.
+  // Pages take their height with flex_1, so the box around them is a column, too.
   if (focusHintZone)
     canvas
-      .child(div().w_full().flex_1().min_h(SPACE.s0).child(zones.canvasZone))
+      .child(v_flex().w_full().flex_1().min_h(SPACE.s0).child(zones.canvasZone))
       .child(isOverPage ? div().h(CONTROL.focusHintH).flex_none() : focusHintZone);
   else canvas.child(zones.canvasZone);
   // What lies on the map is drawn after it.

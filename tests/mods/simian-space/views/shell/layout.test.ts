@@ -220,6 +220,28 @@ describe('ui/layout narrow inspector overlay occlusion', () => {
     expect(closed.below?.idName).toBe('hint');
     expect(closed.place?.isAbsolute).toBe(false);
   });
+
+  test('the page stands in a column with and without the line of hints, or its lists get no height', () => {
+    for (const hasLine of [false, true]) {
+      for (const inspectorZone of [null, makeZone('test-inspector')]) {
+        const root = workspaceLayout({
+          t: FAKE_TOKENS,
+          narrowWindow: true,
+          inspectorWidth: INSPECTOR_W,
+          skyZone: makeZone('sky'),
+          topBarZone: makeZone('top'),
+          railZone: makeZone('rail'),
+          canvasZone: makeZone('canvas'),
+          inspectorZone,
+          ...(hasLine ? { focusHintZone: makeZone('hint') } : {}),
+          bottomBarZone: makeZone('bottom'),
+        });
+        const boxes = findNodes(root, (node) => node.childNodes.some((c) => c.idName === 'canvas'));
+        expect(boxes.map(({ kind }) => kind)).toEqual(['v_flex']);
+        expect(boxes[0]?.calls.map(({ method }) => method)).toContain('flex_1');
+      }
+    }
+  });
 });
 
 describe('ui/layout budget and sky cover', () => {

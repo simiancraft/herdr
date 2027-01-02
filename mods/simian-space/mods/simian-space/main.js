@@ -39423,7 +39423,7 @@ function workspaceLayout(zones) {
   const canvas = v_flex2().flex_1().min_w(SPACE.s0).h_full();
   const isOverPage = narrowWindow && inspectorZone !== null;
   if (focusHintZone)
-    canvas.child(div9().w_full().flex_1().min_h(SPACE.s0).child(zones.canvasZone)).child(isOverPage ? div9().h(CONTROL.focusHintH).flex_none() : focusHintZone);
+    canvas.child(v_flex2().w_full().flex_1().min_h(SPACE.s0).child(zones.canvasZone)).child(isOverPage ? div9().h(CONTROL.focusHintH).flex_none() : focusHintZone);
   else canvas.child(zones.canvasZone);
   if (zones.widthUnderRail) workspace.child(canvas.ml(zones.widthUnderRail)).child(zones.railZone);
   else workspace.child(zones.railZone).child(canvas);
@@ -77344,7 +77344,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "328652996a00b1f8" : "source";
+var BUILD_MARK = true ? "82a299732efa8268" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
