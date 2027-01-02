@@ -176,13 +176,15 @@ def parse_claude_tail(path, helper=False):
     return list(entries.values()), finalize_talks(talk_buckets), covered
 
 def parse_codex_tail(path, sidechain=False):
+    stopped = False
     entries = {}
     talk_buckets = {}
     raw_lines, covered = read_backward_window(path)
     for idx, raw in enumerate(raw_lines):
         has_tok = b"token_count" in raw
-        has_hc = (not sidechain) and (b"response_item" in raw) and (b'"user"' in raw) and ((b"<hc" in raw) or (b"\\u003chc" in raw))
-        if not (has_tok or has_hc):
+        has_stop = (not sidechain) and (b"turn_aborted" in raw)
+        has_hc = (not sidechain) and (b"response_item" in raw) and (b'"user"' in raw) and (stopped or (b"<hc" in raw) or (b"\\u003chc" in raw))
+        if not (has_tok or has_hc or has_stop):
             continue
         s = raw.decode("utf-8", "replace").strip()
         if not s.startswith("{"):
@@ -198,11 +200,12 @@ def parse_codex_tail(path, sidechain=False):
             continue
         if has_hc and obj.get("type") == "response_item":
             if payload.get("type") == "message" and payload.get("role") == "user":
-                cand = extract_codex_opening_text(payload.get("content"))
-                if cand and "<hc" in cand:
-                    mts = parse_ts_ms(obj.get("timestamp"))
-                    for sender, digest in extract_opening_hc_talks(cand):
-                        add_deduped_talk(talk_buckets, mts, sender, digest, 0)
+                talks, stopped = read_codex_prompt(payload, stopped)
+                mts = parse_ts_ms(obj.get("timestamp"))
+                for sender, digest in talks:
+                    add_deduped_talk(talk_buckets, mts, sender, digest, 0)
+        if has_stop and obj.get("type") == "event_msg" and payload.get("type") == "turn_aborted":
+            stopped = True
         if not has_tok:
             continue
         found = codex_answer(obj, payload, sidechain)

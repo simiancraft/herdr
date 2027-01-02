@@ -23,9 +23,11 @@ FIRST_LINE_BYTES = 65536
 SAFE_SID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 ROLLOUT_RE = re.compile(r"^rollout-.*\.jsonl$")
 TALK_ADDR_RE = re.compile(r"^(?:[A-Za-z0-9._-]{1,64}/)?t[0-9a-z]{1,8}$")
-TALK_WRAP_RE = re.compile(r"(?:\s+|<(?:/)?pasted_content\b[^>]*>|\[(?:Pasted[^\]]*|Image #\d+)\])+")
-TALK_HC_OPEN_RE = re.compile(r"<hc(\s+[^>]*?)?>")
+# These run behind every closing tag of a message, so without bounds a long one could take minutes.
+TALK_WRAP_RE = re.compile(r"(?:\s+|<(?:/)?pasted_content\b[^>]{0,200}>|\[(?:Pasted[^\]]{0,200}|Image #\d{1,9})\]){1,16}")
+TALK_HC_OPEN_RE = re.compile(r"<hc(\s[^>]{0,1000})?>")
 TALK_FROM_ATTR_RE = re.compile(r"""\bfrom=(?:"([^"]*)"|'([^']*)')""")
+CODEX_OWN_NOTE_RE = re.compile(r"\s*<(?:turn_aborted|environment_context)\b")
 FAST_TS_STR_RE = re.compile(rb'"timestamp"\s*:\s*"([^"]{10,40})"')
 FAST_TS_NUM_RE = re.compile(rb'"timestamp"\s*:\s*(\d{10,16})')
 PROC_ROOT = os.environ.get("SIMIAN_PROC_ROOT") or "/proc"
@@ -189,31 +191,51 @@ def find_open_rollouts(pid):
             pass
     return found
 
-def extract_opening_hc_talks(text):
+def after_wrap(text, pos):
+    mw = TALK_WRAP_RE.match(text, pos)
+    return mw.end() if mw is not None else pos
+
+def find_next_hc(text, close_idx):
+    """Where the next message of a joined prompt begins, or None: behind the first closing tag from
+    this one on that has an opening tag after it."""
+    while close_idx >= 0:
+        after = after_wrap(text, close_idx + 5)
+        if TALK_HC_OPEN_RE.match(text, after) is not None:
+            return after
+        close_idx = text.find("</hc>", close_idx + 5)
+    return None
+
+def extract_opening_hc_talks(text, joined=False):
+    """The message that opens this prompt. hc hands over each message as a prompt of its own and does
+    not mask a tag in its text, so a tag after the first is text. Only with "joined" are all counted.
+    The digest goes up to the first closing tag, the only part that is surely the message: a person who
+    takes it back may write on behind it. Without a closing tag nothing counts; hc never leaves one out."""
     if not isinstance(text, str) or "<hc" not in text:
         return []
     found = []
-    pos = 0
-    n = len(text)
-    while pos < n:
-        mw = TALK_WRAP_RE.match(text, pos)
-        if mw is not None:
-            pos = mw.end()
+    pos = after_wrap(text, 0)
+    while pos is not None:
         mt = TALK_HC_OPEN_RE.match(text, pos)
-        if mt is None:
+        close_idx = text.find("</hc>", mt.end()) if mt is not None else -1
+        if close_idx < 0:
             break
-        close_idx = text.find("</hc>", mt.end())
-        block_end = close_idx + 5 if close_idx >= 0 else n
-        attrs = mt.group(1) or ""
-        mf = TALK_FROM_ATTR_RE.search(attrs)
+        mf = TALK_FROM_ATTR_RE.search(mt.group(1) or "")
         if mf is not None:
             raw_val = (mf.group(1) if mf.group(1) is not None else (mf.group(2) or "")).strip()
             tok0 = raw_val.split()[0] if raw_val else ""
             sender = tok0 if TALK_ADDR_RE.match(tok0) else "?"
-            digest = hashlib.sha256(text[pos:block_end].encode("utf-8", "replace")).hexdigest()
+            digest = hashlib.sha256(text[pos:close_idx].encode("utf-8", "replace")).hexdigest()
             found.append((sender, digest))
-        pos = block_end
+        pos = find_next_hc(text, close_idx) if joined else None
     return found
+
+def read_codex_prompt(payload, stopped):
+    """The messages of a prompt, and whether the next prompt still is the first after a stop. Codex
+    joins the messages that wait while a turn is stopped, and writes them down nowhere else."""
+    text = extract_codex_opening_text(payload.get("content"))
+    if not text or CODEX_OWN_NOTE_RE.match(text):
+        return [], stopped
+    return extract_opening_hc_talks(text, stopped), False
 
 def extract_claude_opening_text(content):
     if isinstance(content, str):

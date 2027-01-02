@@ -70799,9 +70799,11 @@ FIRST_LINE_BYTES = 65536
 SAFE_SID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 ROLLOUT_RE = re.compile(r"^rollout-.*\.jsonl$")
 TALK_ADDR_RE = re.compile(r"^(?:[A-Za-z0-9._-]{1,64}/)?t[0-9a-z]{1,8}$")
-TALK_WRAP_RE = re.compile(r"(?:\s+|<(?:/)?pasted_content\b[^>]*>|\[(?:Pasted[^\]]*|Image #\d+)\])+")
-TALK_HC_OPEN_RE = re.compile(r"<hc(\s+[^>]*?)?>")
+# These run behind every closing tag of a message, so without bounds a long one could take minutes.
+TALK_WRAP_RE = re.compile(r"(?:\s+|<(?:/)?pasted_content\b[^>]{0,200}>|\[(?:Pasted[^\]]{0,200}|Image #\d{1,9})\]){1,16}")
+TALK_HC_OPEN_RE = re.compile(r"<hc(\s[^>]{0,1000})?>")
 TALK_FROM_ATTR_RE = re.compile(r"""\bfrom=(?:"([^"]*)"|'([^']*)')""")
+CODEX_OWN_NOTE_RE = re.compile(r"\s*<(?:turn_aborted|environment_context)\b")
 FAST_TS_STR_RE = re.compile(rb'"timestamp"\s*:\s*"([^"]{10,40})"')
 FAST_TS_NUM_RE = re.compile(rb'"timestamp"\s*:\s*(\d{10,16})')
 PROC_ROOT = os.environ.get("SIMIAN_PROC_ROOT") or "/proc"
@@ -70965,31 +70967,51 @@ def find_open_rollouts(pid):
             pass
     return found
 
-def extract_opening_hc_talks(text):
+def after_wrap(text, pos):
+    mw = TALK_WRAP_RE.match(text, pos)
+    return mw.end() if mw is not None else pos
+
+def find_next_hc(text, close_idx):
+    """Where the next message of a joined prompt begins, or None: behind the first closing tag from
+    this one on that has an opening tag after it."""
+    while close_idx >= 0:
+        after = after_wrap(text, close_idx + 5)
+        if TALK_HC_OPEN_RE.match(text, after) is not None:
+            return after
+        close_idx = text.find("</hc>", close_idx + 5)
+    return None
+
+def extract_opening_hc_talks(text, joined=False):
+    """The message that opens this prompt. hc hands over each message as a prompt of its own and does
+    not mask a tag in its text, so a tag after the first is text. Only with "joined" are all counted.
+    The digest goes up to the first closing tag, the only part that is surely the message: a person who
+    takes it back may write on behind it. Without a closing tag nothing counts; hc never leaves one out."""
     if not isinstance(text, str) or "<hc" not in text:
         return []
     found = []
-    pos = 0
-    n = len(text)
-    while pos < n:
-        mw = TALK_WRAP_RE.match(text, pos)
-        if mw is not None:
-            pos = mw.end()
+    pos = after_wrap(text, 0)
+    while pos is not None:
         mt = TALK_HC_OPEN_RE.match(text, pos)
-        if mt is None:
+        close_idx = text.find("</hc>", mt.end()) if mt is not None else -1
+        if close_idx < 0:
             break
-        close_idx = text.find("</hc>", mt.end())
-        block_end = close_idx + 5 if close_idx >= 0 else n
-        attrs = mt.group(1) or ""
-        mf = TALK_FROM_ATTR_RE.search(attrs)
+        mf = TALK_FROM_ATTR_RE.search(mt.group(1) or "")
         if mf is not None:
             raw_val = (mf.group(1) if mf.group(1) is not None else (mf.group(2) or "")).strip()
             tok0 = raw_val.split()[0] if raw_val else ""
             sender = tok0 if TALK_ADDR_RE.match(tok0) else "?"
-            digest = hashlib.sha256(text[pos:block_end].encode("utf-8", "replace")).hexdigest()
+            digest = hashlib.sha256(text[pos:close_idx].encode("utf-8", "replace")).hexdigest()
             found.append((sender, digest))
-        pos = block_end
+        pos = find_next_hc(text, close_idx) if joined else None
     return found
+
+def read_codex_prompt(payload, stopped):
+    """The messages of a prompt, and whether the next prompt still is the first after a stop. Codex
+    joins the messages that wait while a turn is stopped, and writes them down nowhere else."""
+    text = extract_codex_opening_text(payload.get("content"))
+    if not text or CODEX_OWN_NOTE_RE.match(text):
+        return [], stopped
+    return extract_opening_hc_talks(text, stopped), False
 
 def extract_claude_opening_text(content):
     if isinstance(content, str):
@@ -71291,6 +71313,7 @@ def parse_claude_lines(raw_lines):
     return kept_turns, kept_questions, finalize_talks(talk_buckets)
 
 def parse_codex_lines(raw_lines):
+    stopped = False
     turns = {}
     questions = {}
     talk_buckets = {}
@@ -71298,8 +71321,9 @@ def parse_codex_lines(raw_lines):
     for idx, raw in enumerate(raw_lines):
         has_tc = b"task_complete" in raw
         has_qu = (b"request_user" in raw) or (b"elicitation" in raw) or (b"approval_request" in raw)
-        has_hc = (b"response_item" in raw) and (b'"user"' in raw) and ((b"<hc" in raw) or (b"\\u003chc" in raw))
-        if not (has_tc or has_qu or has_hc):
+        has_stop = b"turn_aborted" in raw
+        has_hc = (b"response_item" in raw) and (b'"user"' in raw) and (stopped or (b"<hc" in raw) or (b"\\u003chc" in raw))
+        if not (has_tc or has_qu or has_hc or has_stop):
             continue
         s = raw.decode("utf-8", "replace").strip()
         if not s.startswith("{"):
@@ -71317,15 +71341,16 @@ def parse_codex_lines(raw_lines):
 
         if has_hc and t == "response_item":
             if pl.get("type") == "message" and pl.get("role") == "user":
-                cand = extract_codex_opening_text(pl.get("content"))
-                if cand and "<hc" in cand:
-                    mts = parse_ts_ms(obj.get("timestamp"))
-                    for sender, digest in extract_opening_hc_talks(cand):
-                        add_deduped_talk(talk_buckets, mts, sender, digest, 0)
+                talks, stopped = read_codex_prompt(pl, stopped)
+                mts = parse_ts_ms(obj.get("timestamp"))
+                for sender, digest in talks:
+                    add_deduped_talk(talk_buckets, mts, sender, digest, 0)
 
         if t == "event_msg":
             et = pl.get("type")
-            if et == "task_complete":
+            if et == "turn_aborted":
+                stopped = True
+            elif et == "task_complete":
                 ts_t = parse_ts_ms(obj.get("timestamp")) or parse_ts_ms(pl.get("completed_at"))
                 if ts_t is not None and CUTOFF_MS <= ts_t <= MAX_TS_MS:
                     dur = nonneg_int_or_none(pl.get("duration_ms"))
@@ -73963,13 +73988,15 @@ def parse_claude_tail(path, helper=False):
     return list(entries.values()), finalize_talks(talk_buckets), covered
 
 def parse_codex_tail(path, sidechain=False):
+    stopped = False
     entries = {}
     talk_buckets = {}
     raw_lines, covered = read_backward_window(path)
     for idx, raw in enumerate(raw_lines):
         has_tok = b"token_count" in raw
-        has_hc = (not sidechain) and (b"response_item" in raw) and (b'"user"' in raw) and ((b"<hc" in raw) or (b"\\u003chc" in raw))
-        if not (has_tok or has_hc):
+        has_stop = (not sidechain) and (b"turn_aborted" in raw)
+        has_hc = (not sidechain) and (b"response_item" in raw) and (b'"user"' in raw) and (stopped or (b"<hc" in raw) or (b"\\u003chc" in raw))
+        if not (has_tok or has_hc or has_stop):
             continue
         s = raw.decode("utf-8", "replace").strip()
         if not s.startswith("{"):
@@ -73985,11 +74012,12 @@ def parse_codex_tail(path, sidechain=False):
             continue
         if has_hc and obj.get("type") == "response_item":
             if payload.get("type") == "message" and payload.get("role") == "user":
-                cand = extract_codex_opening_text(payload.get("content"))
-                if cand and "<hc" in cand:
-                    mts = parse_ts_ms(obj.get("timestamp"))
-                    for sender, digest in extract_opening_hc_talks(cand):
-                        add_deduped_talk(talk_buckets, mts, sender, digest, 0)
+                talks, stopped = read_codex_prompt(payload, stopped)
+                mts = parse_ts_ms(obj.get("timestamp"))
+                for sender, digest in talks:
+                    add_deduped_talk(talk_buckets, mts, sender, digest, 0)
+        if has_stop and obj.get("type") == "event_msg" and payload.get("type") == "turn_aborted":
+            stopped = True
         if not has_tok:
             continue
         found = codex_answer(obj, payload, sidechain)
@@ -77555,7 +77583,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "3d782fb77809d47d" : "source";
+var BUILD_MARK = true ? "480628e522443fd4" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
