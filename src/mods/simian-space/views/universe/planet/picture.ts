@@ -24,9 +24,10 @@ export function renderPlanetPicture(props: {
   readonly index: SnapshotIndex;
   readonly frame: number;
   readonly pictures: SystemPictures;
-  readonly onZoom: (bodyId: string, cx: Context) => void;
+  readonly inspectedId: string | undefined;
+  readonly onClick: (bodyId: string, count: number, cx: Context) => void;
 }): NativeElement {
-  const { t, planet, moons, index, frame, pictures, onZoom } = props;
+  const { t, planet, moons, index, frame, pictures, onClick } = props;
   const center = frame / 2;
   const { diameter, rings } = pictures.rings.around(planet, moons, frame);
   const display = div().id('planet-picture').relative().flex_none().size(frame);
@@ -56,6 +57,7 @@ export function renderPlanetPicture(props: {
   for (const { moon, radius, size, angle: start, waiting, sign, asks } of satellites) {
     const id = `planet-moon-${moon.id}`;
     const angle = start + pictures.phase(moon, radius);
+    const selected = props.inspectedId === moon.id;
     const hit = Math.max(HIT_MIN, size + 6);
     const status = STATUS_PRESENTATION[moon.status];
     const tone = moon.status === 'error' ? t.error : sign?.quiet === true ? t.done : t.blocked;
@@ -76,16 +78,21 @@ export function renderPlanetPicture(props: {
           .justify_center()
           .size(hit)
           .rounded_full()
-          .border(asks ? RULE.strong : RULE.hairline)
-          .border_color(asks ? tone : t.transparent)
+          .border(selected || asks ? RULE.strong : RULE.hairline)
+          .border_color(selected ? t.cyan : asks ? tone : t.transparent)
           .cursor_pointer()
           .hover((s) => s.border_color(t.cyan))
-          .accessibility_label(`Open ${bodyWords(moon)}`)
+          .accessibility_label(`Inspect ${bodyWords(moon)}`)
           .tooltip(formatMoonSatelliteTooltip(moon.label, status.label, waiting)),
         id,
-        (_event, cx) => onZoom(moon.id, cx),
+        (event, cx) => onClick(moon.id, event.click_count ?? 1, cx),
       )
         .child(pictures.planet(moon, size))
+        .children(
+          selected && asks
+            ? [div().absolute().size(size).rounded_full().border(RULE.strong).border_color(tone)]
+            : [],
+        )
         .children(
           sign === undefined
             ? []

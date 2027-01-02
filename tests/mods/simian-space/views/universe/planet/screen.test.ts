@@ -51,6 +51,9 @@ const SIZES = [
 ] as const;
 
 interface Case {
+  readonly nested?: boolean;
+  readonly onAction?: (action: string, bodyId: string) => void;
+  readonly inspectedMoon?: { id: string; label: string; machineId: string };
   readonly change?: Partial<Body>;
   readonly planets?: number;
   readonly moons?: number;
@@ -71,7 +74,8 @@ function screen(size: readonly [number, number], given: Case = {}): RecordedNode
   const system = crowdedSystem(NOW, given.planets ?? 3, 0);
   const helpers = crowdedSystem(NOW, 1, given.moons ?? 0)
     .snapshot.bodies.filter(({ id }) => id.startsWith('moon:sample-'))
-    .map((moon) => (moon.id === given.asks ? { ...moon, status: 'blocked' as const } : moon));
+    .map((moon) => (moon.id === given.asks ? { ...moon, status: 'blocked' as const } : moon))
+    .map((moon, i) => (given.nested && i === 1 ? { ...moon, parentId: 'moon:sample-0' } : moon));
   const snapshot = {
     ...system.snapshot,
     machines: system.snapshot.machines.map((machine) => ({
@@ -103,6 +107,13 @@ function screen(size: readonly [number, number], given: Case = {}): RecordedNode
             ? { former: { body: own, order: peersOf(full, PLANET).map(({ id }) => id) } }
             : {}),
         };
+  const stage = planetStage({
+    snapshot,
+    index,
+    nowMs: NOW,
+    trail: given.trail,
+    ...(given.onAction ? { onAction: given.onAction } : {}),
+  });
   return renderPlanetScale({
     t: uiTokens(),
     snapshot,
@@ -117,10 +128,14 @@ function screen(size: readonly [number, number], given: Case = {}): RecordedNode
     canvasHeight: size[1],
     handlers: {
       ...UNIVERSE_HANDLERS,
+      onSelectPlanet: (id: string) => given.onAction?.('select', id),
+      onClickPlanet: (id: string, n: number) => given.onAction?.(`click-${n}`, id),
+      onZoomPlanet: (id: string) => given.onAction?.('zoom', id),
       ...(given.onZoomSystem ? { onZoomSystem: given.onZoomSystem } : {}),
       ...(given.onZoomUniverse ? { onZoomUniverse: given.onZoomUniverse } : {}),
     },
-    ...planetStage({ snapshot, index, nowMs: NOW, trail: given.trail }),
+    ...stage,
+    planetScreen: { ...stage.planetScreen, inspectedMoon: given.inspectedMoon },
   });
 }
 
@@ -443,6 +458,133 @@ describe('views/universe/planet', () => {
     expect(said({ change: { rates: { ...none, readPerMin: 5 } as never } })).toContain(
       'five minutes',
     );
+  });
+
+  test('blue inspection ring and marked row retain the attention mark', () => {
+    const id = 'moon:sample-0';
+    const root = screen(SIZES[0], {
+      moons: 2,
+      asks: id,
+      inspectedMoon: { id, label: 'Finch', machineId: 'a' },
+    });
+    const selected = findById(root, `planet-moon-${id}`) as RecordedNode;
+    const sibling = findById(root, 'planet-moon-moon:sample-1') as RecordedNode;
+    const ink = uiTokens();
+    expect(lastCallArg(selected, 'border_color')).toEqual(ink.cyan);
+    expect(lastCallArg(sibling, 'border_color')).not.toEqual(ink.cyan);
+    expect(signsOf(selected)).toContain('[attention]');
+    expect(
+      selected.childNodes.some((child) => lastCallArg(child, 'border_color') === ink.blocked),
+    ).toBe(true);
+    const row = findById(root, `orbit-moon-${id}`) as RecordedNode;
+    expect(lastCallArg(row, 'bg')).toEqual(ink.cyanFill);
+    expect(lastCallArg(row, 'border_color')).toEqual(ink.blocked);
+  });
+
+  test('the moon owns all actions, while sky and the way back select the root without zoom', () => {
+    const id = 'moon:sample-0';
+    const calls: string[] = [];
+    const root = screen(SIZES[0], {
+      moons: 2,
+      inspectedMoon: { id, label: 'Finch', machineId: 'a' },
+      onAction: (action, body) => calls.push(`${action}/${body}`),
+    });
+    const click = (key: string, count = 1) => {
+      const action = findById(root, key)?.onClick;
+      if (!action) throw new Error(`Missing action ${key}`);
+      action({ click_count: count }, makeFakeContext());
+    };
+    for (const action of ['terminal', 'focus', 'pin']) click(`planet-${action}-${id}`);
+    click('planet-sky');
+    click('jump-parent-planet');
+    click('planet-zoom');
+    click(`planet-moon-${id}`);
+    click(`orbit-moon-${id}`, 2);
+    expect(calls).toEqual([
+      `terminal/${id}`,
+      `focus/${id}`,
+      `pin/${id}`,
+      `select/${PLANET}`,
+      `select/${PLANET}`,
+      `zoom/${id}`,
+      `click-1/${id}`,
+      `click-2/${id}`,
+    ]);
+  });
+
+  test('the first request can come from a nested helper and always gets the full request height', () => {
+    const id = 'moon:sample-1';
+    const calls: string[] = [];
+    const given = {
+      moons: 2,
+      nested: true,
+      asks: id,
+      onAction: (action: string, body: string) => calls.push(`${action}/${body}`),
+    };
+    const before = screen(SIZES[0], given);
+    findById(before, `moon-request-${PLANET}`)?.onClick?.({ click_count: 1 }, makeFakeContext());
+    expect(calls).toEqual([`click-1/${id}`]);
+    const root = screen(SIZES[0], {
+      ...given,
+      inspectedMoon: { id, label: 'Finch', machineId: 'a' },
+    });
+    expect(lastCallArg(findById(root, `planet-message-${id}`) as RecordedNode, 'h')).toBe(132);
+    expect(collectText(findById(root, 'planet-place') as RecordedNode).join(' ')).toContain(
+      'via Helper 1',
+    );
+  });
+
+  test('two-line badges fit the facts and successive moons on an unavailable machine', () => {
+    for (const size of [...SIZES, [360, 760] as const]) {
+      const root = screen(size, { connection: 'unavailable', moons: 2 });
+      for (const id of ['planet-state', 'orbit-moon-moon:sample-0', 'orbit-moon-moon:sample-1']) {
+        const row = findById(root, id) as RecordedNode;
+        expect(collectText(row).join(' ')).toContain('Last known');
+        expect(Number(lastCallArg(row, 'h'))).toBeGreaterThanOrEqual(44);
+      }
+      const facts = findById(root, 'planet-facts') as RecordedNode;
+      for (const column of facts.childNodes) {
+        const taken = column.childNodes.reduce(
+          (sum, part) => sum + Number(lastCallArg(part, 'h')),
+          Number(lastCallArg(column, 'gap')) * (column.childNodes.length - 1),
+        );
+        expect(taken).toBeLessThanOrEqual(Number(lastCallArg(facts, 'h')));
+      }
+    }
+  });
+
+  test('inspecting a moon keeps its siblings and handles a moon ending while selected', () => {
+    const inspectedMoon = {
+      id: 'moon:sample-0',
+      label: 'Finch',
+      machineId: crowdedSystem(NOW).planets[0]?.machineId ?? '',
+    };
+    for (const size of [SIZES[0], [360, 760] as const]) {
+      const selected = screen(size, { moons: 2, inspectedMoon });
+      expect(findById(selected, 'planet-terminal-moon:sample-0')).not.toBeNull();
+      expect(findById(selected, 'orbit-moon-moon:sample-1')).not.toBeNull();
+      expect(findById(selected, 'planet-sky')).not.toBeNull();
+      expect(findById(selected, `planet-scroll-${PLANET}`)).not.toBeNull();
+      const gone = screen(size, { inspectedMoon });
+      const notice = findById(gone, 'planet-ended-moon') as RecordedNode;
+      const style = notice.calls.map((call) => call.method);
+      expect(style).toContain('whitespace_normal');
+      expect(style).not.toContain('truncate');
+      expect(collectText(gone).join(' ')).toContain('Finch · This agent has ended.');
+      const away = screen(size, { inspectedMoon, connection: 'unavailable' });
+      expect(collectText(away).join(' ')).toContain('Finch · The machine of this agent is away.');
+      expect(collectText(away).join(' ')).not.toContain('has ended');
+      const connecting = screen(size, { inspectedMoon, connection: 'loading' });
+      expect(collectText(connecting).join(' ')).toContain(
+        'Finch · The machine of this agent is connecting.',
+      );
+      expect(collectText(findById(gone, 'planet-place') as RecordedNode).join(' ')).not.toMatch(
+        /\d+ of \d+/,
+      );
+      expect(findById(gone, 'planet-actions')).toBeNull();
+      expect(findById(gone, 'planet-zoom')).toBeNull();
+      expect(findById(gone, 'jump-parent-planet')).not.toBeNull();
+    }
   });
 
   test('every moon can be hit, and one that needs a person lies on top', () => {

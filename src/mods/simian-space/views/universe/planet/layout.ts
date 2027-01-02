@@ -28,6 +28,7 @@ export const FACT_H = {
   actions: 32,
   moonsHeading: 20,
   moonRow: 34,
+  lastKnown: 46,
 } as const;
 
 /** Two lines of a task. A longer one scrolls in its place. */

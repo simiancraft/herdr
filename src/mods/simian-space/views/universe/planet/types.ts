@@ -2,6 +2,7 @@ import type { ScrollHandle } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import type { KitRenderContext } from '../../../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import type { BodyActionSet } from '../../../model/actions.ts';
+import type { NavState } from '../../../model/nav/state.ts';
 import type { Others } from '../../../model/record/comparison.ts';
 import type { ContextRecord, ResetRate } from '../../../model/record/context-record.ts';
 import type { RecordStretch, RecordWindow } from '../../../model/record/record-window.ts';
@@ -12,6 +13,7 @@ import type { Body } from '../../../model/types.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 
 export interface PlanetScreen {
+  readonly inspectedMoon?: NavState['inspectedMoon'];
   readonly actions: (planet: Body) => BodyActionSet;
   readonly onTerminal: (planet: Body, cx: Context) => void;
   readonly onFocus: (planet: Body, cx: Context) => void;

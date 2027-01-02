@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { repositoriesArgument } from '../../../../src/mods/simian-space/io/session-records/repository-digests.ts';
 import { mergeDayRecords } from '../../../../src/mods/simian-space/model/history/record.ts';
 import { createInitialNavState } from '../../../../src/mods/simian-space/model/nav/state.ts';
@@ -149,6 +152,96 @@ describe('LiveData coordinator', () => {
     expect(written.join('\n')).not.toContain('SECRET TASK');
     expect(written.join('\n')).not.toContain('example/moon');
     expect(live.demoWork('orbital-west/t1', now)?.outcomes.length).toBeGreaterThan(5);
+  });
+
+  test('a message from another machine has its sender, and the stored day keeps what was sent', async () => {
+    const now = Date.now();
+    const here = '0123456789abcdef0123456789abcdef';
+    const comet = 'aaaabbbbccccddddaaaabbbbccccdddd';
+    const written: string[] = [];
+    const asked: string[] = [];
+    const appHome = mkdtempSync(join(tmpdir(), 'simian-machine-ids-'));
+    const terminal = (address: string, pid: number) => ({
+      address,
+      state: 'live',
+      status: 'working',
+      name: address,
+      created_ms: now - 60_000,
+      foreground: { pid, argv: ['claude'] },
+      program: { name: 'claude' },
+    });
+    /** Who wrote to the agent with this process, as the records of its machine say. */
+    const senders: Record<string, string> = { '100': `${comet}/t3`, '200': `${here}/t1` };
+    Object.assign(herdrMock, {
+      appHome: () => appHome,
+      window: () => ({ visible: true, platform: 'linux' }),
+      machines: () => [
+        { name: null, layout: 'ready' },
+        { name: 'comet', layout: 'ready' },
+      ],
+      terminals: () => [terminal('t1', 100), terminal('comet/t3', 200)],
+      readTextFile: (path: string) =>
+        Promise.resolve(
+          path.endsWith('/agent-usage.json') ? '{"version":1,"enabled":false}' : null,
+        ),
+      writeTextFile: (_path: string, text: string) => {
+        written.push(text);
+        return Promise.resolve(null);
+      },
+      hc: (args: string[]) => {
+        asked.push(args.join(' '));
+        return Promise.resolve({
+          code: 0,
+          stderr: '',
+          stdout: JSON.stringify(
+            args[0] === 'machine'
+              ? { machines: [{ id: comet, name: 'comet', state: 'connected' }] }
+              : { core: { id: here } },
+          ),
+        });
+      },
+      exec: (_command: string, _args: string[], options?: { on?: string | null }) => {
+        const pid = options?.on === 'comet' ? '200' : '100';
+        const line = `${pid} ${now - 2_000} 10 100 - ${now - 5_000}:${senders[pid]} 1`;
+        return Promise.resolve({ code: 0, stdout: `${line}\n`, stderr: '' });
+      },
+    });
+    const live = new LiveData({ isDemoMode: () => false, onSyncBoardUrl: () => {} });
+    const nav = createInitialNavState({
+      demo: false,
+      initialTab: null,
+      initialSettingsSection: null,
+      initialScale: null,
+    });
+    const cx = makeFakeContext() as never;
+    live.start(nav, cx);
+    await until(() => live.agentTrail('t1').kind === 'off', 'the switch is read');
+    live.current(false);
+    live.watch(nav, cx);
+    const idCalls = () => asked.filter((call) => /^(server|machine) /.test(call));
+    expect(idCalls()).toEqual([]);
+    // The first look after the switch asks, with no change in the list of machines.
+    live.setUsageEnabled(true, cx);
+    live.watch(nav, cx);
+    expect(idCalls()).toEqual(['server status --json', 'machine ls --json']);
+    const said = () =>
+      live
+        .current(false)
+        .snapshot.exchanges.map(({ fromId, toId }) => `${fromId} to ${toId}`)
+        .sort();
+    await until(() => {
+      live.watch(nav, cx);
+      return said().length === 2 && !said().join().includes('aaaabbbb');
+    }, 'both messages have a sender');
+    const { bodies } = live.current(false).snapshot;
+    const idOf = (address: string) => bodies.find((body) => body.address === address)?.id;
+    expect(said()).toEqual(
+      [`${idOf('comet/t3')} to ${idOf('t1')}`, `${idOf('t1')} to ${idOf('comet/t3')}`].sort(),
+    );
+    expect(idCalls()).toHaveLength(2);
+    await until(() => written.some((text) => text.includes(comet)), 'the day is stored');
+    live.close(cx);
+    rmSync(appHome, { recursive: true, force: true });
   });
 
   test('records from the first look at the agents on, and nothing from before it', () => {

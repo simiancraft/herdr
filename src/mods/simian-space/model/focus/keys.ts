@@ -190,10 +190,11 @@ type EscapeLadderStep =
  * Resolves Escape through the single ordered Simian Space ladder:
  * 1. Dismiss the About modal (never touches underlying selection, scroll, or camera)
  * 2. Blur a focused text input back to the view root
- * 3. Dismiss a visible keyboard focus hint
- * 4. Navigation escape (replay / inspector / focused phase)
- * 5. Close temporary overlay (when mounted as an overlay)
- * 6. No-op
+ * 3. While inspecting a moon, close any open column, then return to the planet before the key hint.
+ * 4. Dismiss a visible keyboard focus hint
+ * 5. Navigation escape (replay / inspector / focused phase)
+ * 6. Close temporary overlay (when mounted as an overlay)
+ * 7. No-op
  */
 export function resolveEscapeLadder(input: EscapeLadderInput): EscapeLadderStep {
   if (input.aboutOpen === true) {
@@ -202,7 +203,7 @@ export function resolveEscapeLadder(input: EscapeLadderInput): EscapeLadderStep 
   if (input.textFieldFocused) {
     return { kind: 'blur-input' };
   }
-  if (input.hasVisibleHint) {
+  if (input.hasVisibleHint && !input.nav.inspectedMoon) {
     return { kind: 'dismiss-hint' };
   }
   const { nextState, shouldCloseOverlay } = resolveEscape(input.nav);

@@ -5,6 +5,7 @@
 
 import { h_flex, v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
+import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { stretchInSight } from '../../../model/in-sight.ts';
 import { openBody } from '../../../model/select/planet-steps.ts';
 import type { Body } from '../../../model/types.ts';
@@ -13,7 +14,7 @@ import { SPACE } from '../../../ui/tokens.ts';
 import type { UniverseCanvasProps } from '../types.ts';
 import { renderPlanetFacts } from './facts.ts';
 import { focusBand, SECTION_GAP } from './focus-band.ts';
-import { renderGonePlanet } from './gone-planet.ts';
+import { describeGone, renderGonePlanet } from './gone-planet.ts';
 import { type PlanetLayout, pictureEnd, planetLayout } from './layout.ts';
 import { renderPictureSlot, renderPlanetPicture } from './picture.ts';
 import type { PlanetScreen } from './types.ts';
@@ -73,6 +74,26 @@ function fillFirstScreen(
   const { t, index, handlers, pictures } = props;
   const { focusedId, scroll } = planetScreen;
   const moons = index.moonsByParent.get(planet.id) ?? [];
+  const inspected = planetScreen.inspectedMoon;
+  const subject = inspected === undefined ? planet : index.bodyById.get(inspected.id);
+  if (inspected)
+    first.relative().child(
+      onPressClick(
+        div()
+          .id('planet-sky')
+          .absolute()
+          .top(SPACE.s0)
+          .left(SPACE.s0)
+          .w(
+            layout.side === 'beside'
+              ? props.canvasWidth - layout.factsWidth - layout.pad
+              : props.canvasWidth,
+          )
+          .h(layout.side === 'beside' ? layout.firstHeight : layout.picture + layout.pad),
+        'planet-sky',
+        (_event, cx) => handlers.onSelectPlanet(planet.id, cx),
+      ),
+    );
   const picture =
     pictures === undefined
       ? renderPictureSlot(layout.picture)
@@ -84,18 +105,26 @@ function fillFirstScreen(
           frame: layout.picture,
           pictures:
             pictures.within?.(stretchInSight(scroll?.page, 0, pictureEnd(layout))) ?? pictures,
-          onZoom: handlers.onZoomPlanet,
+          inspectedId: inspected?.id,
+          onClick: handlers.onClickPlanet,
         });
   const facts = renderPlanetFacts({
     t,
-    planet,
+    planet: subject ?? planet,
+    root: planet,
+    ended:
+      subject === undefined && inspected
+        ? `${inspected.label} · ${describeGone(inspected, index)}`
+        : undefined,
+    onClick: handlers.onClickPlanet,
+    onReturn: (cx) => handlers.onSelectPlanet(planet.id, cx),
     moons,
     index,
     usage: props.snapshot.usage ?? 'on',
     nowMs: props.nowMs,
     layout,
     pictures,
-    actions: planetScreen.actions(planet),
+    actions: planetScreen.actions(subject ?? planet),
     onTerminal: planetScreen.onTerminal,
     onFocus: planetScreen.onFocus,
     onPin: planetScreen.onPin,

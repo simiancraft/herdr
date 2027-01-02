@@ -2523,6 +2523,9 @@ function createHerdrAgentTrailDeps(callbacks) {
     now: () => Date.now()
   };
 }
+function createHerdrMachineIdDeps() {
+  return { hc: (args) => hc(args), now: () => Date.now() };
+}
 function createHerdrAgentAwayDeps(callbacks) {
   return {
     appHome: () => appHome2(),
@@ -2574,6 +2577,9 @@ function readHerdrInput(deps) {
     panes: collectParsed(readPanes(), parseRawPane),
     terminals: collectParsed(readTerminals(), parseRawTerminal)
   };
+}
+function readHerdrMachines() {
+  return collectParsed(machines(), parseRawMachine);
 }
 function collectParsed(rawStore, parse) {
   if (!Array.isArray(rawStore)) return [];
@@ -3584,6 +3590,8 @@ function collapsedPhasesFor(state, factory) {
   return defaultCollapsedPhases(factory);
 }
 function resolveEscape(state) {
+  if (state.inspectedMoon && state.selection.kind === "none")
+    return { nextState: { ...state, inspectedMoon: void 0 }, shouldCloseOverlay: false };
   if (state.replayEventId !== null) {
     const closingEvent = state.selection.kind === "event";
     return {
@@ -4791,7 +4799,7 @@ function resolveEscapeLadder(input) {
   if (input.textFieldFocused) {
     return { kind: "blur-input" };
   }
-  if (input.hasVisibleHint) {
+  if (input.hasVisibleHint && !input.nav.inspectedMoon) {
     return { kind: "dismiss-hint" };
   }
   const { nextState, shouldCloseOverlay } = resolveEscape(input.nav);
@@ -8063,13 +8071,15 @@ function planetStops(input) {
   const { snapshot, index, replayEventId } = input;
   const planet2 = input.planetId === null ? void 0 : index.bodyById.get(input.planetId);
   if (planet2 === void 0) return wayBack(input);
-  const { id } = planet2;
-  const parent = planet2.parentId === null ? void 0 : index.bodyById.get(planet2.parentId);
+  const inspected = input.inspectedMoonId;
+  const subject2 = inspected === void 0 ? planet2 : index.bodyById.get(inspected);
+  const id = subject2?.id ?? planet2.id;
+  const parent = inspected !== void 0 ? planet2 : planet2.parentId === null ? void 0 : index.bodyById.get(planet2.parentId);
   const does = bodyActions(
-    planet2,
+    subject2 ?? planet2,
     snapshot.mode,
     replayEventId !== null,
-    isHostUnavailable(planet2, index)
+    isHostUnavailable(subject2 ?? planet2, index)
   );
   const action = (name, availability) => ({
     id: `planet-${name}-${id}`,
@@ -8077,44 +8087,53 @@ function planetStops(input) {
     ...availability.available ? {} : { disabled: true },
     hint: actionTooltip(availability)
   });
-  const waiting = summarizeHelpersBelow(id, index).blocked[0];
+  const waiting = summarizeHelpersBelow(planet2.id, index).blocked[0];
   const moons = [
     ...waiting === void 0 ? [] : [
       {
-        id: `moon-request-${id}`,
-        target: { kind: "open-body", bodyId: waiting.id },
-        hint: `Open ${bodyWords(waiting)}, which needs you`
+        id: `moon-request-${planet2.id}`,
+        target: { kind: "body", bodyId: waiting.id },
+        hint: `Inspect ${bodyWords(waiting)}, which needs you`
       }
     ],
-    ...orderedMoons(index.moonsByParent.get(id) ?? []).map((moon) => ({
+    ...orderedMoons(index.moonsByParent.get(planet2.id) ?? []).map((moon) => ({
       id: `orbit-moon-${moon.id}`,
-      target: { kind: "open-body", bodyId: moon.id },
-      hint: `Open ${bodyWords(moon)}`
+      target: { kind: "body", bodyId: moon.id },
+      hint: `Inspect ${bodyWords(moon)}`
     }))
   ];
   return [
     ...parent === void 0 ? [] : [
       {
         id: "planet:place",
-        orientation: "single",
+        orientation: "horizontal",
         members: [
           {
             id: "jump-parent-planet",
-            target: { kind: "open-body", bodyId: parent.id },
+            target: { kind: inspected === void 0 ? "open-body" : "body", bodyId: parent.id },
             hint: `Back to its planet: ${parent.label} (${parent.address})`
-          }
+          },
+          ...inspected === void 0 || subject2 === void 0 ? [] : [
+            {
+              id: "planet-zoom",
+              target: { kind: "open-body", bodyId: inspected },
+              hint: "Zoom into this moon"
+            }
+          ]
         ]
       }
     ],
-    {
-      id: "planet:actions",
-      orientation: "horizontal",
-      members: [
-        action("terminal", does.terminal),
-        action("focus", does.focus),
-        action("pin", does.pin.availability)
-      ]
-    },
+    ...subject2 === void 0 ? [] : [
+      {
+        id: "planet:actions",
+        orientation: "horizontal",
+        members: [
+          action("terminal", does.terminal),
+          action("focus", does.focus),
+          action("pin", does.pin.availability)
+        ]
+      }
+    ],
     ...moons.length === 0 ? [] : [{ id: "planet:moons", orientation: "vertical", members: moons }]
   ];
 }
@@ -9008,7 +9027,8 @@ function estimatePhaseBlockHeight(stations, cardsByStation, opts) {
 
 // src/mods/simian-space/model/nav/reduce.ts
 function navigate(state, action, snapshot, index) {
-  const next = reduceNav(state, action, snapshot, index);
+  const result = reduceNav(state, action, snapshot, index);
+  const next = result.inspectedMoon && result.camera !== state.camera ? { ...result, inspectedMoon: void 0 } : result;
   if (next === state) return next;
   const subjectChanged = selectionSubjectKey(next.selection) !== selectionSubjectKey(state.selection);
   if (!subjectChanged) return next;
@@ -9019,6 +9039,16 @@ function navigate(state, action, snapshot, index) {
     return { ...next, inspectorScrollIndex: null, stationExitStart: 0 };
   }
   return next;
+}
+function refreshInspectedMoon(state, index) {
+  const seen = state.inspectedMoon;
+  if (seen === void 0) return state;
+  const camera = state.camera;
+  if (camera.tab !== "universe" || camera.scale !== "planet" || !index.bodyById.has(camera.bodyId))
+    return { ...state, inspectedMoon: void 0 };
+  const moon = index.bodyById.get(seen.id);
+  if (!moon || moon.label === seen.label && moon.machineId === seen.machineId) return state;
+  return { ...state, inspectedMoon: { id: moon.id, label: moon.label, machineId: moon.machineId } };
 }
 function reduceNav(state, action, snapshot, index) {
   switch (action.type) {
@@ -9040,10 +9070,21 @@ function reduceNav(state, action, snapshot, index) {
       return reduceStepPeer(state, action, index);
     case "back":
       return reduceBack(state, snapshot, index);
-    case "select-body":
+    case "select-body": {
       if (state.camera.tab !== "universe" || state.camera.scale !== "planet")
         return reduceSelectionAction(state, action, snapshot, index);
-      return state.camera.bodyId === action.bodyId ? state : reduceZoomBody(state, { type: "zoom-body", bodyId: action.bodyId }, snapshot, index);
+      const root = state.camera.bodyId;
+      if (action.bodyId === root)
+        return state.inspectedMoon ? { ...state, inspectedMoon: void 0 } : state;
+      const moon = index.bodyById.get(action.bodyId);
+      if (moon && (moon.parentId === root || index.helperSummaryByBody.get(root)?.blocked.includes(moon))) {
+        return {
+          ...state,
+          inspectedMoon: { id: moon.id, label: moon.label, machineId: moon.machineId }
+        };
+      }
+      return reduceZoomBody(state, { type: "zoom-body", bodyId: action.bodyId }, snapshot, index);
+    }
     case "select-machine":
     case "select-system":
     case "select-exchange":
@@ -54584,7 +54625,8 @@ var FACT_H = {
   tokens: 40,
   actions: 32,
   moonsHeading: 20,
-  moonRow: 34
+  moonRow: 34,
+  lastKnown: 46
 };
 var TASK_H = 46;
 var ABOUT_H = FACT_H.place + FACT_H.name + FACT_H.software + FACT_H.state + FACT_H.message + FACT_GAP * 4;
@@ -54662,7 +54704,7 @@ function renderMoonList(props2) {
   );
 }
 function renderHeading(props2) {
-  const { t, planet: planet2, index, onZoom } = props2;
+  const { t, planet: planet2, index, onClick } = props2;
   const { total, direct, blocked } = summarizeHelpersBelow(planet2.id, index);
   const lastKnown = areAllHostsUnavailable(blocked, index);
   const first = blocked[0];
@@ -54678,7 +54720,7 @@ function renderHeading(props2) {
   if (first === void 0) return row;
   row.cursor_pointer().child(requestCount(t, blocked.length, lastKnown));
   return applyKeyboardFocusMark(
-    onPressClick(row, id, (_event, cx) => onZoom(first.id, cx)),
+    onPressClick(row, id, (event, cx) => onClick(first.id, event.click_count ?? 1, cx)),
     t,
     props2.focusedId === id
   );
@@ -54693,15 +54735,18 @@ function requestCount(t, count, lastKnown) {
   });
 }
 function renderMoonRow(props2, moon) {
-  const { t, index, nowMs, pictures, onZoom } = props2;
+  const { t, index, nowMs, pictures, onClick } = props2;
   const id = `orbit-moon-${moon.id}`;
   const { blocked } = summarizeHelpersBelow(moon.id, index);
   const below = formatMoonWaitingDescendants(blocked.length);
   const edge = moon.status === "error" ? t.error : hasWaitingInSubtree(moon, index) ? t.blocked : t.transparent;
+  const lastKnown = isHostUnavailable(moon, index);
   const row = onPressClick(
-    h_flex64().id(id).w_full().h(FACT_H.moonRow).flex_none().items_center().gap(SPACE.s8).px(SPACE.s6).border_l(RULE.accent).border_color(edge).cursor_pointer().hover((s) => s.bg(t.hoverBg)).tooltip(below === null ? `Open ${bodyWords(moon)}` : `Open ${bodyWords(moon)} · ${below}`),
+    h_flex64().id(id).w_full().h(lastKnown ? FACT_H.lastKnown : FACT_H.moonRow).flex_none().items_center().gap(SPACE.s8).px(SPACE.s6).border_l(RULE.accent).border_color(edge).when(props2.inspectedId === moon.id, (el) => el.bg(t.cyanFill)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).tooltip(
+      below === null ? `Inspect ${bodyWords(moon)}` : `Inspect ${bodyWords(moon)} · ${below}`
+    ),
     id,
-    (_event, cx) => onZoom(moon.id, cx)
+    (event, cx) => onClick(moon.id, event.click_count ?? 1, cx)
   ).children(pictures === void 0 ? [] : [pictures.still(moon, MOON_PICTURE)]).child(
     div92().flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.lead).text_color(t.text).child(moon.label)
   ).children(
@@ -54711,7 +54756,7 @@ function renderMoonRow(props2, moon) {
   ).child(
     statusBadge(t, moon.status, {
       compact: true,
-      lastKnown: isHostUnavailable(moon, index),
+      lastKnown,
       ...moon.sinceMs !== null ? { suffix: formatAgeLabel(moon.sinceMs, nowMs, moon.sinceSource) } : {}
     }).flex_none()
   );
@@ -54721,35 +54766,46 @@ function renderMoonRow(props2, moon) {
 // src/mods/simian-space/views/universe/planet/facts.ts
 function renderPlanetFacts(props2) {
   const { layout } = props2;
-  const rooms = factRooms(layout, props2.planet.status === "blocked");
-  const about = [
+  const { root, planet: planet2, ended, t } = props2;
+  const rooms = factRooms(layout, hasWaitingInSubtree(root, props2.index));
+  const lastKnown = ended === void 0 && isHostUnavailable(planet2, props2.index);
+  const stateHeight = lastKnown ? FACT_H.lastKnown : FACT_H.state;
+  const about = ended === void 0 ? [
     renderPlace(props2),
     renderName(props2),
-    ...layout.stateAlone ? [renderSoftware(props2), renderState(props2)] : [
-      h_flex65().w_full().h(FACT_H.software).flex_none().items_center().gap(SPACE.s8).child(renderSoftware(props2).flex_1().min_w(SPACE.s0)).child(renderState(props2).w_auto())
+    ...layout.stateAlone ? [renderSoftware(props2), renderState(props2, stateHeight)] : [
+      h_flex65().w_full().h(lastKnown ? stateHeight : FACT_H.software).flex_none().items_center().gap(SPACE.s8).child(renderSoftware(props2).flex_1().min_w(SPACE.s0)).child(renderState(props2, stateHeight).w_auto())
     ],
     renderMessage(props2, rooms.message)
+  ] : [
+    renderPlace(props2),
+    div93().id("planet-ended-moon").w_full().whitespace_normal().text_color(t.text).tooltip(ended).child(ended)
   ];
-  const numbers2 = [renderContext(props2), renderTokens(props2), renderActions(props2)];
+  const numbers2 = ended === void 0 ? [renderContext(props2), renderTokens(props2), renderActions(props2)] : [];
   const moons = renderMoonList({
     ...props2,
+    planet: root,
+    inspectedId: planet2.id !== root.id ? planet2.id : void 0,
     height: rooms.moons,
     rows: props2.moonRows
   });
   const box = h_flex65().id("planet-facts").w(layout.factsWidth).h(layout.factsHeight).flex_none().items_start().justify_between();
-  const column = (parts) => v_flex60().w(layout.columnWidth).flex_none().gap(FACT_GAP).children([...parts]);
-  return layout.columns === 2 ? box.child(column(about)).child(column([...numbers2, moons])) : box.child(column([...about, ...numbers2, moons]));
+  const column = (parts, hasState = false) => v_flex60().w(layout.columnWidth).flex_none().gap(hasState && lastKnown ? SPACE.s6 : FACT_GAP).children([...parts]);
+  return layout.columns === 2 ? box.child(column(about, true)).child(column([...numbers2, moons])) : box.child(column([...about, ...numbers2, moons], true));
 }
 function renderPlace(props2) {
   const { t, planet: planet2, index, onZoom } = props2;
   const system = index.systemById.get(planet2.systemId) ?? null;
-  const parent = planet2.parentId === null ? void 0 : index.bodyById.get(planet2.parentId);
+  const inspecting = props2.root.id !== planet2.id;
+  const parent = inspecting || props2.ended !== void 0 ? props2.root : planet2.parentId === null ? void 0 : index.bodyById.get(planet2.parentId);
   const peers = peersOf(index, planet2.id);
   const at = peers.findIndex(({ id }) => id === planet2.id) + 1;
-  const count = at > 0 ? `${at} of ${peers.length}` : null;
+  const count = props2.ended === void 0 && at > 0 ? `${at} of ${peers.length}` : null;
+  const via = inspecting && planet2.parentId !== null && planet2.parentId !== props2.root.id ? index.bodyById.get(planet2.parentId) : void 0;
   const location = describeBodyLocation(planet2, system);
   const host = location.separateHostMachine;
   const words = [
+    via ? `via ${via.label}` : null,
     parent === void 0 ? location.placedSystemName : null,
     host === null ? null : `on ${host}`,
     count
@@ -54764,13 +54820,26 @@ function renderPlace(props2) {
         tooltip: `Back to its planet: ${parent.label} (${parent.address})`,
         size: "sm",
         focused: props2.focusedId === "jump-parent-planet",
-        onClick: (cx) => onZoom(parent.id, cx)
-      }).flex_none()
+        onClick: parent === props2.root ? props2.onReturn : (cx) => onZoom(parent.id, cx)
+      }).max_w(props2.layout.columnWidth * 0.44).flex_none()
     );
   }
   row.child(
-    div93().id("planet-place").flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.body).text_color(t.textMuted).tooltip(formatLocation(planet2, system)).child(words.join(" · "))
+    div93().id("planet-place").flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.body).text_color(t.textMuted).tooltip(
+      via ? `Moon of ${via.label} · ${formatLocation(planet2, system)}` : formatLocation(planet2, system)
+    ).child(words.join(" · "))
   );
+  if (inspecting)
+    row.child(
+      button2(t, {
+        id: "planet-zoom",
+        label: "Zoom",
+        size: "sm",
+        focused: props2.focusedId === "planet-zoom",
+        tooltip: `Zoom into ${planet2.label}`,
+        onClick: (cx) => onZoom(planet2.id, cx)
+      }).flex_none()
+    );
   return row;
 }
 function renderName({ t, planet: planet2 }) {
@@ -54787,8 +54856,8 @@ function renderSoftware({ t, planet: planet2 }) {
   const line = formatSoftwareLine(planet2);
   return div93().id("planet-software").w_full().h(FACT_H.software).flex_none().truncate().text_size(TEXT_SIZE.lead).text_color(t.textMuted).tooltip(line).child(line);
 }
-function renderState({ t, planet: planet2, index, nowMs }) {
-  return h_flex65().id("planet-state").w_full().h(FACT_H.state).flex_none().items_center().overflow_hidden().child(
+function renderState({ t, planet: planet2, index, nowMs }, height) {
+  return h_flex65().id("planet-state").w_full().h(height).flex_none().items_center().overflow_hidden().child(
     renderStateBadge(t, planet2, {
       compactCard: false,
       hostUnavailable: isHostUnavailable(planet2, index),
@@ -58772,6 +58841,7 @@ var SECTION_GAP = SPACE.s24;
 var PLACES = [
   ["jump-parent-planet", "first", "start"],
   ["planet-gone-back", "first", "start"],
+  ["planet-zoom", "first", "start"],
   ["planet-terminal-", "first", "end"],
   ["planet-focus-", "first", "end"],
   ["planet-pin-", "first", "end"],
@@ -58875,7 +58945,7 @@ import { div as div102 } from "gpui-kit";
 var HIT_MIN = 32;
 var SIGN_OUT = SPACE.s4;
 function renderPlanetPicture(props2) {
-  const { t, planet: planet2, moons, index, frame: frame4, pictures, onZoom } = props2;
+  const { t, planet: planet2, moons, index, frame: frame4, pictures, onClick } = props2;
   const center2 = frame4 / 2;
   const { diameter, rings } = pictures.rings.around(planet2, moons, frame4);
   const display = div102().id("planet-picture").relative().flex_none().size(frame4);
@@ -58898,6 +58968,7 @@ function renderPlanetPicture(props2) {
   for (const { moon, radius: radius2, size: size2, angle: start, waiting, sign, asks } of satellites) {
     const id = `planet-moon-${moon.id}`;
     const angle = start + pictures.phase(moon, radius2);
+    const selected = props2.inspectedId === moon.id;
     const hit = Math.max(HIT_MIN, size2 + 6);
     const status = STATUS_PRESENTATION[moon.status];
     const tone = moon.status === "error" ? t.error : sign?.quiet === true ? t.done : t.blocked;
@@ -58906,10 +58977,12 @@ function renderPlanetPicture(props2) {
         div102().id(id).absolute().left(center2 + Math.cos(angle) * radius2 - hit / 2).top(center2 + Math.sin(angle) * radius2 - hit / 2).when(
           Boolean(pictures.glideMs) && moon.status === "working",
           (el) => el.transition("left", { duration: pictures.glideMs ?? 0, easing: "linear" }).transition("top", { duration: pictures.glideMs ?? 0, easing: "linear" })
-        ).flex().items_center().justify_center().size(hit).rounded_full().border(asks ? RULE.strong : RULE.hairline).border_color(asks ? tone : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan)).accessibility_label(`Open ${bodyWords(moon)}`).tooltip(formatMoonSatelliteTooltip(moon.label, status.label, waiting)),
+        ).flex().items_center().justify_center().size(hit).rounded_full().border(selected || asks ? RULE.strong : RULE.hairline).border_color(selected ? t.cyan : asks ? tone : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan)).accessibility_label(`Inspect ${bodyWords(moon)}`).tooltip(formatMoonSatelliteTooltip(moon.label, status.label, waiting)),
         id,
-        (_event, cx) => onZoom(moon.id, cx)
+        (event, cx) => onClick(moon.id, event.click_count ?? 1, cx)
       ).child(pictures.planet(moon, size2)).children(
+        selected && asks ? [div102().absolute().size(size2).rounded_full().border(RULE.strong).border_color(tone)] : []
+      ).children(
         sign === void 0 ? [] : [
           iconDisc({
             icon: sign.icon,
@@ -58964,6 +59037,18 @@ function fillFirstScreen(first, props2, planet2, planetScreen, layout) {
   const { t, index, handlers, pictures } = props2;
   const { focusedId, scroll } = planetScreen;
   const moons = index.moonsByParent.get(planet2.id) ?? [];
+  const inspected = planetScreen.inspectedMoon;
+  const subject2 = inspected === void 0 ? planet2 : index.bodyById.get(inspected.id);
+  if (inspected)
+    first.relative().child(
+      onPressClick(
+        div103().id("planet-sky").absolute().top(SPACE.s0).left(SPACE.s0).w(
+          layout.side === "beside" ? props2.canvasWidth - layout.factsWidth - layout.pad : props2.canvasWidth
+        ).h(layout.side === "beside" ? layout.firstHeight : layout.picture + layout.pad),
+        "planet-sky",
+        (_event, cx) => handlers.onSelectPlanet(planet2.id, cx)
+      )
+    );
   const picture = pictures === void 0 ? renderPictureSlot(layout.picture) : renderPlanetPicture({
     t,
     planet: planet2,
@@ -58971,18 +59056,23 @@ function fillFirstScreen(first, props2, planet2, planetScreen, layout) {
     index,
     frame: layout.picture,
     pictures: pictures.within?.(stretchInSight(scroll?.page, 0, pictureEnd(layout))) ?? pictures,
-    onZoom: handlers.onZoomPlanet
+    inspectedId: inspected?.id,
+    onClick: handlers.onClickPlanet
   });
   const facts = renderPlanetFacts({
     t,
-    planet: planet2,
+    planet: subject2 ?? planet2,
+    root: planet2,
+    ended: subject2 === void 0 && inspected ? `${inspected.label} · ${describeGone(inspected, index)}` : void 0,
+    onClick: handlers.onClickPlanet,
+    onReturn: (cx) => handlers.onSelectPlanet(planet2.id, cx),
     moons,
     index,
     usage: props2.snapshot.usage ?? "on",
     nowMs: props2.nowMs,
     layout,
     pictures,
-    actions: planetScreen.actions(planet2),
+    actions: planetScreen.actions(subject2 ?? planet2),
     onTerminal: planetScreen.onTerminal,
     onFocus: planetScreen.onFocus,
     onPin: planetScreen.onPin,
@@ -70183,6 +70273,110 @@ function renderMenu2({ t, state, entry, machineNames, looks: looks2 }) {
   return menu2.child(command2("remove", "Remove", (cx) => state.save({ kind: "remove", id }, cx)));
 }
 
+// src/mods/simian-space/model/live/machine-ids.ts
+var NO_MACHINE_IDS = { own: null, names: /* @__PURE__ */ new Map() };
+var LONG_ID = /^[0-9a-f]{16,}$/;
+var SHORT_ID_LENGTH = 8;
+function parseOwnId(text3) {
+  const status = parseJson2(text3);
+  const core = isRecord(status) ? status.core : null;
+  return isRecord(core) ? readTrimmedNonEmpty(core.id) : null;
+}
+function parseMachineNames(text3) {
+  const list = parseJson2(text3);
+  const machines2 = isRecord(list) ? list.machines : null;
+  if (!Array.isArray(machines2)) return null;
+  const idByName = /* @__PURE__ */ new Map();
+  for (const machine of machines2) {
+    if (!isRecord(machine)) continue;
+    const id = readTrimmedNonEmpty(machine.id);
+    const name = readTrimmedNonEmpty(machine.name);
+    if (id === null || name === null) continue;
+    idByName.set(name, idByName.has(name) ? null : id);
+  }
+  return new Map([...idByName].flatMap(([name, id]) => id === null ? [] : [[id, name]]));
+}
+function sameMachineIds(a, b) {
+  return a.own === b.own && a.names.size === b.names.size && [...a.names].every(([id, name]) => b.names.get(id) === name);
+}
+function withSendersHere(talks, ids) {
+  return talks.map((talk) => {
+    const from = talk.from === null ? null : senderHere(talk.from, ids);
+    return from === talk.from ? talk : { ...talk, from };
+  });
+}
+function senderHere(from, { own, names }) {
+  const slash = from.indexOf("/");
+  if (slash < 0) return from;
+  const machine = from.slice(0, slash);
+  const terminal = from.slice(slash + 1);
+  if (machine === own) return terminal;
+  const name = names.get(machine);
+  if (name !== void 0) return `${name}/${terminal}`;
+  return LONG_ID.test(machine) ? `${machine.slice(0, SHORT_ID_LENGTH)}/${terminal}` : from;
+}
+
+// src/mods/simian-space/io/machine-ids.ts
+var ASK_AGAIN_MS = 5 * 6e4;
+var MachineIdReader = class {
+  deps;
+  known = NO_MACHINE_IDS;
+  /** The list of machines that the last question was about. */
+  askedFor = null;
+  askAgainMs = Number.POSITIVE_INFINITY;
+  question = 0;
+  hasNews = false;
+  constructor(deps) {
+    this.deps = deps;
+  }
+  /** The same object while nothing changes. */
+  get ids() {
+    return this.known;
+  }
+  /** Asks when there is another machine and something may have changed. Nobody waits for it. */
+  maybeRead(machines2, host) {
+    const others = machines2.filter(({ name }) => name !== null);
+    if (others.length === 0) return;
+    const list = JSON.stringify(others.map(({ name, layout }) => [name, layout]));
+    if (list === this.askedFor && this.deps.now() < this.askAgainMs) return;
+    this.askedFor = list;
+    this.askAgainMs = this.deps.now() + ASK_AGAIN_MS;
+    this.question += 1;
+    const { question } = this;
+    host.spawn(() => this.read(question));
+  }
+  consumeNews() {
+    const { hasNews } = this;
+    this.hasNews = false;
+    return hasNews;
+  }
+  close() {
+    this.question += 1;
+  }
+  async read(question) {
+    const [status, list] = await Promise.all([
+      this.ask(["server", "status", "--json"]),
+      this.ask(["machine", "ls", "--json"])
+    ]);
+    if (question !== this.question) return;
+    const own = status === null ? null : parseOwnId(status);
+    const names = list === null ? null : parseMachineNames(list);
+    if (own !== null && names !== null) this.askAgainMs = Number.POSITIVE_INFINITY;
+    const next = { own: own ?? this.known.own, names: names ?? this.known.names };
+    if (sameMachineIds(this.known, next)) return;
+    this.known = next;
+    this.hasNews = true;
+  }
+  async ask(args) {
+    try {
+      const { code, stdout } = await this.deps.hc(args);
+      return code === 0 ? stdout : null;
+    } catch {
+      return null;
+    }
+  }
+};
+
 // src/mods/simian-space/model/live/draft.ts
 var BARE_TERMINAL_ID_RE = /^t\d[0-9a-z]*$/i;
 var LOCAL_MACHINE_ID = "local:";
@@ -70689,9 +70883,11 @@ FIRST_LINE_BYTES = 65536
 SAFE_SID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 ROLLOUT_RE = re.compile(r"^rollout-.*\.jsonl$")
 TALK_ADDR_RE = re.compile(r"^(?:[A-Za-z0-9._-]{1,64}/)?t[0-9a-z]{1,8}$")
-TALK_WRAP_RE = re.compile(r"(?:\s+|<(?:/)?pasted_content\b[^>]*>|\[(?:Pasted[^\]]*|Image #\d+)\])+")
-TALK_HC_OPEN_RE = re.compile(r"<hc(\s+[^>]*?)?>")
+# These run behind every closing tag of a message, so without bounds a long one could take minutes.
+TALK_WRAP_RE = re.compile(r"(?:\s+|<(?:/)?pasted_content\b[^>]{0,200}>|\[(?:Pasted[^\]]{0,200}|Image #\d{1,9})\]){1,16}")
+TALK_HC_OPEN_RE = re.compile(r"<hc(\s[^>]{0,1000})?>")
 TALK_FROM_ATTR_RE = re.compile(r"""\bfrom=(?:"([^"]*)"|'([^']*)')""")
+CODEX_OWN_NOTE_RE = re.compile(r"\s*<(?:turn_aborted|environment_context)\b")
 FAST_TS_STR_RE = re.compile(rb'"timestamp"\s*:\s*"([^"]{10,40})"')
 FAST_TS_NUM_RE = re.compile(rb'"timestamp"\s*:\s*(\d{10,16})')
 PROC_ROOT = os.environ.get("SIMIAN_PROC_ROOT") or "/proc"
@@ -70855,31 +71051,51 @@ def find_open_rollouts(pid):
             pass
     return found
 
-def extract_opening_hc_talks(text):
+def after_wrap(text, pos):
+    mw = TALK_WRAP_RE.match(text, pos)
+    return mw.end() if mw is not None else pos
+
+def find_next_hc(text, close_idx):
+    """Where the next message of a joined prompt begins, or None: behind the first closing tag from
+    this one on that has an opening tag after it."""
+    while close_idx >= 0:
+        after = after_wrap(text, close_idx + 5)
+        if TALK_HC_OPEN_RE.match(text, after) is not None:
+            return after
+        close_idx = text.find("</hc>", close_idx + 5)
+    return None
+
+def extract_opening_hc_talks(text, joined=False):
+    """The message that opens this prompt. hc hands over each message as a prompt of its own and does
+    not mask a tag in its text, so a tag after the first is text. Only with "joined" are all counted.
+    The digest goes up to the first closing tag, the only part that is surely the message: a person who
+    takes it back may write on behind it. Without a closing tag nothing counts; hc never leaves one out."""
     if not isinstance(text, str) or "<hc" not in text:
         return []
     found = []
-    pos = 0
-    n = len(text)
-    while pos < n:
-        mw = TALK_WRAP_RE.match(text, pos)
-        if mw is not None:
-            pos = mw.end()
+    pos = after_wrap(text, 0)
+    while pos is not None:
         mt = TALK_HC_OPEN_RE.match(text, pos)
-        if mt is None:
+        close_idx = text.find("</hc>", mt.end()) if mt is not None else -1
+        if close_idx < 0:
             break
-        close_idx = text.find("</hc>", mt.end())
-        block_end = close_idx + 5 if close_idx >= 0 else n
-        attrs = mt.group(1) or ""
-        mf = TALK_FROM_ATTR_RE.search(attrs)
+        mf = TALK_FROM_ATTR_RE.search(mt.group(1) or "")
         if mf is not None:
             raw_val = (mf.group(1) if mf.group(1) is not None else (mf.group(2) or "")).strip()
             tok0 = raw_val.split()[0] if raw_val else ""
             sender = tok0 if TALK_ADDR_RE.match(tok0) else "?"
-            digest = hashlib.sha256(text[pos:block_end].encode("utf-8", "replace")).hexdigest()
+            digest = hashlib.sha256(text[pos:close_idx].encode("utf-8", "replace")).hexdigest()
             found.append((sender, digest))
-        pos = block_end
+        pos = find_next_hc(text, close_idx) if joined else None
     return found
+
+def read_codex_prompt(payload, stopped):
+    """The messages of a prompt, and whether the next prompt still is the first after a stop. Codex
+    joins the messages that wait while a turn is stopped, and writes them down nowhere else."""
+    text = extract_codex_opening_text(payload.get("content"))
+    if not text or CODEX_OWN_NOTE_RE.match(text):
+        return [], stopped
+    return extract_opening_hc_talks(text, stopped), False
 
 def extract_claude_opening_text(content):
     if isinstance(content, str):
@@ -71181,6 +71397,7 @@ def parse_claude_lines(raw_lines):
     return kept_turns, kept_questions, finalize_talks(talk_buckets)
 
 def parse_codex_lines(raw_lines):
+    stopped = False
     turns = {}
     questions = {}
     talk_buckets = {}
@@ -71188,8 +71405,9 @@ def parse_codex_lines(raw_lines):
     for idx, raw in enumerate(raw_lines):
         has_tc = b"task_complete" in raw
         has_qu = (b"request_user" in raw) or (b"elicitation" in raw) or (b"approval_request" in raw)
-        has_hc = (b"response_item" in raw) and (b'"user"' in raw) and ((b"<hc" in raw) or (b"\\u003chc" in raw))
-        if not (has_tc or has_qu or has_hc):
+        has_stop = b"turn_aborted" in raw
+        has_hc = (b"response_item" in raw) and (b'"user"' in raw) and (stopped or (b"<hc" in raw) or (b"\\u003chc" in raw))
+        if not (has_tc or has_qu or has_hc or has_stop):
             continue
         s = raw.decode("utf-8", "replace").strip()
         if not s.startswith("{"):
@@ -71207,15 +71425,16 @@ def parse_codex_lines(raw_lines):
 
         if has_hc and t == "response_item":
             if pl.get("type") == "message" and pl.get("role") == "user":
-                cand = extract_codex_opening_text(pl.get("content"))
-                if cand and "<hc" in cand:
-                    mts = parse_ts_ms(obj.get("timestamp"))
-                    for sender, digest in extract_opening_hc_talks(cand):
-                        add_deduped_talk(talk_buckets, mts, sender, digest, 0)
+                talks, stopped = read_codex_prompt(pl, stopped)
+                mts = parse_ts_ms(obj.get("timestamp"))
+                for sender, digest in talks:
+                    add_deduped_talk(talk_buckets, mts, sender, digest, 0)
 
         if t == "event_msg":
             et = pl.get("type")
-            if et == "task_complete":
+            if et == "turn_aborted":
+                stopped = True
+            elif et == "task_complete":
                 ts_t = parse_ts_ms(obj.get("timestamp")) or parse_ts_ms(pl.get("completed_at"))
                 if ts_t is not None and CUTOFF_MS <= ts_t <= MAX_TS_MS:
                     dur = nonneg_int_or_none(pl.get("duration_ms"))
@@ -73853,13 +74072,15 @@ def parse_claude_tail(path, helper=False):
     return list(entries.values()), finalize_talks(talk_buckets), covered
 
 def parse_codex_tail(path, sidechain=False):
+    stopped = False
     entries = {}
     talk_buckets = {}
     raw_lines, covered = read_backward_window(path)
     for idx, raw in enumerate(raw_lines):
         has_tok = b"token_count" in raw
-        has_hc = (not sidechain) and (b"response_item" in raw) and (b'"user"' in raw) and ((b"<hc" in raw) or (b"\\u003chc" in raw))
-        if not (has_tok or has_hc):
+        has_stop = (not sidechain) and (b"turn_aborted" in raw)
+        has_hc = (not sidechain) and (b"response_item" in raw) and (b'"user"' in raw) and (stopped or (b"<hc" in raw) or (b"\\u003chc" in raw))
+        if not (has_tok or has_hc or has_stop):
             continue
         s = raw.decode("utf-8", "replace").strip()
         if not s.startswith("{"):
@@ -73875,11 +74096,12 @@ def parse_codex_tail(path, sidechain=False):
             continue
         if has_hc and obj.get("type") == "response_item":
             if payload.get("type") == "message" and payload.get("role") == "user":
-                cand = extract_codex_opening_text(payload.get("content"))
-                if cand and "<hc" in cand:
-                    mts = parse_ts_ms(obj.get("timestamp"))
-                    for sender, digest in extract_opening_hc_talks(cand):
-                        add_deduped_talk(talk_buckets, mts, sender, digest, 0)
+                talks, stopped = read_codex_prompt(payload, stopped)
+                mts = parse_ts_ms(obj.get("timestamp"))
+                for sender, digest in talks:
+                    add_deduped_talk(talk_buckets, mts, sender, digest, 0)
+        if has_stop and obj.get("type") == "event_msg" and payload.get("type") == "turn_aborted":
+            stopped = True
         if not has_tok:
             continue
         found = codex_answer(obj, payload, sidechain)
@@ -76524,10 +76746,14 @@ function createSimianAgentAwayPoller(callbacks) {
     })
   );
 }
+function createSimianMachineIdReader() {
+  return new MachineIdReader(createHerdrMachineIdDeps());
+}
 var SnapshotStore = class {
   nowMs = Date.now();
   cachedLiveInput = null;
   registered = null;
+  machineIds = NO_MACHINE_IDS;
   cachedUsageRevision = -1;
   cachedUsageMode = "on";
   cachedRateBucket = -1;
@@ -76548,7 +76774,7 @@ var SnapshotStore = class {
       this.frameInput = void 0;
     }
   }
-  currentData(demoMode, registered = null, agentUsage3, factoryRegister) {
+  currentData(demoMode, registered = null, agentUsage3, factoryRegister, machineIds = NO_MACHINE_IDS) {
     if (demoMode) {
       if (this.cachedDemoSnapshot !== null && this.cachedDemoIndex !== null) {
         return { snapshot: this.cachedDemoSnapshot, index: this.cachedDemoIndex };
@@ -76567,12 +76793,13 @@ var SnapshotStore = class {
     const usageRev = agentUsage3?.revision() ?? 0;
     const usageMode = agentUsage3 !== void 0 ? agentUsage3.isEnabled() ? "on" : "off" : "on";
     const rateBucket = usageMode === "on" ? Math.floor(this.nowMs / 15e3) : 0;
-    if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && this.registered === registered && this.cachedLiveSnapshot.factoryRegister === factoryRegister && this.cachedUsageRevision === usageRev && this.cachedUsageMode === usageMode && this.cachedRateBucket === rateBucket && (input === this.cachedLiveInput || sameLiveInput(this.cachedLiveInput, input))) {
+    if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && this.registered === registered && this.machineIds === machineIds && this.cachedLiveSnapshot.factoryRegister === factoryRegister && this.cachedUsageRevision === usageRev && this.cachedUsageMode === usageMode && this.cachedRateBucket === rateBucket && (input === this.cachedLiveInput || sameLiveInput(this.cachedLiveInput, input))) {
       return { snapshot: this.cachedLiveSnapshot, index: this.cachedLiveIndex };
     }
     this.nowMs = Date.now();
     const overlays = agentUsage3?.overlaysAt(this.nowMs);
-    const talks = agentUsage3?.talksAt(this.nowMs);
+    const recorded = agentUsage3?.talksAt(this.nowMs);
+    const talks = recorded && withSendersHere(recorded, machineIds);
     const talkCoverage = agentUsage3?.talkCoverageAt();
     const baseLive = buildLiveSnapshot(input, this.nowMs, overlays, usageMode, talks, talkCoverage);
     const nextLive = registered ? { ...baseLive, registered: true, factories: registered } : baseLive;
@@ -76580,6 +76807,7 @@ var SnapshotStore = class {
     const nextIndex = indexSnapshot(nextLive);
     this.cachedLiveInput = input;
     this.registered = registered;
+    this.machineIds = machineIds;
     this.cachedUsageRevision = usageRev;
     this.cachedUsageMode = usageMode;
     this.cachedRateBucket = usageMode === "on" ? Math.floor(this.nowMs / 15e3) : 0;
@@ -77335,6 +77563,7 @@ function planetScreenOf(frame4, deps) {
   const focusedId = deps.focusedMemberId ?? deps.planetRecords?.reachedPart ?? null;
   return {
     focusedId,
+    inspectedMoon: nav.inspectedMoon,
     scroll: planetId === null ? null : deps.planetRecords?.scroll.frame(
       planetId,
       focusedId,
@@ -77439,7 +77668,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "ae1ea805e2c523f0" : "source";
+var BUILD_MARK = true ? "1dc8c407660fccb4" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -81614,6 +81843,7 @@ function jump(p, site, { atlas, tree: tree2, index }, cx) {
     else if (target.kind === "system") p.handlers.onZoomSystem(target.systemId, cx);
     else if (p.scale === "system" && "systemId" in site.source)
       p.handlers.onZoomSystem(site.source.systemId, cx, target.bodyId);
+    else if (p.scale === "planet") p.handlers.onSelectPlanet(target.bodyId, cx);
     else p.handlers.onZoomPlanet(target.bodyId, cx);
     return;
   }
@@ -84044,6 +84274,7 @@ var FocusController = class {
       machineId: cam.machineId,
       systemId: cam.systemId,
       planetId: cam.planetId,
+      inspectedMoonId: nav.inspectedMoon?.id,
       factoryId: currentFactory?.id ?? null,
       settingsSection: cam.settingsSection,
       canGoBack: canNavigateBack(nav),
@@ -92008,6 +92239,7 @@ var LiveData = class {
   issueReader = new IssueReader();
   agentUsage;
   agentAway;
+  machineIds = createSimianMachineIdReader();
   outcomes = new PullRequestOutcomes();
   tasks = NO_TASKS2;
   tasksOf = null;
@@ -92087,10 +92319,7 @@ var LiveData = class {
     this.syncView(nav, cx);
     this.lastVisit.observe(!nav.demoMode && isWindowVisible(), Date.now(), cx);
     if (!nav.demoMode) {
-      const host = loaderHost(cx);
-      const input = readHerdrInput();
-      this.agentUsage.maybePoll(input, host);
-      this.agentAway.maybePoll(input, host);
+      this.readAgents(readHerdrInput(), loaderHost(cx));
     }
   }
   tick(nav, cx) {
@@ -92107,8 +92336,7 @@ var LiveData = class {
     if (!nav.demoMode) {
       const input = readHerdrInput();
       this.record(input, this.snapshots.nowMs, cx);
-      this.agentUsage.maybePoll(input, tickHost);
-      this.agentAway.maybePoll(input, tickHost);
+      this.readAgents(input, tickHost);
     }
     cx.notify();
   }
@@ -92123,6 +92351,7 @@ var LiveData = class {
       if (!this.isRecording) this.recordFirst(cx);
       this.syncLiveFactoryLooks(loaderHost(cx));
       this.observeTasks();
+      this.askForMachineIds(loaderHost(cx));
       this.flow.tick(
         this.snapshots.cachedLiveInput,
         this.snapshots.cachedLiveSnapshot?.bodies ?? [],
@@ -92132,7 +92361,8 @@ var LiveData = class {
     } else {
       this.flow.reset();
     }
-    if (this.agentUsage.consumePendingNotify()) {
+    const hasNewIds = this.machineIds.consumeNews();
+    if (this.agentUsage.consumePendingNotify() || hasNewIds) {
       cx.notify();
     }
   }
@@ -92154,19 +92384,25 @@ var LiveData = class {
   }
   leaveDemo(cx) {
     this.isRecording = false;
-    const host = loaderHost(cx);
-    if (!isChecking()) {
-      const input = readHerdrInput();
-      this.agentUsage.maybePoll(input, host);
-      this.agentAway.maybePoll(input, host);
-    }
+    if (!isChecking()) this.readAgents(readHerdrInput(), loaderHost(cx));
+  }
+  /** What the agents' own records say. */
+  readAgents(input, host) {
+    this.agentUsage.maybePoll(input, host);
+    this.agentAway.maybePoll(input, host);
+  }
+  /** Only messages need them, and these are read only with the switch on. */
+  askForMachineIds(host) {
+    if (this.agentUsage.knownEnabled() !== true || isChecking()) return;
+    this.machineIds.maybeRead(readHerdrMachines(), host);
   }
   current(demoMode) {
     return this.snapshots.currentData(
       demoMode,
       this.liveFactories.factories,
       this.agentUsage,
-      this.liveFactories.registerStatus
+      this.liveFactories.registerStatus,
+      this.machineIds.ids
     );
   }
   close(cx) {
@@ -92183,6 +92419,7 @@ var LiveData = class {
     this.agentAway.close();
     this.agentTrails.close();
     this.agentUsage.close();
+    this.machineIds.close();
   }
   /** Observed days the recorder has not stored yet. */
   unsavedHistory() {
@@ -99716,6 +99953,7 @@ var SimianSpace = class extends View2 {
   }
   currentData() {
     const data = this.live.current(this.nav.demoMode);
+    this.nav = refreshInspectedMoon(this.nav, data.index);
     this.agentsView.observe(data.snapshot.mode === "demo", this.live.nowMs);
     if (this.nav.camera.tab !== "agents") {
       this.agentsView.leave();

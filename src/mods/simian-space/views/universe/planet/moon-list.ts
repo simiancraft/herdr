@@ -26,7 +26,7 @@ import { FACT_H } from './layout.ts';
 
 const MOON_PICTURE = 22;
 
-/** The moons lined up under each other, those that need a person first. A press opens one. */
+/** The moons lined up under each other, those that need a person first. A press shows its facts. */
 export function renderMoonList(props: {
   readonly t: UiTokens;
   readonly planet: Body;
@@ -38,7 +38,8 @@ export function renderMoonList(props: {
   /** What the keyboard is on, and where the rows stand, so that a row it reaches comes into view. */
   readonly focusedId?: string | null | undefined;
   readonly rows?: ScrollHandle | undefined;
-  readonly onZoom: (bodyId: string, cx: Context) => void;
+  readonly inspectedId: string | undefined;
+  readonly onClick: (bodyId: string, count: number, cx: Context) => void;
 }): NativeElement {
   const { moons, height } = props;
   return v_flex()
@@ -58,7 +59,7 @@ export function renderMoonList(props: {
 }
 
 function renderHeading(props: Parameters<typeof renderMoonList>[0]): NativeElement {
-  const { t, planet, index, onZoom } = props;
+  const { t, planet, index, onClick } = props;
   const { total, direct, blocked } = summarizeHelpersBelow(planet.id, index);
   const lastKnown = areAllHostsUnavailable(blocked, index);
   const first = blocked[0];
@@ -86,7 +87,7 @@ function renderHeading(props: Parameters<typeof renderMoonList>[0]): NativeEleme
   if (first === undefined) return row;
   row.cursor_pointer().child(requestCount(t, blocked.length, lastKnown));
   return applyKeyboardFocusMark(
-    onPressClick(row, id, (_event, cx) => onZoom(first.id, cx)),
+    onPressClick(row, id, (event, cx) => onClick(first.id, event.click_count ?? 1, cx)),
     t,
     props.focusedId === id,
   );
@@ -104,7 +105,7 @@ function requestCount(t: UiTokens, count: number, lastKnown: boolean): NativeEle
 }
 
 function renderMoonRow(props: Parameters<typeof renderMoonList>[0], moon: Body): NativeElement {
-  const { t, index, nowMs, pictures, onZoom } = props;
+  const { t, index, nowMs, pictures, onClick } = props;
   const id = `orbit-moon-${moon.id}`;
   const { blocked } = summarizeHelpersBelow(moon.id, index);
   const below = formatMoonWaitingDescendants(blocked.length);
@@ -114,22 +115,26 @@ function renderMoonRow(props: Parameters<typeof renderMoonList>[0], moon: Body):
       : hasWaitingInSubtree(moon, index)
         ? t.blocked
         : t.transparent;
+  const lastKnown = isHostUnavailable(moon, index);
   const row = onPressClick(
     h_flex()
       .id(id)
       .w_full()
-      .h(FACT_H.moonRow)
+      .h(lastKnown ? FACT_H.lastKnown : FACT_H.moonRow)
       .flex_none()
       .items_center()
       .gap(SPACE.s8)
       .px(SPACE.s6)
       .border_l(RULE.accent)
       .border_color(edge)
+      .when(props.inspectedId === moon.id, (el) => el.bg(t.cyanFill))
       .cursor_pointer()
       .hover((s) => s.bg(t.hoverBg))
-      .tooltip(below === null ? `Open ${bodyWords(moon)}` : `Open ${bodyWords(moon)} · ${below}`),
+      .tooltip(
+        below === null ? `Inspect ${bodyWords(moon)}` : `Inspect ${bodyWords(moon)} · ${below}`,
+      ),
     id,
-    (_event, cx) => onZoom(moon.id, cx),
+    (event, cx) => onClick(moon.id, event.click_count ?? 1, cx),
   )
     .children(pictures === undefined ? [] : [pictures.still(moon, MOON_PICTURE)])
     .child(
@@ -155,7 +160,7 @@ function renderMoonRow(props: Parameters<typeof renderMoonList>[0], moon: Body):
     .child(
       statusBadge(t, moon.status, {
         compact: true,
-        lastKnown: isHostUnavailable(moon, index),
+        lastKnown,
         ...(moon.sinceMs !== null
           ? { suffix: formatAgeLabel(moon.sinceMs, nowMs, moon.sinceSource) }
           : {}),

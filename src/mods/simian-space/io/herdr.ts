@@ -36,6 +36,7 @@ import type {
   RawTerminal,
 } from '../model/types.ts';
 import { loadRecentHistory, mergeAndSaveHistoryDay } from './history.ts';
+import type { MachineIdReaderDeps } from './machine-ids.ts';
 import type { AgentAwayPollerDeps } from './session-records/away-poller.ts';
 import type { AgentTrailPollerDeps } from './session-records/trail-poller.ts';
 import type { AgentUsagePollerDeps } from './session-records/usage-poller.ts';
@@ -105,6 +106,11 @@ export function createHerdrAgentTrailDeps(callbacks: {
     exec: (cmd, args, options) => exec(cmd, args, options),
     now: () => Date.now(),
   };
+}
+
+/** Wires Herdr host I/O functions for `MachineIdReader` inside `io/`. */
+export function createHerdrMachineIdDeps(): MachineIdReaderDeps {
+  return { hc: (args) => hc(args), now: () => Date.now() };
 }
 
 /** Wires Herdr host I/O functions for `AgentAwayPoller` inside `io/`. */
@@ -190,6 +196,11 @@ export function readHerdrInput(deps?: HerdrReaderDeps): LiveInput {
     panes: collectParsed<RawPane>(readPanes(), parseRawPane),
     terminals: collectParsed<RawTerminal>(readTerminals(), parseRawTerminal),
   };
+}
+
+/** The list of machines alone, for what has nothing to do with their agents. */
+export function readHerdrMachines(): RawMachine[] {
+  return collectParsed<RawMachine>(machines(), parseRawMachine);
 }
 
 function collectParsed<T>(rawStore: unknown, parse: (entry: unknown) => T | null): T[] {

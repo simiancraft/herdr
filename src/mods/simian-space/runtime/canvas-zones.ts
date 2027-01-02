@@ -568,6 +568,7 @@ function planetScreenOf(
   const focusedId = deps.focusedMemberId ?? deps.planetRecords?.reachedPart ?? null;
   return {
     focusedId,
+    inspectedMoon: nav.inspectedMoon,
     scroll:
       planetId === null
         ? null

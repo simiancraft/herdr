@@ -71,6 +71,7 @@ interface BuildFocusPathInput {
   readonly machineId: string | null;
   readonly systemId: string | null;
   readonly planetId: string | null;
+  readonly inspectedMoonId?: string | undefined;
   readonly factoryId: string | null;
   readonly settingsSection?: SettingsSection | null;
   readonly canGoBack: boolean;

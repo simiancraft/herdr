@@ -276,6 +276,7 @@ def parse_claude_lines(raw_lines):
     return kept_turns, kept_questions, finalize_talks(talk_buckets)
 
 def parse_codex_lines(raw_lines):
+    stopped = False
     turns = {}
     questions = {}
     talk_buckets = {}
@@ -283,8 +284,9 @@ def parse_codex_lines(raw_lines):
     for idx, raw in enumerate(raw_lines):
         has_tc = b"task_complete" in raw
         has_qu = (b"request_user" in raw) or (b"elicitation" in raw) or (b"approval_request" in raw)
-        has_hc = (b"response_item" in raw) and (b'"user"' in raw) and ((b"<hc" in raw) or (b"\\u003chc" in raw))
-        if not (has_tc or has_qu or has_hc):
+        has_stop = b"turn_aborted" in raw
+        has_hc = (b"response_item" in raw) and (b'"user"' in raw) and (stopped or (b"<hc" in raw) or (b"\\u003chc" in raw))
+        if not (has_tc or has_qu or has_hc or has_stop):
             continue
         s = raw.decode("utf-8", "replace").strip()
         if not s.startswith("{"):
@@ -302,15 +304,16 @@ def parse_codex_lines(raw_lines):
 
         if has_hc and t == "response_item":
             if pl.get("type") == "message" and pl.get("role") == "user":
-                cand = extract_codex_opening_text(pl.get("content"))
-                if cand and "<hc" in cand:
-                    mts = parse_ts_ms(obj.get("timestamp"))
-                    for sender, digest in extract_opening_hc_talks(cand):
-                        add_deduped_talk(talk_buckets, mts, sender, digest, 0)
+                talks, stopped = read_codex_prompt(pl, stopped)
+                mts = parse_ts_ms(obj.get("timestamp"))
+                for sender, digest in talks:
+                    add_deduped_talk(talk_buckets, mts, sender, digest, 0)
 
         if t == "event_msg":
             et = pl.get("type")
-            if et == "task_complete":
+            if et == "turn_aborted":
+                stopped = True
+            elif et == "task_complete":
                 ts_t = parse_ts_ms(obj.get("timestamp")) or parse_ts_ms(pl.get("completed_at"))
                 if ts_t is not None and CUTOFF_MS <= ts_t <= MAX_TS_MS:
                     dur = nonneg_int_or_none(pl.get("duration_ms"))
