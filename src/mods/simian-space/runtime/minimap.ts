@@ -569,6 +569,7 @@ function jump(
     else if (target.kind === 'system') p.handlers.onZoomSystem(target.systemId, cx);
     else if (p.scale === 'system' && 'systemId' in site.source)
       p.handlers.onZoomSystem(site.source.systemId, cx, target.bodyId);
+    else if (p.scale === 'planet') p.handlers.onSelectPlanet(target.bodyId, cx);
     else p.handlers.onZoomPlanet(target.bodyId, cx);
     return;
   }

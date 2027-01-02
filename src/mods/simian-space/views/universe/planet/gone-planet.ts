@@ -58,7 +58,10 @@ export function renderGonePlanet(props: UniverseCanvasProps, former: Body | null
 }
 
 // Only a machine that answers tells that an agent has ended.
-function describeGone(former: Body | null, { machineById }: SnapshotIndex): string {
+export function describeGone(
+  former: Pick<Body, 'machineId'> | null,
+  { machineById }: SnapshotIndex,
+): string {
   switch (former === null ? undefined : machineById.get(former.machineId)?.connection) {
     case 'connected':
       return 'This agent has ended.';

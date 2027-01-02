@@ -20,6 +20,7 @@ type Place = 'first' | 'context' | 'tokens' | 'work';
 const PLACES: readonly (readonly [id: string, place: Place, at: 'start' | 'end'])[] = [
   ['jump-parent-planet', 'first', 'start'],
   ['planet-gone-back', 'first', 'start'],
+  ['planet-zoom', 'first', 'start'],
   ['planet-terminal-', 'first', 'end'],
   ['planet-focus-', 'first', 'end'],
   ['planet-pin-', 'first', 'end'],

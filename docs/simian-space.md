@@ -189,7 +189,7 @@ Live starts with **Activity**. **Attention** dims other work. A system in Live a
 
 ## 4 · Planet and Moon | Inspect and assist
 
-Zooming in gives a planet or moon a screen of its own, one scroll area that opens at the top. The planet takes the largest size the canvas allows, with its moons on their rings. Beside it, or under it where that leaves the planet more room, stand its name, software and model, state, task or request, context, tokens, **Terminal**, **Focus**, and **Pin**, then its moons in a list, those that need a person first. An agent that waits shows its whole request there. Click a moon to open its screen; the button with its planet’s name leads back. Previous and next in the header, or the bracket keys, step through the planets of the system, or through sister moons, from the last to the first.
+Zooming in gives a planet or moon a screen of its own, one scroll area that opens at the top. The planet takes the largest size the canvas allows, with its moons on their rings. Beside it, or under it where that leaves the planet more room, stand its name, software and model, state, task or request, context, tokens, **Terminal**, **Focus**, and **Pin**, then its moons in a list, those that need a person first. An agent that waits shows its whole request there. Click a moon once or press **Enter** on it to see its facts. A blue ring marks the selected moon. The planet, its other moons, and the planet’s charts stay in place. Choose another moon to compare it, or click the planet’s name or empty sky to restore the planet’s facts. Double-click a moon or choose **Zoom** to open its own screen. **Back** returns to the planet. Previous and next in the header, or the bracket keys, step through the planets of the system, or through sister moons, from the last to the first.
 
 Every part keeps its height and place from the first drawing on, whatever is known of the agent. A turning planet this large has a sharper picture than elsewhere. It takes longer to prepare, so the smaller one shows until it is there. When **Needs you** opens its list, the screen makes room for it.
 
@@ -203,7 +203,7 @@ Under the first screen, **Context over time** shows the context used over the se
 
 The three charts show the same hours, and an hour pointed at in one is read in all three, each with its value under it. The strip and **Now** move them together. While **Read session records** is off, one sentence and the way to the switch stand in place of all three.
 
-**Tab** goes through the whole screen as it is read: **Terminal**, **Focus**, and **Pin**, and the moons, then the strip, the charts, and the tabs of the sections. The rail comes before all of it, with the small map at its end. What it reaches scrolls into view with its section. In a chart the arrow keys read it; **Esc** first ends the reading, then leaves the sections.
+**Tab** goes through the whole screen as it is read: **Terminal**, **Focus**, and **Pin**, and the moons, then the strip, the charts, and the tabs of the sections. The rail comes before all of it, with the small map at its end. What it reaches scrolls into view with its section. Use the arrow keys to read a chart. **Esc** ends a chart reading, then leaves the sections. When inspecting a moon, **Esc** restores the planet’s facts before leaving the page.
 
 The inspector in the Tree and System views gives the first lines to **what it is doing, what changed, and what it needs**.
 

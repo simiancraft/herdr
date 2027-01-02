@@ -19,6 +19,7 @@ import { ROLE_ICON } from '../../../model/presentation.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import { peersOf } from '../../../model/select/planet-steps.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
+import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
 import type { Body } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { iconWord } from '../../../ui/icon-word.ts';
@@ -31,6 +32,10 @@ import { renderMoonList } from './moon-list.ts';
 export interface PlanetFactsProps {
   readonly t: UiTokens;
   readonly planet: Body;
+  readonly root: Body;
+  readonly ended: string | undefined;
+  readonly onClick: (bodyId: string, count: number, cx: Context) => void;
+  readonly onReturn: (cx: Context) => void;
   readonly moons: readonly Body[];
   readonly index: SnapshotIndex;
   readonly usage: 'off' | 'on';
@@ -53,27 +58,43 @@ export interface PlanetFactsProps {
  */
 export function renderPlanetFacts(props: PlanetFactsProps): NativeElement {
   const { layout } = props;
-  const rooms = factRooms(layout, props.planet.status === 'blocked');
-  const about = [
-    renderPlace(props),
-    renderName(props),
-    ...(layout.stateAlone
-      ? [renderSoftware(props), renderState(props)]
+  const { root, planet, ended, t } = props;
+  const rooms = factRooms(layout, hasWaitingInSubtree(root, props.index));
+  const about =
+    ended === undefined
+      ? [
+          renderPlace(props),
+          renderName(props),
+          ...(layout.stateAlone
+            ? [renderSoftware(props), renderState(props)]
+            : [
+                h_flex()
+                  .w_full()
+                  .h(FACT_H.software)
+                  .flex_none()
+                  .items_center()
+                  .gap(SPACE.s8)
+                  .child(renderSoftware(props).flex_1().min_w(SPACE.s0))
+                  .child(renderState(props).w_auto()),
+              ]),
+          renderMessage(props, rooms.message),
+        ]
       : [
-          h_flex()
+          renderPlace(props),
+          div()
+            .id('planet-ended-moon')
             .w_full()
-            .h(FACT_H.software)
-            .flex_none()
-            .items_center()
-            .gap(SPACE.s8)
-            .child(renderSoftware(props).flex_1().min_w(SPACE.s0))
-            .child(renderState(props).w_auto()),
-        ]),
-    renderMessage(props, rooms.message),
-  ];
-  const numbers = [renderContext(props), renderTokens(props), renderActions(props)];
+            .truncate()
+            .text_color(t.text)
+            .tooltip(ended)
+            .child(ended),
+        ];
+  const numbers =
+    ended === undefined ? [renderContext(props), renderTokens(props), renderActions(props)] : [];
   const moons = renderMoonList({
     ...props,
+    planet: root,
+    inspectedId: planet.id !== root.id ? planet.id : undefined,
     height: rooms.moons,
     rows: props.moonRows,
   });
@@ -99,13 +120,24 @@ export function renderPlanetFacts(props: PlanetFactsProps): NativeElement {
 function renderPlace(props: PlanetFactsProps): NativeElement {
   const { t, planet, index, onZoom } = props;
   const system = index.systemById.get(planet.systemId) ?? null;
-  const parent = planet.parentId === null ? undefined : index.bodyById.get(planet.parentId);
+  const inspecting = props.root.id !== planet.id;
+  const parent =
+    inspecting || props.ended !== undefined
+      ? props.root
+      : planet.parentId === null
+        ? undefined
+        : index.bodyById.get(planet.parentId);
   const peers = peersOf(index, planet.id);
   const at = peers.findIndex(({ id }) => id === planet.id) + 1;
-  const count = at > 0 ? `${at} of ${peers.length}` : null;
+  const count = props.ended === undefined && at > 0 ? `${at} of ${peers.length}` : null;
+  const via =
+    inspecting && planet.parentId !== null && planet.parentId !== props.root.id
+      ? index.bodyById.get(planet.parentId)
+      : undefined;
   const location = describeBodyLocation(planet, system);
   const host = location.separateHostMachine;
   const words = [
+    via ? `via ${via.label}` : null,
     parent === undefined ? location.placedSystemName : null,
     host === null ? null : `on ${host}`,
     count,
@@ -120,8 +152,10 @@ function renderPlace(props: PlanetFactsProps): NativeElement {
         tooltip: `Back to its planet: ${parent.label} (${parent.address})`,
         size: 'sm',
         focused: props.focusedId === 'jump-parent-planet',
-        onClick: (cx) => onZoom(parent.id, cx),
-      }).flex_none(),
+        onClick: parent === props.root ? props.onReturn : (cx) => onZoom(parent.id, cx),
+      })
+        .max_w(props.layout.columnWidth * 0.44)
+        .flex_none(),
     );
   }
   row.child(
@@ -132,9 +166,24 @@ function renderPlace(props: PlanetFactsProps): NativeElement {
       .truncate()
       .text_size(TEXT_SIZE.body)
       .text_color(t.textMuted)
-      .tooltip(formatLocation(planet, system))
+      .tooltip(
+        via
+          ? `Moon of ${via.label} · ${formatLocation(planet, system)}`
+          : formatLocation(planet, system),
+      )
       .child(words.join(' · ')),
   );
+  if (inspecting)
+    row.child(
+      button(t, {
+        id: 'planet-zoom',
+        label: 'Zoom',
+        size: 'sm',
+        focused: props.focusedId === 'planet-zoom',
+        tooltip: `Zoom into ${planet.label}`,
+        onClick: (cx) => onZoom(planet.id, cx),
+      }).flex_none(),
+    );
   return row;
 }
 

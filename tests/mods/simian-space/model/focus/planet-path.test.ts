@@ -33,6 +33,39 @@ test('the buttons come before the moons, and a moon leads back to its planet fir
   expect(stops('moon:sample-0').map(({ id }) => id)).toEqual(['planet:place', 'planet:actions']);
 });
 
+test('Zoom is explicit, the way back is local, and ended moons leave no active actions', () => {
+  const inspectedMoonId = 'moon:sample-0';
+  const forMoon = (id: string) =>
+    planetStops({
+      snapshot,
+      index: indexSnapshot(snapshot),
+      planetId: PLANET,
+      systemId,
+      machineId,
+      replayEventId: null,
+      inspectedMoonId: id,
+    }).flatMap((stop) => stop.members);
+  const live = forMoon(inspectedMoonId);
+  expect(live.find((m) => m.id === 'jump-parent-planet')?.target).toEqual({
+    kind: 'body',
+    bodyId: PLANET,
+  });
+  expect(live.find((m) => m.id === 'planet-zoom')?.target).toEqual({
+    kind: 'open-body',
+    bodyId: inspectedMoonId,
+  });
+  expect(live.filter((m) => m.target.kind === 'agent-action').map((m) => m.target)).toEqual(
+    (['terminal', 'focus', 'pin'] as const).map((action) => ({
+      kind: 'agent-action',
+      action,
+      bodyId: inspectedMoonId,
+    })),
+  );
+  const gone = forMoon('missing');
+  expect(gone.some((m) => m.target.kind === 'agent-action' || m.id === 'planet-zoom')).toBe(false);
+  expect(gone.some((m) => m.id === 'jump-parent-planet')).toBe(true);
+});
+
 test('a moon that waits for a person has the first place among them', () => {
   const asks = {
     ...snapshot,

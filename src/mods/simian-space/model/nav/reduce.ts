@@ -37,7 +37,11 @@ export function navigate(
   snapshot: SimianSpaceSnapshot,
   index: SnapshotIndex,
 ): NavState {
-  const next = reduceNav(state, action, snapshot, index);
+  const result = reduceNav(state, action, snapshot, index);
+  const next =
+    result.inspectedMoon && result.camera !== state.camera
+      ? { ...result, inspectedMoon: undefined }
+      : result;
   if (next === state) return next;
   const subjectChanged =
     selectionSubjectKey(next.selection) !== selectionSubjectKey(state.selection);
@@ -49,6 +53,18 @@ export function navigate(
     return { ...next, inspectorScrollIndex: null, stationExitStart: 0 };
   }
   return next;
+}
+
+/** Keep the most recent live name and host, even when there was no new click. */
+export function refreshInspectedMoon(state: NavState, index: SnapshotIndex): NavState {
+  const seen = state.inspectedMoon;
+  if (seen === undefined) return state;
+  const camera = state.camera;
+  if (camera.tab !== 'universe' || camera.scale !== 'planet' || !index.bodyById.has(camera.bodyId))
+    return { ...state, inspectedMoon: undefined };
+  const moon = index.bodyById.get(seen.id);
+  if (!moon || (moon.label === seen.label && moon.machineId === seen.machineId)) return state;
+  return { ...state, inspectedMoon: { id: moon.id, label: moon.label, machineId: moon.machineId } };
 }
 
 function reduceNav(
@@ -76,13 +92,25 @@ function reduceNav(
       return reduceStepPeer(state, action, index);
     case 'back':
       return reduceBack(state, snapshot, index);
-    case 'select-body':
-      // On an agent's own screen its facts stand beside it; another agent gets its own screen.
+    case 'select-body': {
       if (state.camera.tab !== 'universe' || state.camera.scale !== 'planet')
         return reduceSelectionAction(state, action, snapshot, index);
-      return state.camera.bodyId === action.bodyId
-        ? state
-        : reduceZoomBody(state, { type: 'zoom-body', bodyId: action.bodyId }, snapshot, index);
+      const root = state.camera.bodyId;
+      if (action.bodyId === root)
+        return state.inspectedMoon ? { ...state, inspectedMoon: undefined } : state;
+      const moon = index.bodyById.get(action.bodyId);
+      // The request above the rows can refer to a helper several levels down.
+      if (
+        moon &&
+        (moon.parentId === root || index.helperSummaryByBody.get(root)?.blocked.includes(moon))
+      ) {
+        return {
+          ...state,
+          inspectedMoon: { id: moon.id, label: moon.label, machineId: moon.machineId },
+        };
+      }
+      return reduceZoomBody(state, { type: 'zoom-body', bodyId: action.bodyId }, snapshot, index);
+    }
     case 'select-machine':
     case 'select-system':
     case 'select-exchange':

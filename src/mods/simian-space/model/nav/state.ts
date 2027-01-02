@@ -86,6 +86,10 @@ interface NavHistoryEntry {
 }
 
 export interface NavState {
+  /** Only the facts column changes. Keep a name to explain a moon that has ended. */
+  inspectedMoon?:
+    | { readonly id: string; readonly label: string; readonly machineId: string }
+    | undefined;
   demoMode: boolean;
   camera: Camera;
   scan: ScanMode;
@@ -619,6 +623,8 @@ export function resolveEscape(state: NavState): {
   nextState: NavState;
   shouldCloseOverlay: boolean;
 } {
+  if (state.inspectedMoon && state.selection.kind === 'none')
+    return { nextState: { ...state, inspectedMoon: undefined }, shouldCloseOverlay: false };
   if (state.replayEventId !== null) {
     const closingEvent = state.selection.kind === 'event';
     return {

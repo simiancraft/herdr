@@ -5,7 +5,10 @@ import {
   resolveRepeatClick,
   SAME_POSITION_CLICK_RADIUS_PX,
 } from '../../../../../src/mods/simian-space/model/nav/click.ts';
-import { navigate } from '../../../../../src/mods/simian-space/model/nav/reduce.ts';
+import {
+  navigate,
+  refreshInspectedMoon,
+} from '../../../../../src/mods/simian-space/model/nav/reduce.ts';
 import {
   attentionCardChildIndex,
   cameraFields,
@@ -596,7 +599,52 @@ describe('universe navigation, crumbs, and step-peer', () => {
     });
   });
 
-  test('the detail column stays closed on an agent’s own screen, and another agent opens its own', () => {
+  test('a helper request several levels down is inspected without moving the camera', () => {
+    const { snapshot } = makeFixture();
+    const deep = makeBody({
+      id: 'deep',
+      address: 't1-deep',
+      role: 'moon',
+      parentId: 'm1',
+      rootPlanetId: 'p1',
+      status: 'blocked',
+    });
+    const withHelper = { ...snapshot, bodies: [...snapshot.bodies, deep] };
+    const index = indexSnapshot(withHelper);
+    const start = createInitialNavState({ demo: true, initialTab: 'universe', initialScale: null });
+    const planet = navigate(start, { type: 'zoom-body', bodyId: 'p1' }, withHelper, index);
+    const selected = navigate(planet, { type: 'select-body', bodyId: deep.id }, withHelper, index);
+    expect(selected.camera).toBe(planet.camera);
+    expect(selected.inspectedMoon?.id).toBe(deep.id);
+    expect(selected.history).toBe(planet.history);
+  });
+
+  test('the last observed name survives an ended moon and the choice clears if its planet goes away', () => {
+    const { snapshot, index } = makeFixture();
+    const start = createInitialNavState({ demo: true, initialTab: 'universe', initialScale: null });
+    const planet = navigate(start, { type: 'zoom-body', bodyId: 'p1' }, snapshot, index);
+    const chosen = navigate(planet, { type: 'select-body', bodyId: 'm1' }, snapshot, index);
+    const renamed = refreshInspectedMoon(
+      chosen,
+      indexSnapshot({
+        ...snapshot,
+        bodies: snapshot.bodies.map((b) =>
+          b.id === 'm1' ? { ...b, label: 'Finch', machineId: 'mach-2' } : b,
+        ),
+      }),
+    );
+    const ended = refreshInspectedMoon(
+      renamed,
+      indexSnapshot({ ...snapshot, bodies: snapshot.bodies.filter((b) => b.id !== 'm1') }),
+    );
+    expect(ended.inspectedMoon).toEqual({ id: 'm1', label: 'Finch', machineId: 'mach-2' });
+    expect(ended).toBe(renamed);
+    const gone = refreshInspectedMoon(ended, indexSnapshot({ ...snapshot, bodies: [] }));
+    expect(gone.inspectedMoon).toBeUndefined();
+    expect(resolveEscape(gone).nextState).toBe(gone);
+  });
+
+  test('inspecting a moon leaves the planet and history in place until an explicit zoom', () => {
     const { snapshot, index } = makeFixture();
     const start = createInitialNavState({ demo: true, initialTab: 'universe', initialScale: null });
     const zoom = navigate(start, { type: 'zoom-body', bodyId: 'p1' }, snapshot, index);
@@ -604,9 +652,21 @@ describe('universe navigation, crumbs, and step-peer', () => {
     expect(zoom.selection.kind).toBe('none');
     expect(navigate(zoom, { type: 'select-body', bodyId: 'p1' }, snapshot, index)).toBe(zoom);
     const other = navigate(zoom, { type: 'select-body', bodyId: 'm1' }, snapshot, index);
-    expect(other.camera).toMatchObject({ scale: 'planet', bodyId: 'm1' });
+    expect(other.camera).toBe(zoom.camera);
+    expect(other.history).toBe(zoom.history);
     expect(other.selection.kind).toBe('none');
-    const back = navigate(other, { type: 'back' }, snapshot, index);
+    expect(other.inspectedMoon?.id).toBe('m1');
+    const sibling = navigate(other, { type: 'select-body', bodyId: 'm2' }, snapshot, index);
+    expect(sibling.inspectedMoon?.id).toBe('m2');
+    expect(resolveEscape(sibling).nextState).toEqual(zoom);
+    expect(navigate(other, { type: 'select-body', bodyId: 'p1' }, snapshot, index)).toEqual(zoom);
+    const closer = navigate(other, { type: 'zoom-body', bodyId: 'm1' }, snapshot, index);
+    expect(closer.inspectedMoon).toBeUndefined();
+    expect(closer.camera).toMatchObject({ scale: 'planet', bodyId: 'm1' });
+    expect(
+      navigate(other, { type: 'select-body', bodyId: 'p2' }, snapshot, index).camera,
+    ).toMatchObject({ bodyId: 'p2' });
+    const back = navigate(closer, { type: 'back' }, snapshot, index);
     expect(back.camera).toMatchObject({ scale: 'planet', bodyId: 'p1' });
     // Elsewhere the same action opens the column.
     expect(

@@ -17,7 +17,7 @@ import {
 import { LEGEND_MARK_ID, showsLegendMark } from './model/focus/path.ts';
 import { quantizeViewport } from './model/geometry.ts';
 import { drawnScan } from './model/mode.ts';
-import { navigate } from './model/nav/reduce.ts';
+import { navigate, refreshInspectedMoon } from './model/nav/reduce.ts';
 import type { NavAction, NavState } from './model/nav/state.ts';
 import { cameraFields, createInitialNavState } from './model/nav/state.ts';
 import { chartQuestion, KeptLens, lensQuestion } from './model/select/lens.ts';
@@ -384,6 +384,7 @@ export default class SimianSpace extends View {
 
   private currentData() {
     const data = this.live.current(this.nav.demoMode);
+    this.nav = refreshInspectedMoon(this.nav, data.index);
     this.agentsView.observe(data.snapshot.mode === 'demo', this.live.nowMs);
     if (this.nav.camera.tab !== 'agents') {
       this.agentsView.leave();

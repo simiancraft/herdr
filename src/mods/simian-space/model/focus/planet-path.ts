@@ -17,6 +17,7 @@ export function planetStops(input: {
   readonly snapshot: SimianSpaceSnapshot;
   readonly index: SnapshotIndex;
   readonly planetId: string | null;
+  readonly inspectedMoonId?: string | undefined;
   readonly systemId: string | null;
   readonly machineId: string | null;
   readonly replayEventId: string | null;
@@ -24,13 +25,20 @@ export function planetStops(input: {
   const { snapshot, index, replayEventId } = input;
   const planet = input.planetId === null ? undefined : index.bodyById.get(input.planetId);
   if (planet === undefined) return wayBack(input);
-  const { id } = planet;
-  const parent = planet.parentId === null ? undefined : index.bodyById.get(planet.parentId);
+  const inspected = input.inspectedMoonId;
+  const subject = inspected === undefined ? planet : index.bodyById.get(inspected);
+  const id = subject?.id ?? planet.id;
+  const parent =
+    inspected !== undefined
+      ? planet
+      : planet.parentId === null
+        ? undefined
+        : index.bodyById.get(planet.parentId);
   const does = bodyActions(
-    planet,
+    subject ?? planet,
     snapshot.mode,
     replayEventId !== null,
-    isHostUnavailable(planet, index),
+    isHostUnavailable(subject ?? planet, index),
   );
   const action = (name: AgentAction, availability: ActionAvailability): FocusMember => ({
     id: `planet-${name}-${id}`,
@@ -38,21 +46,21 @@ export function planetStops(input: {
     ...(availability.available ? {} : { disabled: true }),
     hint: actionTooltip(availability),
   });
-  const waiting = summarizeHelpersBelow(id, index).blocked[0];
+  const waiting = summarizeHelpersBelow(planet.id, index).blocked[0];
   const moons: readonly FocusMember[] = [
     ...(waiting === undefined
       ? []
       : [
           {
-            id: `moon-request-${id}`,
-            target: { kind: 'open-body', bodyId: waiting.id } as const,
-            hint: `Open ${bodyWords(waiting)}, which needs you`,
+            id: `moon-request-${planet.id}`,
+            target: { kind: 'body', bodyId: waiting.id } as const,
+            hint: `Inspect ${bodyWords(waiting)}, which needs you`,
           },
         ]),
-    ...orderedMoons(index.moonsByParent.get(id) ?? []).map((moon) => ({
+    ...orderedMoons(index.moonsByParent.get(planet.id) ?? []).map((moon) => ({
       id: `orbit-moon-${moon.id}`,
-      target: { kind: 'open-body', bodyId: moon.id } as const,
-      hint: `Open ${bodyWords(moon)}`,
+      target: { kind: 'body', bodyId: moon.id } as const,
+      hint: `Inspect ${bodyWords(moon)}`,
     })),
   ];
   return [
@@ -61,25 +69,38 @@ export function planetStops(input: {
       : [
           {
             id: 'planet:place',
-            orientation: 'single',
+            orientation: 'horizontal',
             members: [
               {
                 id: 'jump-parent-planet',
-                target: { kind: 'open-body', bodyId: parent.id },
+                target: { kind: inspected === undefined ? 'open-body' : 'body', bodyId: parent.id },
                 hint: `Back to its planet: ${parent.label} (${parent.address})`,
               },
+              ...(inspected === undefined || subject === undefined
+                ? []
+                : [
+                    {
+                      id: 'planet-zoom',
+                      target: { kind: 'open-body', bodyId: inspected },
+                      hint: 'Zoom into this moon',
+                    } as const,
+                  ]),
             ],
           } as const,
         ]),
-    {
-      id: 'planet:actions',
-      orientation: 'horizontal',
-      members: [
-        action('terminal', does.terminal),
-        action('focus', does.focus),
-        action('pin', does.pin.availability),
-      ],
-    },
+    ...(subject === undefined
+      ? []
+      : [
+          {
+            id: 'planet:actions',
+            orientation: 'horizontal',
+            members: [
+              action('terminal', does.terminal),
+              action('focus', does.focus),
+              action('pin', does.pin.availability),
+            ],
+          } as const,
+        ]),
     ...(moons.length === 0
       ? []
       : [{ id: 'planet:moons', orientation: 'vertical', members: moons } as const]),

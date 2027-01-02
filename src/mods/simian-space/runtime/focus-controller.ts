@@ -368,6 +368,7 @@ export class FocusController {
       machineId: cam.machineId,
       systemId: cam.systemId,
       planetId: cam.planetId,
+      inspectedMoonId: nav.inspectedMoon?.id,
       factoryId: currentFactory?.id ?? null,
       settingsSection: cam.settingsSection,
       canGoBack: canNavigateBack(nav),

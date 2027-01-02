@@ -292,6 +292,35 @@ describe('ordered Escape ladder (resolveEscapeLadder)', () => {
     ).toEqual({ kind: 'dismiss-hint' });
   });
 
+  test('with a moon chosen, Escape closes the column, clears the moon, then hides the key mark', () => {
+    const nav = makeNav({
+      selection: { kind: 'attention' },
+      camera: {
+        tab: 'universe',
+        scale: 'planet',
+        machineId: 'host',
+        systemId: 's',
+        bodyId: 'root',
+      },
+      inspectedMoon: { id: 'm', label: 'Finch', machineId: 'host' },
+    });
+    const onEscape = (state: typeof nav) =>
+      resolveEscapeLadder({
+        nav: state,
+        textFieldFocused: false,
+        hasVisibleHint: true,
+        isOverlay: true,
+      });
+    const column = onEscape(nav);
+    if (column.kind !== 'nav-escape') throw new Error('Expected Escape to close the column');
+    expect(column.nextState.selection.kind).toBe('none');
+    expect(column.nextState.inspectedMoon).toBe(nav.inspectedMoon);
+    const moon = onEscape(column.nextState);
+    if (moon.kind !== 'nav-escape') throw new Error('Expected Escape to clear the moon');
+    expect(moon.nextState.inspectedMoon).toBeUndefined();
+    expect(onEscape(moon.nextState).kind).toBe('dismiss-hint');
+  });
+
   test('rung 3: navigation escape closes replay, inspector, or focused phase before overlay close', () => {
     const nav = makeNav({ selection: { kind: 'attention' } });
     const step = resolveEscapeLadder({

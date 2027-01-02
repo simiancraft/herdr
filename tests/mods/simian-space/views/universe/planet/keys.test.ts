@@ -180,7 +180,20 @@ describe("the keys on a planet's own screen", () => {
     }
   });
 
-  test('the arrows go to a moon and bring its row into view; Enter opens it, and its first stop leads back', () => {
+  test('a moon on the minimap opens facts without taking the canvas away from the root', () => {
+    const { view, cx, click } = openPlanet();
+    try {
+      click('mini-world/moon-schema');
+      expect(findById(view.render(), 'planet-scroll-planet-arch')).not.toBeNull();
+      expect(findById(view.render(), 'planet-terminal-moon-schema')).not.toBeNull();
+      click('planet-zoom');
+      expect(findById(view.render(), 'planet-scroll-moon-schema')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('the arrows go to a moon and bring its row into view; Enter inspects it in place, and its first stop leads back', () => {
     const { view, cx, act, to, key } = openPlanet();
     try {
       to('moon-request-planet-arch');
@@ -191,6 +204,9 @@ describe("the keys on a planet's own screen", () => {
       expect(scrollMock.inspectorScrollToCalls.slice(before)).toEqual([2, 0]);
       key('enter');
       expect(findById(view.render(), 'jump-parent-planet')).not.toBeNull();
+      expect(findById(view.render(), 'planet-scroll-planet-arch')).not.toBeNull();
+      expect(findById(view.render(), 'planet-zoom')).not.toBeNull();
+      expect(findById(view.render(), moon ?? '')).not.toBeNull();
       expect(
         findById(view.render(), `planet-terminal-${moon?.slice('orbit-moon-'.length)}`),
       ).not.toBeNull();

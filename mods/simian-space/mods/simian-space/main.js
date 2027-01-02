@@ -3590,6 +3590,8 @@ function collapsedPhasesFor(state, factory) {
   return defaultCollapsedPhases(factory);
 }
 function resolveEscape(state) {
+  if (state.inspectedMoon && state.selection.kind === "none")
+    return { nextState: { ...state, inspectedMoon: void 0 }, shouldCloseOverlay: false };
   if (state.replayEventId !== null) {
     const closingEvent = state.selection.kind === "event";
     return {
@@ -4797,7 +4799,7 @@ function resolveEscapeLadder(input) {
   if (input.textFieldFocused) {
     return { kind: "blur-input" };
   }
-  if (input.hasVisibleHint) {
+  if (input.hasVisibleHint && !input.nav.inspectedMoon) {
     return { kind: "dismiss-hint" };
   }
   const { nextState, shouldCloseOverlay } = resolveEscape(input.nav);
@@ -8069,13 +8071,15 @@ function planetStops(input) {
   const { snapshot, index, replayEventId } = input;
   const planet2 = input.planetId === null ? void 0 : index.bodyById.get(input.planetId);
   if (planet2 === void 0) return wayBack(input);
-  const { id } = planet2;
-  const parent = planet2.parentId === null ? void 0 : index.bodyById.get(planet2.parentId);
+  const inspected = input.inspectedMoonId;
+  const subject2 = inspected === void 0 ? planet2 : index.bodyById.get(inspected);
+  const id = subject2?.id ?? planet2.id;
+  const parent = inspected !== void 0 ? planet2 : planet2.parentId === null ? void 0 : index.bodyById.get(planet2.parentId);
   const does = bodyActions(
-    planet2,
+    subject2 ?? planet2,
     snapshot.mode,
     replayEventId !== null,
-    isHostUnavailable(planet2, index)
+    isHostUnavailable(subject2 ?? planet2, index)
   );
   const action = (name, availability) => ({
     id: `planet-${name}-${id}`,
@@ -8083,44 +8087,53 @@ function planetStops(input) {
     ...availability.available ? {} : { disabled: true },
     hint: actionTooltip(availability)
   });
-  const waiting = summarizeHelpersBelow(id, index).blocked[0];
+  const waiting = summarizeHelpersBelow(planet2.id, index).blocked[0];
   const moons = [
     ...waiting === void 0 ? [] : [
       {
-        id: `moon-request-${id}`,
-        target: { kind: "open-body", bodyId: waiting.id },
-        hint: `Open ${bodyWords(waiting)}, which needs you`
+        id: `moon-request-${planet2.id}`,
+        target: { kind: "body", bodyId: waiting.id },
+        hint: `Inspect ${bodyWords(waiting)}, which needs you`
       }
     ],
-    ...orderedMoons(index.moonsByParent.get(id) ?? []).map((moon) => ({
+    ...orderedMoons(index.moonsByParent.get(planet2.id) ?? []).map((moon) => ({
       id: `orbit-moon-${moon.id}`,
-      target: { kind: "open-body", bodyId: moon.id },
-      hint: `Open ${bodyWords(moon)}`
+      target: { kind: "body", bodyId: moon.id },
+      hint: `Inspect ${bodyWords(moon)}`
     }))
   ];
   return [
     ...parent === void 0 ? [] : [
       {
         id: "planet:place",
-        orientation: "single",
+        orientation: "horizontal",
         members: [
           {
             id: "jump-parent-planet",
-            target: { kind: "open-body", bodyId: parent.id },
+            target: { kind: inspected === void 0 ? "open-body" : "body", bodyId: parent.id },
             hint: `Back to its planet: ${parent.label} (${parent.address})`
-          }
+          },
+          ...inspected === void 0 || subject2 === void 0 ? [] : [
+            {
+              id: "planet-zoom",
+              target: { kind: "open-body", bodyId: inspected },
+              hint: "Zoom into this moon"
+            }
+          ]
         ]
       }
     ],
-    {
-      id: "planet:actions",
-      orientation: "horizontal",
-      members: [
-        action("terminal", does.terminal),
-        action("focus", does.focus),
-        action("pin", does.pin.availability)
-      ]
-    },
+    ...subject2 === void 0 ? [] : [
+      {
+        id: "planet:actions",
+        orientation: "horizontal",
+        members: [
+          action("terminal", does.terminal),
+          action("focus", does.focus),
+          action("pin", does.pin.availability)
+        ]
+      }
+    ],
     ...moons.length === 0 ? [] : [{ id: "planet:moons", orientation: "vertical", members: moons }]
   ];
 }
@@ -9014,7 +9027,8 @@ function estimatePhaseBlockHeight(stations, cardsByStation, opts) {
 
 // src/mods/simian-space/model/nav/reduce.ts
 function navigate(state, action, snapshot, index) {
-  const next = reduceNav(state, action, snapshot, index);
+  const result = reduceNav(state, action, snapshot, index);
+  const next = result.inspectedMoon && result.camera !== state.camera ? { ...result, inspectedMoon: void 0 } : result;
   if (next === state) return next;
   const subjectChanged = selectionSubjectKey(next.selection) !== selectionSubjectKey(state.selection);
   if (!subjectChanged) return next;
@@ -9025,6 +9039,16 @@ function navigate(state, action, snapshot, index) {
     return { ...next, inspectorScrollIndex: null, stationExitStart: 0 };
   }
   return next;
+}
+function refreshInspectedMoon(state, index) {
+  const seen = state.inspectedMoon;
+  if (seen === void 0) return state;
+  const camera = state.camera;
+  if (camera.tab !== "universe" || camera.scale !== "planet" || !index.bodyById.has(camera.bodyId))
+    return { ...state, inspectedMoon: void 0 };
+  const moon = index.bodyById.get(seen.id);
+  if (!moon || moon.label === seen.label && moon.machineId === seen.machineId) return state;
+  return { ...state, inspectedMoon: { id: moon.id, label: moon.label, machineId: moon.machineId } };
 }
 function reduceNav(state, action, snapshot, index) {
   switch (action.type) {
@@ -9046,10 +9070,21 @@ function reduceNav(state, action, snapshot, index) {
       return reduceStepPeer(state, action, index);
     case "back":
       return reduceBack(state, snapshot, index);
-    case "select-body":
+    case "select-body": {
       if (state.camera.tab !== "universe" || state.camera.scale !== "planet")
         return reduceSelectionAction(state, action, snapshot, index);
-      return state.camera.bodyId === action.bodyId ? state : reduceZoomBody(state, { type: "zoom-body", bodyId: action.bodyId }, snapshot, index);
+      const root = state.camera.bodyId;
+      if (action.bodyId === root)
+        return state.inspectedMoon ? { ...state, inspectedMoon: void 0 } : state;
+      const moon = index.bodyById.get(action.bodyId);
+      if (moon && (moon.parentId === root || index.helperSummaryByBody.get(root)?.blocked.includes(moon))) {
+        return {
+          ...state,
+          inspectedMoon: { id: moon.id, label: moon.label, machineId: moon.machineId }
+        };
+      }
+      return reduceZoomBody(state, { type: "zoom-body", bodyId: action.bodyId }, snapshot, index);
+    }
     case "select-machine":
     case "select-system":
     case "select-exchange":
@@ -54668,7 +54703,7 @@ function renderMoonList(props2) {
   );
 }
 function renderHeading(props2) {
-  const { t, planet: planet2, index, onZoom } = props2;
+  const { t, planet: planet2, index, onClick } = props2;
   const { total, direct, blocked } = summarizeHelpersBelow(planet2.id, index);
   const lastKnown = areAllHostsUnavailable(blocked, index);
   const first = blocked[0];
@@ -54684,7 +54719,7 @@ function renderHeading(props2) {
   if (first === void 0) return row;
   row.cursor_pointer().child(requestCount(t, blocked.length, lastKnown));
   return applyKeyboardFocusMark(
-    onPressClick(row, id, (_event, cx) => onZoom(first.id, cx)),
+    onPressClick(row, id, (event, cx) => onClick(first.id, event.click_count ?? 1, cx)),
     t,
     props2.focusedId === id
   );
@@ -54699,15 +54734,17 @@ function requestCount(t, count, lastKnown) {
   });
 }
 function renderMoonRow(props2, moon) {
-  const { t, index, nowMs, pictures, onZoom } = props2;
+  const { t, index, nowMs, pictures, onClick } = props2;
   const id = `orbit-moon-${moon.id}`;
   const { blocked } = summarizeHelpersBelow(moon.id, index);
   const below = formatMoonWaitingDescendants(blocked.length);
   const edge = moon.status === "error" ? t.error : hasWaitingInSubtree(moon, index) ? t.blocked : t.transparent;
   const row = onPressClick(
-    h_flex64().id(id).w_full().h(FACT_H.moonRow).flex_none().items_center().gap(SPACE.s8).px(SPACE.s6).border_l(RULE.accent).border_color(edge).cursor_pointer().hover((s) => s.bg(t.hoverBg)).tooltip(below === null ? `Open ${bodyWords(moon)}` : `Open ${bodyWords(moon)} · ${below}`),
+    h_flex64().id(id).w_full().h(FACT_H.moonRow).flex_none().items_center().gap(SPACE.s8).px(SPACE.s6).border_l(RULE.accent).border_color(edge).when(props2.inspectedId === moon.id, (el) => el.bg(t.cyanFill)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).tooltip(
+      below === null ? `Inspect ${bodyWords(moon)}` : `Inspect ${bodyWords(moon)} · ${below}`
+    ),
     id,
-    (_event, cx) => onZoom(moon.id, cx)
+    (event, cx) => onClick(moon.id, event.click_count ?? 1, cx)
   ).children(pictures === void 0 ? [] : [pictures.still(moon, MOON_PICTURE)]).child(
     div92().flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.lead).text_color(t.text).child(moon.label)
   ).children(
@@ -54727,18 +54764,24 @@ function renderMoonRow(props2, moon) {
 // src/mods/simian-space/views/universe/planet/facts.ts
 function renderPlanetFacts(props2) {
   const { layout } = props2;
-  const rooms = factRooms(layout, props2.planet.status === "blocked");
-  const about = [
+  const { root, planet: planet2, ended, t } = props2;
+  const rooms = factRooms(layout, hasWaitingInSubtree(root, props2.index));
+  const about = ended === void 0 ? [
     renderPlace(props2),
     renderName(props2),
     ...layout.stateAlone ? [renderSoftware(props2), renderState(props2)] : [
       h_flex65().w_full().h(FACT_H.software).flex_none().items_center().gap(SPACE.s8).child(renderSoftware(props2).flex_1().min_w(SPACE.s0)).child(renderState(props2).w_auto())
     ],
     renderMessage(props2, rooms.message)
+  ] : [
+    renderPlace(props2),
+    div93().id("planet-ended-moon").w_full().truncate().text_color(t.text).tooltip(ended).child(ended)
   ];
-  const numbers2 = [renderContext(props2), renderTokens(props2), renderActions(props2)];
+  const numbers2 = ended === void 0 ? [renderContext(props2), renderTokens(props2), renderActions(props2)] : [];
   const moons = renderMoonList({
     ...props2,
+    planet: root,
+    inspectedId: planet2.id !== root.id ? planet2.id : void 0,
     height: rooms.moons,
     rows: props2.moonRows
   });
@@ -54749,13 +54792,16 @@ function renderPlanetFacts(props2) {
 function renderPlace(props2) {
   const { t, planet: planet2, index, onZoom } = props2;
   const system = index.systemById.get(planet2.systemId) ?? null;
-  const parent = planet2.parentId === null ? void 0 : index.bodyById.get(planet2.parentId);
+  const inspecting = props2.root.id !== planet2.id;
+  const parent = inspecting || props2.ended !== void 0 ? props2.root : planet2.parentId === null ? void 0 : index.bodyById.get(planet2.parentId);
   const peers = peersOf(index, planet2.id);
   const at = peers.findIndex(({ id }) => id === planet2.id) + 1;
-  const count = at > 0 ? `${at} of ${peers.length}` : null;
+  const count = props2.ended === void 0 && at > 0 ? `${at} of ${peers.length}` : null;
+  const via = inspecting && planet2.parentId !== null && planet2.parentId !== props2.root.id ? index.bodyById.get(planet2.parentId) : void 0;
   const location = describeBodyLocation(planet2, system);
   const host = location.separateHostMachine;
   const words = [
+    via ? `via ${via.label}` : null,
     parent === void 0 ? location.placedSystemName : null,
     host === null ? null : `on ${host}`,
     count
@@ -54770,13 +54816,26 @@ function renderPlace(props2) {
         tooltip: `Back to its planet: ${parent.label} (${parent.address})`,
         size: "sm",
         focused: props2.focusedId === "jump-parent-planet",
-        onClick: (cx) => onZoom(parent.id, cx)
-      }).flex_none()
+        onClick: parent === props2.root ? props2.onReturn : (cx) => onZoom(parent.id, cx)
+      }).max_w(props2.layout.columnWidth * 0.44).flex_none()
     );
   }
   row.child(
-    div93().id("planet-place").flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.body).text_color(t.textMuted).tooltip(formatLocation(planet2, system)).child(words.join(" · "))
+    div93().id("planet-place").flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.body).text_color(t.textMuted).tooltip(
+      via ? `Moon of ${via.label} · ${formatLocation(planet2, system)}` : formatLocation(planet2, system)
+    ).child(words.join(" · "))
   );
+  if (inspecting)
+    row.child(
+      button2(t, {
+        id: "planet-zoom",
+        label: "Zoom",
+        size: "sm",
+        focused: props2.focusedId === "planet-zoom",
+        tooltip: `Zoom into ${planet2.label}`,
+        onClick: (cx) => onZoom(planet2.id, cx)
+      }).flex_none()
+    );
   return row;
 }
 function renderName({ t, planet: planet2 }) {
@@ -58778,6 +58837,7 @@ var SECTION_GAP = SPACE.s24;
 var PLACES = [
   ["jump-parent-planet", "first", "start"],
   ["planet-gone-back", "first", "start"],
+  ["planet-zoom", "first", "start"],
   ["planet-terminal-", "first", "end"],
   ["planet-focus-", "first", "end"],
   ["planet-pin-", "first", "end"],
@@ -58881,7 +58941,7 @@ import { div as div102 } from "gpui-kit";
 var HIT_MIN = 32;
 var SIGN_OUT = SPACE.s4;
 function renderPlanetPicture(props2) {
-  const { t, planet: planet2, moons, index, frame: frame4, pictures, onZoom } = props2;
+  const { t, planet: planet2, moons, index, frame: frame4, pictures, onClick } = props2;
   const center2 = frame4 / 2;
   const { diameter, rings } = pictures.rings.around(planet2, moons, frame4);
   const display = div102().id("planet-picture").relative().flex_none().size(frame4);
@@ -58904,6 +58964,7 @@ function renderPlanetPicture(props2) {
   for (const { moon, radius: radius2, size: size2, angle: start, waiting, sign, asks } of satellites) {
     const id = `planet-moon-${moon.id}`;
     const angle = start + pictures.phase(moon, radius2);
+    const selected = props2.inspectedId === moon.id;
     const hit = Math.max(HIT_MIN, size2 + 6);
     const status = STATUS_PRESENTATION[moon.status];
     const tone = moon.status === "error" ? t.error : sign?.quiet === true ? t.done : t.blocked;
@@ -58912,10 +58973,12 @@ function renderPlanetPicture(props2) {
         div102().id(id).absolute().left(center2 + Math.cos(angle) * radius2 - hit / 2).top(center2 + Math.sin(angle) * radius2 - hit / 2).when(
           Boolean(pictures.glideMs) && moon.status === "working",
           (el) => el.transition("left", { duration: pictures.glideMs ?? 0, easing: "linear" }).transition("top", { duration: pictures.glideMs ?? 0, easing: "linear" })
-        ).flex().items_center().justify_center().size(hit).rounded_full().border(asks ? RULE.strong : RULE.hairline).border_color(asks ? tone : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan)).accessibility_label(`Open ${bodyWords(moon)}`).tooltip(formatMoonSatelliteTooltip(moon.label, status.label, waiting)),
+        ).flex().items_center().justify_center().size(hit).rounded_full().border(selected || asks ? RULE.strong : RULE.hairline).border_color(selected ? t.cyan : asks ? tone : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan)).accessibility_label(`Inspect ${bodyWords(moon)}`).tooltip(formatMoonSatelliteTooltip(moon.label, status.label, waiting)),
         id,
-        (_event, cx) => onZoom(moon.id, cx)
+        (event, cx) => onClick(moon.id, event.click_count ?? 1, cx)
       ).child(pictures.planet(moon, size2)).children(
+        selected && asks ? [div102().absolute().size(size2).rounded_full().border(RULE.strong).border_color(tone)] : []
+      ).children(
         sign === void 0 ? [] : [
           iconDisc({
             icon: sign.icon,
@@ -58970,6 +59033,18 @@ function fillFirstScreen(first, props2, planet2, planetScreen, layout) {
   const { t, index, handlers, pictures } = props2;
   const { focusedId, scroll } = planetScreen;
   const moons = index.moonsByParent.get(planet2.id) ?? [];
+  const inspected = planetScreen.inspectedMoon;
+  const subject2 = inspected === void 0 ? planet2 : index.bodyById.get(inspected.id);
+  if (inspected)
+    first.relative().child(
+      onPressClick(
+        div103().id("planet-sky").absolute().top(SPACE.s0).left(SPACE.s0).w(
+          layout.side === "beside" ? props2.canvasWidth - layout.factsWidth - layout.pad : props2.canvasWidth
+        ).h(layout.side === "beside" ? layout.firstHeight : layout.picture + layout.pad),
+        "planet-sky",
+        (_event, cx) => handlers.onSelectPlanet(planet2.id, cx)
+      )
+    );
   const picture = pictures === void 0 ? renderPictureSlot(layout.picture) : renderPlanetPicture({
     t,
     planet: planet2,
@@ -58977,18 +59052,23 @@ function fillFirstScreen(first, props2, planet2, planetScreen, layout) {
     index,
     frame: layout.picture,
     pictures: pictures.within?.(stretchInSight(scroll?.page, 0, pictureEnd(layout))) ?? pictures,
-    onZoom: handlers.onZoomPlanet
+    inspectedId: inspected?.id,
+    onClick: handlers.onClickPlanet
   });
   const facts = renderPlanetFacts({
     t,
-    planet: planet2,
+    planet: subject2 ?? planet2,
+    root: planet2,
+    ended: subject2 === void 0 && inspected ? `${inspected.label} · ${describeGone(inspected, index)}` : void 0,
+    onClick: handlers.onClickPlanet,
+    onReturn: (cx) => handlers.onSelectPlanet(planet2.id, cx),
     moons,
     index,
     usage: props2.snapshot.usage ?? "on",
     nowMs: props2.nowMs,
     layout,
     pictures,
-    actions: planetScreen.actions(planet2),
+    actions: planetScreen.actions(subject2 ?? planet2),
     onTerminal: planetScreen.onTerminal,
     onFocus: planetScreen.onFocus,
     onPin: planetScreen.onPin,
@@ -77479,6 +77559,7 @@ function planetScreenOf(frame4, deps) {
   const focusedId = deps.focusedMemberId ?? deps.planetRecords?.reachedPart ?? null;
   return {
     focusedId,
+    inspectedMoon: nav.inspectedMoon,
     scroll: planetId === null ? null : deps.planetRecords?.scroll.frame(
       planetId,
       focusedId,
@@ -77583,7 +77664,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "480628e522443fd4" : "source";
+var BUILD_MARK = true ? "9a4f0d8cac1bc71f" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -81758,6 +81839,7 @@ function jump(p, site, { atlas, tree: tree2, index }, cx) {
     else if (target.kind === "system") p.handlers.onZoomSystem(target.systemId, cx);
     else if (p.scale === "system" && "systemId" in site.source)
       p.handlers.onZoomSystem(site.source.systemId, cx, target.bodyId);
+    else if (p.scale === "planet") p.handlers.onSelectPlanet(target.bodyId, cx);
     else p.handlers.onZoomPlanet(target.bodyId, cx);
     return;
   }
@@ -84188,6 +84270,7 @@ var FocusController = class {
       machineId: cam.machineId,
       systemId: cam.systemId,
       planetId: cam.planetId,
+      inspectedMoonId: nav.inspectedMoon?.id,
       factoryId: currentFactory?.id ?? null,
       settingsSection: cam.settingsSection,
       canGoBack: canNavigateBack(nav),
@@ -99866,6 +99949,7 @@ var SimianSpace = class extends View2 {
   }
   currentData() {
     const data = this.live.current(this.nav.demoMode);
+    this.nav = refreshInspectedMoon(this.nav, data.index);
     this.agentsView.observe(data.snapshot.mode === "demo", this.live.nowMs);
     if (this.nav.camera.tab !== "agents") {
       this.agentsView.leave();
