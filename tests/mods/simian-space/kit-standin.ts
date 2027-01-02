@@ -645,7 +645,10 @@ export function makeFakeTextareaState(options?: {
   return state;
 }
 
+/** Every test file calls this first, and so begins with a visible window and an empty host. */
 export async function installKitStandin(): Promise<void> {
+  // All files run in one process: the one before may have left its window hidden.
+  resetHerdrMock();
   const metaMod = await import('../../../src/lib/simian-herdr-ui/adapter/meta.ts');
   metaMod.enablePartMetaTracking(true);
   const mk = (kind: string) => (firstArg?: unknown) =>
