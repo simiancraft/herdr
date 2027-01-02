@@ -2523,6 +2523,9 @@ function createHerdrAgentTrailDeps(callbacks) {
     now: () => Date.now()
   };
 }
+function createHerdrMachineIdDeps() {
+  return { hc: (args) => hc(args), now: () => Date.now() };
+}
 function createHerdrAgentAwayDeps(callbacks) {
   return {
     appHome: () => appHome2(),
@@ -2574,6 +2577,9 @@ function readHerdrInput(deps) {
     panes: collectParsed(readPanes(), parseRawPane),
     terminals: collectParsed(readTerminals(), parseRawTerminal)
   };
+}
+function readHerdrMachines() {
+  return collectParsed(machines(), parseRawMachine);
 }
 function collectParsed(rawStore, parse) {
   if (!Array.isArray(rawStore)) return [];
@@ -70183,6 +70189,110 @@ function renderMenu2({ t, state, entry, machineNames, looks: looks2 }) {
   return menu2.child(command2("remove", "Remove", (cx) => state.save({ kind: "remove", id }, cx)));
 }
 
+// src/mods/simian-space/model/live/machine-ids.ts
+var NO_MACHINE_IDS = { own: null, names: /* @__PURE__ */ new Map() };
+var LONG_ID = /^[0-9a-f]{16,}$/;
+var SHORT_ID_LENGTH = 8;
+function parseOwnId(text3) {
+  const status = parseJson2(text3);
+  const core = isRecord(status) ? status.core : null;
+  return isRecord(core) ? readTrimmedNonEmpty(core.id) : null;
+}
+function parseMachineNames(text3) {
+  const list = parseJson2(text3);
+  const machines2 = isRecord(list) ? list.machines : null;
+  if (!Array.isArray(machines2)) return null;
+  const idByName = /* @__PURE__ */ new Map();
+  for (const machine of machines2) {
+    if (!isRecord(machine)) continue;
+    const id = readTrimmedNonEmpty(machine.id);
+    const name = readTrimmedNonEmpty(machine.name);
+    if (id === null || name === null) continue;
+    idByName.set(name, idByName.has(name) ? null : id);
+  }
+  return new Map([...idByName].flatMap(([name, id]) => id === null ? [] : [[id, name]]));
+}
+function sameMachineIds(a, b) {
+  return a.own === b.own && a.names.size === b.names.size && [...a.names].every(([id, name]) => b.names.get(id) === name);
+}
+function withSendersHere(talks, ids) {
+  return talks.map((talk) => {
+    const from = talk.from === null ? null : senderHere(talk.from, ids);
+    return from === talk.from ? talk : { ...talk, from };
+  });
+}
+function senderHere(from, { own, names }) {
+  const slash = from.indexOf("/");
+  if (slash < 0) return from;
+  const machine = from.slice(0, slash);
+  const terminal = from.slice(slash + 1);
+  if (machine === own) return terminal;
+  const name = names.get(machine);
+  if (name !== void 0) return `${name}/${terminal}`;
+  return LONG_ID.test(machine) ? `${machine.slice(0, SHORT_ID_LENGTH)}/${terminal}` : from;
+}
+
+// src/mods/simian-space/io/machine-ids.ts
+var ASK_AGAIN_MS = 5 * 6e4;
+var MachineIdReader = class {
+  deps;
+  known = NO_MACHINE_IDS;
+  /** The list of machines that the last question was about. */
+  askedFor = null;
+  askAgainMs = Number.POSITIVE_INFINITY;
+  question = 0;
+  hasNews = false;
+  constructor(deps) {
+    this.deps = deps;
+  }
+  /** The same object while nothing changes. */
+  get ids() {
+    return this.known;
+  }
+  /** Asks when there is another machine and something may have changed. Nobody waits for it. */
+  maybeRead(machines2, host) {
+    const others = machines2.filter(({ name }) => name !== null);
+    if (others.length === 0) return;
+    const list = JSON.stringify(others.map(({ name, layout }) => [name, layout]));
+    if (list === this.askedFor && this.deps.now() < this.askAgainMs) return;
+    this.askedFor = list;
+    this.askAgainMs = this.deps.now() + ASK_AGAIN_MS;
+    this.question += 1;
+    const { question } = this;
+    host.spawn(() => this.read(question));
+  }
+  consumeNews() {
+    const { hasNews } = this;
+    this.hasNews = false;
+    return hasNews;
+  }
+  close() {
+    this.question += 1;
+  }
+  async read(question) {
+    const [status, list] = await Promise.all([
+      this.ask(["server", "status", "--json"]),
+      this.ask(["machine", "ls", "--json"])
+    ]);
+    if (question !== this.question) return;
+    const own = status === null ? null : parseOwnId(status);
+    const names = list === null ? null : parseMachineNames(list);
+    if (own !== null && names !== null) this.askAgainMs = Number.POSITIVE_INFINITY;
+    const next = { own: own ?? this.known.own, names: names ?? this.known.names };
+    if (sameMachineIds(this.known, next)) return;
+    this.known = next;
+    this.hasNews = true;
+  }
+  async ask(args) {
+    try {
+      const { code, stdout } = await this.deps.hc(args);
+      return code === 0 ? stdout : null;
+    } catch {
+      return null;
+    }
+  }
+};
+
 // src/mods/simian-space/model/live/draft.ts
 var BARE_TERMINAL_ID_RE = /^t\d[0-9a-z]*$/i;
 var LOCAL_MACHINE_ID = "local:";
@@ -76524,10 +76634,14 @@ function createSimianAgentAwayPoller(callbacks) {
     })
   );
 }
+function createSimianMachineIdReader() {
+  return new MachineIdReader(createHerdrMachineIdDeps());
+}
 var SnapshotStore = class {
   nowMs = Date.now();
   cachedLiveInput = null;
   registered = null;
+  machineIds = NO_MACHINE_IDS;
   cachedUsageRevision = -1;
   cachedUsageMode = "on";
   cachedRateBucket = -1;
@@ -76548,7 +76662,7 @@ var SnapshotStore = class {
       this.frameInput = void 0;
     }
   }
-  currentData(demoMode, registered = null, agentUsage3, factoryRegister) {
+  currentData(demoMode, registered = null, agentUsage3, factoryRegister, machineIds = NO_MACHINE_IDS) {
     if (demoMode) {
       if (this.cachedDemoSnapshot !== null && this.cachedDemoIndex !== null) {
         return { snapshot: this.cachedDemoSnapshot, index: this.cachedDemoIndex };
@@ -76567,12 +76681,13 @@ var SnapshotStore = class {
     const usageRev = agentUsage3?.revision() ?? 0;
     const usageMode = agentUsage3 !== void 0 ? agentUsage3.isEnabled() ? "on" : "off" : "on";
     const rateBucket = usageMode === "on" ? Math.floor(this.nowMs / 15e3) : 0;
-    if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && this.registered === registered && this.cachedLiveSnapshot.factoryRegister === factoryRegister && this.cachedUsageRevision === usageRev && this.cachedUsageMode === usageMode && this.cachedRateBucket === rateBucket && (input === this.cachedLiveInput || sameLiveInput(this.cachedLiveInput, input))) {
+    if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && this.registered === registered && this.machineIds === machineIds && this.cachedLiveSnapshot.factoryRegister === factoryRegister && this.cachedUsageRevision === usageRev && this.cachedUsageMode === usageMode && this.cachedRateBucket === rateBucket && (input === this.cachedLiveInput || sameLiveInput(this.cachedLiveInput, input))) {
       return { snapshot: this.cachedLiveSnapshot, index: this.cachedLiveIndex };
     }
     this.nowMs = Date.now();
     const overlays = agentUsage3?.overlaysAt(this.nowMs);
-    const talks = agentUsage3?.talksAt(this.nowMs);
+    const recorded = agentUsage3?.talksAt(this.nowMs);
+    const talks = recorded && withSendersHere(recorded, machineIds);
     const talkCoverage = agentUsage3?.talkCoverageAt();
     const baseLive = buildLiveSnapshot(input, this.nowMs, overlays, usageMode, talks, talkCoverage);
     const nextLive = registered ? { ...baseLive, registered: true, factories: registered } : baseLive;
@@ -76580,6 +76695,7 @@ var SnapshotStore = class {
     const nextIndex = indexSnapshot(nextLive);
     this.cachedLiveInput = input;
     this.registered = registered;
+    this.machineIds = machineIds;
     this.cachedUsageRevision = usageRev;
     this.cachedUsageMode = usageMode;
     this.cachedRateBucket = usageMode === "on" ? Math.floor(this.nowMs / 15e3) : 0;
@@ -77439,7 +77555,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "ae1ea805e2c523f0" : "source";
+var BUILD_MARK = true ? "3d782fb77809d47d" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -92008,6 +92124,7 @@ var LiveData = class {
   issueReader = new IssueReader();
   agentUsage;
   agentAway;
+  machineIds = createSimianMachineIdReader();
   outcomes = new PullRequestOutcomes();
   tasks = NO_TASKS2;
   tasksOf = null;
@@ -92087,10 +92204,7 @@ var LiveData = class {
     this.syncView(nav, cx);
     this.lastVisit.observe(!nav.demoMode && isWindowVisible(), Date.now(), cx);
     if (!nav.demoMode) {
-      const host = loaderHost(cx);
-      const input = readHerdrInput();
-      this.agentUsage.maybePoll(input, host);
-      this.agentAway.maybePoll(input, host);
+      this.readAgents(readHerdrInput(), loaderHost(cx));
     }
   }
   tick(nav, cx) {
@@ -92107,8 +92221,7 @@ var LiveData = class {
     if (!nav.demoMode) {
       const input = readHerdrInput();
       this.record(input, this.snapshots.nowMs, cx);
-      this.agentUsage.maybePoll(input, tickHost);
-      this.agentAway.maybePoll(input, tickHost);
+      this.readAgents(input, tickHost);
     }
     cx.notify();
   }
@@ -92123,6 +92236,7 @@ var LiveData = class {
       if (!this.isRecording) this.recordFirst(cx);
       this.syncLiveFactoryLooks(loaderHost(cx));
       this.observeTasks();
+      this.askForMachineIds(loaderHost(cx));
       this.flow.tick(
         this.snapshots.cachedLiveInput,
         this.snapshots.cachedLiveSnapshot?.bodies ?? [],
@@ -92132,7 +92246,8 @@ var LiveData = class {
     } else {
       this.flow.reset();
     }
-    if (this.agentUsage.consumePendingNotify()) {
+    const hasNewIds = this.machineIds.consumeNews();
+    if (this.agentUsage.consumePendingNotify() || hasNewIds) {
       cx.notify();
     }
   }
@@ -92154,19 +92269,25 @@ var LiveData = class {
   }
   leaveDemo(cx) {
     this.isRecording = false;
-    const host = loaderHost(cx);
-    if (!isChecking()) {
-      const input = readHerdrInput();
-      this.agentUsage.maybePoll(input, host);
-      this.agentAway.maybePoll(input, host);
-    }
+    if (!isChecking()) this.readAgents(readHerdrInput(), loaderHost(cx));
+  }
+  /** What the agents' own records say. */
+  readAgents(input, host) {
+    this.agentUsage.maybePoll(input, host);
+    this.agentAway.maybePoll(input, host);
+  }
+  /** Only messages need them, and these are read only with the switch on. */
+  askForMachineIds(host) {
+    if (this.agentUsage.knownEnabled() !== true || isChecking()) return;
+    this.machineIds.maybeRead(readHerdrMachines(), host);
   }
   current(demoMode) {
     return this.snapshots.currentData(
       demoMode,
       this.liveFactories.factories,
       this.agentUsage,
-      this.liveFactories.registerStatus
+      this.liveFactories.registerStatus,
+      this.machineIds.ids
     );
   }
   close(cx) {
@@ -92183,6 +92304,7 @@ var LiveData = class {
     this.agentAway.close();
     this.agentTrails.close();
     this.agentUsage.close();
+    this.machineIds.close();
   }
   /** Observed days the recorder has not stored yet. */
   unsavedHistory() {

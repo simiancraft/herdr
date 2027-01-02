@@ -4,8 +4,10 @@ import {
   createHerdrAgentAwayDeps,
   createHerdrAgentTrailDeps,
   createHerdrAgentUsageDeps,
+  createHerdrMachineIdDeps,
   readHerdrInput,
 } from '../io/herdr.ts';
+import { MachineIdReader } from '../io/machine-ids.ts';
 import { AgentAwayPoller } from '../io/session-records/away-poller.ts';
 import { AgentTrailPoller } from '../io/session-records/trail-poller.ts';
 import { AgentUsagePoller } from '../io/session-records/usage-poller.ts';
@@ -13,6 +15,7 @@ import { buildDemoSnapshot } from '../model/demo.ts';
 import type { FamilySummary } from '../model/family.ts';
 import { computeFamily } from '../model/family.ts';
 import { sameLiveInput } from '../model/live/equal.ts';
+import { type MachineIds, NO_MACHINE_IDS, withSendersHere } from '../model/live/machine-ids.ts';
 import { buildLiveSnapshot } from '../model/live/snapshot.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import { indexSnapshot } from '../model/select/snapshot-index.ts';
@@ -70,6 +73,11 @@ export function createSimianAgentAwayPoller(callbacks: {
   );
 }
 
+/** Constructs the reader of the IDs that messages from other machines are signed with. */
+export function createSimianMachineIdReader(): MachineIdReader {
+  return new MachineIdReader(createHerdrMachineIdDeps());
+}
+
 interface CachedFamilyEntry {
   factory: Factory;
   familyKey: string;
@@ -84,6 +92,7 @@ export class SnapshotStore {
   nowMs = Date.now();
   cachedLiveInput: LiveInput | null = null;
   private registered: Factory[] | null = null;
+  private machineIds: MachineIds = NO_MACHINE_IDS;
   cachedUsageRevision = -1;
   cachedUsageMode: 'off' | 'on' = 'on';
   cachedRateBucket = -1;
@@ -112,6 +121,7 @@ export class SnapshotStore {
     registered: Factory[] | null = null,
     agentUsage?: AgentUsagePoller,
     factoryRegister?: SimianSpaceSnapshot['factoryRegister'],
+    machineIds: MachineIds = NO_MACHINE_IDS,
   ): { snapshot: SimianSpaceSnapshot; index: SnapshotIndex } {
     if (demoMode) {
       if (this.cachedDemoSnapshot !== null && this.cachedDemoIndex !== null) {
@@ -138,6 +148,7 @@ export class SnapshotStore {
       this.cachedLiveSnapshot !== null &&
       this.cachedLiveIndex !== null &&
       this.registered === registered &&
+      this.machineIds === machineIds &&
       this.cachedLiveSnapshot.factoryRegister === factoryRegister &&
       this.cachedUsageRevision === usageRev &&
       this.cachedUsageMode === usageMode &&
@@ -149,7 +160,8 @@ export class SnapshotStore {
 
     this.nowMs = Date.now();
     const overlays = agentUsage?.overlaysAt(this.nowMs);
-    const talks = agentUsage?.talksAt(this.nowMs);
+    const recorded = agentUsage?.talksAt(this.nowMs);
+    const talks = recorded && withSendersHere(recorded, machineIds);
     const talkCoverage = agentUsage?.talkCoverageAt();
     const baseLive = buildLiveSnapshot(input, this.nowMs, overlays, usageMode, talks, talkCoverage);
     const nextLive: SimianSpaceSnapshot = registered
@@ -159,6 +171,7 @@ export class SnapshotStore {
     const nextIndex = indexSnapshot(nextLive);
     this.cachedLiveInput = input;
     this.registered = registered;
+    this.machineIds = machineIds;
     this.cachedUsageRevision = usageRev;
     this.cachedUsageMode = usageMode;
     this.cachedRateBucket = usageMode === 'on' ? Math.floor(this.nowMs / 15_000) : 0;

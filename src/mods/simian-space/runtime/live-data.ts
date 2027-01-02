@@ -1,6 +1,6 @@
 import type { AsyncContext, Context } from 'gpui-kit';
 import type { FactoryLoaderHost } from '../io/async-host.ts';
-import { isChecking, isWindowVisible, readHerdrInput } from '../io/herdr.ts';
+import { isChecking, isWindowVisible, readHerdrInput, readHerdrMachines } from '../io/herdr.ts';
 import type { ActivityRange } from '../model/activity/types.ts';
 import { demoAgentWork } from '../model/demo/agent-work.ts';
 import type { IssueReading } from '../model/factory/issue.ts';
@@ -35,6 +35,7 @@ import {
   createSimianAgentAwayPoller,
   createSimianAgentTrailPoller,
   createSimianAgentUsagePoller,
+  createSimianMachineIdReader,
   loaderHost,
   SnapshotStore,
 } from './snapshot-store.ts';
@@ -68,6 +69,7 @@ export class LiveData {
   private readonly issueReader = new IssueReader();
   private readonly agentUsage: ReturnType<typeof createSimianAgentUsagePoller>;
   private readonly agentAway: ReturnType<typeof createSimianAgentAwayPoller>;
+  private readonly machineIds = createSimianMachineIdReader();
   private readonly outcomes = new PullRequestOutcomes();
   private tasks: SeenTasks = NO_TASKS;
   private tasksOf: LiveInput | null = null;
@@ -165,10 +167,7 @@ export class LiveData {
     this.syncView(nav, cx);
     this.lastVisit.observe(!nav.demoMode && isWindowVisible(), Date.now(), cx);
     if (!nav.demoMode) {
-      const host = loaderHost(cx);
-      const input = readHerdrInput();
-      this.agentUsage.maybePoll(input, host);
-      this.agentAway.maybePoll(input, host);
+      this.readAgents(readHerdrInput(), loaderHost(cx));
     }
   }
 
@@ -187,8 +186,7 @@ export class LiveData {
       // Not the last drawing's: there was none while the window was hidden.
       const input = readHerdrInput();
       this.record(input, this.snapshots.nowMs, cx);
-      this.agentUsage.maybePoll(input, tickHost);
-      this.agentAway.maybePoll(input, tickHost);
+      this.readAgents(input, tickHost);
     }
     cx.notify();
   }
@@ -204,6 +202,7 @@ export class LiveData {
       if (!this.isRecording) this.recordFirst(cx);
       this.syncLiveFactoryLooks(loaderHost(cx));
       this.observeTasks();
+      this.askForMachineIds(loaderHost(cx));
       this.flow.tick(
         this.snapshots.cachedLiveInput,
         this.snapshots.cachedLiveSnapshot?.bodies ?? [],
@@ -213,7 +212,8 @@ export class LiveData {
     } else {
       this.flow.reset();
     }
-    if (this.agentUsage.consumePendingNotify()) {
+    const hasNewIds = this.machineIds.consumeNews();
+    if (this.agentUsage.consumePendingNotify() || hasNewIds) {
       cx.notify();
     }
   }
@@ -239,12 +239,20 @@ export class LiveData {
 
   leaveDemo(cx: Context): void {
     this.isRecording = false;
-    const host = loaderHost(cx);
-    if (!isChecking()) {
-      const input = readHerdrInput();
-      this.agentUsage.maybePoll(input, host);
-      this.agentAway.maybePoll(input, host);
-    }
+    if (!isChecking()) this.readAgents(readHerdrInput(), loaderHost(cx));
+  }
+
+  /** What the agents' own records say. */
+  private readAgents(input: LiveInput, host: FactoryLoaderHost): void {
+    this.agentUsage.maybePoll(input, host);
+    this.agentAway.maybePoll(input, host);
+  }
+
+  /** Only messages need them, and these are read only with the switch on. */
+  private askForMachineIds(host: FactoryLoaderHost): void {
+    if (this.agentUsage.knownEnabled() !== true || isChecking()) return;
+    // Not the last drawing's: the list may have changed while the window was hidden.
+    this.machineIds.maybeRead(readHerdrMachines(), host);
   }
 
   current(demoMode: boolean): { snapshot: SimianSpaceSnapshot; index: SnapshotIndex } {
@@ -253,6 +261,7 @@ export class LiveData {
       this.liveFactories.factories,
       this.agentUsage,
       this.liveFactories.registerStatus,
+      this.machineIds.ids,
     );
   }
 
@@ -270,6 +279,7 @@ export class LiveData {
     this.agentAway.close();
     this.agentTrails.close();
     this.agentUsage.close();
+    this.machineIds.close();
   }
 
   /** Observed days the recorder has not stored yet. */
