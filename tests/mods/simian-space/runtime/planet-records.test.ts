@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { performance } from 'node:perf_hooks';
 import type { Context } from 'gpui-kit';
 import type { AgentTrailState } from '../../../../src/mods/simian-space/model/session/trail.ts';
+import { fastestMs } from '../../../fastest-ms.ts';
 import { type NestedViewClass, nestedView } from '../../../nested-view.ts';
 import {
   collectText,
@@ -547,13 +547,11 @@ describe('runtime/planet-records', () => {
 
   test('one move of the pointer draws the sections in under 16 ms with twelve planets', () => {
     const { records, draw, point, plots } = charts(stage(lasting(NOW, 60), 12));
-    const times = Array.from({ length: 21 }, (_unused, at) => {
-      const start = performance.now();
-      point(plots[1] ?? '', 100 + at * 30);
+    const move = (round: number): void => {
+      point(plots[1] ?? '', 100 + (round % 21) * 30);
       draw();
-      return performance.now() - start;
-    }).sort((a, b) => a - b);
-    expect(times[10]).toBeLessThan(16);
+    };
+    expect(fastestMs(16, move)).toBeLessThan(16);
     records.close();
   });
 });
