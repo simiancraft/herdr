@@ -126,7 +126,12 @@ export default class SimianSpace extends View {
     this.wholeWindow,
   );
   private readonly meter = new DrawingMeter();
-  private readonly cutRender = new CutRender(() => this.meter.noteCut());
+  private readonly cutRender = new CutRender(() => {
+    this.meter.noteCut();
+    // Until the next finished drawing Herdr shows an error, and the page hears no key.
+    this.focus.noteAway();
+    this.live.factorySettings.provisioning.resetRing();
+  });
   private readonly components = new ComponentsLoader(
     {
       worlds: this.worlds,
@@ -507,9 +512,11 @@ export default class SimianSpace extends View {
 
   /** Notes when the keys are elsewhere; Herdr does not say when they leave. */
   private lookForKeys(): boolean {
+    this.cutRender.notice();
     const { provisioning } = this.live.factorySettings;
     const isOpen = provisioning.confirm !== null;
-    if (isWindowActive() && (!isOpen || this.focus.hasKeys())) {
+    const isAway = isOpen ? !this.focus.hasKeys() : this.focus.isAway();
+    if (isWindowActive() && !isAway) {
       if (!isOpen) this.focus.settleKeys();
       return false;
     }

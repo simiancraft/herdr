@@ -260,6 +260,7 @@ var CutRender = class {
     this.left -= 1;
     return this.left === 0;
   }
+  /** Calls `onCut` when the last render was cut and nobody has noticed it yet. Never in a render. */
   notice() {
     if (!this.open || this.noticed) return;
     this.noticed = true;
@@ -76968,7 +76969,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "675aff8411b0f566" : "source";
+var BUILD_MARK = true ? "d7488a3ca5d4c914" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -82530,6 +82531,10 @@ var FocusController = class {
   /** True while the page has the keys itself, and no part or text field of it. */
   hasKeys() {
     return this.focusHandle?.is_focused() === true;
+  }
+  /** True when a key may go down unheard. The page hears those of its search and address fields. */
+  isAway() {
+    return this.focusedInput === null && !this.hasKeys();
   }
   /**
    * True for an Enter or Space that goes down now, and not for one that is still held down. Takes
@@ -97888,7 +97893,11 @@ var SimianSpace = class extends View2 {
     this.wholeWindow
   );
   meter = new DrawingMeter();
-  cutRender = new CutRender(() => this.meter.noteCut());
+  cutRender = new CutRender(() => {
+    this.meter.noteCut();
+    this.focus.noteAway();
+    this.live.factorySettings.provisioning.resetRing();
+  });
   components = new ComponentsLoader(
     {
       worlds: this.worlds,
@@ -98217,9 +98226,11 @@ var SimianSpace = class extends View2 {
   }
   /** Notes when the keys are elsewhere; Herdr does not say when they leave. */
   lookForKeys() {
+    this.cutRender.notice();
     const { provisioning } = this.live.factorySettings;
     const isOpen = provisioning.confirm !== null;
-    if (isWindowActive() && (!isOpen || this.focus.hasKeys())) {
+    const isAway = isOpen ? !this.focus.hasKeys() : this.focus.isAway();
+    if (isWindowActive() && !isAway) {
       if (!isOpen) this.focus.settleKeys();
       return false;
     }

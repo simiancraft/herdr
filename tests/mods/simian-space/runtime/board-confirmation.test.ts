@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { cutShort } from '../../../lib/simian-herdr-ui/cut-short.ts';
 import { isBunDryRun, isSkillProbe, makeMemoryCache } from '../board-setup-standin.ts';
 import {
   findById,
@@ -24,8 +25,14 @@ interface Provisioning {
 }
 interface SimianSpaceInstance {
   readonly live: { readonly factorySettings: { provisioning: Provisioning } };
-  readonly nav: object;
-  readonly focus: { readonly hasKeys: () => boolean; readonly takeKeysFromPress: () => void };
+  readonly nav: { readonly camera: object };
+  readonly focus: {
+    readonly hasKeys: () => boolean;
+    readonly takeKeysFromPress: () => void;
+    readonly onInputFocus: (kind: 'board-url') => void;
+    readonly onInputBlur: (kind: 'board-url') => void;
+  };
+  readonly cutRender: { draw(render: () => unknown): unknown };
   init(props: unknown, cx: unknown): void;
   close(cx: unknown): void;
   render(): RecordedNode;
@@ -711,5 +718,107 @@ describe('the confirmation of a new board takes the keys', () => {
     m.wait(600);
     m.press('enter');
     expect([m.isOpen(), m.boards()]).toEqual([false, 0]);
+  });
+
+  /** Herdr cuts the next drawing and shows an error; the page hears no key until `render`. */
+  const cutDrawing = () => cutShort((hold) => mod.view.cutRender.draw(hold));
+
+  test.each([10, 0])(
+    'a key that went down while a cut drawing stood there creates nothing (seen after %i ms)',
+    async (ms) => {
+      const m = start();
+      await m.open();
+      m.press('tab');
+      expect(m.ring()).toBe('confirm');
+      cutDrawing();
+      // Without a look in between, the next drawing itself finds the cut.
+      if (ms > 0) m.wait(ms);
+      else m.passTime(5);
+      expect(m.ring()).toBe('cancel');
+      m.press('tab');
+      expect(m.ring()).toBe('confirm');
+      m.wait(660);
+      m.keyDown('enter');
+      m.keyUp('enter');
+      expect([m.isOpen(), m.boards()]).toEqual([true, 0]);
+      m.press('enter');
+      expect([m.isOpen(), m.boards()]).toEqual([false, 1]);
+    },
+  );
+
+  test.each(['enter', 'space'])(
+    'while no question is open, %s presses a button at once after a cut drawing',
+    (key) => {
+      const m = start();
+      // The seventh stop is the button that opens the page About.
+      for (let stop = 1; stop <= 7; stop += 1) m.press('tab');
+      expect(m.view.nav.camera).toMatchObject({ tab: 'universe' });
+      cutDrawing();
+      m.wait(100);
+      m.keyDown(key);
+      expect(m.view.nav.camera).toMatchObject({ tab: 'settings', section: 'about' });
+    },
+  );
+
+  test('a cut drawing withdraws a press that has not created its board yet', async () => {
+    const m = start();
+    await m.open();
+    m.press('tab');
+    m.press('enter');
+    cutDrawing();
+    // The look of every 10 ms finds the cut, before the slower watch does.
+    m.passTime(150);
+    m.wait(10);
+    expect([m.isOpen(), m.ring(), m.boards()]).toEqual([true, 'cancel', 0]);
+  });
+
+  test('a key that went down elsewhere just before it opened answers nothing', async () => {
+    const m = start();
+    m.cx.focus_handle().focus();
+    m.wait(100);
+    m.view.focus.takeKeysFromPress();
+    await m.open();
+    expect(m.ring()).toBe('cancel');
+    m.keyDown('enter');
+    m.keyUp('enter');
+    expect([m.isOpen(), m.boards()]).toEqual([true, 0]);
+    m.press('enter');
+    expect(m.isOpen()).toBe(false);
+  });
+
+  test('after typing in the address field of the page the first Enter answers', async () => {
+    const m = start();
+    m.cx.focus_handle().focus();
+    m.view.focus.onInputFocus('board-url');
+    m.wait(100);
+    m.view.focus.onInputBlur('board-url');
+    m.view.focus.takeKeysFromPress();
+    await m.open();
+    m.press('enter');
+    expect(m.isOpen()).toBe(false);
+  });
+
+  test.each(['cancel', 'confirm'])(
+    'a key that Herdr reports as held answers nothing on %s, until it goes down again',
+    async (ring) => {
+      const m = start();
+      await m.open();
+      if (ring === 'confirm') m.press('tab');
+      const held = { key: 'enter', keystroke: 'enter', modifiers: {}, is_held: true };
+      m.view.render().onKeyDown?.(held, m.cx);
+      m.keyUp('enter');
+      expect([m.isOpen(), m.ring(), m.boards()]).toEqual([true, ring, 0]);
+      m.press('enter');
+      expect([m.isOpen(), m.boards()]).toEqual([false, ring === 'confirm' ? 1 : 0]);
+    },
+  );
+
+  test('Enter typed in a text field does not cancel while the last drawing still shows the ring', async () => {
+    const m = start();
+    await m.open();
+    const onCancel = m.view.render();
+    m.cx.focus_handle().focus();
+    m.enterOn(onCancel);
+    expect(m.isOpen()).toBe(true);
   });
 });

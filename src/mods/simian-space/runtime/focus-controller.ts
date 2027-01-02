@@ -200,6 +200,11 @@ export class FocusController {
     return this.focusHandle?.is_focused() === true;
   }
 
+  /** True when a key may go down unheard. The page hears those of its search and address fields. */
+  isAway(): boolean {
+    return this.focusedInput === null && !this.hasKeys();
+  }
+
   /**
    * True for an Enter or Space that goes down now, and not for one that is still held down. Takes
    * every key press of the page. Only the release ends it, however late the next repeat comes, and

@@ -64,7 +64,8 @@ export class CutRender {
     return this.left === 0;
   }
 
-  private notice(): void {
+  /** Calls `onCut` when the last render was cut and nobody has noticed it yet. Never in a render. */
+  notice(): void {
     if (!this.open || this.noticed) return;
     this.noticed = true;
     this.left = this.pause;
