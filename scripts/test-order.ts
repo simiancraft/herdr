@@ -155,10 +155,27 @@ export async function runOrders(orders: Order[], parallel: boolean, args = argsF
   }
 }
 
+export function namedOrder(name: string | undefined, day: string | undefined): Order {
+  const now = new Date(`${day}T00:00:00Z`);
+  if (!Number.isFinite(now.getTime()) || now.toISOString().slice(0, 10) !== day) {
+    throw new Error('Expected a UTC day in YYYY-MM-DD form');
+  }
+  if (name === 'plain') return null;
+  if (name === 'date') return dateSeed(now);
+  const seed = FIXED_ORDER_SEEDS.find((value) => String(value) === name);
+  if (seed === undefined) throw new Error(`Unknown test order: ${name}`);
+  return seed;
+}
+
 if (import.meta.main) {
-  const seeds = buildSeedList();
-  const orders = process.argv.includes('--with-plain') ? [null, ...seeds] : seeds;
-  const code = await runOrders(orders, parallelOrders());
-  if (code) process.exitCode = code;
-  else console.log(`test-order passed (${seeds.length} seeds: ${seeds.join(', ')})`);
+  const [flag, name, day] = process.argv.slice(2);
+  if (flag === '--order') {
+    process.exitCode = await runOrders([namedOrder(name, day)], false);
+  } else {
+    const seeds = buildSeedList();
+    const orders = process.argv.includes('--with-plain') ? [null, ...seeds] : seeds;
+    const code = await runOrders(orders, parallelOrders());
+    if (code) process.exitCode = code;
+    else console.log(`test-order passed (${seeds.length} seeds: ${seeds.join(', ')})`);
+  }
 }
