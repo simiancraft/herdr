@@ -69,7 +69,7 @@ Keep the tab and pane for navigation within a system. A layout stack only arrang
        [Live]  ────────────•───────│─────────•──────────────────  [Now]
 ```
 
-- **Upper left.** Icon tabs with text tooltips and a cyan active icon. Keep global totals in place. Below them, stack independent cards appropriate to the view. The cards scroll when the window is too low for them; the map shows below the last one.
+- **Upper left.** Icon tabs with text tooltips and a cyan active icon. Keep global totals in place. Below them, stack independent cards appropriate to the view. The cards scroll when the window is too low for them; the map shows below the last one. Below 900 px the rail folds to its icons on every screen.
 - **Top center.** A small view title and scan selector. A breadcrumb names the selected machine, system, and agent as space permits.
 - **Upper right.** A persistent count of distinct agents needing help. Opening it lists the actual requests, oldest first; on **Agents** it goes from one such agent to the next instead. A separate count covers factory decisions so a ticket never silently becomes an agent alert.
 - **Inspector.** A single click selects and opens the inspector. Choose **Zoom** or double-click to change scale; an agent’s own screen says there what the inspector says elsewhere, so the inspector stays closed on it. On the map, a chosen sun shows **Solar system** beside it and at the top of its card; a double click or **Enter** does the same. **Back** restores the previous view, selection, and filters; on the map, also the place and zoom. Outside text fields, **Backspace** does the same. On narrow windows, the inspector covers the right side of the map.

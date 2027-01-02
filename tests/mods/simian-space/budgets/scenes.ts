@@ -117,7 +117,7 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     scene: '4 machines, 12 systems, 48 agents, full shell + System canvas on Space 0',
     measuredElements: 217,
     ceilingElements: 224,
-    measuredHostCalls: 1556,
+    measuredHostCalls: 1559,
     ceilingHostCalls: 1612,
     virtualViewport: null,
     render: () => renderLiveWorkspace('system', liveFleet.snapshot.systems[0]?.id ?? null),
@@ -127,7 +127,7 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     scene: 'Space 0 planets reporting contextUsed/contextCapacity under Context scan',
     measuredElements: 253,
     ceilingElements: 260,
-    measuredHostCalls: 1714,
+    measuredHostCalls: 1717,
     ceilingHostCalls: 1730,
     virtualViewport: null,
     render: () =>

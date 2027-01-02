@@ -39398,19 +39398,17 @@ var RAIL_NARROW_W = 196;
 var TOP_BAR_H = CONTROL.topBarH;
 var BOTTOM_BAR_H = CONTROL.bottomBarH;
 var NARROW_BREAKPOINT_W = 960;
-var PAGE_MIN_W = 320;
 var CANVAS_MIN_W = 240;
-var MAP_FULL_RAIL_MIN_W = 900;
+var FULL_RAIL_MIN_W = 900;
 var HEADER_ROOMS = [
   ["wide", 1200],
   ["middle", 700],
   ["short", 560]
 ];
-function computeCanvasBudget(viewportWidth, viewportHeight, inspectorOpen, panelInspectorWidth, universe = false) {
+function computeCanvasBudget(viewportWidth, viewportHeight, inspectorOpen, panelInspectorWidth) {
   const narrowWindow = viewportWidth < NARROW_BREAKPOINT_W;
   const headerRoom = HEADER_ROOMS.find(([, least]) => viewportWidth >= least)?.[0] ?? "tight";
-  const fullRailMinW = universe ? MAP_FULL_RAIL_MIN_W : RAIL_NARROW_W + PAGE_MIN_W;
-  const railWidth = viewportWidth < fullRailMinW ? MAP_RAIL_W : narrowWindow ? RAIL_NARROW_W : RAIL_W;
+  const railWidth = viewportWidth < FULL_RAIL_MIN_W ? MAP_RAIL_W : narrowWindow ? RAIL_NARROW_W : RAIL_W;
   const inspectorWidth = inspectorOpen && !narrowWindow ? panelInspectorWidth : 0;
   const canvasWidth = Math.max(CANVAS_MIN_W, viewportWidth - railWidth - inspectorWidth);
   const canvasHeight = Math.max(240, viewportHeight - TOP_BAR_H - BOTTOM_BAR_H);
@@ -39466,8 +39464,7 @@ function buildFrameContext(params) {
     viewportWidth,
     viewportHeight,
     nav.selection.kind !== "none",
-    INSPECTOR_W,
-    cam.tab === "universe" || cam.tab === "tree" && nav.selection.kind !== "none"
+    INSPECTOR_W
   );
   const place3 = onMap ? "map" : cam.scale;
   const modePresentation = shellModePresentation(snapshot.mode, place3);
@@ -77387,7 +77384,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "25fed7b1abbed317" : "source";
+var BUILD_MARK = true ? "f0a8f67454bf4793" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -83189,8 +83186,7 @@ var FocusController = class {
       this.deps.getViewport().width,
       this.deps.getViewport().height,
       inspectorOpen,
-      INSPECTOR_W,
-      cam.tab === "universe" || cam.tab === "tree" && inspectorOpen
+      INSPECTOR_W
     );
     const place3 = this.deps.onMap?.() ? "map" : cam.scale;
     const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode, place3);

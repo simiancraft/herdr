@@ -344,7 +344,6 @@ export class FocusController {
         this.deps.getViewport().height,
         inspectorOpen,
         INSPECTOR_W,
-        cam.tab === 'universe' || (cam.tab === 'tree' && inspectorOpen),
       );
     const place = this.deps.onMap?.() ? 'map' : cam.scale;
     const modePresentation =

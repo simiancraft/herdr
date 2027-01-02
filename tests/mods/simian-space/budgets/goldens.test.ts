@@ -139,19 +139,19 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Live narrow System workspace (870x535)',
-    '0d0b5e0fa16fe69f5d5191e9ccd7c466270246e4c92f4f2a906d0dca6c030a91',
+    'baa8521be108593cbeb4468e0d3473d8ec7033af412e2e7cf3ccbd96d60efe4d',
   ],
   [
     'System workspace under Context scan (870x535)',
-    '859cc099e44c70bbd08656407d5b2ac0c110a5cfc6051b2bb3030af31a21ea4f',
+    '4b92a199cdd6dd1eec5ca95155a7e2968f6b2b0d901850beaa51526b38af7095',
   ],
   [
     'Zoomed Planet workspace (870x535)',
-    '76348e4e0d07463b6634fda55718f9dd15b3d274efc69ce409951c9a16cb3b7a',
+    '20f2cab01feebcefea13aba7f95ee8e6a091af9753233e2c52359e6b9f64d8b9',
   ],
   [
     'Zoomed Moon workspace (870x535, jump to parent)',
-    '94108e1df41d1f9a5d35a5a98c755666c72a2c65127a4ab4e88f59afdf6f0371',
+    '26a57c8bdecba31aeea62c694ca8ac7f5c80c3cd7e14ba99060d761c686c82aa',
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',

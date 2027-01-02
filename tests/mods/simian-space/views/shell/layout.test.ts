@@ -12,6 +12,7 @@ type MockElement = RecordedNode;
 await installKitStandin();
 
 interface LayoutModule {
+  MAP_RAIL_W: number;
   RAIL_W: number;
   RAIL_NARROW_W: number;
   computeCanvasBudget: (
@@ -19,7 +20,6 @@ interface LayoutModule {
     viewportHeight: number,
     inspectorOpen: boolean,
     panelInspectorWidth: number,
-    universe?: boolean,
   ) => {
     narrowWindow: boolean;
     headerRoom: string;
@@ -46,7 +46,7 @@ const layoutModulePath = join(
   import.meta.dir,
   '../../../../../src/mods/simian-space/views/shell/layout.ts',
 );
-const { computeCanvasBudget, RAIL_NARROW_W, RAIL_W, workspaceLayout } = (await import(
+const { computeCanvasBudget, MAP_RAIL_W, RAIL_NARROW_W, RAIL_W, workspaceLayout } = (await import(
   layoutModulePath
 )) as LayoutModule;
 
@@ -164,23 +164,15 @@ describe('ui/layout narrow inspector overlay occlusion', () => {
 });
 
 describe('ui/layout budget and sky cover', () => {
-  test('only Universe below 900 uses a single icon column', () => {
+  test('below 900 px the rail folds to its marks, and the page gets the width', () => {
     for (const open of [true, false]) {
-      expect(computeCanvasBudget(700, 820, open, INSPECTOR_W, true)).toMatchObject({
-        railWidth: 52,
-        canvasWidth: 648,
-      });
-      expect(computeCanvasBudget(899, 820, open, INSPECTOR_W, true).railWidth).toBe(52);
-      expect(computeCanvasBudget(900, 820, open, INSPECTOR_W, true).railWidth).toBe(RAIL_NARROW_W);
-      expect(computeCanvasBudget(700, 820, open, INSPECTOR_W, false).railWidth).toBe(RAIL_NARROW_W);
+      const budget = (width: number) => computeCanvasBudget(width, 820, open, INSPECTOR_W);
+      expect(budget(700)).toMatchObject({ railWidth: MAP_RAIL_W, canvasWidth: 648 });
+      expect(budget(899)).toMatchObject({ railWidth: MAP_RAIL_W, canvasWidth: 847 });
+      expect(budget(900)).toMatchObject({ railWidth: RAIL_NARROW_W, canvasWidth: 704 });
+      // The width a page is told is the width it gets.
+      expect(budget(360)).toMatchObject({ railWidth: MAP_RAIL_W, canvasWidth: 308 });
     }
-  });
-  test('the rail folds to its marks on every page where the full one leaves less than 320 px', () => {
-    const budget = (width: number) => computeCanvasBudget(width, 800, false, INSPECTOR_W, false);
-    expect(budget(516)).toMatchObject({ railWidth: RAIL_NARROW_W, canvasWidth: 320 });
-    expect(budget(515)).toMatchObject({ railWidth: 52, canvasWidth: 463 });
-    // The width a page is told is the width it gets.
-    expect(budget(360)).toMatchObject({ railWidth: 52, canvasWidth: 308 });
   });
   test('the header loses names first in a short window, then every spare place', () => {
     const room = (width: number) => computeCanvasBudget(width, 800, false, INSPECTOR_W).headerRoom;
@@ -202,12 +194,12 @@ describe('ui/layout budget and sky cover', () => {
     expect(wide.inspectorWidth).toBe(INSPECTOR_W);
     expect(wide.canvasWidth).toBe(1600 - RAIL_W - INSPECTOR_W);
 
-    const narrow = computeCanvasBudget(870, 535, true, INSPECTOR_W);
+    const narrow = computeCanvasBudget(940, 535, true, INSPECTOR_W);
     expect(narrow.narrowWindow).toBe(true);
     expect(narrow.railWidth).toBe(RAIL_NARROW_W);
     expect(narrow.inspectorWidth).toBe(0);
-    expect(narrow.canvasWidth).toBe(870 - RAIL_NARROW_W);
+    expect(narrow.canvasWidth).toBe(940 - RAIL_NARROW_W);
     // A window of 360 px: what is drawn is no wider than the room it has.
-    expect(computeCanvasBudget(337, 700, false, INSPECTOR_W, true).canvasWidth).toBeLessThan(300);
+    expect(computeCanvasBudget(337, 700, false, INSPECTOR_W).canvasWidth).toBeLessThan(300);
   });
 });

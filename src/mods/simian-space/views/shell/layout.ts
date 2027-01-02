@@ -12,11 +12,9 @@ export const RAIL_NARROW_W = 196;
 export const TOP_BAR_H = CONTROL.topBarH;
 export const BOTTOM_BAR_H = CONTROL.bottomBarH;
 const NARROW_BREAKPOINT_W = 960;
-/** The least room of a page beside the full rail; with less, the rail folds to its marks. */
-const PAGE_MIN_W = 320;
 const CANVAS_MIN_W = 240;
-/** The maps fold the rail earlier: they use all the room they get. */
-const MAP_FULL_RAIL_MIN_W = 900;
+/** Below it the rail folds to its marks, on every screen alike: the maps use all the room they get. */
+const FULL_RAIL_MIN_W = 900;
 /**
  * How much the header shows. `wide`: the names of all scans. `middle`: names only for up to two
  * scans side by side, otherwise marks. `short`: marks for any scans side by side. `tight`: every
@@ -45,13 +43,11 @@ export function computeCanvasBudget(
   viewportHeight: number,
   inspectorOpen: boolean,
   panelInspectorWidth: number,
-  universe = false,
 ): CanvasBudget {
   const narrowWindow = viewportWidth < NARROW_BREAKPOINT_W;
   const headerRoom = HEADER_ROOMS.find(([, least]) => viewportWidth >= least)?.[0] ?? 'tight';
-  const fullRailMinW = universe ? MAP_FULL_RAIL_MIN_W : RAIL_NARROW_W + PAGE_MIN_W;
   const railWidth =
-    viewportWidth < fullRailMinW ? MAP_RAIL_W : narrowWindow ? RAIL_NARROW_W : RAIL_W;
+    viewportWidth < FULL_RAIL_MIN_W ? MAP_RAIL_W : narrowWindow ? RAIL_NARROW_W : RAIL_W;
   const inspectorWidth = inspectorOpen && !narrowWindow ? panelInspectorWidth : 0;
   const canvasWidth = Math.max(CANVAS_MIN_W, viewportWidth - railWidth - inspectorWidth);
   const canvasHeight = Math.max(240, viewportHeight - TOP_BAR_H - BOTTOM_BAR_H);
