@@ -1,4 +1,5 @@
 import type { Context } from 'gpui-kit';
+import type { Lens } from '../../model/select/lens.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type {
   ScanMode,
@@ -56,6 +57,8 @@ export interface UniverseCanvasProps {
   index: SnapshotIndex;
   scale: UniverseScale;
   scan: ScanMode;
+  /** The question asked of the map or of the system: its answers stand out, all others step back. */
+  lens?: Lens | null;
   machineId: string | null;
   systemId: string | null;
   planetId: string | null;

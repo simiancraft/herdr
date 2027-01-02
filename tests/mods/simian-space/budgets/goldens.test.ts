@@ -143,7 +143,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'System workspace under Context scan (870x535)',
-    '2ab8b00aec8a7b220008cbab0fcebdedf1e24e0cf02628874e853b92d0c0a47a',
+    '859cc099e44c70bbd08656407d5b2ac0c110a5cfc6051b2bb3030af31a21ea4f',
   ],
   [
     'Zoomed Planet workspace (870x535)',

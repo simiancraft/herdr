@@ -8,7 +8,7 @@ import type { Body, ScanMode } from '../types.ts';
 
 type ContextBand = 'ok' | 'warm' | 'full' | 'unknown';
 
-export type ScanEmphasisLevel = 'normal' | 'unknown' | 'low' | 'quiet';
+export type ScanEmphasisLevel = 'normal' | 'quiet';
 
 /** Classifies context utilization into ok / warm / full / unknown bands. */
 export function contextBand(used: number | null, capacity: number | null): ContextBand {
@@ -39,22 +39,10 @@ export function scanEmphasis(
       return body.status === 'blocked' || body.status === 'error' || hasBlockedMoon
         ? 'normal'
         : 'quiet';
-    case 'context': {
-      if (
-        body.contextUsed === null ||
-        body.contextCapacity === null ||
-        !Number.isFinite(body.contextUsed) ||
-        !Number.isFinite(body.contextCapacity) ||
-        body.contextCapacity <= 0 ||
-        body.contextUsed < 0
-      ) {
-        return 'unknown';
-      }
-      return body.contextUsed / body.contextCapacity >= 0.7 ? 'normal' : 'low';
-    }
     case 'activity':
     case 'communication':
     case 'consumption':
+    case 'context':
     case 'ownership':
       return 'normal';
   }

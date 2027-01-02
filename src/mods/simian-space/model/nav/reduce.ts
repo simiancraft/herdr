@@ -181,7 +181,10 @@ function reduceCameraAction(state: NavState, action: CameraAction, index: Snapsh
       };
     }
     case 'select-scan':
-      return state.scan === action.scan ? state : { ...state, scan: action.scan };
+      // A second press on the same one takes it off.
+      if (state.scan === action.scan)
+        return state.scan === 'activity' ? state : { ...state, scan: 'activity' };
+      return { ...state, scan: action.scan };
     case 'crumb-universe':
       return {
         ...state,

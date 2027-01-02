@@ -4,13 +4,15 @@ import { isNonNegativeSafeInt, isPositiveSafeInt } from '../../model/guards.ts';
 import type { TrailContext, TrailPullRequests } from '../../model/session/trail.ts';
 import { isValidEpochMs } from '../../model/time.ts';
 
-type TrailPart = Omit<TrailSums, 'helpers'>;
+type TrailPart = Omit<TrailSums, 'silent' | 'helpers'>;
 
 export interface TrailSums {
   readonly written: number;
   readonly readNew: number;
   readonly readCached: number;
   readonly toolCalls: number;
+  /** How many answers do not say what they read, so that it is missing above. */
+  readonly silent: number;
   /** The part of these sums that is the helpers'; unset where they had none. */
   readonly helpers?: TrailPart;
 }
@@ -191,8 +193,9 @@ function parseContext(raw: string | undefined): TrailContext {
 
 function parsePiece(context?: string, resets?: string, buckets?: string): TrailPiece {
   const sums = new Map<number, TrailSums>();
-  for (const [from = 0, ...row] of rows(buckets, 5, 9)) {
-    const all = part(row);
+  for (const [from = 0, ...row] of rows(buckets, 5, 6, 9, 10)) {
+    const silent = row.length % 4 === 1 ? (row.pop() ?? 0) : 0;
+    const all = { ...part(row), silent };
     sums.set(from, row.length > 4 ? { ...all, helpers: part(row.slice(4)) } : all);
   }
   return {

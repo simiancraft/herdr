@@ -8,6 +8,7 @@ import { type Color, div, svg } from 'gpui-kit';
 import { ICONS } from '../../../model/assets.ts';
 import { DOORS } from '../../../model/nav/way-in.ts';
 import { STATUS_PRESENTATION } from '../../../model/presentation.ts';
+import { type Lens, lensWords } from '../../../model/select/lens.ts';
 import type { resolveColdStartSystem } from '../../../model/select/selection.ts';
 import type { UniverseScale } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
@@ -98,6 +99,7 @@ export function renderUniverseLegendCard(
   t: UiTokens,
   hasUnknownStatus: boolean,
   scale: UniverseScale,
+  lens: Lens | null = null,
   surface: 'panel' | 'dense' = 'panel',
 ): NativeElement {
   return panel(t, {
@@ -105,7 +107,11 @@ export function renderUniverseLegendCard(
     padding: 'md',
     gap: 'snug',
     headerZone: sectionEyebrow(t, 'Legend & Signals'),
-    itemZones: [v_flex().gap(SPACE.s4).children(legendRows(t, hasUnknownStatus)), separator(t)],
+    itemZones: [
+      ...(lens ? [lensRows(t, lens), separator(t)] : []),
+      v_flex().gap(SPACE.s4).children(legendRows(t, hasUnknownStatus)),
+      separator(t),
+    ],
     footerZone: div()
       .text_size(TEXT_SIZE.compact)
       .text_color(t.textDim)
@@ -115,6 +121,19 @@ export function renderUniverseLegendCard(
           : 'Click to inspect or double-click to go closer.',
       ),
   });
+}
+
+/** The question that is asked, what the numbers beside the names mean, and who did not say. */
+function lensRows(t: UiTokens, lens: Lens): NativeElement {
+  const { title, meaning, unknown } = lensWords(lens);
+  const rows = v_flex()
+    .id('legend-lens')
+    .gap(SPACE.s4)
+    .text_size(TEXT_SIZE.body)
+    .child(div().text_color(t.cyan).child(title))
+    .child(div().text_color(t.text).child(meaning));
+  if (unknown !== null) rows.child(div().text_color(t.textDim).child(unknown));
+  return rows;
 }
 
 /** The widest sign of the legend; the others get a margin, so that all words start in one line. */

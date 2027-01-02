@@ -121,6 +121,7 @@ test('a system: the planets rest below the view, above it, and in the cards besi
     index,
     systemId: system.systemId,
     selectedId: index.peersBySystem.get(system.systemId)?.[4]?.id ?? null,
+    question: null,
     demo: true,
     nowMs: NOW,
     canvasHeight: 700,

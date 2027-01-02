@@ -45,6 +45,7 @@ function input(demo: boolean, usage: 'on' | 'off' = 'on') {
     index: system.index,
     systemId: system.systemId,
     selectedId: null,
+    question: null,
     demo,
     nowMs: NOW,
     canvasHeight: 900,
@@ -91,6 +92,73 @@ describe('runtime/system-day', () => {
     view.begin();
     view.flush(cx);
     expect(asked.at(-1)).toEqual([]);
+    view.close();
+  });
+
+  test('a question turns the chart once, until another choice, not until its numbers fail', () => {
+    const view = new SystemDayView({ unsaved: () => [], trails });
+    const cx = context([]);
+    const shown = (question: 'consumption' | 'context' | null) => {
+      view.begin();
+      return view.scene({ ...input(true), question }).band;
+    };
+    const asked = (question: 'consumption' | 'context' | null) => {
+      view.keepQuestion(question);
+      return shown(question).measure;
+    };
+    expect(asked('consumption')).toBe('tokens');
+    shown('consumption').onMeasure('turns', cx);
+    // All numbers go for one refresh, and come back.
+    expect(shown(null).measure).toBe('turns');
+    expect(shown('consumption').measure).toBe('turns');
+    // Taken off and asked anew while another screen is drawn, it turns the chart again.
+    view.keepQuestion(null);
+    expect(asked('consumption')).toBe('tokens');
+    expect(asked('context')).toBe('context');
+    expect(asked(null)).toBe('turns');
+    // The same chart chosen by hand is a choice as well, and stays when the question goes.
+    expect(asked('consumption')).toBe('tokens');
+    shown('consumption').onMeasure('turns', cx);
+    shown('consumption').onMeasure('tokens', cx);
+    expect(asked(null)).toBe('tokens');
+    shown(null).onMeasure('working', cx);
+    expect(asked('context')).toBe('context');
+    shown('context').onMeasure('context', cx);
+    expect(asked('consumption')).toBe('tokens');
+    expect(asked(null)).toBe('context');
+    view.close();
+  });
+
+  test('an agent whose answers never say what they read is named, and its gaps stay gaps', () => {
+    const quiet = { written: 0, readNew: null, readCached: null, toolCalls: 0 };
+    const trail: AgentTrail = {
+      knownFromMs: NOW - 4 * 3_600_000,
+      knownUntilMs: NOW,
+      sessionStartMs: null,
+      contextLimit: null,
+      context: { atMs: [], used: [] },
+      resets: [],
+      buckets: [4, 3, 2, 1].map((ago) => ({
+        fromMs: NOW - ago * 3_600_000,
+        toMs: NOW - (ago - 1) * 3_600_000,
+        ...quiet,
+        ...(ago === 3 ? { written: 500, readMissing: true } : {}),
+      })),
+      pullRequests: null,
+    };
+    const view = new SystemDayView({
+      unsaved: () => [],
+      trails: {
+        agentTrail: () => ({ kind: 'ready', trail, readAtMs: NOW }),
+        wantTrails: () => {},
+      },
+    });
+    view.begin();
+    const { band } = view.scene({ ...input(false), question: 'consumption' });
+    expect(band.measure).toBe('tokens');
+    expect(band.notes.join()).toContain('Only written tokens recorded (2)');
+    const values = band.lines[0]?.points.map(({ y }) => y).slice(-4);
+    expect(values).toEqual([0, null, 0, 0]);
     view.close();
   });
 

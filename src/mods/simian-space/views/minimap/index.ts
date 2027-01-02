@@ -30,6 +30,8 @@ export interface PlacesProps {
   dots: Iterable<Dot>;
   pin: Dot | undefined;
   focused: Dot | undefined;
+  /** The keys of the agents that answer the question asked of the map. */
+  answers: readonly string[];
   ink: (host: string) => Color;
   alpha: (color: Color, a: string) => Color;
   jump: (key: string, cx: Context) => void;
@@ -49,13 +51,15 @@ interface MiniProps extends PlacesProps {
   toggle: (cx: Context) => void;
 }
 /** The places and the marks on them; the frame of the window's own view lies beneath. */
-export function drawPlaces({ t, width, dots, pin, focused, ink, alpha, jump }: PlacesProps) {
+export function drawPlaces(props: PlacesProps) {
+  const { t, width, dots, pin, focused, answers, ink, alpha, jump } = props;
   const plot = div().absolute().inset_0();
   const hits: ReturnType<typeof div>[] = [];
   for (const dot of dots) {
     const { x, y, site, parent, host } = dot;
     const kind = site.target.kind;
-    const size = kind === 'machine' ? 9 : kind === 'system' ? 6 : 3;
+    const size =
+      kind === 'machine' ? 9 : kind === 'system' ? 6 : answers.includes(site.key) ? 7 : 3;
     plot.child(
       div()
         .absolute()

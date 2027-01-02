@@ -8,7 +8,7 @@ import {
   formatEventsCountLabel,
   matchesEventFilter,
   nextScan,
-  nextScanHint,
+  nextScanChip,
   shellModePresentation,
 } from '../../../../src/mods/simian-space/model/mode.ts';
 import type { ScanMode } from '../../../../src/mods/simian-space/model/types.ts';
@@ -47,8 +47,14 @@ describe('model/mode shellModePresentation', () => {
         const { allowedScanIds, cycleScansOnNarrow, ...rest } = shellModePresentation(mode, place);
         expect(shellModePresentation(mode)).toMatchObject(rest);
         // One chip that steps through two would hide that there are two.
-        expect(cycleScansOnNarrow).toBe(false);
-        expect(allowedScanIds.size).toBe(place === 'all' || place === 'galaxy' ? 2 : 0);
+        expect(cycleScansOnNarrow).toBe(place === 'map');
+        expect([...allowedScanIds]).toEqual(
+          place === 'map'
+            ? ['activity', 'consumption', 'context']
+            : place === 'planet'
+              ? []
+              : ['activity', 'attention'],
+        );
       }
   });
 
@@ -58,7 +64,8 @@ describe('model/mode shellModePresentation', () => {
       drawnScan(shellModePresentation(mode, place), 'context', none);
     expect(context('demo')).toBe('context');
     expect(context('demo', 'all')).toBe('activity');
-    expect(context('demo', 'map')).toBe('activity');
+    expect(context('demo', 'map')).toBe('context');
+    expect(drawnScan(shellModePresentation('demo', 'map'), 'ownership', none)).toBe('activity');
     expect(context('live')).toBe('context');
     expect(context('live', 'all')).toBe('activity');
     expect(drawnScan(shellModePresentation('live', 'all'), 'attention', none)).toBe('attention');
@@ -87,8 +94,26 @@ describe('model/mode shellModePresentation', () => {
       'activity',
     ]);
     expect(steps(off)).toEqual(['activity', 'attention', 'activity', 'attention', 'activity']);
-    expect(nextScanHint('Attention', new Map())).toBe('Next scan · Attention');
-    expect(nextScanHint('Attention', off)).toBe('Next scan · Attention\nTurn it on.');
+    const chip = (place: 'map' | 'system', chosen: ScanMode, gaps: ReadonlyMap<ScanMode, string>) =>
+      nextScanChip(shellModePresentation('live', place), 'activity', chosen, gaps, (id) => id);
+    expect(chip('system', 'activity', new Map())).toEqual({
+      next: 'attention',
+      isIdle: false,
+      hint: 'Next scan · attention',
+    });
+    expect(chip('system', 'context', off).hint).toBe('Next scan · attention\nTurn it on.');
+    expect(chip('map', 'activity', off)).toEqual({
+      next: 'activity',
+      isIdle: true,
+      hint: 'Turn it on.',
+    });
+    // A chosen one that waits for its numbers can be taken off; one of another place cannot.
+    expect(chip('map', 'context', off)).toEqual({
+      next: 'activity',
+      isIdle: false,
+      hint: 'Take context off\nTurn it on.',
+    });
+    expect(chip('map', 'attention', off).isIdle).toBe(true);
   });
 });
 

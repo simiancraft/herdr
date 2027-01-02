@@ -149,12 +149,16 @@ export class Minimap {
     if (folded && !this.open && !focus?.startsWith('mini-')) return null;
     this.drawn = true;
     const slots = p.machineSlots;
+    const answers = [...((mode === 'atlas' && p.lens?.answers.keys()) || [])].map((bodyId) =>
+      keyFor({ kind: 'body', bodyId }),
+    );
     const places = {
       t,
       width,
       dots: list,
       pin,
       focused: focus?.startsWith('mini-') ? dots.get(focus.slice('mini-'.length)) : undefined,
+      answers,
       ink: (host: string) => machineColor(host, slots?.get(host)),
       alpha,
       jump: (key: string, cx: Context) => this.activate(key, this.wholeWindow.insteadOf(cx)),
@@ -164,7 +168,7 @@ export class Minimap {
     for (const { site } of list) names += `${site.name}\n`;
     return drawMinimap({
       ...places,
-      places: this.placesView.place([t, this.cache, names, pin, places.focused]),
+      places: this.placesView.place([t, this.cache, names, pin, places.focused, answers.join()]),
       height,
       bottom: inset?.bottom ?? bottom,
       mode,

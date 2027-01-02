@@ -3,6 +3,7 @@
 import type { Context } from 'gpui-kit';
 import type { ResolvedFactoryLook } from '../../model/factory/looks.ts';
 import type { ShellModePresentation } from '../../model/mode.ts';
+import type { Lens } from '../../model/select/lens.ts';
 import type { ScanGaps } from '../../model/select/scan-gaps.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type {
@@ -47,6 +48,10 @@ export interface ShellProps {
   scan: ScanMode;
   /** None when it is not given. */
   scanGaps?: ScanGaps;
+  /** The person's choice, also while it is not drawn; `scan` when it is not given. */
+  chosenScan?: ScanMode;
+  /** The question asked of the map or of the system, for the legend. */
+  lens?: Lens | null;
   machineId: string | null;
   systemId: string | null;
   planetId: string | null;

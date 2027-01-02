@@ -34,7 +34,12 @@ const TABS: readonly {
   { id: 'turns', label: 'Turns', icon: ICONS.refresh, tip: 'Turns finished per hour' },
   { id: 'waiting', label: 'Waiting', icon: ICONS.waiting, tip: 'Minutes waiting per hour' },
   { id: 'context', label: 'Context', icon: ICONS.layoutRadial, tip: 'How full each context is' },
-  { id: 'tokens', label: 'Tokens', icon: ICONS.layoutFlat, tip: 'Tokens written per hour' },
+  {
+    id: 'tokens',
+    label: 'Tokens',
+    icon: ICONS.layoutFlat,
+    tip: 'Tokens read and written per hour',
+  },
 ];
 
 const PAD = 14;
@@ -46,6 +51,8 @@ const RANK_ROW_H = 20;
 /** The least width of a ranked planet with a second value beside the first, and without. */
 const RANK_CELL_W = 212;
 const RANK_SHORT_CELL_W = 130;
+/** A cell as wide as this holds a name and both parts of its tokens. */
+const RANK_PARTS_CELL_W = 250;
 const FILLED_LINES = 4;
 const ICON_TABS_W = 640;
 const ONE_ROW_W = 980;
@@ -352,19 +359,20 @@ function renderChart(
 interface RankingGrid {
   readonly cellWidth: number;
   readonly rows: number;
-  /** Room for a second value: the helpers' part, or percent beside tokens. */
+  /** Room for a second value: percent beside the tokens of a context. */
   readonly wide: boolean;
+  /** Room for both parts of the tokens in place of their sum. */
+  readonly parts: boolean;
 }
 
 // One cell for the time and one for each planet of the system, in every tab the same.
 function rankingGrid(planets: number, width: number): RankingGrid {
   const wide = width >= RANK_CELL_W * 3;
-  const columns = Math.max(1, Math.floor(width / (wide ? RANK_CELL_W : RANK_SHORT_CELL_W)));
-  return {
-    cellWidth: Math.floor(width / columns),
-    rows: Math.ceil((planets + 1) / columns),
-    wide,
-  };
+  const most = Math.max(1, Math.floor(width / (wide ? RANK_CELL_W : RANK_SHORT_CELL_W)));
+  const rows = Math.ceil((planets + 1) / most);
+  // No column stays empty: the same rows with fewer cells in each leave more for the names.
+  const cellWidth = Math.floor(width / Math.ceil((planets + 1) / rows));
+  return { cellWidth, rows, wide, parts: cellWidth >= RANK_PARTS_CELL_W };
 }
 
 // Every planet at the place being read, or at the newest one, highest first.
@@ -416,7 +424,7 @@ function renderRanking(props: BandProps, grid: RankingGrid): NativeElement {
         div()
           .flex_none()
           .text_color(ink.value)
-          .child(formatRanked(band, line, value, x, grid.wide)),
+          .child(formatRanked(band, line, value, x, grid)),
       );
     row.on_hover((over, cx) => {
       if (over) band.onPoint(line.id);
@@ -427,11 +435,21 @@ function renderRanking(props: BandProps, grid: RankingGrid): NativeElement {
   }
   // Tokens and context come from session records; the notes name the planets without a line.
   const recorded = band.measure === 'context' || band.measure === 'tokens';
-  const unread = (recorded ? band.lines.length : band.planetCount) - rows.length;
+  const onlyWritten = band.lines.filter((line) => line.onlyWritten?.has(x) === true).length;
+  if (onlyWritten > 0) {
+    cells.child(
+      cell(t.textMuted, `${onlyWritten} only written`)
+        .id('system-rank-only-written')
+        .tooltip('Only the written tokens were recorded in this hour, so their sum is not known'),
+    );
+  }
+  const unread = (recorded ? band.lines.length : band.planetCount) - rows.length - onlyWritten;
   if (unread > 0) {
     const word = recorded ? 'no value at this time' : 'not observed';
     const text =
-      rows.length === 0 ? `${word[0]?.toUpperCase()}${word.slice(1)}` : `${unread} ${word}`;
+      rows.length + onlyWritten === 0
+        ? `${word[0]?.toUpperCase()}${word.slice(1)}`
+        : `${unread} ${word}`;
     cells.child(cell(t.textMuted, text));
   }
   return box.child(cells);
@@ -489,19 +507,18 @@ function formatRanked(
   line: BandLine,
   value: number,
   x: number,
-  wide: boolean,
+  { wide, parts }: RankingGrid,
 ): string {
   const measure = unitOf(band);
   if (band.contextInTokens) {
     const full = line.limit ? ` · ${Math.min(100, Math.round((value / line.limit) * 100))}%` : '';
     return `${formatMeasure(measure, value)}${wide ? full : ''}`;
   }
-  const helpers = line.helpers?.get(x);
-  const part =
-    wide && helpers !== undefined
-      ? ` · ${formatBound(measure, line, helpers, x, wide)} helpers`
-      : '';
-  return `${formatBound(measure, line, value, x, wide)}${part}`;
+  const say = (part: number): string => formatBound(measure, line, part, x, wide);
+  const read = line.read?.get(x);
+  return parts && read !== undefined && value > 0
+    ? `${say(read)} read, ${say(value - read)} written`
+    : say(value);
 }
 
 // The whole name and the parts for which a cell has no room.
@@ -515,7 +532,7 @@ function describeRanked(band: BandModel, line: BandLine, value: number, x: numbe
   const say = (part: number): string => formatBound('tokens', line, part, x, true);
   const helpers = line.helpers?.get(x);
   const theirs = helpers === undefined ? '' : `, ${say(helpers)} of them by helpers`;
-  return `Select ${line.label}: ${say(value)} tokens written${theirs}, ${say(read)} read`;
+  return `Select ${line.label}: ${say(value)} tokens, ${say(read)} read and ${say(value - read)} written${theirs}`;
 }
 
 // An hour that was only partly observed is a lower bound, unless the place says how much of it was

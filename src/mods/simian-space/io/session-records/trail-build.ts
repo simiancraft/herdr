@@ -21,7 +21,7 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 const NO_CONTEXT: TrailContext = { atMs: [], used: [] };
 const EMPTY_PIECE: TrailPiece = { context: NO_CONTEXT, resets: [], buckets: new Map() };
-const NOTHING: TrailSums = { written: 0, readNew: 0, readCached: 0, toolCalls: 0 };
+const NOTHING: TrailSums = { written: 0, readNew: 0, readCached: 0, toolCalls: 0, silent: 0 };
 
 /** The one entry for all sub-agent records of a Claude Code session. */
 const HELPERS_ID = '0:0';
@@ -111,13 +111,15 @@ function fillBuckets(
   while (start < untilMs) {
     const next = start + (start < coarseBefore ? HOUR_MS : FIVE_MS);
     const part = byStart.get(start) ?? NOTHING;
+    const saysRead = part.silent === 0 || part.readNew + part.readCached > 0;
     buckets.push({
       fromMs: Math.max(start, fromMs),
       toMs: Math.min(next, untilMs),
       written: flags & 1 ? part.written : null,
-      readNew: flags & 2 ? part.readNew : null,
-      readCached: flags & 4 ? part.readCached : null,
+      readNew: flags & 2 && saysRead ? part.readNew : null,
+      readCached: flags & 4 && saysRead ? part.readCached : null,
       toolCalls: part.toolCalls,
+      ...(part.silent > 0 ? { readMissing: true } : {}),
       ...(part.helpers === undefined ? {} : { helpers: part.helpers }),
     });
     start = next;
@@ -131,10 +133,14 @@ function addSums(into: Map<number, TrailSums>, start: number, part: TrailSums): 
     before.helpers && part.helpers
       ? addParts(before.helpers, part.helpers)
       : (before.helpers ?? part.helpers);
-  into.set(start, { ...addParts(before, part), ...(helpers === undefined ? {} : { helpers }) });
+  into.set(start, {
+    ...addParts(before, part),
+    silent: before.silent + part.silent,
+    ...(helpers === undefined ? {} : { helpers }),
+  });
 }
 
-function addParts(a: TrailSums, b: TrailSums) {
+function addParts(a: Omit<TrailSums, 'silent'>, b: Omit<TrailSums, 'silent'>) {
   return {
     written: a.written + b.written,
     readNew: a.readNew + b.readNew,

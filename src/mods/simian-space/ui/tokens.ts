@@ -314,8 +314,8 @@ export const OPACITY = {
   quietTile: 0.54,
   /** 0.55: disabled text action buttons. */
   disabledText: 0.55,
-  /** 0.55: unknown-emphasis items under a spotlight filter. */
-  emphasisUnknown: 0.55,
+  /** 0.6: items that step back in a system, where their words are still read. */
+  emphasisReadable: 0.6,
   /** 0.65: subtle resting ring track. */
   ringSubtle: 0.65,
   /** 0.7: dashed caliper not-reported telemetry cue. */

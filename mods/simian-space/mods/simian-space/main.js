@@ -5361,6 +5361,11 @@ function totalRate(body) {
   if (!(r && hasTokenRate(body))) return null;
   return (r.readPerMin ?? 0) + (r.writtenPerMin ?? 0);
 }
+function rateBound(body) {
+  const rates = body.rates;
+  const isLowerBound = !rates?.rateCovered || rates.readPerMin === null || rates.writtenPerMin === null;
+  return boundText({ perMin: totalRate(body), isLowerBound }, wholeRateText);
+}
 function usageText(body, chars = Number.POSITIVE_INFINITY) {
   const texts = usageTexts(body);
   const text3 = texts.get(chars) ?? writeUsageText(body, chars);
@@ -6641,7 +6646,7 @@ var DEMO_SCAN_IDS = /* @__PURE__ */ new Set([
   "ownership"
 ]);
 var ANSWERING_SCANS = {
-  map: [],
+  map: ["activity", "consumption", "context"],
   all: ["activity", "attention"],
   galaxy: ["activity", "attention"],
   system: ["activity", "attention", "communication", "consumption", "context", "ownership"],
@@ -6779,8 +6784,15 @@ function nextScan(shell, scan, gaps) {
   const ids = [...shell.allowedScanIds].filter((id) => !gaps.has(id));
   return ids[(ids.indexOf(scan) + 1) % ids.length] ?? scan;
 }
-function nextScanHint(label3, gaps) {
-  return [`Next scan · ${label3}`, ...new Set(gaps.values())].join("\n");
+function nextScanChip(shell, scan, chosen, gaps, labelOf) {
+  const next = nextScan(shell, scan, gaps);
+  const waits = shell.allowedScanIds.has(chosen) && gaps.has(chosen);
+  const action = next !== scan ? `Next scan · ${labelOf(next)}` : waits ? `Take ${labelOf(chosen)} off` : null;
+  return {
+    next,
+    isIdle: action === null,
+    hint: [...action === null ? [] : [action], ...new Set(gaps.values())].join("\n")
+  };
 }
 function atEveryPlace(shell) {
   const at = (place3) => {
@@ -7262,63 +7274,138 @@ function planetSteps(index, bodyId) {
   ];
 }
 
-// src/mods/simian-space/model/select/scan.ts
-function contextBand(used, capacity) {
-  if (used === null || capacity === null || !Number.isFinite(used) || !Number.isFinite(capacity) || capacity <= 0 || used < 0) {
-    return "unknown";
+// src/mods/simian-space/model/select/lens.ts
+var MAX_ANSWERS = 5;
+var COUNTS = ["", "", "two", "three", "four", "five"];
+var QUESTIONS = {
+  consumption: {
+    read: (body) => {
+      const rate = totalRate(body);
+      return rate === null ? null : { value: rate, text: rateBound(body) };
+    },
+    unit: "/min",
+    held: (value) => value * 1.1,
+    one: "largest user",
+    several: "largest users",
+    meaning: "Number · tokens read and written per minute, over five minutes",
+    nobody: "Nobody uses tokens now"
+  },
+  context: {
+    read: (body) => {
+      const share = contextShare(body);
+      return share === null ? null : { value: share, text: `${Math.floor(share * 100 + 1e-9)}%` };
+    },
+    unit: "",
+    held: (value) => value + 0.02,
+    one: "fullest context",
+    several: "fullest contexts",
+    meaning: "Number · context in use",
+    nobody: "Every context is empty"
   }
-  const ratio = used / capacity;
-  if (ratio >= 0.85) return "full";
-  if (ratio >= 0.65) return "warm";
-  return "ok";
+};
+function lensQuestion(scan) {
+  return scan === "consumption" || scan === "context" ? scan : null;
 }
-function scanEmphasis(scan, body, hasBlockedMoon) {
-  switch (scan) {
-    case "attention":
-      return body.status === "blocked" || body.status === "error" || hasBlockedMoon ? "normal" : "quiet";
-    case "context": {
-      if (body.contextUsed === null || body.contextCapacity === null || !Number.isFinite(body.contextUsed) || !Number.isFinite(body.contextCapacity) || body.contextCapacity <= 0 || body.contextUsed < 0) {
-        return "unknown";
-      }
-      return body.contextUsed / body.contextCapacity >= 0.7 ? "normal" : "low";
-    }
-    case "activity":
-    case "communication":
-    case "consumption":
-    case "ownership":
-      return "normal";
+function lensNumber(question, text3) {
+  return `${text3}${QUESTIONS[question].unit}`;
+}
+function lensReading(question, body, index) {
+  return isHostUnavailable(body, index) ? null : QUESTIONS[question].read(body);
+}
+function askLens(question, bodies, index, before = /* @__PURE__ */ new Map(), isNarrow = false) {
+  const { held, unit } = QUESTIONS[question];
+  const ranked2 = [];
+  let unknown = 0;
+  for (const body of bodies) {
+    const reading = lensReading(question, body, index);
+    if (reading === null) unknown++;
+    else if (reading.value > 0)
+      ranked2.push({
+        id: body.id,
+        text: reading.text,
+        rank: before.has(body.id) ? held(reading.value) : reading.value
+      });
   }
+  ranked2.sort((a, b) => b.rank - a.rank || (a.id < b.id ? -1 : 1));
+  return {
+    question,
+    answers: new Map(ranked2.slice(0, MAX_ANSWERS).map(({ id, text: text3 }) => [id, text3])),
+    unit: isNarrow ? "" : unit,
+    unknown
+  };
+}
+function lensWords({
+  question,
+  answers,
+  unknown
+}) {
+  const { one, several, meaning, nobody } = QUESTIONS[question];
+  const words = answers.size === 1 ? one : `${COUNTS[answers.size] ?? ""} ${several}`.trim();
+  return {
+    title: words.charAt(0).toUpperCase() + words.slice(1),
+    meaning: answers.size > 0 ? meaning : nobody,
+    unknown: unknown > 0 ? `${unknown} not known` : null
+  };
+}
+var KeptLens = class {
+  snapshot = null;
+  systemId = null;
+  isNarrow = false;
+  last = null;
+  /** The same object for as long as the answers stay the same. */
+  ask(question, snapshot, index, systemId = null, isNarrow = false) {
+    const same = question !== null && this.last?.question === question && this.systemId === systemId;
+    const drawnSame = this.isNarrow === isNarrow;
+    if (same && drawnSame && this.snapshot === snapshot) return this.last;
+    const before = same ? this.last : null;
+    const next = question === null ? null : askLens(
+      question,
+      systemId === null ? snapshot.bodies : index.peersBySystem.get(systemId) ?? [],
+      index,
+      before?.answers,
+      isNarrow
+    );
+    this.snapshot = snapshot;
+    this.systemId = systemId;
+    this.isNarrow = isNarrow;
+    if (!(before && next && isEqual(before, next))) this.last = next;
+    return this.last;
+  }
+};
+function isEqual(a, b) {
+  if (a.unit !== b.unit || a.unknown !== b.unknown || a.answers.size !== b.answers.size)
+    return false;
+  for (const [id, text3] of a.answers) if (b.answers.get(id) !== text3) return false;
+  return true;
 }
 
 // src/mods/simian-space/model/select/scan-gaps.ts
 var NO_SCAN_GAPS = /* @__PURE__ */ new Map();
-var MEASURES = [
-  {
-    scan: "consumption",
-    isKnown: hasTokenRate,
-    missing: "No agent here reports its token use yet."
-  },
-  {
-    scan: "context",
-    isKnown: (body) => contextBand(body.contextUsed, body.contextCapacity) !== "unknown",
-    missing: "No agent here reports its context yet."
-  }
-];
+var MISSING = {
+  consumption: "No agent here reports its token use yet.",
+  context: "No agent here reports its context yet."
+};
+var MAP = "";
 var found = /* @__PURE__ */ new WeakMap();
 function scanGaps(snapshot, index, place3, systemId) {
-  if (place3 !== "system" || systemId === null) return NO_SCAN_GAPS;
+  const at = place3 === "map" ? MAP : place3 === "system" ? systemId : null;
+  if (at === null) return NO_SCAN_GAPS;
   const known = found.get(snapshot) ?? /* @__PURE__ */ new Map();
   found.set(snapshot, known);
-  const gaps = known.get(systemId) ?? gapsOf(snapshot, index, systemId);
-  known.set(systemId, gaps);
+  const gaps = known.get(at) ?? gapsOf(snapshot, index, at);
+  known.set(at, gaps);
   return gaps;
 }
-function gapsOf(snapshot, index, systemId) {
-  const planets = index.peersBySystem.get(systemId) ?? [];
+function gapsOf(snapshot, index, at) {
+  const bodies = at === MAP ? snapshot.bodies : index.peersBySystem.get(at) ?? [];
   const gaps = /* @__PURE__ */ new Map();
-  for (const { scan, isKnown, missing } of MEASURES) {
-    if (!planets.some(isKnown))
-      gaps.set(scan, snapshot.usage === "off" ? AGENT_USAGE_OFF_LINES : missing);
+  const away = bodies.length > 0 && areAllHostsUnavailable(bodies, index);
+  for (const question of ["consumption", "context"]) {
+    if (bodies.some((body) => lensReading(question, body, index) !== null)) continue;
+    gaps.set(
+      question,
+      snapshot.usage === "off" ? AGENT_USAGE_OFF_LINES : away ? "No machine here is available now." : MISSING[question]
+    );
   }
   return gaps;
 }
@@ -8275,8 +8362,8 @@ function appendBackAndScanStops(stops, input) {
     const idx = current2 ? factories.findIndex((item) => item.id === current2.id) : -1;
     if (idx >= 0) {
       const prev = factories[(idx - 1 + factories.length) % factories.length];
-      const next2 = factories[(idx + 1) % factories.length];
-      if (prev && next2) {
+      const next = factories[(idx + 1) % factories.length];
+      if (prev && next) {
         backCrumbMembers.push(
           {
             id: "factory-prev",
@@ -8285,8 +8372,8 @@ function appendBackAndScanStops(stops, input) {
           },
           {
             id: "factory-next",
-            target: { kind: "select-factory", factoryId: next2.id },
-            hint: `Next: ${next2.name}`
+            target: { kind: "select-factory", factoryId: next.id },
+            hint: `Next: ${next.name}`
           }
         );
       }
@@ -8303,8 +8390,13 @@ function appendBackAndScanStops(stops, input) {
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = modePresentation.cycleScansOnNarrow && narrowWindow;
   const gaps = input.scanGaps ?? NO_SCAN_GAPS;
-  const next = nextScan(modePresentation, scan, gaps);
-  const nextLabel = visibleScans.find((s) => s.id === next)?.label ?? "";
+  const one = cycleScans ? nextScanChip(
+    modePresentation,
+    scan,
+    input.chosenScan ?? scan,
+    gaps,
+    (id) => visibleScans.find((s) => s.id === id)?.label ?? ""
+  ) : null;
   const renderedScans = visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id);
   if (renderedScans.length > 0) {
     stops.push({
@@ -8312,9 +8404,9 @@ function appendBackAndScanStops(stops, input) {
       orientation: renderedScans.length > 1 ? "horizontal" : "single",
       members: renderedScans.map((s) => ({
         id: `scan-${s.id}`,
-        target: { kind: "scan", scan: cycleScans ? next : s.id },
-        ...gaps.has(s.id) ? { disabled: true } : {},
-        hint: cycleScans ? nextScanHint(nextLabel, gaps) : gaps.get(s.id) ?? s.legend
+        target: { kind: "scan", scan: one?.next ?? s.id },
+        ...one?.isIdle ?? gaps.has(s.id) ? { disabled: true } : {},
+        hint: one?.hint ?? gaps.get(s.id) ?? s.legend
       }))
     });
   }
@@ -8946,7 +9038,9 @@ function reduceCameraAction(state, action, index) {
       };
     }
     case "select-scan":
-      return state.scan === action.scan ? state : { ...state, scan: action.scan };
+      if (state.scan === action.scan)
+        return state.scan === "activity" ? state : { ...state, scan: "activity" };
+      return { ...state, scan: action.scan };
     case "crumb-universe":
       return {
         ...state,
@@ -34194,8 +34288,8 @@ var OPACITY = {
   quietTile: 0.54,
   /** 0.55: disabled text action buttons. */
   disabledText: 0.55,
-  /** 0.55: unknown-emphasis items under a spotlight filter. */
-  emphasisUnknown: 0.55,
+  /** 0.6: items that step back in a system, where their words are still read. */
+  emphasisReadable: 0.6,
   /** 0.65: subtle resting ring track. */
   ringSubtle: 0.65,
   /** 0.7: dashed caliper not-reported telemetry cue. */
@@ -39199,6 +39293,8 @@ function buildFrameContext(params) {
   const place3 = onMap ? "map" : cam.scale;
   const modePresentation = shellModePresentation(snapshot.mode, place3);
   const gaps = scanGaps(snapshot, index, place3, cam.systemId);
+  const scan = drawnScan(modePresentation, nav.scan, gaps);
+  const question = cam.tab === "universe" && (place3 === "map" || place3 === "system") ? lensQuestion(scan) : null;
   const physicalWidth = Math.max(0, viewportWidth - budget.railWidth - budget.inspectorWidth);
   if (cam.tab === "agents") budget.canvasWidth = physicalWidth;
   return {
@@ -39210,8 +39306,15 @@ function buildFrameContext(params) {
     factoryState,
     expandedSet: new Set(nav.expandedLists),
     modePresentation,
-    scan: drawnScan(modePresentation, nav.scan, gaps),
+    scan,
     scanGaps: gaps,
+    lens: params.lens.ask(
+      question,
+      snapshot,
+      index,
+      onMap ? null : cam.systemId,
+      budget.narrowWindow
+    ),
     eventsPresentation: eventsModePresentation(snapshot.mode, {
       hasUnknownStatus: index.hasUnknownStatus
     }),
@@ -48594,6 +48697,29 @@ function renderAttentionPagination(props2, totalCount, hiddenCount, showAllAtten
 import { h_flex as h_flex42, v_flex as v_flex35 } from "gpui-base";
 import { div as div60 } from "gpui-kit";
 
+// src/mods/simian-space/model/select/scan.ts
+function contextBand(used, capacity) {
+  if (used === null || capacity === null || !Number.isFinite(used) || !Number.isFinite(capacity) || capacity <= 0 || used < 0) {
+    return "unknown";
+  }
+  const ratio = used / capacity;
+  if (ratio >= 0.85) return "full";
+  if (ratio >= 0.65) return "warm";
+  return "ok";
+}
+function scanEmphasis(scan, body, hasBlockedMoon) {
+  switch (scan) {
+    case "attention":
+      return body.status === "blocked" || body.status === "error" || hasBlockedMoon ? "normal" : "quiet";
+    case "activity":
+    case "communication":
+    case "consumption":
+    case "context":
+    case "ownership":
+      return "normal";
+  }
+}
+
 // src/mods/simian-space/marks/context-meter.ts
 function contextMeter(t, used, capacity, compact = false, usage = "on") {
   const band = contextBand(used, capacity);
@@ -56399,12 +56525,10 @@ function pausesOf(points) {
 function tokenHours(trail2, hours) {
   const points = [];
   const read = /* @__PURE__ */ new Map();
+  const onlyWritten = /* @__PURE__ */ new Set();
   const helpers = /* @__PURE__ */ new Map();
   const partial = /* @__PURE__ */ new Set();
   const reportsWritten = trail2.buckets.some((bucket2) => bucket2.written !== null);
-  const reportsRead = trail2.buckets.some(
-    (bucket2) => bucket2.readNew !== null || bucket2.readCached !== null
-  );
   for (const hour of hours) {
     const from = Math.max(hour.fromMs, trail2.knownFromMs);
     const to = Math.min(hour.toMs, trail2.knownUntilMs);
@@ -56413,19 +56537,23 @@ function tokenHours(trail2, hours) {
       continue;
     }
     const inside = trail2.buckets.filter((bucket2) => isIn(bucket2, hour));
-    points.push({ x: hour.x, y: inside.reduce((sum, b) => sum + (b.written ?? 0), 0) });
-    if (reportsRead) {
-      read.set(
-        hour.x,
-        inside.reduce((sum, b) => sum + (b.readNew ?? 0) + (b.readCached ?? 0), 0)
-      );
+    const ofRead = inside.reduce((sum, b) => sum + (b.readNew ?? 0) + (b.readCached ?? 0), 0);
+    const readMissing = inside.some((bucket2) => bucket2.readMissing === true);
+    if (readMissing && ofRead === 0) {
+      points.push({ x: hour.x, y: null });
+      onlyWritten.add(hour.x);
+      continue;
     }
+    const written = inside.reduce((sum, b) => sum + (b.written ?? 0), 0);
+    points.push({ x: hour.x, y: written + ofRead });
+    read.set(hour.x, ofRead);
+    if (readMissing) partial.add(hour.x);
     const ofHelpers2 = inside.reduce((sum, b) => sum + (b.helpers?.written ?? 0), 0);
     if (ofHelpers2 > 0) helpers.set(hour.x, ofHelpers2);
     const helpersLeftOut = hour.fromMs < (trail2.helpersFromMs ?? 0);
     if (helpersLeftOut || to - from < hour.toMs - hour.fromMs - MINUTE_MS2) partial.add(hour.x);
   }
-  return { points, read, helpers, partial };
+  return { points, read, onlyWritten, helpers, partial };
 }
 function isIn(bucket2, hour) {
   const middle = (bucket2.fromMs + bucket2.toMs) / 2;
@@ -59953,8 +60081,6 @@ var HEADING_H2 = 76;
 var PLATE_REST_H = 43;
 var SCAN_EMPHASIS_OPACITY = {
   normal: OPACITY.full,
-  unknown: OPACITY.emphasisUnknown,
-  low: OPACITY.emphasisLow,
   quiet: OPACITY.emphasisQuiet
 };
 function planetCenterInCard({ frameSize, compactCard }, reserveModelSlot) {
@@ -59973,6 +60099,7 @@ function renderPeerColumn(t, planet2, opts) {
   const tone = opts.hasWaiting ? "warning" : planet2.status === "error" ? "danger" : "transparent";
   const cardText = planetCardPresentation(planet2);
   const room = peerCardRoom(opts);
+  const quiet = (zone) => opts.answer?.stepsBack ? zone.opacity(OPACITY.emphasisReadable) : zone;
   return card2(t, {
     id: `peer-col-${planet2.id}`,
     surface: "soft",
@@ -59986,34 +60113,36 @@ function renderPeerColumn(t, planet2, opts) {
     opacity,
     onClick: (cx, e) => opts.handlers.onClickPlanet(planet2.id, e.click_count, cx),
     itemZones: [
-      renderPeerHeading(t, planet2, cardText, opts),
-      renderPeerMetricsPlate(t, planet2, cardText.modelLine, { ...opts, width: room }),
-      opts.pictures ? closeOrbit(
-        t,
-        planet2,
-        opts.moons,
-        opts.frameSize,
-        opts.pictures,
-        (id, cx) => opts.handlers.onClickPlanet(id, 1, cx),
-        "system",
-        opts.handlers.onZoomPlanet,
-        opts.selectedMoonId
-      ) : planetVisual(t, planet2, {
-        frameSize: opts.frameSize,
-        reducedMotion: opts.reducedMotion,
-        moons: opts.moons,
-        blockedMoons: opts.blockedMoons,
-        blockedMoonsLastKnown: opts.blockedMoonsLastKnown,
-        isMoonWaiting: opts.isMoonWaiting,
-        moonWaitingCount: opts.moonWaitingCount,
-        totalMoons: opts.totalMoons,
-        directMoons: opts.directMoons,
-        selectedMoonId: opts.selectedMoonId,
-        onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx)
-      }),
+      quiet(renderPeerHeading(t, planet2, cardText, opts)),
+      quiet(renderPeerMetricsPlate(t, planet2, cardText.modelLine, { ...opts, width: room })),
+      quiet(
+        opts.pictures ? closeOrbit(
+          t,
+          planet2,
+          opts.moons,
+          opts.frameSize,
+          opts.pictures,
+          (id, cx) => opts.handlers.onClickPlanet(id, 1, cx),
+          "system",
+          opts.handlers.onZoomPlanet,
+          opts.selectedMoonId
+        ) : planetVisual(t, planet2, {
+          frameSize: opts.frameSize,
+          reducedMotion: opts.reducedMotion,
+          moons: opts.moons,
+          blockedMoons: opts.blockedMoons,
+          blockedMoonsLastKnown: opts.blockedMoonsLastKnown,
+          isMoonWaiting: opts.isMoonWaiting,
+          moonWaitingCount: opts.moonWaitingCount,
+          totalMoons: opts.totalMoons,
+          directMoons: opts.directMoons,
+          selectedMoonId: opts.selectedMoonId,
+          onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx)
+        })
+      ),
       ...opts.alertLines ? [renderHelperLinks(t, planet2, opts, { room, lines: opts.alertLines }, opts.handlers)] : [],
-      renderPeerTaskPreview(t, planet2, room),
-      ...opts.facts ? [renderPeerFacts(t, planet2, opts.facts, room)] : [],
+      quiet(renderPeerTaskPreview(t, planet2, room)),
+      ...opts.facts ? [quiet(renderPeerFacts(t, planet2, opts.facts, room))] : [],
       (opts.openTerminal ? renderTerminalActions(t, planet2, opts) : h_flex78().justify_center()).child(renderZoomButton(t, planet2, room >= WORDED_ACTIONS_W, opts.handlers))
     ]
   });
@@ -60064,13 +60193,16 @@ function renderTerminalActions(t, planet2, opts) {
 }
 function renderPeerHeading(t, planet2, { heading, subtitle }, opts) {
   const { compactCard, lineStyle } = opts;
+  const { number = null, numberTip = null } = opts.answer ?? {};
+  const size2 = compactCard ? TEXT_SIZE.titleSm : TEXT_SIZE.titleLg;
   return v_flex70().w_full().items_center().gap(SPACE.s2).child(
     h_flex78().max_w_full().items_center().gap(SPACE.s5).when(
       lineStyle !== void 0,
       (el) => lineStyle === void 0 ? el : el.child(seriesMark(t, `planet-mark-${planet2.id}`, lineStyle.mark, lineStyle.color))
-    ).child(
-      div111().min_w(SPACE.s0).text_size(compactCard ? TEXT_SIZE.titleSm : TEXT_SIZE.titleLg).text_color(t.text).truncate().tooltip(heading).child(heading)
-    ).when(
+    ).children([
+      div111().min_w(SPACE.s0).text_size(size2).text_color(t.text).truncate().tooltip(heading).child(heading),
+      ...number === null ? [] : [numberBeside(t, planet2.id, size2, number, numberTip)]
+    ]).when(
       planet2.pinned === true,
       (el) => el.child(
         svg34(ICONS.pin).size(ICON_SIZE.sm).flex_none().text_color(t.cyan).accessibility_label("Pinned")
@@ -60079,6 +60211,10 @@ function renderPeerHeading(t, planet2, { heading, subtitle }, opts) {
   ).child(renderStateBadge(t, planet2, opts)).child(
     div111().max_w_full().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(subtitle)
   );
+}
+function numberBeside(t, planetId, size2, number, tip) {
+  const text3 = div111().id(`planet-number-${planetId}`).flex_none().text_size(size2).text_color(t.cyan).child(number);
+  return tip === null ? text3 : text3.tooltip(tip);
 }
 function renderPeerTaskPreview(t, planet2, width) {
   const taskPreview = formatPlanetCardTask(planet2);
@@ -60305,6 +60441,10 @@ function planetCards(props2, peers, shuttleByPeerIdx, layout, inSight) {
       selected,
       selectedMoonId,
       scan,
+      answer: props2.lens ? {
+        stepsBack: !(selected || props2.lens.answers.has(peer.id)),
+        ...numberOf(props2.lens, peer, index)
+      } : void 0,
       usage: props2.snapshot.usage,
       reducedMotion,
       moons,
@@ -60351,6 +60491,13 @@ function renderSystemFooterSection(props2, width, visiblePeers, sysExchanges, as
     nowMs,
     handlers
   });
+}
+function numberOf({ question, unit }, peer, index) {
+  const text3 = lensReading(question, peer, index)?.text;
+  if (text3 === void 0) return { number: null, numberTip: null };
+  const number = `${text3}${unit}`;
+  const full = lensNumber(question, text3);
+  return { number, numberTip: full === number ? null : full };
 }
 
 // src/mods/simian-space/views/universe/index.ts
@@ -72060,7 +72207,7 @@ def piece(answers, tools, resets):
     buckets = {}
     def bucket(ms):
         size = HOUR_MS if ms < COARSE_BEFORE_MS else FIVE_MS
-        return buckets.setdefault(ms - ms % size, [0] * 8)
+        return buckets.setdefault(ms - ms % size, [0] * 9)
     points = []
     for a in answers:
         ms = a["when"]
@@ -72069,6 +72216,7 @@ def piece(answers, tools, resets):
             sums[part] += a["out_tok"]
             sums[part + 1] += a["new_in"] or 0
             sums[part + 2] += a["cached_in"] or 0
+        sums[8] += 1 if a["new_in"] is None and a["cached_in"] is None else 0
         if not a["sidechain"]:
             points.append((ms, a["ctx_tok"]))
     for ms, _, sidechain in tools:
@@ -72083,8 +72231,12 @@ def piece(answers, tools, resets):
     return [
         join(thin(points, marks)),
         ",".join(str(ms) for ms in marks) if marks else "-",
-        # The part of the helpers follows only where they had one.
-        join([[start] + (sums if any(sums[4:]) else sums[:4]) for start, sums in sorted(buckets.items())]),
+        # The part of the helpers follows only where they had one, and last the number of answers
+        # that do not say what they read, where there are any.
+        join([
+            [start] + sums[:8 if any(sums[4:8]) else 4] + sums[8:] * (sums[8] > 0)
+            for start, sums in sorted(buckets.items())
+        ]),
     ]
 
 def file_key(st):
@@ -72288,7 +72440,7 @@ var HOUR_MS3 = 36e5;
 var DAY_MS6 = 864e5;
 var NO_CONTEXT = { atMs: [], used: [] };
 var EMPTY_PIECE = { context: NO_CONTEXT, resets: [], buckets: /* @__PURE__ */ new Map() };
-var NOTHING = { written: 0, readNew: 0, readCached: 0, toolCalls: 0 };
+var NOTHING = { written: 0, readNew: 0, readCached: 0, toolCalls: 0, silent: 0 };
 var HELPERS_ID = "0:0";
 function mergeTrailFiles(previous, incoming) {
   const own = incoming.find((file2) => !file2.helper);
@@ -72350,13 +72502,15 @@ function fillBuckets(sums, fromMs, untilMs, flags) {
   while (start < untilMs) {
     const next = start + (start < coarseBefore ? HOUR_MS3 : FIVE_MS);
     const part2 = byStart2.get(start) ?? NOTHING;
+    const saysRead = part2.silent === 0 || part2.readNew + part2.readCached > 0;
     buckets.push({
       fromMs: Math.max(start, fromMs),
       toMs: Math.min(next, untilMs),
       written: flags & 1 ? part2.written : null,
-      readNew: flags & 2 ? part2.readNew : null,
-      readCached: flags & 4 ? part2.readCached : null,
+      readNew: flags & 2 && saysRead ? part2.readNew : null,
+      readCached: flags & 4 && saysRead ? part2.readCached : null,
       toolCalls: part2.toolCalls,
+      ...part2.silent > 0 ? { readMissing: true } : {},
       ...part2.helpers === void 0 ? {} : { helpers: part2.helpers }
     });
     start = next;
@@ -72366,7 +72520,11 @@ function fillBuckets(sums, fromMs, untilMs, flags) {
 function addSums(into, start, part2) {
   const before = into.get(start) ?? NOTHING;
   const helpers = before.helpers && part2.helpers ? addParts(before.helpers, part2.helpers) : before.helpers ?? part2.helpers;
-  into.set(start, { ...addParts(before, part2), ...helpers === void 0 ? {} : { helpers } });
+  into.set(start, {
+    ...addParts(before, part2),
+    silent: before.silent + part2.silent,
+    ...helpers === void 0 ? {} : { helpers }
+  });
 }
 function addParts(a, b) {
   return {
@@ -72561,8 +72719,9 @@ function parseContext(raw) {
 }
 function parsePiece(context, resets, buckets) {
   const sums = /* @__PURE__ */ new Map();
-  for (const [from = 0, ...row] of rows(buckets, 5, 9)) {
-    const all = part(row);
+  for (const [from = 0, ...row] of rows(buckets, 5, 6, 9, 10)) {
+    const silent = row.length % 4 === 1 ? row.pop() ?? 0 : 0;
+    const all = { ...part(row), silent };
     sums.set(from, row.length > 4 ? { ...all, helpers: part(row.slice(4)) } : all);
   }
   return {
@@ -76567,6 +76726,8 @@ function buildShellProps(frame3, options) {
     scale: cam.scale,
     scan: frame3.scan,
     scanGaps: frame3.scanGaps,
+    chosenScan: frame3.nav.scan,
+    lens: frame3.lens,
     machineId: cam.machineId,
     systemId: cam.systemId,
     planetId: cam.planetId,
@@ -76601,6 +76762,7 @@ function renderActiveCanvasZone(frame3, deps) {
         index,
         systemId: cam.systemId,
         selectedId: nav.selection.kind === "body" ? nav.selection.bodyId : null,
+        question: frame3.lens?.question ?? null,
         demo: nav.demoMode,
         nowMs,
         canvasHeight: budget.canvasHeight,
@@ -76638,6 +76800,7 @@ function renderActiveCanvasZone(frame3, deps) {
         index,
         scale: cam.scale,
         scan: frame3.scan,
+        lens: frame3.lens,
         machineId: cam.machineId,
         systemId: cam.systemId,
         planetId: cam.planetId,
@@ -77036,7 +77199,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "0ea237e801971be0" : "source";
+var BUILD_MARK = true ? "36ebf88274a81ce5" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -77338,6 +77501,7 @@ import { v_flex as v_flex98 } from "gpui-base";
 import { div as div160 } from "gpui-kit";
 
 // src/mods/simian-space/views/atlas/index.ts
+import { h_flex as h_flex107 } from "gpui-base";
 import { div as div153, svg as svg42 } from "gpui-kit";
 
 // src/mods/simian-space/views/atlas/door.ts
@@ -78342,6 +78506,7 @@ function domains(marks, p, borders, cache) {
 import { h_flex as h_flex106 } from "gpui-base";
 import { div as div152 } from "gpui-kit";
 var TRIP_MS = 4800;
+var QUIET_LINE = "3a";
 function traffic(p, marks, glideMs, sinceMs) {
   const layer2 = div152().absolute().inset_0();
   const routes = recentRoutes(p.snapshot.exchanges, p.nowMs);
@@ -78362,10 +78527,11 @@ function traffic(p, marks, glideMs, sinceMs) {
       a.hoveredEndpoint = true;
       b.hoveredEndpoint = true;
     }
+    const stepsBack = !!p.lens && !active;
     const opacity = Math.min(1, strength * 5);
     const path = PathTrace.stroke((active ? 3 : 1) + strength * 4).move_to(a.x, a.y).line_to(b.x, b.y);
     layer2.child(
-      globalThis.window.paint_path(path.build(), alpha(p.t.cyan, active ? "ff" : "ab")).absolute().inset_0().opacity(opacity)
+      globalThis.window.paint_path(path.build(), alpha(p.t.cyan, active ? "ff" : stepsBack ? QUIET_LINE : "ab")).absolute().inset_0().opacity(opacity)
     );
     p.animate();
     const dots = items.slice(0, 3);
@@ -78399,7 +78565,9 @@ function traffic(p, marks, glideMs, sinceMs) {
             msg.summary,
             msg.body
           ].filter(Boolean).join("\n")
-        ).child(div152().rounded_full().size(7).bg(p.t.cyan).opacity(opacity))
+        ).child(
+          div152().rounded_full().size(7).bg(p.t.cyan).opacity(stepsBack ? opacity * OPACITY.emphasisQuiet : opacity)
+        )
       );
     }
   }
@@ -78415,6 +78583,8 @@ var SUN_AREA = 32;
 var NAME_EDGE = 8;
 var AtlasView = class {
   hints = /* @__PURE__ */ new Map();
+  /** Where the names of answers stood that found no place beside their planet. */
+  answerPlaces = /* @__PURE__ */ new Map();
   lastCamera = "";
   hintSecond = -1;
   lastMotion = 0;
@@ -78499,6 +78669,13 @@ var AtlasView = class {
       const mark = project3(site, p, profile, parent, this.angles.get(site.key));
       marks.set(site.key, mark);
     }
+    const answers = lensAnswers(p);
+    for (const key of answers.keys()) {
+      const mark = marks.get(key);
+      if (!mark) continue;
+      mark.radius = Math.max(mark.radius, LEAST_ANSWER / 2);
+      mark.reach = Math.max(mark.reach, mark.radius);
+    }
     const second = Math.floor(p.nowMs / 1e3);
     if (second !== this.hintSecond) {
       this.hintSecond = second;
@@ -78537,6 +78714,8 @@ var AtlasView = class {
       return el;
     };
     const labels2 = [];
+    const lines = [];
+    const keptPlaces = /* @__PURE__ */ new Map();
     const occupied = [];
     const moving = [];
     const mini = miniSize(p.canvasWidth, "atlas");
@@ -78552,6 +78731,8 @@ var AtlasView = class {
     const upperLeft = picked && way && !moves && picked.x < 340 && (lowerLeft(picked) || picked.y < 340) ? lowerLeft(picked) : Array.from(marks.values()).some(lowerLeft);
     if (marks.has(selectedKey))
       occupied.push({ x: 150, y: upperLeft ? 0 : p.canvasHeight - 300, w: 290, h: 300 });
+    const stepsBack = ({ site }) => !!p.lens && site.target.kind === "body" && site.key !== markedKey && !answers.has(site.key);
+    const quietBoxes = /* @__PURE__ */ new Set();
     const attention = /* @__PURE__ */ new Set();
     const failures = /* @__PURE__ */ new Set();
     const candidates = [];
@@ -78566,14 +78747,12 @@ var AtlasView = class {
         failures.add(m.site.key);
       if (!visible(p, m, m.radius)) continue;
       const r = m.reach;
-      (m.site.target.kind === "body" ? moving : occupied).push({
-        x: m.x,
-        y: m.y - r,
-        w: r * 2,
-        h: 2 * r
-      });
+      const box = { x: m.x, y: m.y - r, w: r * 2, h: 2 * r };
+      (m.site.target.kind === "body" ? moving : occupied).push(box);
+      if (stepsBack(m)) quietBoxes.add(box);
     }
     const worlds = [];
+    const quiet = [];
     const discs = [];
     for (const mark of marks.values()) {
       const { site, radius: radius2, color: color2, sun } = mark;
@@ -78584,6 +78763,9 @@ var AtlasView = class {
       const hit = sun ? sun.ring : Math.max(16, size2);
       mark.tooltip = this.hints.get(site.key) ?? ("role" in source ? [site.name, ...detail(p, source).map(({ text: text3, tip }) => tip ?? text3)].join("\n") : site.name);
       this.hints.set(site.key, mark.tooltip);
+      const number = site.target.kind === "body" && p.lens?.answers.get(site.target.bodyId);
+      if (p.lens && number)
+        mark.tooltip = `${site.name} · ${lensNumber(p.lens.question, number)}${mark.tooltip.slice(site.name.length)}`;
       const suns = "role" in source ? void 0 : this.suns;
       const box = buttonAt(p, mark, hit, "atlas-point-", { suns }).flex().items_center().justify_center().rounded_full().hover((s) => s.bg(t.hoverBg));
       if ("displayName" in source) {
@@ -78613,17 +78795,17 @@ var AtlasView = class {
             h: sign.side
           });
       }
-      if ("role" in source) worlds.push(glide(box));
+      if ("role" in source) (stepsBack(mark) ? quiet : worlds).push(glide(box));
       else canvas.child(glide(box));
       candidates.push(mark);
     }
-    const priority2 = (m) => m.site.target.kind === "machine" ? -1 : attention.has(m.site.key) ? m.site.target.kind === "body" ? 0 : 1 : m.site.key === markedKey ? 2 : failures.has(m.site.key) ? 2.5 : m.endpoint ? 3 : m.site.target.kind === "system" ? 4 : 5;
+    const priority2 = (m) => m.site.target.kind === "machine" ? -1 : answers.has(m.site.key) ? -0.5 : attention.has(m.site.key) ? m.site.target.kind === "body" ? 0 : 1 : m.site.key === markedKey ? 2 : failures.has(m.site.key) ? 2.5 : m.endpoint ? 3 : m.site.target.kind === "system" ? 4 : 5;
     if (!camera.isHolding) this.heldName = null;
     const held = this.heldName;
     const order = /* @__PURE__ */ new Map();
     for (const mark of candidates) order.set(mark, priority2(mark));
     const first = candidates.find((mark) => mark.site.key === held?.key);
-    if (first) order.set(first, first.site.target.kind === "machine" ? -2 : -0.5);
+    if (first) order.set(first, first.site.target.kind === "machine" ? -2 : -0.75);
     candidates.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
     let doorAt = null;
     const settleMoving = () => {
@@ -78649,41 +78831,54 @@ var AtlasView = class {
       const machine = site.target.kind === "machine";
       const selected = site.key === markedKey;
       const failed = failures.has(site.key);
-      if (!(urgent || selected || failed || mark.endpoint) && site.target.kind === "body" && radius2 < 5 && candidates.length > 40)
+      const answer = answers.get(site.key);
+      if (!(urgent || selected || failed || answer || mark === first || (p.lens ? mark.hoveredEndpoint : mark.endpoint)) && site.target.kind === "body" && (p.lens || radius2 < 5 && candidates.length > 40))
         continue;
       const w = Math.min(
         p.canvasWidth - 2 * NAME_EDGE,
-        machine ? MACHINE_NAME_W : Math.min(210, Math.max(64, site.name.length * 8 + (urgent || failed ? 36 : 18)))
+        machine ? MACHINE_NAME_W : Math.min(210, Math.max(64, site.name.length * 8 + (urgent || failed ? 36 : 18))) + (answer ? answer.length * 6 + SPACE.s6 : 0)
       );
       const h = machine ? 43 : 22;
       if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
       const near = mark.reach + (machine ? 3 : 6);
       const gap2 = selected && doorAt ? Math.max(near, DOOR_SIDE / 2 + 3) : near;
-      const rows3 = urgent || failed || site.target.kind === "body" ? 5 : 0;
-      const heldSlot = site.key === held?.key ? held.slot : null;
-      slots: for (let slot = heldSlot ?? 0; slot < 4 + 2 * rows3; slot++) {
+      const heldPlace = site.key === held?.key ? held.place : null;
+      const places2 = answer ? answerPlaces(this.answerPlaces.get(site.key)) : namePlaces(urgent || failed || site.target.kind === "body");
+      placing: for (const place3 of heldPlace ? [heldPlace, ...places2] : places2) {
+        const { slot, aside, overQuiet } = place3;
         const side = slot === 2 || slot === 3;
-        const cx = side ? x + (slot === 2 ? 1 : -1) * (gap2 + w / 2) : x;
+        const cx = side ? x + (slot === 2 ? 1 : -1) * (gap2 + w / 2) : x + aside * (gap2 + w / 2);
         const offset = gap2 + (slot < 4 ? 0 : Math.floor((slot - 2) / 2) * (h + 4));
         const top = side ? y - h / 2 : slot % 2 === 0 ? y + offset : y - offset - h;
         if (top < 4 || top + h > p.canvasHeight - 4) continue;
         const center2 = Math.min(p.canvasWidth - NAME_EDGE - w / 2, Math.max(w / 2 + NAME_EDGE, cx));
-        for (const r of slot === heldSlot ? [] : occupied) {
+        for (const r of place3 === heldPlace ? [] : occupied) {
+          if (overQuiet && quietBoxes.has(r)) continue;
           if (top < r.y + r.h + 2 && top + h > r.y - 2 && Math.abs(r.x - center2) < (w + r.w) / 2 + 3)
-            continue slots;
+            continue placing;
         }
         occupied.push({ x: center2, y: top, w, h });
+        if (answer && (slot > 3 || aside !== 0)) {
+          keptPlaces.set(site.key, { slot, aside, overQuiet: true });
+          lines.push(glide(lineToName(p, mark, { x: center2, y: top, w, h })));
+        }
         const hold = () => {
-          this.heldName = { key: site.key, slot };
+          this.heldName = { key: site.key, place: place3 };
         };
-        labels2.push(glide(label2(p, mark, selected, w, top, center2 - w / 2, urgent, failed, hold)));
+        labels2.push(
+          glide(label2(p, mark, selected, w, top, center2 - w / 2, urgent, failed, answer, hold))
+        );
         break;
       }
     }
     if (!settled) settleMoving();
+    this.answerPlaces = keptPlaces;
     if (way && doorAt) canvas.child(glide(this.door.draw(p, way, doorAt)));
+    if (quiet.length > 0)
+      canvas.child(div153().absolute().inset_0().opacity(OPACITY.emphasisQuiet).children(quiet));
+    if (lines.length > 0) canvas.children(lines);
     canvas.children(worlds);
-    canvas.children(labels2);
+    canvas.children(p.lens ? labels2.reverse() : labels2);
     const active = marks.get(selectedKey);
     this.inspecting = active !== void 0;
     if (active) {
@@ -78703,6 +78898,38 @@ var AtlasView = class {
     return canvas;
   }
 };
+var LEAST_ANSWER = 12;
+function* namePlaces(crowded) {
+  for (let slot = 0; slot < (crowded ? 14 : 4); slot++) yield { slot, aside: 0, overQuiet: false };
+}
+function* answerPlaces(kept2) {
+  yield* namePlaces(false);
+  for (let slot = 0; slot < 4; slot++) yield { slot, aside: 0, overQuiet: true };
+  if (kept2) yield kept2;
+  for (let row = 0; row < 40; row += 2)
+    for (let aside = 0; aside < 3; aside++)
+      for (const slot of [row, row + 1])
+        yield { slot, aside: aside === 2 ? -1 : aside, overQuiet: true };
+  for (const aside of [2, -2])
+    for (let slot = 0; slot < 40; slot++) yield { slot, aside, overQuiet: true };
+}
+function lineToName(p, { site, x, y, radius: radius2 }, name) {
+  const endX = Math.min(Math.max(x, name.x - name.w / 2), name.x + name.w / 2);
+  const endY = y < name.y ? name.y : name.y + name.h;
+  const part2 = radius2 / Math.hypot(endX - x, endY - y);
+  const startX = x + (endX - x) * part2;
+  const startY = y + (endY - y) * part2;
+  const left = Math.min(startX, endX);
+  const top = Math.min(startY, endY);
+  const path = PathTrace.stroke(RULE.hairline).move_to(startX - left, startY - top).line_to(endX - left, endY - top);
+  return globalThis.window.paint_path(path.build(), alpha(p.t.text, "99")).id(`atlas-line-to-${site.key}`).absolute().left(left).top(top).w(Math.abs(endX - startX)).h(Math.abs(endY - startY));
+}
+function lensAnswers({ lens }) {
+  const answers = /* @__PURE__ */ new Map();
+  for (const [bodyId, text3] of lens?.answers ?? [])
+    answers.set(keyFor({ kind: "body", bodyId }), `${text3}${lens?.unit ?? ""}`);
+  return answers;
+}
 var MACHINE_NAME_W = 172;
 var LEAST_SIGN_ROOM = 9;
 function signAt(p, source, size2, urgent, failed) {
@@ -78809,10 +79036,16 @@ function buttonAt(p, mark, side, id, place3 = {}) {
     }
   );
 }
-function label2(p, mark, selected, w, top, left, urgent, failed, onPress) {
+function label2(p, mark, selected, w, top, left, urgent, failed, answer, onPress) {
   const { site, color: color2 } = mark;
   const isMachine = site.target.kind === "machine";
   const t = p.t;
+  const name = urgent || failed ? iconWord({
+    icon: urgent ? ICONS.attention : ICONS.failed,
+    word: site.name,
+    color: urgent ? t.attentionBeacon : t.cardFlag,
+    size: isMachine ? ICON_SIZE.md : ICON_SIZE.sm
+  }).justify_center() : div153().truncate().text_color(selected ? t.cyan : t.text).child(site.name);
   const target = buttonAt(p, mark, w, "atlas-label-", {
     left,
     top,
@@ -78821,12 +79054,7 @@ function label2(p, mark, selected, w, top, left, urgent, failed, onPress) {
   }).flex().flex_col().justify_center().bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate).hover((s) => s.bg(t.hoverBg)).border_t(urgent || mark.endpoint ? RULE.medium : RULE.hairline).border_color(
     mark.endpoint ? t.cyan : urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : alpha(color2, "88")
   ).px(SPACE.s6).text_center().truncate().text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body).child(
-    urgent || failed ? iconWord({
-      icon: urgent ? ICONS.attention : ICONS.failed,
-      word: site.name,
-      color: urgent ? t.attentionBeacon : t.cardFlag,
-      size: isMachine ? ICON_SIZE.md : ICON_SIZE.sm
-    }).justify_center() : div153().truncate().text_color(selected ? t.cyan : t.text).child(site.name)
+    answer === void 0 ? name : h_flex107().justify_center().gap(SPACE.s6).child(name.min_w(SPACE.s0)).child(div153().flex_none().text_color(t.cyan).child(answer))
   );
   const m = site.source;
   if ("displayName" in m) {
@@ -78883,7 +79111,7 @@ function tracks2(p, marks, lanes) {
 }
 
 // src/mods/simian-space/views/tree/index.ts
-import { h_flex as h_flex109 } from "gpui-base";
+import { h_flex as h_flex110 } from "gpui-base";
 import { div as div156 } from "gpui-kit";
 
 // src/mods/simian-space/model/tree-layout.ts
@@ -79099,7 +79327,7 @@ function portraitArcs(forest) {
 }
 
 // src/mods/simian-space/ui/breadcrumb.ts
-import { h_flex as h_flex107 } from "gpui-base";
+import { h_flex as h_flex108 } from "gpui-base";
 import { div as div154 } from "gpui-kit";
 var BREADCRUMB_SIZE_TABLE = {
   sm: { gap: SPACE.s4, textSize: TEXT_SIZE.compact },
@@ -79135,7 +79363,7 @@ function breadcrumb2(t, options) {
   const size2 = options.size ?? "md";
   const sizeSpec = BREADCRUMB_SIZE_TABLE[size2];
   const separator3 = options.separator ?? "/";
-  const container = h_flex107();
+  const container = h_flex108();
   if (options.role !== null) {
     container.role(options.role ?? "navigation");
   }
@@ -79323,7 +79551,7 @@ function wholeColumn(forest, node, x, zoom) {
 }
 
 // src/mods/simian-space/views/tree/tile.ts
-import { h_flex as h_flex108, v_flex as v_flex95 } from "gpui-base";
+import { h_flex as h_flex109, v_flex as v_flex95 } from "gpui-base";
 import { div as div155, image as image17, svg as svg43 } from "gpui-kit";
 var DISK_W = 68;
 var VIEW_SLOT_W = 24;
@@ -79419,9 +79647,9 @@ function parentCard(root, p, node, z, name, actions2) {
   });
   root.tooltip([name, counts, detail2, words].filter(Boolean).join("\n"));
   const folded = !machine && node.count > 0 && !node.children.length;
-  const label3 = h_flex108().size_full().items_center();
+  const label3 = h_flex109().size_full().items_center();
   const stack = v_flex95().flex_1().min_w(SPACE.s0).justify_center();
-  const header = h_flex108().w_full().items_center();
+  const header = h_flex109().w_full().items_center();
   const compact = z < 0.75;
   const size2 = Math.max(16, Math.round((machine ? 54 : 34) * z));
   const text3 = v_flex95().flex_1().min_w(SPACE.s0);
@@ -79438,7 +79666,7 @@ function parentCard(root, p, node, z, name, actions2) {
     )
   );
   if (!(compact || folded)) {
-    const row = h_flex108().min_w(SPACE.s0).gap(SPACE.s4).text_color(t.textMuted).text_size(TEXT_SIZE.caption * z).line_height(`${line}px`).child(
+    const row = h_flex109().min_w(SPACE.s0).gap(SPACE.s4).text_color(t.textMuted).text_size(TEXT_SIZE.caption * z).line_height(`${line}px`).child(
       div155().truncate().child(machine ? counts : `${formatCountNoun(node.count, "planet", "planets")} ·`)
     );
     if (!machine)
@@ -79491,7 +79719,7 @@ function parentCard(root, p, node, z, name, actions2) {
 }
 function preview(p, node, z, reserved) {
   const peers = p.index.peersBySystem.get(node.value.id) ?? [];
-  const row = h_flex108().id(`${node.key}-preview`).w_full().items_center().justify_center();
+  const row = h_flex109().id(`${node.key}-preview`).w_full().items_center().justify_center();
   const side = Math.max(
     4,
     Math.floor(
@@ -79564,8 +79792,8 @@ function planet(root, p, node, z, name, actions2) {
   const helpers = (index.moonsByParent.get(parent.id) ?? []).slice(0, 4);
   const diameter = Math.round(52 * z * Math.min(1, modelScale(parent)));
   const disk = p.planet(parent, diameter, helpers);
-  const content = h_flex108().size_full().items_center().pr(SPACE.s4).child(
-    h_flex108().w(DISK_W * z).flex_none().items_center().justify_center().child(disk)
+  const content = h_flex109().size_full().items_center().pr(SPACE.s4).child(
+    h_flex109().w(DISK_W * z).flex_none().items_center().justify_center().child(disk)
   );
   const info = v_flex95().min_w(SPACE.s0).flex_1().justify_center().py(SPACE.s6 * z);
   const line = Math.max(10, 14 * z);
@@ -79573,7 +79801,7 @@ function planet(root, p, node, z, name, actions2) {
   const wordsW = (node.w - DISK_W) * z - SPACE.s4 - (isViewBeside ? VIEW_SLOT_W : 0) - (helpers.length ? MOON_LINE_W : 0);
   const stateSize = Math.max(TEXT_SIZE.tiny, TEXT_SIZE.body * z);
   const isStateWhole = textWidth(`${state} ${elapsed}`, stateSize) + iconAt(stateSize) + SPACE.s3 <= wordsW;
-  const header = h_flex108().gap(SPACE.s2).w_full().items_center().child(
+  const header = h_flex109().gap(SPACE.s2).w_full().items_center().child(
     div155().flex_1().min_w(SPACE.s0).truncate().text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.bodyLg * z)).line_height(`${line}px`).child(
       iconWord({
         ...ROLE_ICON[body === parent ? "planet" : "moon"],
@@ -79603,7 +79831,7 @@ function planet(root, p, node, z, name, actions2) {
     );
   }
   info.child(header).child(
-    h_flex108().w_full().items_center().justify_between().text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.body * z)).line_height(`${line}px`).child(
+    h_flex109().w_full().items_center().justify_between().text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.body * z)).line_height(`${line}px`).child(
       iconWord({
         icon: status.icon,
         word: isStateWhole ? state : "",
@@ -79941,7 +80169,7 @@ function trail(p, forest, path, selected) {
       p.select(node.target, cx);
     }
   }));
-  return h_flex109().id("tree-trail").absolute().bottom(SPACE.s8).left(SPACE.s10).w(Math.max(1, Math.min(680, p.canvasWidth - SPACE.s20))).items_center().bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).px(SPACE.s10).py(SPACE.s4).gap(SPACE.s8).text_size(TEXT_SIZE.body).child(
+  return h_flex110().id("tree-trail").absolute().bottom(SPACE.s8).left(SPACE.s10).w(Math.max(1, Math.min(680, p.canvasWidth - SPACE.s20))).items_center().bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).px(SPACE.s10).py(SPACE.s4).gap(SPACE.s8).text_size(TEXT_SIZE.body).child(
     breadcrumb2(t, {
       items: moon ? [...items, { label: moon.label, current: true }] : items
     })
@@ -79962,7 +80190,7 @@ function trail(p, forest, path, selected) {
 }
 
 // src/mods/simian-space/views/universe/spatial-stage.ts
-import { h_flex as h_flex110, v_flex as v_flex96 } from "gpui-base";
+import { h_flex as h_flex111, v_flex as v_flex96 } from "gpui-base";
 import { div as div157 } from "gpui-kit";
 var choices = [
   ["flat", "Flat", ICONS.layoutFlat],
@@ -79980,7 +80208,7 @@ function spatialStage(p, controls, mode, change, scene, layout) {
     return scene.relative().overflow_hidden();
   const room = p.canvasWidth - (p.overlayWidth ?? 0);
   const tiny = mode === "tree" && room < 340;
-  const toolbar2 = h_flex110().w_full().flex_none().items_center().gap(tiny ? 1 : SPACE.s3).px(SPACE.s6).h(40).bg(t.scrimSoft);
+  const toolbar2 = h_flex111().w_full().flex_none().items_center().gap(tiny ? 1 : SPACE.s3).px(SPACE.s6).h(40).bg(t.scrimSoft);
   if (mode !== "tree")
     for (const k of ["atlas", "cards"])
       toolbar2.child(
@@ -80058,19 +80286,20 @@ function spatialStage(p, controls, mode, change, scene, layout) {
 import { div as div159 } from "gpui-kit";
 
 // src/mods/simian-space/views/minimap/index.ts
-import { h_flex as h_flex111, v_flex as v_flex97 } from "gpui-base";
+import { h_flex as h_flex112, v_flex as v_flex97 } from "gpui-base";
 import {
   div as div158,
   svg as svg44
 } from "gpui-kit";
 var HIDDEN = 0;
-function drawPlaces({ t, width, dots, pin, focused, ink, alpha: alpha2, jump }) {
+function drawPlaces(props2) {
+  const { t, width, dots, pin, focused, answers, ink, alpha: alpha2, jump } = props2;
   const plot = div158().absolute().inset_0();
   const hits = [];
   for (const dot2 of dots) {
     const { x, y, site, parent, host } = dot2;
     const kind = site.target.kind;
-    const size2 = kind === "machine" ? 9 : kind === "system" ? 6 : 3;
+    const size2 = kind === "machine" ? 9 : kind === "system" ? 6 : answers.includes(site.key) ? 7 : 3;
     plot.child(
       div158().absolute().left(x - size2 / 2).top(y - size2 / 2).size(size2).rounded(kind === "machine" ? 2 : size2).bg(kind === "body" ? t.text : ink(host))
     );
@@ -80128,7 +80357,7 @@ function drawMinimap({
     div158().absolute().left(box.x).top(box.y).w(box.width).h(box.height).border(RULE.hairline).border_color(alpha2(t.cyan, "bf")).bg(alpha2(t.cyan, "0d")).rounded(RADIUS.dot)
   );
   plot.child(places2);
-  const bar = h_flex111().items_center().gap(SPACE.s4).w_full();
+  const bar = h_flex112().items_center().gap(SPACE.s4).w_full();
   for (const tab of ["universe", "tree"])
     bar.child(
       button2(t, {
@@ -80143,7 +80372,7 @@ function drawMinimap({
     );
   const caption = focused?.site.name ?? pin?.site.name ?? (mode === "tree" ? "Tree" : "Universe");
   const choose = "mini-places";
-  const trigger = h_flex111().id(choose).flex_1().min_w(0).h(26).items_center().cursor_pointer().text_color(t.text).text_size(TEXT_SIZE.caption).hover((s) => s.bg(t.hoverBg)).tooltip("Choose a place").child(div158().flex_1().min_w(0).truncate().child(caption)).child(
+  const trigger = h_flex112().id(choose).flex_1().min_w(0).h(26).items_center().cursor_pointer().text_color(t.text).text_size(TEXT_SIZE.caption).hover((s) => s.bg(t.hoverBg)).tooltip("Choose a place").child(div158().flex_1().min_w(0).truncate().child(caption)).child(
     svg44(open ? ICONS.chevronDown : ICONS.chevronUp).size(ICON_SIZE.sm).flex_none().text_color(t.text)
   );
   bar.child(onPressClick(trigger, choose, (_, cx) => toggle2(cx), { stopMouseDown: true }));
@@ -80422,12 +80651,16 @@ var Minimap = class {
     if (folded && !this.open && !focus2?.startsWith("mini-")) return null;
     this.drawn = true;
     const slots = p.machineSlots;
+    const answers = [...mode === "atlas" && p.lens?.answers.keys() || []].map(
+      (bodyId) => keyFor({ kind: "body", bodyId })
+    );
     const places2 = {
       t,
       width,
       dots: list,
       pin,
       focused: focus2?.startsWith("mini-") ? dots.get(focus2.slice("mini-".length)) : void 0,
+      answers,
       ink: (host) => machineColor(host, slots?.get(host)),
       alpha,
       jump: (key, cx) => this.activate(key, this.wholeWindow.insteadOf(cx))
@@ -80438,7 +80671,7 @@ var Minimap = class {
 `;
     return drawMinimap({
       ...places2,
-      places: this.placesView.place([t, this.cache, names, pin, places2.focused]),
+      places: this.placesView.place([t, this.cache, names, pin, places2.focused, answers.join()]),
       height,
       bottom: inset?.bottom ?? bottom,
       mode,
@@ -81383,7 +81616,7 @@ function sequence(seed2) {
 }
 
 // src/mods/simian-space/views/factory/life/row.ts
-import { h_flex as h_flex112, v_flex as v_flex99 } from "gpui-base";
+import { h_flex as h_flex113, v_flex as v_flex99 } from "gpui-base";
 import { div as div162 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/carousel/carousel.ts
@@ -81761,13 +81994,13 @@ function renderLifeRow(props2, pictures, counted2) {
           ariaLabel: `${subject2.name}, ${age}`,
           tooltip: `${subject2.name} · ${age}`,
           captionZone: v_flex99().w_full().min_w(SPACE.s0).child(
-            h_flex112().w_full().min_w(SPACE.s0).gap(SPACE.s4).items_center().text_size(TEXT_SIZE.compact).text_color(ink.color).child(div162().flex_none().child(ink.glyph)).child(div162().min_w(SPACE.s0).truncate().child(subject2.name))
+            h_flex113().w_full().min_w(SPACE.s0).gap(SPACE.s4).items_center().text_size(TEXT_SIZE.compact).text_color(ink.color).child(div162().flex_none().child(ink.glyph)).child(div162().min_w(SPACE.s0).truncate().child(subject2.name))
           ).child(div162().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(age))
         };
       })
     }
   );
-  return h_flex112().id("factory-life-row-band").w_full().h(lifeRowHeight(width)).flex_none().items_center().gap(SPACE.s6).px(SPACE.s12).bg(t.panelDenseBg).child(div162().flex_1().min_w(SPACE.s0).child(carousel2)).child(
+  return h_flex113().id("factory-life-row-band").w_full().h(lifeRowHeight(width)).flex_none().items_center().gap(SPACE.s6).px(SPACE.s12).bg(t.panelDenseBg).child(div162().flex_1().min_w(SPACE.s0).child(carousel2)).child(
     button2(t, {
       id: "factory-life-fold",
       variant: "bare-icon",
@@ -82726,6 +82959,7 @@ var FocusController = class {
       scale: cam.scale,
       scan: drawnScan(modePresentation, nav.scan, gaps),
       scanGaps: gaps,
+      chosenScan: nav.scan,
       machineId: cam.machineId,
       systemId: cam.systemId,
       planetId: cam.planetId,
@@ -94959,14 +95193,19 @@ function formatSince(sinceMs, nowMs) {
 }
 
 // src/mods/simian-space/views/universe/band/system-band.ts
-import { h_flex as h_flex113, v_flex as v_flex101 } from "gpui-base";
+import { h_flex as h_flex114, v_flex as v_flex101 } from "gpui-base";
 import { div as div165 } from "gpui-kit";
 var TABS3 = [
   { id: "working", label: "Working", icon: ICONS.activity, tip: "Minutes working per hour" },
   { id: "turns", label: "Turns", icon: ICONS.refresh, tip: "Turns finished per hour" },
   { id: "waiting", label: "Waiting", icon: ICONS.waiting, tip: "Minutes waiting per hour" },
   { id: "context", label: "Context", icon: ICONS.layoutRadial, tip: "How full each context is" },
-  { id: "tokens", label: "Tokens", icon: ICONS.layoutFlat, tip: "Tokens written per hour" }
+  {
+    id: "tokens",
+    label: "Tokens",
+    icon: ICONS.layoutFlat,
+    tip: "Tokens read and written per hour"
+  }
 ];
 var PAD2 = 14;
 var HEADER_H = 40;
@@ -94975,6 +95214,7 @@ var ONE_LINE_H = 32;
 var RANK_ROW_H = 20;
 var RANK_CELL_W = 212;
 var RANK_SHORT_CELL_W = 130;
+var RANK_PARTS_CELL_W = 250;
 var FILLED_LINES = 4;
 var ICON_TABS_W = 640;
 var ONE_ROW_W = 980;
@@ -94992,7 +95232,7 @@ function renderSystemBand(props2) {
   const { inner, oneRow } = innerOf(props2);
   const box = v_flex101().id("system-band").w(inner).flex_none().px(SPACE.s8).gap(SPACE.s4).bg(t.scrimSoft).border(RULE.hairline).border_color(t.hairline).child(renderHeader(props2, inner, oneRow));
   if (!band.folded) box.child(renderBody(props2, bodyWidth(inner)));
-  return h_flex113().w_full().flex_none().justify_center().pt(SPACE.s8).child(box);
+  return h_flex114().w_full().flex_none().justify_center().pt(SPACE.s8).child(box);
 }
 function bodyHeight(props2, inner) {
   if (props2.band.folded) return 0;
@@ -95008,7 +95248,7 @@ function bodyWidth(inner) {
 function renderHeader(props2, inner, oneRow) {
   const { t, band } = props2;
   const icons = inner < ICON_TABS_W;
-  const tabs3 = h_flex113().flex_none().gap(SPACE.s4).children(
+  const tabs3 = h_flex114().flex_none().gap(SPACE.s4).children(
     TABS3.map(
       (tab) => button2(t, {
         id: `system-tab-${tab.id}`,
@@ -95031,10 +95271,10 @@ function renderHeader(props2, inner, oneRow) {
   }).accessibility_label(band.folded ? "Show the charts" : "Fold the charts");
   const beside = (icons ? ICON_TABS_ROW_W : TABS_W) + CONTROL.iconButtonSize + SPACE.s10 * 2;
   const room = bodyWidth(inner) - (oneRow || band.folded ? beside : 0);
-  const figures = h_flex113().id("system-band-totals").flex_1().min_w(SPACE.s0).overflow_hidden().gap(SPACE.s10).justify_end().whitespace_nowrap().text_size(TEXT_SIZE.compact).children(headerFigures(props2, room));
-  const first = h_flex113().w_full().h(HEADER_H - SPACE.s4).items_center().gap(SPACE.s10).child(tabs3);
+  const figures = h_flex114().id("system-band-totals").flex_1().min_w(SPACE.s0).overflow_hidden().gap(SPACE.s10).justify_end().whitespace_nowrap().text_size(TEXT_SIZE.compact).children(headerFigures(props2, room));
+  const first = h_flex114().w_full().h(HEADER_H - SPACE.s4).items_center().gap(SPACE.s10).child(tabs3);
   if (oneRow || band.folded) return first.child(figures).child(fold);
-  return v_flex101().w_full().child(first.child(div165().flex_1()).child(fold)).child(h_flex113().w_full().h(NOTE_H).child(figures.justify_start()));
+  return v_flex101().w_full().child(first.child(div165().flex_1()).child(fold)).child(h_flex114().w_full().h(NOTE_H).child(figures.justify_start()));
 }
 function headerFigures({ t, band }, room) {
   const { working, waiting, idle, day } = band.totals;
@@ -95052,7 +95292,7 @@ function headerFigures({ t, band }, room) {
   const [period, figures] = words;
   return [
     ...shown,
-    h_flex113().id("system-band-day").flex_none().gap(SPACE.s4).tooltip("Turns finished and hours worked while Simian Space recorded").child(figure(t.textDim, period)).child(figure(t.text, figures))
+    h_flex114().id("system-band-day").flex_none().gap(SPACE.s4).tooltip("Turns finished and hours worked while Simian Space recorded").child(figure(t.textDim, period)).child(figure(t.text, figures))
   ];
 }
 function figure(color2, word, icon = null) {
@@ -95071,7 +95311,7 @@ function renderBody(props2, width) {
   const { chartHeight, grid, noteLines, height } = layoutBody(props2, width);
   const body = v_flex101().w_full().h(height).flex_none().gap(SPACE.s4).overflow_hidden();
   if (band.usageOff) {
-    const notice = h_flex113().id("system-band-usage-off").w_full().h_full().items_center().justify_center().gap(SPACE.s10).flex_wrap().child(
+    const notice = h_flex114().id("system-band-usage-off").w_full().h_full().items_center().justify_center().gap(SPACE.s10).flex_wrap().child(
       div165().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Context and tokens need “Read session records”.")
     ).child(
       button2(t, {
@@ -95091,7 +95331,7 @@ function renderOneLine({ t, band }, line) {
   const { readFailure, notes: notes2 } = band;
   const parts = line === "begun" ? ["The record has begun.", readFailure] : [readFailure ?? emptyLabel(band), ...notes2];
   const text3 = parts.filter((part2) => part2 !== void 0).join(" · ");
-  return h_flex113().id("system-band-line").w_full().h(ONE_LINE_H).flex_none().items_center().gap(SPACE.s10).child(
+  return h_flex114().id("system-band-line").w_full().h(ONE_LINE_H).flex_none().items_center().gap(SPACE.s10).child(
     div165().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.body).text_color(t.textMuted).tooltip(text3).child(text3)
   ).when(
     line === "begun",
@@ -95113,7 +95353,7 @@ function renderNotes({ t, band }, lines) {
   return v_flex101().id("system-band-notes").w_full().h(lines * NOTE_H).flex_none().children(
     Array.from(
       { length: lines },
-      (_unused, line) => h_flex113().w_full().h(NOTE_H).gap(SPACE.s14).children(
+      (_unused, line) => h_flex114().w_full().h(NOTE_H).gap(SPACE.s14).children(
         notes2.slice(line * perLine, (line + 1) * perLine).map(
           (note, at) => div165().id(`system-band-note-${line * perLine + at}`).min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.caption).text_color(t.textMuted).tooltip(note).child(note)
         )
@@ -95162,18 +95402,16 @@ function renderChart3(props2, width, height, wide) {
 }
 function rankingGrid(planets, width) {
   const wide = width >= RANK_CELL_W * 3;
-  const columns = Math.max(1, Math.floor(width / (wide ? RANK_CELL_W : RANK_SHORT_CELL_W)));
-  return {
-    cellWidth: Math.floor(width / columns),
-    rows: Math.ceil((planets + 1) / columns),
-    wide
-  };
+  const most = Math.max(1, Math.floor(width / (wide ? RANK_CELL_W : RANK_SHORT_CELL_W)));
+  const rows3 = Math.ceil((planets + 1) / most);
+  const cellWidth = Math.floor(width / Math.ceil((planets + 1) / rows3));
+  return { cellWidth, rows: rows3, wide, parts: cellWidth >= RANK_PARTS_CELL_W };
 }
 function renderRanking(props2, grid) {
   const { t, band } = props2;
   const box = div165().id("system-band-ranking").w_full().h(grid.rows * RANK_ROW_H).flex_none().overflow_hidden();
   if (band.lines.length === 0) return box;
-  const cells2 = h_flex113().w_full().flex_wrap().whitespace_nowrap().text_size(TEXT_SIZE.compact);
+  const cells2 = h_flex114().w_full().flex_wrap().whitespace_nowrap().text_size(TEXT_SIZE.compact);
   const newest2 = Math.max(...band.lines.map((line) => line.points.at(-1)?.x ?? 0));
   const x = placeOf2(band) ?? newest2;
   const rows3 = band.lines.flatMap((line) => {
@@ -95185,10 +95423,10 @@ function renderRanking(props2, grid) {
   for (const [rank2, { line, value }] of rows3.entries()) {
     const id = `system-rank-${line.id}`;
     const ink = rankInk(t, line, line.id === band.pointedId);
-    const row = h_flex113().id(id).w(grid.cellWidth).h(RANK_ROW_H).flex_none().pr(SPACE.s14).items_center().gap(SPACE.s4).overflow_hidden().cursor_pointer().tooltip(describeRanked(band, line, value, x)).child(
+    const row = h_flex114().id(id).w(grid.cellWidth).h(RANK_ROW_H).flex_none().pr(SPACE.s14).items_center().gap(SPACE.s4).overflow_hidden().cursor_pointer().tooltip(describeRanked(band, line, value, x)).child(
       div165().flex_none().text_color(t.textDim).child(String(rank2 + 1))
     ).child(seriesMark(t, `${id}-mark`, line.mark, ink.mark).flex_none()).child(div165().min_w(SPACE.s0).truncate().text_color(ink.name).child(line.label)).child(
-      div165().flex_none().text_color(ink.value).child(formatRanked(band, line, value, x, grid.wide))
+      div165().flex_none().text_color(ink.value).child(formatRanked(band, line, value, x, grid))
     );
     row.on_hover((over, cx) => {
       if (over) band.onPoint(line.id);
@@ -95198,10 +95436,16 @@ function renderRanking(props2, grid) {
     cells2.child(onPressClick(row, id, (_event, cx) => props2.onSelect(line.id, cx)));
   }
   const recorded = band.measure === "context" || band.measure === "tokens";
-  const unread = (recorded ? band.lines.length : band.planetCount) - rows3.length;
+  const onlyWritten = band.lines.filter((line) => line.onlyWritten?.has(x) === true).length;
+  if (onlyWritten > 0) {
+    cells2.child(
+      cell(t.textMuted, `${onlyWritten} only written`).id("system-rank-only-written").tooltip("Only the written tokens were recorded in this hour, so their sum is not known")
+    );
+  }
+  const unread = (recorded ? band.lines.length : band.planetCount) - rows3.length - onlyWritten;
   if (unread > 0) {
     const word = recorded ? "no value at this time" : "not observed";
-    const text3 = rows3.length === 0 ? `${word[0]?.toUpperCase()}${word.slice(1)}` : `${unread} ${word}`;
+    const text3 = rows3.length + onlyWritten === 0 ? `${word[0]?.toUpperCase()}${word.slice(1)}` : `${unread} ${word}`;
     cells2.child(cell(t.textMuted, text3));
   }
   return box.child(cells2);
@@ -95238,15 +95482,15 @@ function valueAt2(line, x, measure) {
 function unitOf(band) {
   return band.contextInTokens ? "tokens" : band.measure;
 }
-function formatRanked(band, line, value, x, wide) {
+function formatRanked(band, line, value, x, { wide, parts }) {
   const measure = unitOf(band);
   if (band.contextInTokens) {
     const full = line.limit ? ` · ${Math.min(100, Math.round(value / line.limit * 100))}%` : "";
     return `${formatMeasure(measure, value)}${wide ? full : ""}`;
   }
-  const helpers = line.helpers?.get(x);
-  const part2 = wide && helpers !== void 0 ? ` · ${formatBound(measure, line, helpers, x, wide)} helpers` : "";
-  return `${formatBound(measure, line, value, x, wide)}${part2}`;
+  const say = (part2) => formatBound(measure, line, part2, x, wide);
+  const read = line.read?.get(x);
+  return parts && read !== void 0 && value > 0 ? `${say(read)} read, ${say(value - read)} written` : say(value);
 }
 function describeRanked(band, line, value, x) {
   if (band.contextInTokens && line.limit) {
@@ -95258,7 +95502,7 @@ function describeRanked(band, line, value, x) {
   const say = (part2) => formatBound("tokens", line, part2, x, true);
   const helpers = line.helpers?.get(x);
   const theirs = helpers === void 0 ? "" : `, ${say(helpers)} of them by helpers`;
-  return `Select ${line.label}: ${say(value)} tokens written${theirs}, ${say(read)} read`;
+  return `Select ${line.label}: ${say(value)} tokens, ${say(read)} read and ${say(value - read)} written${theirs}`;
 }
 function formatBound(measure, line, value, x, wide) {
   const bounds = saysRecorded(measure, wide) ? line?.missed ?? line?.partial : line?.partial;
@@ -95330,10 +95574,17 @@ var LOW_CANVAS_H = 620;
 var STORED_DAYS3 = 2;
 var TRAIL_SLOT_MS = 10 * 6e4;
 var QUIET_CONTRAST2 = 3.2;
+var CHARTS = {
+  consumption: "tokens",
+  context: "context"
+};
 var NO_HOURS = /* @__PURE__ */ new Set();
 var KIT_TOKENS2 = simianSpaceTokens();
 var SystemDayView = class {
   measure = "working";
+  question = null;
+  /** The chart last chosen by hand, which comes back with the end of a question. */
+  ownMeasure = "working";
   fold = null;
   readingX = null;
   pointedId = null;
@@ -95398,6 +95649,7 @@ var SystemDayView = class {
     this.shown = true;
     this.demo = demo;
     this.nowMs = nowMs;
+    this.turnTo(input.question);
     const planets = index.peersBySystem.get(systemId) ?? [];
     this.planets = planets;
     const day = this.systemDay();
@@ -95453,6 +95705,30 @@ var SystemDayView = class {
         });
       }
     };
+  }
+  /**
+   * Call with the person's choice whenever it may have changed, on every screen. Once it is another
+   * one, the chart last chosen by hand comes back, before the question or during it. Numbers that
+   * are missing for a moment are no other choice.
+   */
+  keepQuestion(chosen) {
+    const { question } = this;
+    if (question === null || question === chosen) return;
+    this.question = null;
+    if (this.measure === CHARTS[question]) this.show(this.ownMeasure);
+  }
+  /** A question turns the chart once, where it is answered first, so another can be chosen then. */
+  turnTo(question) {
+    if (question === null || question === this.question) return;
+    this.keepQuestion(question);
+    this.question = question;
+    if (this.measure !== CHARTS[question]) this.show(CHARTS[question]);
+  }
+  show(measure) {
+    this.measure = measure;
+    this.readingX = null;
+    this.pointedId = null;
+    this.prominent = [];
   }
   /** A pressed chart or mark holds the keyboard. */
   hasFocus() {
@@ -95639,10 +95915,11 @@ var SystemDayView = class {
         }
       } else {
         const hours = this.tokenSeries(trail2, day);
-        if (hours.points.every((point) => point.y === null)) {
-          missing(body, whyNoTokens(trail2, day.fromMs));
-          continue;
-        }
+        const isBlank = hours.points.every((point) => point.y === null);
+        if (hours.onlyWritten.size > 0 && !hours.points.some((point) => (point.y ?? 0) > 0))
+          missing(body, "only-written");
+        else if (isBlank) missing(body, whyNoTokens(trail2, day.fromMs));
+        if (isBlank) continue;
         lines.push({ ...base, ...hours });
       }
     }
@@ -95685,10 +95962,8 @@ var SystemDayView = class {
       pointedId: this.pointedId,
       context: this.context(input.reducedMotion),
       onMeasure: (next, cx) => {
-        this.measure = next;
-        this.readingX = null;
-        this.pointedId = null;
-        this.prominent = [];
+        this.show(next);
+        this.ownMeasure = next;
         cx.notify();
       },
       onFold: (folded, cx) => {
@@ -95818,6 +96093,7 @@ function bandKey({ t, band, width, canvasHeight }) {
       line.partial,
       line.missed,
       line.read,
+      line.onlyWritten,
       line.helpers,
       line.limit
     ])
@@ -95838,6 +96114,8 @@ function missingText(body, why) {
       return "No value in the last 24 hours";
     case "no-limit":
       return "In tokens, because the context size is not known";
+    case "only-written":
+      return "Only written tokens recorded";
     case "not-reported":
       return `Not reported by ${body.software ?? "its software"}`;
   }
@@ -96939,7 +97217,7 @@ function quantizeDimension(raw) {
 }
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
-import { h_flex as h_flex114 } from "gpui-base";
+import { h_flex as h_flex115 } from "gpui-base";
 import { div as div168, svg as svg45 } from "gpui-kit";
 function renderActionNoticeBar(t, message, onDismiss, focused = false) {
   return alert2(t, {
@@ -96962,11 +97240,11 @@ function renderBottomBar(props2) {
   const { t, replayEventId } = props2;
   const focusedId = props2.focusedMemberId ?? null;
   const isInspectingEvent = replayEventId !== null;
-  return h_flex114().w_full().h(BOTTOM_BAR_H).flex_none().px(FOOTER.padX).gap(FOOTER.gap).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(renderObservationBadge(props2, isInspectingEvent, focusedId)).child(renderTimelineStrip(props2, focusedId)).child(renderFooterControls(props2, focusedId));
+  return h_flex115().w_full().h(BOTTOM_BAR_H).flex_none().px(FOOTER.padX).gap(FOOTER.gap).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(renderObservationBadge(props2, isInspectingEvent, focusedId)).child(renderTimelineStrip(props2, focusedId)).child(renderFooterControls(props2, focusedId));
 }
 function renderObservationBadge(props2, isInspectingEvent, focusedId) {
   const { t, modePresentation, handlers } = props2;
-  return h_flex114().items_center().gap(FOOTER.badgeGap).flex_none().child(
+  return h_flex115().items_center().gap(FOOTER.badgeGap).flex_none().child(
     badge2(t, {
       tone: isInspectingEvent ? "indigo" : "success",
       variant: isInspectingEvent ? "solid" : "subtle",
@@ -96995,7 +97273,7 @@ function renderObservationBadge(props2, isInspectingEvent, focusedId) {
 function renderTimelineStrip(props2, focusedId) {
   const { t, modePresentation } = props2;
   const { events, nameMaxWidth } = footerEvents(props2);
-  return h_flex114().flex_1().min_w(SPACE.s0).items_center().gap(FOOTER.eventGap).overflow_hidden().children(
+  return h_flex115().flex_1().min_w(SPACE.s0).items_center().gap(FOOTER.eventGap).overflow_hidden().children(
     events.length > 0 ? events.map((ev) => renderTimelinePip(props2, ev, nameMaxWidth, focusedId)) : [
       emptyState2(t, {
         variant: "inline",
@@ -97032,7 +97310,7 @@ function renderFooterControls(props2, focusedId) {
   const infoOpen = tab === "settings" && settingsSection === "about";
   const aboutBtn = applyKeyboardFocusMark(
     onPressClick(
-      h_flex114().id(ABOUT_TRIGGER_ID).w(CONTROL.iconButtonSize).h(CONTROL.iconButtonSize).flex_none().items_center().justify_center().text_color(infoOpen ? t.cyan : t.textDim).cursor_pointer().tooltip(ABOUT_TITLE).hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text)).active((s) => s.bg(t.pressBg)),
+      h_flex115().id(ABOUT_TRIGGER_ID).w(CONTROL.iconButtonSize).h(CONTROL.iconButtonSize).flex_none().items_center().justify_center().text_color(infoOpen ? t.cyan : t.textDim).cursor_pointer().tooltip(ABOUT_TITLE).hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text)).active((s) => s.bg(t.pressBg)),
       ABOUT_TRIGGER_ID,
       (_e, cx) => handlers.onOpenAbout(cx)
     ).child(svg45(ICONS.info).size(ICON_SIZE.sm).flex_none()),
@@ -97040,7 +97318,7 @@ function renderFooterControls(props2, focusedId) {
     focusedId === ABOUT_TRIGGER_ID,
     "button"
   );
-  return h_flex114().items_center().gap(FOOTER.controlGap).flex_none().child(
+  return h_flex115().items_center().gap(FOOTER.controlGap).flex_none().child(
     toggleChip(t, {
       id: "toggle-reduced-motion",
       label: reducedMotion ? "Static" : "Motion",
@@ -97058,18 +97336,18 @@ function renderFooterControls(props2, focusedId) {
 }
 
 // src/mods/simian-space/views/shell/parts/focus-hint-bar.ts
-import { h_flex as h_flex115 } from "gpui-base";
+import { h_flex as h_flex116 } from "gpui-base";
 import { div as div169 } from "gpui-kit";
 var FOCUS_HINT_ID = "keyboard-focus-hint";
 var FOCUS_HINT_PLACE_ID = "keyboard-focus-hint-place";
 function renderFocusHintBar(t, hint) {
-  return h_flex115().id(hint.shown ? FOCUS_HINT_ID : FOCUS_HINT_PLACE_ID).when(!hint.shown, (el) => el.invisible()).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
+  return h_flex116().id(hint.shown ? FOCUS_HINT_ID : FOCUS_HINT_PLACE_ID).when(!hint.shown, (el) => el.invisible()).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
     div169().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint.text)
   );
 }
 
 // src/mods/simian-space/views/shell/parts/factory-rail-card.ts
-import { h_flex as h_flex116, v_flex as v_flex102 } from "gpui-base";
+import { h_flex as h_flex117, v_flex as v_flex102 } from "gpui-base";
 import { div as div170 } from "gpui-kit";
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers, hasOverview, look) {
   return panel2(t, {
@@ -97176,9 +97454,9 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   );
 }
 function renderFactoryGlyphKey(t) {
-  return h_flex116().flex_wrap().items_center().gap(SPACE.s8).text_size(TEXT_SIZE.compact).text_color(t.textDim).children(
+  return h_flex117().flex_wrap().items_center().gap(SPACE.s8).text_size(TEXT_SIZE.compact).text_color(t.textDim).children(
     FACTORY_KIND_ORDER.map(
-      (kind) => h_flex116().items_center().gap(SPACE.s4).child(kindMark(kind, t.textDim, ICON_SIZE.xs)).child(ISSUE_KIND_PRESENTATION[kind].label.toLowerCase())
+      (kind) => h_flex117().items_center().gap(SPACE.s4).child(kindMark(kind, t.textDim, ICON_SIZE.xs)).child(ISSUE_KIND_PRESENTATION[kind].label.toLowerCase())
     )
   ).child(iconWord({ icon: ICONS.branch, word: "parent", color: t.textDim, size: ICON_SIZE.xs }));
 }
@@ -97272,7 +97550,7 @@ function toNavTabItem(props2, item, focusedId) {
 import { div as div172 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/parts/universe-rail-cards.ts
-import { h_flex as h_flex117, v_flex as v_flex104 } from "gpui-base";
+import { h_flex as h_flex118, v_flex as v_flex104 } from "gpui-base";
 import { div as div171, svg as svg46 } from "gpui-kit";
 function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
   return card2(t, {
@@ -97309,28 +97587,38 @@ function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home) {
     focused: focusedId === "rail-board-setup",
     headerZone: sectionEyebrow(t, "Factories"),
     contentZone: div171().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home.line),
-    footerZone: h_flex117().items_center().gap(SPACE.s4).text_size(TEXT_SIZE.caption).text_color(home.settings ? t.link : t.textDim).child(div171().min_w(SPACE.s0).truncate().child(home.detail)).when(
+    footerZone: h_flex118().items_center().gap(SPACE.s4).text_size(TEXT_SIZE.caption).text_color(home.settings ? t.link : t.textDim).child(div171().min_w(SPACE.s0).truncate().child(home.detail)).when(
       home.settings,
       (row) => row.child(svg46(ICONS.chevronRight).size(ICON_SIZE.sm).flex_none().text_color(t.link))
     ),
     onClick: (cx) => home.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
   });
 }
-function renderUniverseLegendCard(t, hasUnknownStatus, scale, surface2 = "panel") {
+function renderUniverseLegendCard(t, hasUnknownStatus, scale, lens = null, surface2 = "panel") {
   return panel2(t, {
     surface: surface2,
     padding: "md",
     gap: "snug",
     headerZone: sectionEyebrow(t, "Legend & Signals"),
-    itemZones: [v_flex104().gap(SPACE.s4).children(legendRows(t, hasUnknownStatus)), separator2(t)],
+    itemZones: [
+      ...lens ? [lensRows(t, lens), separator2(t)] : [],
+      v_flex104().gap(SPACE.s4).children(legendRows(t, hasUnknownStatus)),
+      separator2(t)
+    ],
     footerZone: div171().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(
       scale === "planet" ? "Click a moon to open it." : "Click to inspect or double-click to go closer."
     )
   });
 }
+function lensRows(t, lens) {
+  const { title: title2, meaning, unknown } = lensWords(lens);
+  const rows3 = v_flex104().id("legend-lens").gap(SPACE.s4).text_size(TEXT_SIZE.body).child(div171().text_color(t.cyan).child(title2)).child(div171().text_color(t.text).child(meaning));
+  if (unknown !== null) rows3.child(div171().text_color(t.textDim).child(unknown));
+  return rows3;
+}
 var LEGEND_SIGN_W = 16;
 function legendRow(sign, word, color2) {
-  return h_flex117().items_center().gap(SPACE.s6).text_size(TEXT_SIZE.body).text_color(color2).child(sign).child(word);
+  return h_flex118().items_center().gap(SPACE.s6).text_size(TEXT_SIZE.body).text_color(color2).child(sign).child(word);
 }
 function legendRows(t, hasUnknownStatus) {
   const ink = t.onAccent;
@@ -97370,7 +97658,7 @@ function legendRows(t, hasUnknownStatus) {
 
 // src/mods/simian-space/views/shell/parts/legend-mark.ts
 var LEGEND_W = 264;
-function renderLegendMark(t, legend, hasUnknownStatus, scale, focused) {
+function renderLegendMark(t, legend, hasUnknownStatus, scale, focused, lens = null) {
   const mark = button2(t, {
     id: LEGEND_MARK_ID,
     icon: ICONS.legend,
@@ -97381,7 +97669,7 @@ function renderLegendMark(t, legend, hasUnknownStatus, scale, focused) {
     layout: "auto",
     onClick: legend.onPress
   }).accessibility_label("Legend");
-  const card3 = () => div172().id("universe-legend").w(LEGEND_W).ml(SPACE.s8).bg(t.canvasBg).child(renderUniverseLegendCard(t, hasUnknownStatus, scale, "dense"));
+  const card3 = () => div172().id("universe-legend").w(LEGEND_W).ml(SPACE.s8).bg(t.canvasBg).child(renderUniverseLegendCard(t, hasUnknownStatus, scale, lens, "dense"));
   return renderAnchoredPopup({
     id: `${LEGEND_MARK_ID}-popup`,
     trigger: mark,
@@ -97455,7 +97743,8 @@ function renderLeftRail(props2) {
           props2.legend,
           index.hasUnknownStatus,
           scale,
-          focusedId === LEGEND_MARK_ID
+          focusedId === LEGEND_MARK_ID,
+          props2.lens
         )
       );
     return scrollArea2({
@@ -97480,7 +97769,7 @@ function renderLeftRail(props2) {
     );
   }
   if (showLowerCards && tab === "universe") {
-    items.push(renderUniverseLegendCard(t, index.hasUnknownStatus, scale));
+    items.push(renderUniverseLegendCard(t, index.hasUnknownStatus, scale, props2.lens));
   }
   if (showLowerCards && tab === "factories" && currentFactory !== null) {
     items.push(
@@ -97507,7 +97796,7 @@ function renderLeftRail(props2) {
 }
 
 // src/mods/simian-space/views/shell/top-bar.ts
-import { h_flex as h_flex118 } from "gpui-base";
+import { h_flex as h_flex119 } from "gpui-base";
 import { div as div173 } from "gpui-kit";
 var NEEDS_YOU_WIDE_W = 122;
 var NEEDS_YOU_NARROW_W = 59;
@@ -97524,7 +97813,7 @@ function renderTopBar(props2) {
   const openedFactory = tab === "factories" && props2.factoryId !== null && !showsFactoryOverview(props2.snapshot, tab, props2.factoryId) ? props2.index.factoryById.get(props2.factoryId) : void 0;
   const openedLook = openedFactory ? props2.factoryLooks?.get(openedFactory.id) : void 0;
   const tight = props2.headerRoom === "tight";
-  return h_flex118().w_full().h(TOP_BAR_H).flex_none().px(tight ? SPACE.s8 : SPACE.s14).gap(tight ? SPACE.s6 : SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(openedLook ? RULE.accent : RULE.hairline).border_color(openedLook ? openedLook.hex : t.hairline).child(renderLeftCluster(props2, machine, sys, planet2, focusedId)).when(
+  return h_flex119().w_full().h(TOP_BAR_H).flex_none().px(tight ? SPACE.s8 : SPACE.s14).gap(tight ? SPACE.s6 : SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(openedLook ? RULE.accent : RULE.hairline).border_color(openedLook ? openedLook.hex : t.hairline).child(renderLeftCluster(props2, machine, sys, planet2, focusedId)).when(
     tab === "universe" && props2.modePresentation.allowedScanIds.size > 0,
     (el) => el.child(renderScanCluster(props2, focusedId))
   ).child(renderUtilityCluster(props2, focusedId));
@@ -97549,14 +97838,14 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   const nextFactory = factory && factories.length > 1 && factoryIndex >= 0 ? factories[(factoryIndex + 1) % factories.length] : void 0;
   const viewTitle = tab === "factories" && (showsFactoryOverview(props2.snapshot, tab, props2.factoryId) || props2.snapshot.factories.length === 0) ? "FACTORIES" : viewTitleFor(tab, scale);
   const narrowUniverseContext = tab === "universe" && props2.narrowWindow ? scale === "galaxy" && machine !== null ? machine.displayName : scale === "system" && sys !== null ? `${sys.machineName} / ${sys.name}` : scale === "planet" && planet2 !== null ? formatNarrowPlanetContext(planet2, sys) : null : null;
-  const cluster = h_flex118().flex_1().items_center().gap(tight ? SPACE.s4 : factory ? SPACE.s8 : SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId));
+  const cluster = h_flex119().flex_1().items_center().gap(tight ? SPACE.s4 : factory ? SPACE.s8 : SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId));
   if (tight) cluster.h(CONTROL.buttonH).flex_wrap();
   const crowded = (scale === "system" || scale === "planet") && tab === "universe" && isCrowded(props2);
   const title2 = (factory ? div173().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title");
   if (!crowded) cluster.child(title2);
   if (prevFactory && nextFactory) {
     cluster.child(
-      h_flex118().flex_none().items_center().gap(SPACE.s4).child(
+      h_flex119().flex_none().items_center().gap(SPACE.s4).child(
         button2(t, {
           id: "factory-prev",
           icon: ICONS.chevronLeft,
@@ -97629,7 +97918,7 @@ function renderSystemSteps(props2, machine, sys, focusedId) {
       onClick: (cx) => handlers.onCrumbSystem(other.id, cx)
     }).accessibility_label(`${word} system`);
   };
-  const row = h_flex118().flex_none().items_center().gap(SPACE.s4);
+  const row = h_flex119().flex_none().items_center().gap(SPACE.s4);
   for (const stepButton of [
     step("system-prev", -1, ICONS.chevronLeft, "Previous"),
     step("system-next", 1, ICONS.chevronRight, "Next")
@@ -97640,7 +97929,7 @@ function renderSystemSteps(props2, machine, sys, focusedId) {
 }
 function renderPlanetSteps(props2, planet2, focusedId) {
   const { t, index, handlers } = props2;
-  const row = h_flex118().flex_none().items_center().gap(SPACE.s4);
+  const row = h_flex119().flex_none().items_center().gap(SPACE.s4);
   for (const { id, delta, word, key, body } of planetSteps(index, planet2.id)) {
     row.child(
       button2(t, {
@@ -97712,11 +98001,16 @@ function renderScanCluster(props2, focusedId) {
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = props2.modePresentation.cycleScansOnNarrow && props2.narrowWindow;
   const gaps = props2.scanGaps ?? NO_SCAN_GAPS;
-  const next = nextScan(props2.modePresentation, scan, gaps);
-  const nextLabel = visibleScans.find((s) => s.id === next)?.label ?? "";
+  const one = cycleScans ? nextScanChip(
+    props2.modePresentation,
+    scan,
+    props2.chosenScan ?? scan,
+    gaps,
+    (id) => visibleScans.find((s) => s.id === id)?.label ?? ""
+  ) : null;
   const room = props2.headerRoom ?? "wide";
   const iconOnly = room === "tight" || !cycleScans && (room === "short" || room === "middle" && visibleScans.length > 2);
-  const cluster = h_flex118().id("top-scan-cluster");
+  const cluster = h_flex119().id("top-scan-cluster");
   if (room === "tight") cluster.overflow_hidden();
   else cluster.flex_none();
   return cluster.items_center().gap(SPACE.s4).tooltip(activeScan?.legend ?? "").children(
@@ -97730,13 +98024,14 @@ function renderScanCluster(props2, focusedId) {
         iconOnly,
         size: "sm",
         focused: focusedId === `scan-${s.id}`,
-        disabled: gaps.has(s.id),
+        disabled: one?.isIdle ?? gaps.has(s.id),
         tooltip: scanTooltip(
           s.label,
-          cycleScans ? nextScanHint(nextLabel, gaps) : gaps.get(s.id) ?? s.legend,
-          iconOnly
+          one?.hint ?? gaps.get(s.id) ?? s.legend,
+          // Without a next one the reason stands alone: it is not about this scan.
+          iconOnly && one?.isIdle !== true
         ),
-        onClick: (cx) => handlers.onSelectScan(cycleScans ? next : s.id, cx)
+        onClick: (cx) => handlers.onSelectScan(one?.next ?? s.id, cx)
       })
     )
   );
@@ -97745,7 +98040,7 @@ function scanTooltip(label3, hint, iconOnly) {
   return iconOnly ? `${label3} · ${hint}` : hint;
 }
 function renderUtilityCluster(props2, focusedId) {
-  const cluster = h_flex118().items_center().gap(props2.headerRoom === "tight" ? SPACE.s4 : SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId));
+  const cluster = h_flex119().items_center().gap(props2.headerRoom === "tight" ? SPACE.s4 : SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId));
   const decisions = showsFactoryOverview(props2.snapshot, props2.tab, props2.factoryId) ? null : renderDecisionsSlot(props2, focusedId);
   if (decisions !== null) cluster.child(decisions);
   return cluster.child(renderModeToggle(props2, focusedId)).when(props2.isOverlay, (el) => el.child(renderCloseOverlayButton(props2, focusedId)));
@@ -98029,6 +98324,7 @@ var SimianSpace = class extends View2 {
     () => import("./components.js")
   );
   activity = new ActivityController();
+  lens = new KeptLens();
   loads = new ScriptLoads();
   clockTask = null;
   focusWatchTask = null;
@@ -98263,6 +98559,7 @@ var SimianSpace = class extends View2 {
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
     this.nav = next;
+    this.systemDay.keepQuestion(lensQuestion(next.scan));
     const { planetId: leftPlanetId } = cameraFields(prev.camera);
     if (prev.camera !== next.camera) {
       this.systemDay.comeFrom(leftPlanetId);
@@ -98408,7 +98705,8 @@ var SimianSpace = class extends View2 {
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
       nowMs: this.live.nowMs,
-      onMap: this.explorer.onMap
+      onMap: this.explorer.onMap,
+      lens: this.lens
     });
     const activeTab = cameraFields(this.nav.camera).tab;
     this.explorer.begin(this.nav.reducedMotion);
@@ -98532,6 +98830,13 @@ var SimianSpace = class extends View2 {
         return;
       }
       if (this.explorer.minimap.fold(cx)) return;
+      const asked = drawnScan(frame3.modePresentation, this.nav.scan, frame3.scanGaps);
+      const isCovered = frame3.budget.narrowWindow && this.nav.selection.kind !== "none";
+      if (this.explorer.onMap && !isCovered && lensQuestion(asked) !== null) {
+        cx.stop_propagation();
+        this.dispatch({ type: "select-scan", scan: "activity" }, cx);
+        return;
+      }
       if ((activeTab === "universe" || activeTab === "tree") && this.nav.selection.kind === "none" && this.explorer.dismiss(cx))
         return;
       this.focus.handleEscapeAction(cx);

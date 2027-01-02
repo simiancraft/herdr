@@ -2,6 +2,7 @@ import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { clearClickGesture } from '../../../../src/lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { findNodes, findPathById } from '../../../drawn-tree.ts';
 import {
+  collectText,
   findById,
   herdrMock,
   importMod,
@@ -734,6 +735,73 @@ test('a name stays under the pointer while the planets go on and would push it a
     }
   }
 });
+
+test.each([
+  [1440, 'from the planet'],
+  [870, 'zoomed out'],
+])(
+  'a pressed name of an answer keeps its place beside the planet, at %p px %s, wherever it stands',
+  (width, begin) => {
+    let pressed = 0;
+    const answers = (w: Window) =>
+      w.pressables().filter(({ id }) => {
+        const node = id.startsWith('atlas-label-world/') ? w.find(id) : null;
+        return node && collectText(node).some((text) => /^≥?[\d.]+[kM%]?(\/min)?$/.test(text));
+      });
+    const start = () => {
+      const w = open({ width, height: 1080 });
+      const ask = () => w.click(width < 900 ? 'scan-activity' : 'scan-context');
+      if (begin === 'zoomed out') {
+        ask();
+        for (let step = 0; step < 4; step += 1) w.click('spatial-in');
+        w.run(300);
+        w.click('spatial-fit');
+      } else {
+        toPlanet(w);
+        w.click('nav-universe');
+        ask();
+      }
+      w.run(160);
+      return w;
+    };
+    const first = start();
+    const ids = answers(first).map(({ id }) => id);
+    first.close();
+    for (const id of ids) {
+      const w = start();
+      try {
+        const places = () => {
+          const all = w.pressables();
+          return [id, id.replace('-label-', '-point-')].map(
+            (one) => all.find((each) => each.id === one)?.at ?? [],
+          );
+        };
+        const before = places();
+        // A planet takes its name along, and at the edge of the map the name lags behind. It
+        // never goes further than the planet, as it would with another place beside it.
+        const jump = () => {
+          const [name = 0, planet = 0] = places().map((at, k) =>
+            Math.hypot(...at.map((side, n) => side - Number(before[k]?.[n]))),
+          );
+          return name - planet;
+        };
+        const jumps: number[] = [];
+        const hold = () => {
+          for (let step = 0; step < 4; step += 1) {
+            w.run(20);
+            jumps.push(jump());
+          }
+        };
+        w.press(id, { isOff: true, late: () => w.run(60), hold });
+        expect(Math.max(...jumps), id).toBeLessThan(1);
+        pressed += 1;
+      } finally {
+        w.close();
+      }
+    }
+    expect(pressed).toBeGreaterThan(2);
+  },
+);
 
 test('a name keeps its slot only until the release, and the other names make room for it', () => {
   const names = (window: Window) =>

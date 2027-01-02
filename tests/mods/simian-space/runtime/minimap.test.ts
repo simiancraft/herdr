@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { buildDemoSnapshot } from '../../../../src/mods/simian-space/model/demo.ts';
 import { indexSnapshot } from '../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type { WholeWindow } from '../../../../src/mods/simian-space/runtime/whole-window.ts';
+import { findNodes } from '../../../drawn-tree.ts';
 import { type NestedViewClass, nestedView } from '../../../nested-view.ts';
 import {
   findById,
@@ -60,6 +61,7 @@ function harness() {
     selection: object = { kind: 'none' },
     focus: string | null = null,
     marked?: object,
+    lens: object | null = null,
   ) => {
     minimap.begin();
     const props = {
@@ -69,6 +71,7 @@ function harness() {
       canvasHeight: 900,
       index: indexSnapshot(snapshot),
       scale: 'all',
+      lens,
       selection,
       marked,
       select: (target: unknown, at: { notify(): void }) => {
@@ -102,6 +105,21 @@ test('the places rest in a view of their own while the map under them moves', ()
   });
   expect(new Set(widths).size).toBe(4);
   expect(views).toHaveLength(1);
+  minimap.close();
+});
+
+test('who answers the question asked of the map has a larger dot at once, until it is over', () => {
+  const { minimap, frame, inView } = harness();
+  const large = (drawn: RecordedNode) =>
+    findNodes(drawn, (node) => lastCallArg(node, 'size') === 7 && node.idName === null).length;
+  const lens = { answers: new Map([['planet-arch', '82%']]) };
+  expect(large(frame())).toBe(0);
+  for (let n = 0; n < 2; n += 1) frame();
+  expect(inView(frame())).toBe(true);
+  expect(large(frame(undefined, null, undefined, lens))).toBe(1);
+  for (let n = 0; n < 2; n += 1) frame(undefined, null, undefined, lens);
+  expect(inView(frame(undefined, null, undefined, lens))).toBe(true);
+  expect(large(frame())).toBe(0);
   minimap.close();
 });
 

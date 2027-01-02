@@ -28,6 +28,7 @@ interface SimianSpaceInstance {
   readonly nav: { readonly camera: object };
   readonly focus: {
     readonly hasKeys: () => boolean;
+    readonly focusedMemberId: () => string | null;
     readonly takeKeysFromPress: () => void;
     readonly onInputFocus: (kind: 'board-url') => void;
     readonly onInputBlur: (kind: 'board-url') => void;
@@ -750,8 +751,10 @@ describe('the confirmation of a new board takes the keys', () => {
     'while no question is open, %s presses a button at once after a cut drawing',
     (key) => {
       const m = start();
-      // The seventh stop is the button that opens the page About.
-      for (let stop = 1; stop <= 7; stop += 1) m.press('tab');
+      // The button that opens the page About, wherever it stands in the order.
+      const ring = () => m.view.focus.focusedMemberId();
+      for (let stop = 1; stop <= 20 && ring() !== 'footer-about'; stop += 1) m.press('tab');
+      expect(ring()).toBe('footer-about');
       expect(m.view.nav.camera).toMatchObject({ tab: 'universe' });
       cutDrawing();
       m.wait(100);

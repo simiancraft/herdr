@@ -98,6 +98,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
           index.hasUnknownStatus,
           scale,
           focusedId === LEGEND_MARK_ID,
+          props.lens,
         ),
       );
     return scrollArea({
@@ -127,7 +128,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
     );
   }
   if (showLowerCards && tab === 'universe') {
-    items.push(renderUniverseLegendCard(t, index.hasUnknownStatus, scale));
+    items.push(renderUniverseLegendCard(t, index.hasUnknownStatus, scale, props.lens));
   }
   if (showLowerCards && tab === 'factories' && currentFactory !== null) {
     items.push(

@@ -605,11 +605,12 @@ describe('SimianSpace main.ts integration behavior', () => {
       view.render().onSizeChange?.({ width, height: 1180 }, cx);
       view.render();
       for (const fn of timers) fn(cx);
-      const click = (id: string) => {
-        const press = findById(view.render(), id)?.onClick;
-        if (!press) throw new Error(`Expected a clickable ${id}`);
-        press({ click_count: 1 }, cx);
+      const press = (root: RecordedNode, id: string) => {
+        const onClick = findById(root, id)?.onClick;
+        if (!onClick) throw new Error(`Expected a clickable ${id}`);
+        onClick({ click_count: 1 }, cx);
       };
+      const click = (id: string) => press(view.render(), id);
       const scans = () => SCANS.filter((id) => findById(view.render(), `scan-${id}`) !== null);
       const look = (node: RecordedNode): unknown[] => [
         node.texts,
@@ -659,8 +660,12 @@ describe('SimianSpace main.ts integration behavior', () => {
         for (let step = 0; step < SCANS.indexOf(id); step++) key(alone ? 'enter' : 'right');
         if (!alone) key('enter');
       };
+      const act = (name: string) => view.render().onActions.get(`simian-space:${name}`)?.({}, cx);
       const close = () => view.close(cx);
-      return { click, scans, marked, lookOf, hints, key, tabTo, chooseByKey, view, close };
+      return {
+        ...{ act, click, press, scans, marked, lookOf, hints, key, tabTo, chooseByKey },
+        ...{ view, cx, close },
+      };
     };
 
     test.each([
@@ -669,25 +674,31 @@ describe('SimianSpace main.ts integration behavior', () => {
       ['Demo', 1440],
       ['Demo', 360],
     ])(
-      'in %s at %p px only the cards have them, for the pointer and the keyboard',
+      'in %s at %p px the map and the cards have those that answer there, for the pointer and the keyboard',
       (mode, width) => {
         for (const [way, shown] of [
-          [[], false],
-          [['spatial-cards'], true],
-          [['spatial-cards', 'spatial-atlas'], false],
+          [[], ['activity', 'consumption', 'context']],
+          [['spatial-cards'], ['activity', 'attention']],
+          [
+            ['spatial-cards', 'spatial-atlas'],
+            ['activity', 'consumption', 'context'],
+          ],
         ] as const) {
           const h = open(mode === 'Demo', width);
           try {
             for (const id of way) h.click(id);
             const where = way.join(' ');
-            expect(h.scans().length > 0, where).toBe(shown);
-            expect(findById(h.view.render(), 'top-scan-cluster') !== null, where).toBe(shown);
+            // Two stand side by side in a narrow window; one chip stands for three.
+            expect(h.scans(), where).toEqual(
+              width < 900 && shown.length > 2 ? ['activity'] : [...shown],
+            );
             const stops = [...h.hints()];
             expect(stops.length, where).toBeGreaterThan(3);
+            const hint = /^(Next scan|Live working state|Turn on “Read session records”)/;
             expect(
-              stops.some((hint) => /^(Next scan|Live working state)/.test(hint)),
+              stops.some((stop) => hint.test(stop)),
               where,
-            ).toBe(shown);
+            ).toBe(true);
           } finally {
             h.close();
           }
@@ -750,9 +761,9 @@ describe('SimianSpace main.ts integration behavior', () => {
             else h.key('backspace');
           } else if (pointer) h.click('crumb-universe');
           else {
-            // Key 1 leads to the map, which has no scans.
+            // Key 1 leads to the map, which is asked the same question.
             h.key('1');
-            expect(h.scans()).toEqual([]);
+            expect(h.marked()).toEqual(['context']);
             h.click('spatial-cards');
           }
           expect(h.scans()).toEqual(['activity', 'attention']);
@@ -767,6 +778,267 @@ describe('SimianSpace main.ts integration behavior', () => {
         }
       },
     );
+
+    test('a question on the map goes with a second press, or with Esc before the choice', () => {
+      const h = open(true, 1440);
+      const legend = () => {
+        const rows = findById(h.view.render(), 'legend-lens');
+        return rows ? collectText(rows) : null;
+      };
+      const chosen = () => findById(h.view.render(), 'atlas-inspect') !== null;
+      try {
+        expect(legend()).toBeNull();
+        h.click('scan-context');
+        expect(h.marked()).toEqual(['context']);
+        expect(legend()?.slice(0, 2)).toEqual(['Five fullest contexts', 'Number · context in use']);
+        h.click('scan-context');
+        expect(h.marked()).toEqual(['activity']);
+        expect(legend()).toBeNull();
+
+        h.click('atlas-point-world/planet-arch');
+        expect(chosen()).toBe(true);
+        h.click('scan-consumption');
+        expect(legend()?.[0]).toBe('Five largest users');
+        h.act('escape');
+        expect(legend()).toBeNull();
+        expect(chosen()).toBe(true);
+        h.act('escape');
+        expect(chosen()).toBe(false);
+      } finally {
+        h.close();
+      }
+    });
+
+    test.each([
+      ['the legend', 360, 'rail-legend', 'universe-legend'],
+      ['the list of places', 1440, 'mini-places', 'mini-places-list'],
+    ])(
+      'Esc closes %s on top of the map first, and only then takes the question off',
+      (_what, width, opener, shown) => {
+        const h = open(true, width);
+        const there = (id: string) => findById(h.view.render(), id) !== null;
+        // In a narrow window one chip stands for all scans and carries the chosen one.
+        const asked = () => there(width === 360 ? 'scan-consumption' : 'legend-lens');
+        try {
+          h.click(width === 360 ? 'scan-activity' : 'scan-context');
+          expect(asked()).toBe(true);
+          h.click(opener);
+          expect(there(shown)).toBe(true);
+          h.act('escape');
+          expect([there(shown), asked()]).toEqual([false, true]);
+          h.act('escape');
+          expect(asked()).toBe(false);
+        } finally {
+          h.close();
+        }
+      },
+    );
+
+    test.each([
+      ['Needs you', 360],
+      ['an event', 360],
+      ['Needs you', 600],
+      ['Needs you', 870],
+      ['an event', 870],
+      ['Needs you', 1440],
+    ])('Esc and the panel of %s at %p px: first what lies over the map', (from, width) => {
+      const h = open(true, width);
+      // In a narrow window one chip stands for all scans and carries the chosen one.
+      const shown = () => ({
+        panel: findById(h.view.render(), 'inspector-close') !== null,
+        question: (width < 900 ? h.scans() : h.marked())[0] === 'consumption',
+      });
+      try {
+        h.click(width < 900 ? 'scan-activity' : 'scan-consumption');
+        expect(shown()).toEqual({ panel: false, question: true });
+        const isEvent = ({ idName }: RecordedNode) => idName?.startsWith('tl-pip-') === true;
+        const event = findNodes(h.view.render(), isEvent)[0]?.idName ?? 'an event';
+        h.click(from === 'an event' ? event : 'top-needs-you');
+        expect(shown()).toEqual({ panel: true, question: true });
+        h.act('escape');
+        // A panel beside the map hides nothing of it, so there the question goes first.
+        const isOver = width < 900;
+        expect(shown()).toEqual({ panel: !isOver, question: isOver });
+        h.act('escape');
+        expect(shown()).toEqual({ panel: false, question: false });
+      } finally {
+        h.close();
+      }
+    });
+
+    test('Esc takes off the question just chosen, also before its first picture is there', () => {
+      const h = open(true, 1440);
+      try {
+        h.click('atlas-point-world/planet-arch');
+        const before = h.view.render();
+        h.press(before, 'scan-context');
+        before.onActions.get('simian-space:escape')?.({}, h.cx);
+        expect(h.marked()).toEqual(['activity']);
+        expect(findById(h.view.render(), 'atlas-inspect')).not.toBeNull();
+      } finally {
+        h.close();
+      }
+    });
+
+    test.each([
+      [1440, '/min'],
+      [960, '/min'],
+      [870, ''],
+      [360, ''],
+    ])(
+      'at %p px the pace beside a planet ends with "%s", and its tooltip with the unit',
+      (width, unit) => {
+        const h = open(true, width);
+        const pace = (id: string) => {
+          const node = findById(h.view.render(), id);
+          const text = node ? collectText(node).find((word) => /^≥?[\d.]+k/.test(word)) : undefined;
+          return { text, tip: node?.tooltipText?.split('\n')[0] };
+        };
+        try {
+          h.click(width < 960 ? 'scan-activity' : 'scan-consumption');
+          expect(pace('atlas-label-world/planet-arch')).toEqual({
+            text: `37k${unit}`,
+            tip: 'Architect · 37k/min',
+          });
+          h.click('atlas-point-star/sys-nav');
+          h.click('atlas-door');
+          const beside = pace('planet-number-planet-arch');
+          expect(beside.text).toBe(`37k${unit}`);
+          if (unit === '') expect(beside.tip).toBe('37k/min');
+        } finally {
+          h.close();
+        }
+      },
+    );
+
+    test('Back brings a question on the map back with it, and a system is asked the same one', () => {
+      const h = open(true, 1440);
+      try {
+        h.click('atlas-point-star/sys-nav');
+        h.click('scan-context');
+        const map = h.lookOf('legend-lens');
+        h.click('atlas-door');
+        expect(h.marked()).toEqual(['context']);
+        expect(h.lookOf('legend-lens')).not.toBe('');
+        expect(findById(h.view.render(), 'planet-number-planet-arch')).not.toBeNull();
+        h.click('scan-activity');
+        expect(findById(h.view.render(), 'planet-number-planet-arch')).toBeNull();
+        h.click('top-back');
+        expect(h.marked()).toEqual(['context']);
+        expect(h.lookOf('legend-lens')).toBe(map);
+      } finally {
+        h.close();
+      }
+    });
+
+    test('the chart of a system shows what the system is asked, and returns when the question goes', () => {
+      const h = open(true, 1440);
+      const chart = () => {
+        const root = h.view.render();
+        const chip = findById(root, `scan-${h.marked()[0]}`) as RecordedNode;
+        const chosen = lastCallArg(chip, 'bg');
+        return ['working', 'turns', 'waiting', 'context', 'tokens'].filter((id) => {
+          const tab = findById(root, `system-tab-${id}`);
+          return tab !== null && lastCallArg(tab, 'bg') === chosen;
+        });
+      };
+      const enter = () => {
+        h.click('atlas-point-star/sys-nav');
+        h.click('atlas-door');
+      };
+      try {
+        enter();
+        const asked = () => [...chart(), ...h.marked()];
+        expect(asked()).toEqual(['working', 'activity']);
+        h.click('scan-context');
+        expect(asked()).toEqual(['context', 'context']);
+        h.click('scan-consumption');
+        expect(asked()).toEqual(['tokens', 'consumption']);
+        // The same chip again: the chart from before the questions.
+        h.click('scan-consumption');
+        expect(asked()).toEqual(['working', 'activity']);
+
+        // Another chart leaves the question, and stays when the question goes.
+        h.click('scan-context');
+        h.click('system-tab-turns');
+        expect(asked()).toEqual(['turns', 'context']);
+        h.click('scan-context');
+        expect(asked()).toEqual(['turns', 'activity']);
+
+        // Back ends the question here, so the next visit has the chart from before it.
+        h.click('scan-context');
+        expect(chart()).toEqual(['context']);
+        h.click('top-back');
+        expect(h.marked()).toEqual(['activity']);
+        enter();
+        expect(asked()).toEqual(['turns', 'activity']);
+
+        // A question that comes along from the map turns the chart as well.
+        h.click('top-back');
+        h.click('scan-consumption');
+        enter();
+        expect(asked()).toEqual(['tokens', 'consumption']);
+
+        // It ends on the map as well, however it is taken off there: asked anew, it turns the chart.
+        for (const off of ['the chip', 'Esc', 'another question']) {
+          h.click('system-tab-turns');
+          expect(asked(), off).toEqual(['turns', 'consumption']);
+          h.click('top-back');
+          expect(h.marked(), off).toEqual(['consumption']);
+          if (off === 'the chip') h.click('scan-consumption');
+          else if (off === 'Esc') h.act('escape');
+          else h.click('scan-context');
+          expect(h.marked(), off).not.toContain('consumption');
+          h.click('scan-consumption');
+          enter();
+          expect(asked(), off).toEqual(['tokens', 'consumption']);
+        }
+      } finally {
+        h.close();
+      }
+    });
+
+    test.each(['the pointer', 'the keyboard'])(
+      'the one chip of the narrow map takes off a question that waits for its numbers, by %s',
+      (by) => {
+        const h = open(true, 360);
+        try {
+          h.click('scan-activity');
+          expect(h.scans()).toEqual(['consumption']);
+          // Live has no number here, and the choice is kept.
+          h.click('top-demo-toggle');
+          const chip = () => findById(h.view.render(), 'scan-activity');
+          const why = 'Turn on “Read session records”\nin Settings > Data.';
+          expect(chip()?.tooltipText).toBe(`Activity · Take Consumption off\n${why}`);
+          if (by === 'the pointer') h.click('scan-activity');
+          else {
+            expect(h.tabTo(/^Take /)).toContain('Settings > Data');
+            h.key('enter');
+          }
+          expect(chip()?.onClick).toBeNull();
+          expect(chip()?.tooltipText).toBe(why);
+          // Back in Demo, where the numbers are, it does not come again.
+          h.click('top-demo-toggle');
+          expect(h.scans()).toEqual(['activity']);
+        } finally {
+          h.close();
+        }
+      },
+    );
+
+    test('where no scan has a number, the one chip of the narrow map is disabled and says why', () => {
+      const h = open(false, 360);
+      try {
+        const chip = findById(h.view.render(), 'scan-activity');
+        expect(chip?.onClick).toBeNull();
+        expect(chip?.tooltipText).toBe('Turn on “Read session records”\nin Settings > Data.');
+        expect(h.tabTo(/Read session records/)).toContain('Settings > Data');
+        h.key('enter');
+        expect(h.scans()).toEqual(['activity']);
+      } finally {
+        h.close();
+      }
+    });
 
     test('Context, chosen in Demo, neither dims a system in Live nor marks a chip there', () => {
       seedLiveLead('live');

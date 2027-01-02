@@ -28,7 +28,7 @@ import type {
 import { buildLiveSnapshot } from '../../../../../src/mods/simian-space/model/live/snapshot.ts';
 import { shellModePresentation } from '../../../../../src/mods/simian-space/model/mode.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
-import type { TopTab } from '../../../../../src/mods/simian-space/model/types.ts';
+import type { ScanMode, TopTab } from '../../../../../src/mods/simian-space/model/types.ts';
 
 const NOW = 1_760_000_000_000;
 
@@ -416,6 +416,26 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
       );
     expect(railStop(false)?.members.map((m) => m.id)).toContain('rail-factory-decisions');
     expect(railStop(true)).toBeUndefined();
+
+    // Where no scan has a number, the one chip of a narrow window is a stop that only gives the reason.
+    const chip = (gaps: [ScanMode, string][]) =>
+      buildFocusPath({
+        ...base,
+        tab: 'universe',
+        narrowWindow: true,
+        modePresentation: shellModePresentation('demo', 'map'),
+        scanGaps: new Map(gaps),
+      }).stops.find((s) => s.id === 'shell:scans')?.members;
+    expect(chip([['consumption', 'Off.']])).toMatchObject([
+      { target: { scan: 'context' }, hint: 'Next scan · Context\nOff.' },
+    ]);
+    expect(chip([['consumption', 'Off.']])?.[0]?.disabled).toBeUndefined();
+    expect(
+      chip([
+        ['consumption', 'Off.'],
+        ['context', 'Off.'],
+      ]),
+    ).toMatchObject([{ disabled: true, hint: 'Off.' }]);
 
     // Agents tab includes exactly one canvas stop: canvas:agents-roster matching orderedBodies
     const agentsPath = buildFocusPath({ ...base, tab: 'agents' });

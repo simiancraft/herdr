@@ -16,9 +16,11 @@ import {
 } from './model/focus/keys.ts';
 import { LEGEND_MARK_ID, showsLegendMark } from './model/focus/path.ts';
 import { quantizeViewport } from './model/geometry.ts';
+import { drawnScan } from './model/mode.ts';
 import { navigate } from './model/nav/reduce.ts';
 import type { NavAction, NavState } from './model/nav/state.ts';
 import { cameraFields, createInitialNavState } from './model/nav/state.ts';
+import { KeptLens, lensQuestion } from './model/select/lens.ts';
 import { showsFactoryOverview } from './model/select/selection.ts';
 import type { SelectionTarget } from './model/types.ts';
 import { ActivityController } from './runtime/activity-controller.ts';
@@ -143,6 +145,7 @@ export default class SimianSpace extends View {
     () => import('./components.ts'),
   );
   private readonly activity = new ActivityController();
+  private readonly lens = new KeptLens();
   private readonly loads = new ScriptLoads();
   private clockTask: Task | null = null;
   private focusWatchTask: Task | null = null;
@@ -409,6 +412,7 @@ export default class SimianSpace extends View {
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
     this.nav = next;
+    this.systemDay.keepQuestion(lensQuestion(next.scan));
     const { planetId: leftPlanetId } = cameraFields(prev.camera);
     if (prev.camera !== next.camera) {
       this.systemDay.comeFrom(leftPlanetId);
@@ -587,6 +591,7 @@ export default class SimianSpace extends View {
       viewportHeight: this.viewportHeight,
       nowMs: this.live.nowMs,
       onMap: this.explorer.onMap,
+      lens: this.lens,
     });
     const activeTab = cameraFields(this.nav.camera).tab;
     this.explorer.begin(this.nav.reducedMotion);
@@ -722,11 +727,21 @@ export default class SimianSpace extends View {
           this.live.factorySettings.cancelRepositorySetup(cx);
           return;
         }
+        // What lies on top of the map closes first, in a narrow window the panel as well. Then its
+        // question goes, then the choice on it.
         if (this.legendOpen) {
           this.setLegend(false, cx);
           return;
         }
         if (this.explorer.minimap.fold(cx)) return;
+        // The choice itself is asked, as the last picture may be from before it.
+        const asked = drawnScan(frame.modePresentation, this.nav.scan, frame.scanGaps);
+        const isCovered = frame.budget.narrowWindow && this.nav.selection.kind !== 'none';
+        if (this.explorer.onMap && !isCovered && lensQuestion(asked) !== null) {
+          cx.stop_propagation();
+          this.dispatch({ type: 'select-scan', scan: 'activity' }, cx);
+          return;
+        }
         if (
           (activeTab === 'universe' || activeTab === 'tree') &&
           this.nav.selection.kind === 'none' &&

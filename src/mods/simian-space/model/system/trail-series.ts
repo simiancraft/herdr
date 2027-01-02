@@ -15,10 +15,12 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
 const PAUSE_MS = 30 * MINUTE_MS;
 
 export interface TokenHours {
-  /** Tokens written in each hour. */
+  /** Tokens read (new and cached) and written in each hour. */
   readonly points: readonly SeriesPoint[];
-  /** Tokens read (new and cached) in each hour, by `x`; missing where not reported. */
+  /** The part of them that was read, by `x`. */
   readonly read: ReadonlyMap<number, number>;
+  /** The hours without a value because only the written tokens were recorded. */
+  readonly onlyWritten: ReadonlySet<number>;
   /** The part of the written tokens that is the helpers', by `x`; missing where they had none. */
   readonly helpers: ReadonlyMap<number, number>;
   readonly partial: ReadonlySet<number>;
@@ -120,12 +122,10 @@ export function pausesOf(
 export function tokenHours(trail: AgentTrail, hours: readonly SystemHour[]): TokenHours {
   const points: SeriesPoint[] = [];
   const read = new Map<number, number>();
+  const onlyWritten = new Set<number>();
   const helpers = new Map<number, number>();
   const partial = new Set<number>();
   const reportsWritten = trail.buckets.some((bucket) => bucket.written !== null);
-  const reportsRead = trail.buckets.some(
-    (bucket) => bucket.readNew !== null || bucket.readCached !== null,
-  );
   for (const hour of hours) {
     const from = Math.max(hour.fromMs, trail.knownFromMs);
     const to = Math.min(hour.toMs, trail.knownUntilMs);
@@ -134,19 +134,23 @@ export function tokenHours(trail: AgentTrail, hours: readonly SystemHour[]): Tok
       continue;
     }
     const inside = trail.buckets.filter((bucket) => isIn(bucket, hour));
-    points.push({ x: hour.x, y: inside.reduce((sum, b) => sum + (b.written ?? 0), 0) });
-    if (reportsRead) {
-      read.set(
-        hour.x,
-        inside.reduce((sum, b) => sum + (b.readNew ?? 0) + (b.readCached ?? 0), 0),
-      );
+    const ofRead = inside.reduce((sum, b) => sum + (b.readNew ?? 0) + (b.readCached ?? 0), 0);
+    const readMissing = inside.some((bucket) => bucket.readMissing === true);
+    if (readMissing && ofRead === 0) {
+      points.push({ x: hour.x, y: null });
+      onlyWritten.add(hour.x);
+      continue;
     }
+    const written = inside.reduce((sum, b) => sum + (b.written ?? 0), 0);
+    points.push({ x: hour.x, y: written + ofRead });
+    read.set(hour.x, ofRead);
+    if (readMissing) partial.add(hour.x);
     const ofHelpers = inside.reduce((sum, b) => sum + (b.helpers?.written ?? 0), 0);
     if (ofHelpers > 0) helpers.set(hour.x, ofHelpers);
     const helpersLeftOut = hour.fromMs < (trail.helpersFromMs ?? 0);
     if (helpersLeftOut || to - from < hour.toMs - hour.fromMs - MINUTE_MS) partial.add(hour.x);
   }
-  return { points, read, helpers, partial };
+  return { points, read, onlyWritten, helpers, partial };
 }
 
 function isIn(bucket: TrailBucket, hour: SystemHour): boolean {

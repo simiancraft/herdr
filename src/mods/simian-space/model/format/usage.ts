@@ -231,6 +231,14 @@ export function totalRate(body: Body) {
   return (r.readPerMin ?? 0) + (r.writtenPerMin ?? 0);
 }
 
+/** `totalRate` in words, with "≥" where a part of it was not seen. */
+export function rateBound(body: Body): string {
+  const rates = body.rates;
+  const isLowerBound =
+    !rates?.rateCovered || rates.readPerMin === null || rates.writtenPerMin === null;
+  return boundText({ perMin: totalRate(body), isLowerBound }, wholeRateText);
+}
+
 /** `line` holds the rates in at most `chars` characters where a short form fits. */
 export function usageText(body: Body, chars = Number.POSITIVE_INFINITY) {
   const texts = usageTexts(body);

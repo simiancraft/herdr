@@ -74,7 +74,7 @@ const DEMO_SCAN_IDS: ReadonlySet<ScanMode> = new Set<ScanMode>([
 export type ScanPlace = 'map' | UniverseScale;
 /** The scans that change the drawing at each place. One that changes nothing is not shown there. */
 const ANSWERING_SCANS: Readonly<Record<ScanPlace, readonly ScanMode[]>> = {
-  map: [],
+  map: ['activity', 'consumption', 'context'],
   all: ['activity', 'attention'],
   galaxy: ['activity', 'attention'],
   system: ['activity', 'attention', 'communication', 'consumption', 'context', 'ownership'],
@@ -254,6 +254,12 @@ export function drawnScan(
   return shell.allowedScanIds.has(chosen) && !gaps.has(chosen) ? chosen : 'activity';
 }
 
+interface NextScanChip {
+  readonly next: ScanMode;
+  readonly isIdle: boolean;
+  readonly hint: string;
+}
+
 /** Where one chip stands for all scans, its press leads on to the next one that can answer. */
 export function nextScan(
   shell: ShellModePresentation,
@@ -264,9 +270,26 @@ export function nextScan(
   return ids[(ids.indexOf(scan) + 1) % ids.length] ?? scan;
 }
 
-/** The hint of that chip; it also says why it passes over a scan. */
-export function nextScanHint(label: string, gaps: ReadonlyMap<ScanMode, string>): string {
-  return [`Next scan · ${label}`, ...new Set(gaps.values())].join('\n');
+/**
+ * That chip: where its press leads, and its hint, which also says why it passes over a scan. Where
+ * none follows it does nothing, but for a chosen scan that waits for its numbers: that it takes off.
+ */
+export function nextScanChip(
+  shell: ShellModePresentation,
+  scan: ScanMode,
+  chosen: ScanMode,
+  gaps: ReadonlyMap<ScanMode, string>,
+  labelOf: (id: ScanMode) => string,
+): NextScanChip {
+  const next = nextScan(shell, scan, gaps);
+  const waits = shell.allowedScanIds.has(chosen) && gaps.has(chosen);
+  const action =
+    next !== scan ? `Next scan · ${labelOf(next)}` : waits ? `Take ${labelOf(chosen)} off` : null;
+  return {
+    next,
+    isIdle: action === null,
+    hint: [...(action === null ? [] : [action]), ...new Set(gaps.values())].join('\n'),
+  };
 }
 
 function atEveryPlace(

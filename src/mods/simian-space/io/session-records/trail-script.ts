@@ -347,7 +347,7 @@ def piece(answers, tools, resets):
     buckets = {}
     def bucket(ms):
         size = HOUR_MS if ms < COARSE_BEFORE_MS else FIVE_MS
-        return buckets.setdefault(ms - ms % size, [0] * 8)
+        return buckets.setdefault(ms - ms % size, [0] * 9)
     points = []
     for a in answers:
         ms = a["when"]
@@ -356,6 +356,7 @@ def piece(answers, tools, resets):
             sums[part] += a["out_tok"]
             sums[part + 1] += a["new_in"] or 0
             sums[part + 2] += a["cached_in"] or 0
+        sums[8] += 1 if a["new_in"] is None and a["cached_in"] is None else 0
         if not a["sidechain"]:
             points.append((ms, a["ctx_tok"]))
     for ms, _, sidechain in tools:
@@ -370,8 +371,12 @@ def piece(answers, tools, resets):
     return [
         join(thin(points, marks)),
         ",".join(str(ms) for ms in marks) if marks else "-",
-        # The part of the helpers follows only where they had one.
-        join([[start] + (sums if any(sums[4:]) else sums[:4]) for start, sums in sorted(buckets.items())]),
+        # The part of the helpers follows only where they had one, and last the number of answers
+        # that do not say what they read, where there are any.
+        join([
+            [start] + sums[:8 if any(sums[4:8]) else 4] + sums[8:] * (sums[8] > 0)
+            for start, sums in sorted(buckets.items())
+        ]),
     ]
 
 def file_key(st):
