@@ -1,6 +1,7 @@
 import type { Context, NativeElement } from 'gpui-kit';
 import type { ActionAvailability } from '../model/actions.ts';
 import type { WayIn } from '../model/nav/way-in.ts';
+import type { Lens } from '../model/select/lens.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type {
   Body,
@@ -43,6 +44,8 @@ export interface SpatialProps {
   index: SnapshotIndex;
   scale: UniverseScale;
   scan: ScanMode;
+  /** The question asked of the map: its answers stand out, all others step back. */
+  lens?: Lens | null;
   machineId: string | null;
   systemId: string | null;
   planetId: string | null;

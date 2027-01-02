@@ -359,6 +359,7 @@ export class FocusController {
       scale: cam.scale,
       scan: drawnScan(modePresentation, nav.scan, gaps),
       scanGaps: gaps,
+      chosenScan: nav.scan,
       machineId: cam.machineId,
       systemId: cam.systemId,
       planetId: cam.planetId,

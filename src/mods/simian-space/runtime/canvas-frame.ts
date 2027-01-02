@@ -4,6 +4,7 @@ import type { FactoryLoadState } from '../model/factory/load.ts';
 import { INSPECTOR_W } from '../model/geometry.ts';
 import { drawnScan, eventsModePresentation, shellModePresentation } from '../model/mode.ts';
 import { cameraFields, type NavState } from '../model/nav/state.ts';
+import { type KeptLens, type Lens, lensQuestion } from '../model/select/lens.ts';
 import { type ScanGaps, scanGaps } from '../model/select/scan-gaps.ts';
 import { activeFactory } from '../model/select/selection.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
@@ -39,6 +40,8 @@ export interface FrameContext {
   /** What is drawn and marked; `nav.scan` keeps the choice where it is not shown. */
   scan: ScanMode;
   scanGaps: ScanGaps;
+  /** The question asked of the map or of the system, with its answers; null without one. */
+  lens: Lens | null;
   eventsPresentation: ReturnType<typeof eventsModePresentation>;
   budget: ReturnType<typeof computeCanvasBudget>;
   /** The space beside the rail; the shell's 320 px planning minimum can exceed it. */
@@ -75,6 +78,7 @@ export function buildFrameContext(params: {
   nowMs: number;
   /** The Universe draws its map, not its cards. */
   onMap: boolean;
+  lens: KeptLens;
 }): FrameContext {
   const { nav, snapshot, index, factoryState, viewportWidth, viewportHeight, nowMs, onMap } =
     params;
@@ -89,6 +93,11 @@ export function buildFrameContext(params: {
   const place = onMap ? 'map' : cam.scale;
   const modePresentation = shellModePresentation(snapshot.mode, place);
   const gaps = scanGaps(snapshot, index, place, cam.systemId);
+  const scan = drawnScan(modePresentation, nav.scan, gaps);
+  const question =
+    cam.tab === 'universe' && (place === 'map' || place === 'system')
+      ? lensQuestion(scan, onMap)
+      : null;
   const physicalWidth = Math.max(0, viewportWidth - budget.railWidth - budget.inspectorWidth);
   if (cam.tab === 'agents') budget.canvasWidth = physicalWidth;
   return {
@@ -100,8 +109,16 @@ export function buildFrameContext(params: {
     factoryState,
     expandedSet: new Set(nav.expandedLists),
     modePresentation,
-    scan: drawnScan(modePresentation, nav.scan, gaps),
+    scan,
     scanGaps: gaps,
+    lens: params.lens.ask(
+      question,
+      snapshot,
+      index,
+      nowMs,
+      onMap ? null : cam.systemId,
+      budget.narrowWindow,
+    ),
     eventsPresentation: eventsModePresentation(snapshot.mode, {
       hasUnknownStatus: index.hasUnknownStatus,
     }),

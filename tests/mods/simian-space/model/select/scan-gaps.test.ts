@@ -4,7 +4,7 @@ import {
   NO_SCAN_GAPS,
   scanGaps,
 } from '../../../../../src/mods/simian-space/model/select/scan-gaps.ts';
-import type { Body } from '../../../../../src/mods/simian-space/model/types.ts';
+import type { Body, Machine } from '../../../../../src/mods/simian-space/model/types.ts';
 import { makeBody } from './fixtures.ts';
 
 const RATES = { readPerMin: 1_000, readCachedPerMin: 0, writtenPerMin: 10, rateCovered: true };
@@ -14,8 +14,8 @@ function gaps(usage: 'on' | 'off', ...planets: Partial<Body>[]) {
   const bodies = planets.map((planet, at) =>
     makeBody({ id: `p${at}`, address: `t${at}`, ...planet }),
   );
-  const index = { peersBySystem: new Map([['sys-alpha', bodies]]) };
-  return Object.fromEntries(scanGaps({ usage }, index, 'system', 'sys-alpha'));
+  const index = { peersBySystem: new Map([['sys-alpha', bodies]]), machineById: new Map() };
+  return Object.fromEntries(scanGaps({ usage, bodies }, index, 'system', 'sys-alpha'));
 }
 
 describe('scans without a number', () => {
@@ -51,10 +51,26 @@ describe('scans without a number', () => {
     expect(missing.context).toContain('context');
   });
 
-  test('only a system has them, and the answer stays the same object while the snapshot does', () => {
-    const snapshot = { usage: 'off' } as const;
-    const index = { peersBySystem: new Map([['a', [makeBody({ id: 'p', address: 't' })]]]) };
-    for (const place of ['map', 'all', 'galaxy', 'planet'] as const)
+  test('the map asks every agent of a machine that is there', () => {
+    const body = makeBody({ id: 'p', address: 't', machineId: 'm', rates: RATES, ...CONTEXT });
+    const on = (connection: 'connected' | 'unavailable') => {
+      const machine = { id: 'm', connection } as Machine;
+      const index = { peersBySystem: new Map(), machineById: new Map([['m', machine]]) };
+      const snapshot = {
+        usage: 'on' as const,
+        bodies: [makeBody({ id: 'q', address: 'u' }), body],
+      };
+      return [...scanGaps(snapshot, index, 'map', null).keys()];
+    };
+    expect(on('connected')).toEqual([]);
+    expect(on('unavailable')).toEqual(['consumption', 'context']);
+  });
+
+  test('cards have none, and the answer stays the same object while the snapshot does', () => {
+    const body = makeBody({ id: 'p', address: 't' });
+    const snapshot = { usage: 'off' as const, bodies: [body] };
+    const index = { peersBySystem: new Map([['a', [body]]]), machineById: new Map() };
+    for (const place of ['all', 'galaxy', 'planet'] as const)
       expect(scanGaps(snapshot, index, place, 'a')).toBe(NO_SCAN_GAPS);
     const first = scanGaps(snapshot, index, 'system', 'a');
     expect(first.size).toBe(2);

@@ -3,6 +3,7 @@ import { accordion } from './accordion.ts';
 import { alert } from './alert.ts';
 import { alertDialog } from './alert-dialog.ts';
 import { areaChart } from './area-chart.ts';
+import { artRow } from './art-row.ts';
 import { autocomplete } from './autocomplete.ts';
 import { avatar } from './avatar.ts';
 import { badge } from './badge.ts';
@@ -152,6 +153,7 @@ export const SIMIAN_SPACE_SKIN = defineSkin({
     'scroll-area': scrollArea,
     card,
     'list-item': listItem,
+    'art-row': artRow,
     resizable,
     carousel,
     timeline,

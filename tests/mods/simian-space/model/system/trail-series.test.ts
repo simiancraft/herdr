@@ -174,9 +174,30 @@ describe('model/system/trail-series', () => {
 
   test('tokens outside the trail have no value and a part of an hour is a lower bound', () => {
     const { points, read, partial } = tokenHours(trail, hours);
-    expect(points.map((p) => p.y)).toEqual([null, 5, 0]);
+    expect(points.map((p) => p.y)).toEqual([null, 12, 0]);
     expect(read.get(2 * HOUR_MS)).toBe(7);
     expect([...partial]).toEqual([3 * HOUR_MS]);
+  });
+
+  test('an hour with only its written tokens has no value, and one with a part is a bound', () => {
+    const [own] = trail.buckets;
+    if (own === undefined) throw new Error('Expected a bucket');
+    const silent = { ...own, readNew: null, readMissing: true } as const;
+    const wrote = (at: number, bucket: typeof own) => ({
+      ...bucket,
+      fromMs: bucket.fromMs + at * 600_000,
+      toMs: bucket.toMs + at * 600_000,
+    });
+    const day = { ...trail, knownUntilMs: 3 * HOUR_MS };
+    const seen = (buckets: readonly (typeof own)[]) => {
+      const made = tokenHours({ ...day, buckets }, hours);
+      return [made.points.map((p) => p.y), [...made.onlyWritten], [...made.partial]];
+    };
+    expect(seen([silent, wrote(6, own)])).toEqual([[null, null, 12], [2 * HOUR_MS], []]);
+    expect(seen([silent, wrote(1, own)])).toEqual([[null, 17, 0], [], [2 * HOUR_MS]]);
+    expect(seen([{ ...own, readMissing: true }])).toEqual([[null, 12, 0], [], [2 * HOUR_MS]]);
+    // An hour without any answer is 0, also for a program that never says what it reads.
+    expect(seen([silent])).toEqual([[null, null, 0], [2 * HOUR_MS], []]);
   });
 
   test('states the part of the helpers, and a lower bound where some were left out', () => {

@@ -27,6 +27,7 @@ import {
   eventsModePresentation,
   shellModePresentation,
 } from '../../../../src/mods/simian-space/model/mode.ts';
+import { KeptLens, lensQuestion } from '../../../../src/mods/simian-space/model/select/lens.ts';
 import {
   indexSnapshot,
   type SnapshotIndex,
@@ -793,10 +794,21 @@ export function renderLiveWorkspace(
     scale === 'galaxy' || scale === 'system' || scale === 'planet'
       ? (fleet.snapshot.machines[0]?.id ?? null)
       : null;
+  const lens =
+    scale === 'system'
+      ? new KeptLens().ask(
+          lensQuestion(scan, false),
+          fleet.snapshot,
+          fleet.index,
+          LIVE_NOW_MS,
+          systemId,
+        )
+      : null;
   const shellProps = {
     t,
     snapshot: fleet.snapshot,
     index: fleet.index,
+    lens,
     tab: 'universe',
     scale,
     scan,
@@ -826,6 +838,7 @@ export function renderLiveWorkspace(
     machineId,
     systemId,
     planetId,
+    lens,
     selection: { kind: 'none' },
     reducedMotion: false,
     preferDirectoriesWhenEmpty: true,

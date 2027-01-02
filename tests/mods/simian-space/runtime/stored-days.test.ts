@@ -120,6 +120,7 @@ async function worstShortfall(): Promise<number> {
             index: system.index,
             systemId: system.systemId,
             selectedId: null,
+            question: null,
             demo: false,
             nowMs: now,
             canvasHeight: 900,

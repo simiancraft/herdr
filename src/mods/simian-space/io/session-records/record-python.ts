@@ -45,6 +45,10 @@ def extract_block_first_ts(complete_part):
                 pass
     return None
 
+def context_or_none(tokens):
+    """No answer is written from nothing: with no count of what was read, or 0, it is not known."""
+    return tokens or None
+
 def claude_answer(obj):
     """One Claude Code line's share of an answer: (requestId or None, numbers), or None."""
     msg = obj.get("message")
@@ -63,7 +67,7 @@ def claude_answer(obj):
     return (rid.strip() if isinstance(rid, str) and rid.strip() else None), {
         "ts_ms": ts_ms,
         "when": ts_ms,
-        "ctx_tok": (in_v or 0) + (cc_v or 0) + (cr_v or 0),
+        "ctx_tok": context_or_none((in_v or 0) + (cc_v or 0) + (cr_v or 0)),
         "out_tok": nonneg_int(usage.get("output_tokens")),
         "new_in": (in_v or 0) + (cc_v or 0) if (in_v is not None or cc_v is not None) else None,
         "cached_in": cr_v,
@@ -74,11 +78,9 @@ def claude_answer(obj):
 def merge_claude_answer(prev, cur):
     # One answer is written in several lines while it grows: its tokens are complete at the last.
     prev["ts_ms"] = prev["when"] = max(prev["ts_ms"], cur["ts_ms"])
-    if cur["ctx_tok"] >= prev["ctx_tok"]:
-        prev["ctx_tok"] = cur["ctx_tok"]
     if cur["out_tok"] > prev["out_tok"]:
         prev["out_tok"] = cur["out_tok"]
-    for part in ("new_in", "cached_in"):
+    for part in ("ctx_tok", "new_in", "cached_in"):
         if cur[part] is not None and (prev[part] is None or cur[part] >= prev[part]):
             prev[part] = cur[part]
     prev["sidechain"] = prev["sidechain"] or cur["sidechain"]
@@ -118,7 +120,7 @@ def codex_answer(obj, payload, sidechain):
     return cum_tot, {
         "ts_ms": ts_ms,
         "when": ts_ms,
-        "ctx_tok": ctx_tok,
+        "ctx_tok": context_or_none(ctx_tok),
         "out_tok": out_tok,
         "new_in": new_in,
         "cached_in": cached_v,
@@ -131,7 +133,8 @@ def merge_codex_answer(prev, cur):
     prev["when"] = min(prev["when"], cur["when"])
     if cur["ts_ms"] >= prev["ts_ms"]:
         prev["ts_ms"] = cur["ts_ms"]
-        prev["ctx_tok"] = cur["ctx_tok"]
+        if cur["ctx_tok"] is not None:
+            prev["ctx_tok"] = cur["ctx_tok"]
         prev["out_tok"] = max(prev["out_tok"], cur["out_tok"])
         for part in ("new_in", "cached_in"):
             if cur[part] is not None:

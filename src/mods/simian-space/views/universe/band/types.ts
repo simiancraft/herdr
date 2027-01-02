@@ -16,8 +16,10 @@ export interface BandLine
   readonly partial: ReadonlySet<number>;
   /** Of these, the places whose value is a lower bound of the record itself, where that is known. */
   readonly missed?: ReadonlySet<number>;
-  /** Tokens read at each place, for the reading. */
+  /** The part of the tokens that was read at each place, for the reading. */
   readonly read?: ReadonlyMap<number, number>;
+  /** Places without a value because only the written tokens were recorded. */
+  readonly onlyWritten?: ReadonlySet<number>;
   /** The helpers' part of the tokens written at each place, for the reading. */
   readonly helpers?: ReadonlyMap<number, number>;
   /** How many tokens fit into the context, where that is known. */

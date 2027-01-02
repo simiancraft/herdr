@@ -8,6 +8,7 @@ import {
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import { computeSystemRowLayout } from '../../../../../src/mods/simian-space/model/geometry.ts';
 import { buildLiveSnapshot } from '../../../../../src/mods/simian-space/model/live/snapshot.ts';
+import { askLens } from '../../../../../src/mods/simian-space/model/select/lens.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type {
   AgentStatus,
@@ -1784,7 +1785,7 @@ describe('Universe views', () => {
     expect(narrowW).toBeLessThan(wideW);
   });
 
-  test('system planet columns map scanEmphasis levels to exact UI opacity values (1, 0.55, 0.5, 0.34)', () => {
+  test('system planet columns step back at 0.34 under Attention, and under a question at 0.6 with their buttons at full strength', () => {
     const demoSnap = buildDemoSnapshot(NOW);
     const sys0 = demoSnap.systems[0];
     expect(sys0).toBeDefined();
@@ -1844,24 +1845,51 @@ describe('Universe views', () => {
       lastCallArg(findById(attentionRoot, 'peer-col-p-quiet') as RecordedNode, 'opacity'),
     ).toBe(0.34);
 
-    // Context scan: >= 0.7 -> 1 (normal), < 0.7 -> 0.5 (low), unknown -> 0.55 (unknown)
+    // Context: the first five stay, whoever is unknown steps back, every known number is there,
+    // and the buttons keep their strength.
+    const lens = askLens('context', snap.bodies, indexSnapshot(snap), 0);
     const contextRoot = renderSystemScale(
       makeUniverseProps(snap, {
         scale: 'system',
         scan: 'context',
+        lens,
         machineId: sys0.machineId,
         systemId: sys0.id,
+        openTerminal: () => {},
       }),
     );
-    expect(
-      lastCallArg(findById(contextRoot, 'peer-col-p-blocked') as RecordedNode, 'opacity'),
-    ).toBe(1);
-    expect(lastCallArg(findById(contextRoot, 'peer-col-p-quiet') as RecordedNode, 'opacity')).toBe(
-      0.5,
+    const dims = (node: RecordedNode): boolean =>
+      node.calls.some(({ method, args }) => method === 'opacity' && args[0] === 0.6);
+    const column = (id: string) => findById(contextRoot, `peer-col-${id}`) as RecordedNode;
+    const dimmed = (id: string) => findNodes(column(id), dims).length;
+    expect(dimmed('p-blocked')).toBe(0);
+    expect(dimmed('p-quiet')).toBe(0);
+    expect(dimmed('p-unknown')).toBeGreaterThan(3);
+    const number = (id: string) => {
+      const node = findById(contextRoot, `planet-number-${id}`);
+      return node ? collectText(node) : null;
+    };
+    expect(number('p-blocked')).toEqual(['80%']);
+    expect(number('p-quiet')).toEqual(['50%']);
+    expect(number('p-unknown')).toBeNull();
+    expect(dims(column('p-unknown'))).toBe(false);
+    const buttons = ['system-terminal', 'system-focus', 'zoom-planet'];
+    for (const part of findNodes(column('p-unknown'), dims))
+      for (const id of buttons) expect(findById(part, `${id}-p-unknown`), id).toBeNull();
+    for (const id of buttons) expect(findById(contextRoot, `${id}-p-unknown`), id).not.toBeNull();
+
+    // A chosen planet never steps back.
+    const chosen = renderSystemScale(
+      makeUniverseProps(snap, {
+        scale: 'system',
+        scan: 'context',
+        lens,
+        machineId: sys0.machineId,
+        systemId: sys0.id,
+        selection: { kind: 'body', bodyId: 'p-unknown' },
+      }),
     );
-    expect(
-      lastCallArg(findById(contextRoot, 'peer-col-p-unknown') as RecordedNode, 'opacity'),
-    ).toBe(0.55);
+    expect(findNodes(findById(chosen, 'peer-col-p-unknown') as RecordedNode, dims).length).toBe(0);
   });
 
   test('selected blocked and working moons keep their status ring inside an outer cyan selection rim at system scale, and a planet’s own screen marks a waiting moon and shows a waiting agent’s request', () => {

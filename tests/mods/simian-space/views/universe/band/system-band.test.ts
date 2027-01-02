@@ -43,6 +43,7 @@ function scene(usage: 'on' | 'off' = 'on', canvasHeight = 1040, nowMs = NOW) {
     index: system.index,
     systemId: system.systemId,
     selectedId: null,
+    question: null,
     demo: true,
     nowMs,
     canvasHeight,
@@ -95,6 +96,7 @@ describe('views/universe/band', () => {
         index: few.index,
         systemId: few.systemId,
         selectedId: null,
+        question: null,
         demo: true,
         nowMs: NOW,
         canvasHeight: 1040,
@@ -268,31 +270,54 @@ describe('views/universe/band', () => {
     expect(texts(hour.x - 60_000)).not.toContain('Not observed');
   });
 
-  test('token readings state the part of the helpers, and lower bounds in every part', () => {
+  test('token readings name their parts, and lower bounds in every part', () => {
     const { band: model } = scene();
     const x = model.day.hours[10]?.x ?? 0;
     const [first] = model.lines;
     if (first === undefined) throw new Error('Expected a line');
-    const text = (partial: readonly number[], width = 1280): string => {
+    const text = (partial: readonly number[], width = 1280, planetCount = 3): string => {
       const line = {
         ...first,
-        points: [{ x, y: 5000 }],
+        points: [{ x, y: 95_000 }],
         read: new Map([[x, 90_000]]),
         helpers: new Map([[x, 2000]]),
         partial: new Set(partial),
       };
-      const made = band({ ...model, measure: 'tokens', lines: [line], readingX: x }, width);
+      const shown = { ...model, planetCount, lines: [line], readingX: x };
+      const made = band({ ...shown, measure: 'tokens' }, width);
       const root = made.node as unknown as RecordedNode;
       const row = findById(root, `system-rank-${first.id}`);
       return `${collectText(root).join(' ')} / ${row?.tooltipText}`;
     };
-    expect(text([])).toContain('5k · 2k helpers');
-    expect(text([])).toContain('5k tokens written, 2k of them by helpers, 90k read');
-    expect(text([x])).toContain('≥5k · ≥2k helpers');
-    // A narrow band has room for one value; the tooltip has the parts.
-    expect(text([], 500)).not.toContain('· 2k helpers');
-    expect(text([], 500)).toContain('5k tokens written, 2k of them by helpers, 90k read');
-    expect(text([x])).toContain('≥5k tokens written, ≥2k of them by helpers, ≥90k read');
+    expect(text([])).toContain('90k read, 5k written');
+    const whole = '95k tokens, 90k read and 5k written, 2k of them by helpers';
+    expect(text([])).toContain(whole);
+    expect(text([x])).toContain('≥90k read, ≥5k written');
+    // With many planets or in a narrow band a name has room for one value beside it.
+    expect(text([], 1280, 12)).toContain('95k /');
+    expect(text([], 1280, 12)).toContain(whole);
+    expect(text([], 500)).not.toContain('90k read, 5k');
+    expect(text([], 500)).toContain(whole);
+    expect(text([x])).toContain('≥95k tokens, ≥90k read and ≥5k written, ≥2k of them by helpers');
+  });
+
+  test('an hour with only written tokens says so, apart from one without any value', () => {
+    const { band: model } = scene();
+    const x = model.day.hours[10]?.x ?? 0;
+    const [first, second, third] = model.lines;
+    if (!(first && second && third)) throw new Error('Expected three lines');
+    const lines = [
+      { ...first, points: [{ x, y: 5 }] },
+      { ...second, points: [{ x, y: null }], onlyWritten: new Set([x]) },
+      { ...third, points: [{ x, y: null }] },
+    ];
+    const made = band({ ...model, measure: 'tokens', lines, readingX: x }, 1280);
+    const ranking = findById(made.node as unknown as RecordedNode, 'system-band-ranking');
+    const words = collectText(ranking as RecordedNode);
+    expect(words).toContain('1 only written');
+    expect(words).toContain('1 no value at this time');
+    const cell = findById(ranking as RecordedNode, 'system-rank-only-written');
+    expect(cell?.tooltipText).toContain('their sum is not known');
   });
 
   test('renders 12 planets and 30 moons, band and cards, in under 16 ms', () => {

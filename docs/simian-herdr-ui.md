@@ -112,14 +112,15 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 
 <!-- Generated from src/lib/simian-herdr-ui/catalogue.ts by scripts/kit-docs.ts. Do not edit by hand. -->
 
-**86 components** across **4 groups** (**271 scenes**), rendered live in Simian Space's **Components** tab.
+**87 components** across **4 groups** (**274 scenes**), rendered live in Simian Space's **Components** tab.
 
-### Basics (37)
+### Basics (38)
 
 | Component | Parts | Scenes | Summary |
 | --- | --- | ---: | --- |
 | [Accordion](../src/lib/simian-herdr-ui/components/accordion/) | `root`, `item`, `header`, `trigger`, `indicator`, `identity`, `title`, `count`, `status`, `spinner`, `panel` | 4 | Expand sections in place. Use the arrow keys to move between headings. |
 | [Alert](../src/lib/simian-herdr-ui/components/alert/) | `root`, `toneMark`, `content`, `heading`, `message`, `actions`, `spinner` | 3 | Show a status update or explain how to resolve a problem. |
+| [Art Row](../src/lib/simian-herdr-ui/components/art-row/) | `root`, `row`, `edge`, `start`, `lines`, `end`, `place`, `art`, `artTarget`, `ring`, `title`, `line`, `lane`, `facts`, `fact`, `when`, `time`, `note`, `toggle`, `detail` | 3 | Tell one thing that happened, with its picture, and where it went. |
 | [Avatar](../src/lib/simian-herdr-ui/components/avatar/) | `root`, `image`, `fallback`, `mark` | 3 | Show a portrait, an initial, or an availability mark. |
 | [Badge](../src/lib/simian-herdr-ui/components/badge/) | `root`, `symbol`, `count`, `spinner` | 3 | Show a count beside a status symbol. |
 | [Breadcrumb](../src/lib/simian-herdr-ui/components/breadcrumb/) | `root`, `list`, `item`, `link`, `ellipsis`, `divider`, `current` | 4 | Show the current location and links back to earlier levels. |

@@ -6,6 +6,8 @@ import { shouldReservePlanetModelSlot } from '../../model/format/agent.ts';
 import { computeSystemRowLayout, SYSTEM_SHUTTLE_SLOT_W } from '../../model/geometry.ts';
 import { type InSight, stretchInSight } from '../../model/in-sight.ts';
 import { areAllHostsUnavailable, isHostUnavailable } from '../../model/select/availability.ts';
+import { type Lens, lensNumber, lensReading } from '../../model/select/lens.ts';
+import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import {
   hasWaitingInSubtree,
   needsPerson,
@@ -241,6 +243,12 @@ function planetCards(
       selected,
       selectedMoonId,
       scan,
+      answer: props.lens
+        ? {
+            stepsBack: !(selected || props.lens.answers.has(peer.id)),
+            ...numberOf(props.lens, peer, index, props.nowMs),
+          }
+        : undefined,
       usage: props.snapshot.usage,
       reducedMotion,
       moons,
@@ -305,4 +313,18 @@ function renderSystemFooterSection(
     nowMs,
     handlers,
   });
+}
+
+/** The number beside the name of a planet, and its tooltip where the unit is left out. */
+function numberOf(
+  { question, unit }: Lens,
+  peer: Body,
+  index: SnapshotIndex,
+  nowMs: number,
+): { readonly number: string | null; readonly numberTip: string | null } {
+  const text = lensReading(question, peer, index, nowMs)?.text;
+  if (text === undefined) return { number: null, numberTip: null };
+  const number = `${text}${unit}`;
+  const full = lensNumber(question, text);
+  return { number, numberTip: full === number ? null : full };
 }

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { findNodes } from '../../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -40,10 +41,20 @@ test('map icons always fit and focused moon and current system have distinct mar
     dots: [star, moon],
     pin: star,
     focused: moon,
+    answers: [] as string[],
     ink: () => '#ffffff',
     alpha: (tone: string) => tone,
     jump: (key: string) => actions.push(key),
   };
+  // Who answers the question asked of the map has a larger dot here too.
+  const sizes = (answers: string[]) =>
+    findNodes(drawPlaces({ ...places, pin: undefined, focused: undefined, answers }), (node) =>
+      node.calls.some(
+        ({ method, args }) => method === 'bg' && args[0] !== undefined && !node.idName,
+      ),
+    ).map((node) => lastCallArg(node, 'size'));
+  expect(sizes([]).slice(0, 2)).toEqual([6, 3]);
+  expect(sizes(['world/helper']).slice(0, 2)).toEqual([6, 7]);
   const view = drawMinimap({
     ...places,
     places: drawPlaces(places),

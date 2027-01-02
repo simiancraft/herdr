@@ -35,8 +35,6 @@ const HEADING_H = 76;
 const PLATE_REST_H = 43;
 const SCAN_EMPHASIS_OPACITY: Record<ScanEmphasisLevel, number> = {
   normal: OPACITY.full,
-  unknown: OPACITY.emphasisUnknown,
-  low: OPACITY.emphasisLow,
   quiet: OPACITY.emphasisQuiet,
 };
 
@@ -51,6 +49,15 @@ export interface PeerColumnOptions
   selected: boolean;
   selectedMoonId: string | null;
   scan: ScanMode;
+  /** Given while a question is asked: whether this planet steps back, and its number if known. */
+  answer?:
+    | {
+        readonly stepsBack: boolean;
+        readonly number: string | null;
+        /** The same with its unit, where a narrow window leaves that out beside the planet. */
+        readonly numberTip: string | null;
+      }
+    | undefined;
   usage?: 'off' | 'on' | undefined;
   reducedMotion: boolean;
   moons: readonly Body[];
@@ -113,6 +120,9 @@ export function renderPeerColumn(
 
   const cardText = planetCardPresentation(planet);
   const room = peerCardRoom(opts);
+  // What can be pressed for itself keeps its full strength.
+  const quiet = (zone: NativeElement) =>
+    opts.answer?.stepsBack ? zone.opacity(OPACITY.emphasisReadable) : zone;
 
   return card(t, {
     id: `peer-col-${planet.id}`,
@@ -127,38 +137,40 @@ export function renderPeerColumn(
     opacity,
     onClick: (cx, e) => opts.handlers.onClickPlanet(planet.id, e.click_count, cx),
     itemZones: [
-      renderPeerHeading(t, planet, cardText, opts),
-      renderPeerMetricsPlate(t, planet, cardText.modelLine, { ...opts, width: room }),
-      opts.pictures
-        ? closeOrbit(
-            t,
-            planet,
-            opts.moons,
-            opts.frameSize,
-            opts.pictures,
-            (id, cx) => opts.handlers.onClickPlanet(id, 1, cx),
-            'system',
-            opts.handlers.onZoomPlanet,
-            opts.selectedMoonId,
-          )
-        : planetVisual(t, planet, {
-            frameSize: opts.frameSize,
-            reducedMotion: opts.reducedMotion,
-            moons: opts.moons,
-            blockedMoons: opts.blockedMoons,
-            blockedMoonsLastKnown: opts.blockedMoonsLastKnown,
-            isMoonWaiting: opts.isMoonWaiting,
-            moonWaitingCount: opts.moonWaitingCount,
-            totalMoons: opts.totalMoons,
-            directMoons: opts.directMoons,
-            selectedMoonId: opts.selectedMoonId,
-            onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx),
-          }),
+      quiet(renderPeerHeading(t, planet, cardText, opts)),
+      quiet(renderPeerMetricsPlate(t, planet, cardText.modelLine, { ...opts, width: room })),
+      quiet(
+        opts.pictures
+          ? closeOrbit(
+              t,
+              planet,
+              opts.moons,
+              opts.frameSize,
+              opts.pictures,
+              (id, cx) => opts.handlers.onClickPlanet(id, 1, cx),
+              'system',
+              opts.handlers.onZoomPlanet,
+              opts.selectedMoonId,
+            )
+          : planetVisual(t, planet, {
+              frameSize: opts.frameSize,
+              reducedMotion: opts.reducedMotion,
+              moons: opts.moons,
+              blockedMoons: opts.blockedMoons,
+              blockedMoonsLastKnown: opts.blockedMoonsLastKnown,
+              isMoonWaiting: opts.isMoonWaiting,
+              moonWaitingCount: opts.moonWaitingCount,
+              totalMoons: opts.totalMoons,
+              directMoons: opts.directMoons,
+              selectedMoonId: opts.selectedMoonId,
+              onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx),
+            }),
+      ),
       ...(opts.alertLines
         ? [renderHelperLinks(t, planet, opts, { room, lines: opts.alertLines }, opts.handlers)]
         : []),
-      renderPeerTaskPreview(t, planet, room),
-      ...(opts.facts ? [renderPeerFacts(t, planet, opts.facts, room)] : []),
+      quiet(renderPeerTaskPreview(t, planet, room)),
+      ...(opts.facts ? [quiet(renderPeerFacts(t, planet, opts.facts, room))] : []),
       (opts.openTerminal
         ? renderTerminalActions(t, planet, opts)
         : h_flex().justify_center()
@@ -277,9 +289,14 @@ function renderPeerHeading(
   t: UiTokens,
   planet: Body,
   { heading, subtitle }: { readonly heading: string; readonly subtitle: string },
-  opts: Pick<PeerColumnOptions, 'compactCard' | 'lineStyle' | 'hostUnavailable' | 'nowMs'>,
+  opts: Pick<
+    PeerColumnOptions,
+    'compactCard' | 'lineStyle' | 'hostUnavailable' | 'nowMs' | 'answer'
+  >,
 ): NativeElement {
   const { compactCard, lineStyle } = opts;
+  const { number = null, numberTip = null } = opts.answer ?? {};
+  const size = compactCard ? TEXT_SIZE.titleSm : TEXT_SIZE.titleLg;
   return v_flex()
     .w_full()
     .items_center()
@@ -294,15 +311,16 @@ function renderPeerHeading(
             ? el
             : el.child(seriesMark(t, `planet-mark-${planet.id}`, lineStyle.mark, lineStyle.color)),
         )
-        .child(
+        .children([
           div()
             .min_w(SPACE.s0)
-            .text_size(compactCard ? TEXT_SIZE.titleSm : TEXT_SIZE.titleLg)
+            .text_size(size)
             .text_color(t.text)
             .truncate()
             .tooltip(heading)
             .child(heading),
-        )
+          ...(number === null ? [] : [numberBeside(t, planet.id, size, number, numberTip)]),
+        ])
         .when(planet.pinned === true, (el) =>
           el.child(
             svg(ICONS.pin)
@@ -322,6 +340,22 @@ function renderPeerHeading(
         .truncate()
         .child(subtitle),
     );
+}
+
+function numberBeside(
+  t: UiTokens,
+  planetId: string,
+  size: number,
+  number: string,
+  tip: string | null,
+): NativeElement {
+  const text = div()
+    .id(`planet-number-${planetId}`)
+    .flex_none()
+    .text_size(size)
+    .text_color(t.cyan)
+    .child(number);
+  return tip === null ? text : text.tooltip(tip);
 }
 
 function renderPeerTaskPreview(t: UiTokens, planet: Body, width: number): NativeElement {

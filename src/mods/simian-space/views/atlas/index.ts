@@ -1,3 +1,4 @@
+import { h_flex } from 'gpui-base';
 import { type Color, type Context, div, type NativeElement, svg } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { PathTrace } from '../../../../lib/simian-herdr-ui/adapter/path-trace.ts';
@@ -10,10 +11,19 @@ import { miniSize } from '../../model/nav/minimap.ts';
 import { wayInto } from '../../model/nav/way-in.ts';
 import { callsPerson, STATUS_PRESENTATION } from '../../model/presentation.ts';
 import { isHostUnavailable } from '../../model/select/availability.ts';
+import { lensNumber } from '../../model/select/lens.ts';
 import type { SimianSpaceSnapshot } from '../../model/types.ts';
 import { iconDisc } from '../../ui/icon-disc.ts';
 import { iconWord } from '../../ui/icon-word.ts';
-import { HEADING_FONT, ICON_SIZE, RULE, SPACE, TEXT_SIZE, toneColor } from '../../ui/tokens.ts';
+import {
+  HEADING_FONT,
+  ICON_SIZE,
+  OPACITY,
+  RULE,
+  SPACE,
+  TEXT_SIZE,
+  toneColor,
+} from '../../ui/tokens.ts';
 import { type Box, DOOR_SIDE, DoorAtPlace, planetPaths } from './door.ts';
 import { border } from './hulls.ts';
 import { detail, inspect } from './inspection.ts';
@@ -47,6 +57,8 @@ export interface Mark extends Point {
 /** Stable geometry and host-owned paths are prepared once per data change. */
 export class AtlasView {
   private readonly hints = new Map<string, string>();
+  /** Where the names of answers stood that found no place beside their planet. */
+  private answerPlaces: ReadonlyMap<string, NamePlace> = new Map();
   private lastCamera = '';
   private hintSecond = -1;
   private lastMotion = 0;
@@ -66,7 +78,7 @@ export class AtlasView {
   private readonly door = new DoorAtPlace();
   private readonly suns: Suns = { marks: new Map(), pressed: null };
   /** The name under the button that is down. Planets go on and would push it out of its slot. */
-  private heldName: { readonly key: string; readonly slot: number } | null = null;
+  private heldName: { readonly key: string; readonly place: NamePlace } | null = null;
   prepare(snapshot: SimianSpaceSnapshot, returning = false) {
     const updated = this.positions.prepare(snapshot);
     const compact = returning ? this.positions.compactAlternative(snapshot) : null;
@@ -138,6 +150,13 @@ export class AtlasView {
       const mark = project(site, p, profile, parent, this.angles.get(site.key));
       marks.set(site.key, mark);
     }
+    const answers = lensAnswers(p);
+    for (const key of answers.keys()) {
+      const mark = marks.get(key);
+      if (!mark) continue;
+      mark.radius = Math.max(mark.radius, LEAST_ANSWER / 2);
+      mark.reach = Math.max(mark.reach, mark.radius);
+    }
     const second = Math.floor(p.nowMs / 1000);
     if (second !== this.hintSecond) {
       this.hintSecond = second;
@@ -176,6 +195,9 @@ export class AtlasView {
       return el;
     };
     const labels: NativeElement[] = [];
+    /** From an answer to its name, where that does not stand right beside it. */
+    const lines: NativeElement[] = [];
+    const keptPlaces = new Map<string, NamePlace>();
     const occupied: Box[] = [];
     const moving: Box[] = [];
     const mini = miniSize(p.canvasWidth, 'atlas');
@@ -201,6 +223,9 @@ export class AtlasView {
         : Array.from(marks.values()).some(lowerLeft);
     if (marks.has(selectedKey))
       occupied.push({ x: 150, y: upperLeft ? 0 : p.canvasHeight - 300, w: 290, h: 300 });
+    const stepsBack = ({ site }: Mark) =>
+      !!p.lens && site.target.kind === 'body' && site.key !== markedKey && !answers.has(site.key);
+    const quietBoxes = new Set<Box>();
     const attention = new Set<string>();
     const failures = new Set<string>();
     const candidates: Mark[] = [];
@@ -215,14 +240,12 @@ export class AtlasView {
         failures.add(m.site.key);
       if (!visible(p, m, m.radius)) continue;
       const r = m.reach;
-      (m.site.target.kind === 'body' ? moving : occupied).push({
-        x: m.x,
-        y: m.y - r,
-        w: r * 2,
-        h: 2 * r,
-      });
+      const box = { x: m.x, y: m.y - r, w: r * 2, h: 2 * r };
+      (m.site.target.kind === 'body' ? moving : occupied).push(box);
+      if (stepsBack(m)) quietBoxes.add(box);
     }
     const worlds: NativeElement[] = [];
+    const quiet: NativeElement[] = [];
     // No name may cover a disc that calls; the button finds its place without those that move.
     const discs: Box[] = [];
     for (const mark of marks.values()) {
@@ -238,6 +261,9 @@ export class AtlasView {
           ? [site.name, ...detail(p, source).map(({ text, tip }) => tip ?? text)].join('\n')
           : site.name);
       this.hints.set(site.key, mark.tooltip);
+      const number = site.target.kind === 'body' && p.lens?.answers.get(site.target.bodyId);
+      if (p.lens && number)
+        mark.tooltip = `${site.name} · ${lensNumber(p.lens.question, number)}${mark.tooltip.slice(site.name.length)}`;
       const suns = 'role' in source ? undefined : this.suns;
       const box = buttonAt(p, mark, hit, 'atlas-point-', { suns })
         .flex()
@@ -281,33 +307,35 @@ export class AtlasView {
             h: sign.side,
           });
       }
-      if ('role' in source) worlds.push(glide(box));
+      if ('role' in source) (stepsBack(mark) ? quiet : worlds).push(glide(box));
       else canvas.child(glide(box));
       candidates.push(mark);
     }
     const priority = (m: Mark) =>
       m.site.target.kind === 'machine'
         ? -1
-        : attention.has(m.site.key)
-          ? m.site.target.kind === 'body'
-            ? 0
-            : 1
-          : m.site.key === markedKey
-            ? 2
-            : failures.has(m.site.key)
-              ? 2.5
-              : m.endpoint
-                ? 3
-                : m.site.target.kind === 'system'
-                  ? 4
-                  : 5;
+        : answers.has(m.site.key)
+          ? -0.5
+          : attention.has(m.site.key)
+            ? m.site.target.kind === 'body'
+              ? 0
+              : 1
+            : m.site.key === markedKey
+              ? 2
+              : failures.has(m.site.key)
+                ? 2.5
+                : m.endpoint
+                  ? 3
+                  : m.site.target.kind === 'system'
+                    ? 4
+                    : 5;
     if (!camera.isHolding) this.heldName = null;
     const held = this.heldName;
     const order = new Map<Mark, number>();
     for (const mark of candidates) order.set(mark, priority(mark));
-    // The held name is the first of its kind, so that the others make room for it.
+    // The held name is the first of its kind, also before the answers, so that the others make room.
     const first = candidates.find((mark) => mark.site.key === held?.key);
-    if (first) order.set(first, first.site.target.kind === 'machine' ? -2 : -0.5);
+    if (first) order.set(first, first.site.target.kind === 'machine' ? -2 : -0.75);
     candidates.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
     let doorAt: Box | null = null;
     const settleMoving = () => {
@@ -334,18 +362,27 @@ export class AtlasView {
       const machine = site.target.kind === 'machine';
       const selected = site.key === markedKey;
       const failed = failures.has(site.key);
+      const answer = answers.get(site.key);
       if (
-        !(urgent || selected || failed || mark.endpoint) &&
+        !(
+          urgent ||
+          selected ||
+          failed ||
+          answer ||
+          mark === first ||
+          (p.lens ? mark.hoveredEndpoint : mark.endpoint)
+        ) &&
         site.target.kind === 'body' &&
-        radius < 5 &&
-        candidates.length > 40
+        (p.lens || (radius < 5 && candidates.length > 40))
       )
         continue;
+      // A name has room to spare, so its number takes no more than its characters are wide.
       const w = Math.min(
         p.canvasWidth - 2 * NAME_EDGE,
         machine
           ? MACHINE_NAME_W
-          : Math.min(210, Math.max(64, site.name.length * 8 + (urgent || failed ? 36 : 18))),
+          : Math.min(210, Math.max(64, site.name.length * 8 + (urgent || failed ? 36 : 18))) +
+              (answer ? answer.length * 6 + SPACE.s6 : 0),
       );
       const h = machine ? 43 : 22;
       if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
@@ -353,36 +390,51 @@ export class AtlasView {
       // The button beside the chosen sun is a little taller than the sun; the name clears both.
       const gap = selected && doorAt ? Math.max(near, DOOR_SIDE / 2 + 3) : near;
       // Try the nearest positions first. Only search additional rows when crowded.
-      const rows = urgent || failed || site.target.kind === 'body' ? 5 : 0;
-      const heldSlot = site.key === held?.key ? held.slot : null;
-      slots: for (let slot = heldSlot ?? 0; slot < 4 + 2 * rows; slot++) {
+      const heldPlace = site.key === held?.key ? held.place : null;
+      const places = answer
+        ? answerPlaces(this.answerPlaces.get(site.key))
+        : namePlaces(urgent || failed || site.target.kind === 'body');
+      placing: for (const place of heldPlace ? [heldPlace, ...places] : places) {
+        const { slot, aside, overQuiet } = place;
         const side = slot === 2 || slot === 3;
-        const cx = side ? x + (slot === 2 ? 1 : -1) * (gap + w / 2) : x;
+        const cx = side ? x + (slot === 2 ? 1 : -1) * (gap + w / 2) : x + aside * (gap + w / 2);
         const offset = gap + (slot < 4 ? 0 : Math.floor((slot - 2) / 2) * (h + 4));
         const top = side ? y - h / 2 : slot % 2 === 0 ? y + offset : y - offset - h;
         if (top < 4 || top + h > p.canvasHeight - 4) continue;
         const center = Math.min(p.canvasWidth - NAME_EDGE - w / 2, Math.max(w / 2 + NAME_EDGE, cx));
-        for (const r of slot === heldSlot ? [] : occupied) {
+        for (const r of place === heldPlace ? [] : occupied) {
+          if (overQuiet && quietBoxes.has(r)) continue;
           if (
             top < r.y + r.h + 2 &&
             top + h > r.y - 2 &&
             Math.abs(r.x - center) < (w + r.w) / 2 + 3
           )
-            continue slots;
+            continue placing;
         }
         occupied.push({ x: center, y: top, w, h });
+        if (answer && (slot > 3 || aside !== 0)) {
+          keptPlaces.set(site.key, { slot, aside, overQuiet: true });
+          lines.push(glide(lineToName(p, mark, { x: center, y: top, w, h })));
+        }
         const hold = () => {
-          this.heldName = { key: site.key, slot };
+          this.heldName = { key: site.key, place };
         };
-        labels.push(glide(label(p, mark, selected, w, top, center - w / 2, urgent, failed, hold)));
+        labels.push(
+          glide(label(p, mark, selected, w, top, center - w / 2, urgent, failed, answer, hold)),
+        );
         break;
       }
     }
     if (!settled) settleMoving();
+    this.answerPlaces = keptPlaces;
     // Planets and names come after the button, so neither is ever covered by it.
     if (way && doorAt) canvas.child(glide(this.door.draw(p, way, doorAt)));
+    if (quiet.length > 0)
+      canvas.child(div().absolute().inset_0().opacity(OPACITY.emphasisQuiet).children(quiet));
+    if (lines.length > 0) canvas.children(lines);
     canvas.children(worlds);
-    canvas.children(labels);
+    // While names glide to new places they may cross; the numbers then lie on top.
+    canvas.children(p.lens ? labels.reverse() : labels);
     const active = marks.get(selectedKey);
     this.inspecting = active !== undefined;
     if (active) {
@@ -401,6 +453,70 @@ export class AtlasView {
     }
     return canvas;
   }
+}
+
+/** An answer to the question asked of the map is never smaller than this, also far out. */
+const LEAST_ANSWER = 12;
+
+/** A place for a name: slots 0 to 3 are below, above, right, and left; further ones are rows. */
+interface NamePlace {
+  readonly slot: number;
+  /** So many halves of its own width further to the right. */
+  readonly aside: number;
+  /** It may cover planets that step back. */
+  readonly overQuiet: boolean;
+}
+
+function* namePlaces(crowded: boolean): Generator<NamePlace> {
+  for (let slot = 0; slot < (crowded ? 14 : 4); slot++) yield { slot, aside: 0, overQuiet: false };
+}
+
+/**
+ * The name of an answer may cover planets that step back, so it stays close: one row after the
+ * other, each also a little to the right and left, and far aside comes last. In a small window a
+ * number may still find no place beside the card of a chosen one.
+ * A name in a row keeps its place until one beside its planet is free, so a crowd stays calm.
+ */
+function* answerPlaces(kept: NamePlace | undefined): Generator<NamePlace> {
+  yield* namePlaces(false);
+  for (let slot = 0; slot < 4; slot++) yield { slot, aside: 0, overQuiet: true };
+  if (kept) yield kept;
+  for (let row = 0; row < 40; row += 2)
+    for (let aside = 0; aside < 3; aside++)
+      for (const slot of [row, row + 1])
+        yield { slot, aside: aside === 2 ? -1 : aside, overQuiet: true };
+  for (const aside of [2, -2])
+    for (let slot = 0; slot < 40; slot++) yield { slot, aside, overQuiet: true };
+}
+
+/** From the edge of a planet to the nearest point of its name; `name.x` is the middle of it. */
+function lineToName(p: SpatialProps, { site, x, y, radius }: Mark, name: Box): NativeElement {
+  const endX = Math.min(Math.max(x, name.x - name.w / 2), name.x + name.w / 2);
+  const endY = y < name.y ? name.y : name.y + name.h;
+  const part = radius / Math.hypot(endX - x, endY - y);
+  const startX = x + (endX - x) * part;
+  const startY = y + (endY - y) * part;
+  const left = Math.min(startX, endX);
+  const top = Math.min(startY, endY);
+  const path = PathTrace.stroke(RULE.hairline)
+    .move_to(startX - left, startY - top)
+    .line_to(endX - left, endY - top);
+  return globalThis.window
+    .paint_path(path.build(), alpha(p.t.text, '99'))
+    .id(`atlas-line-to-${site.key}`)
+    .absolute()
+    .left(left)
+    .top(top)
+    .w(Math.abs(endX - startX))
+    .h(Math.abs(endY - startY));
+}
+
+/** The number of each agent that answers, by the key of its place. */
+function lensAnswers({ lens }: SpatialProps): ReadonlyMap<string, string> {
+  const answers = new Map<string, string>();
+  for (const [bodyId, text] of lens?.answers ?? [])
+    answers.set(keyFor({ kind: 'body', bodyId }), `${text}${lens?.unit ?? ''}`);
+  return answers;
 }
 
 /** Room for `12 systems · 10 need you` under the name of a machine. */
@@ -570,11 +686,24 @@ function label(
   left: number,
   urgent: boolean,
   failed: boolean,
+  answer: string | undefined,
   onPress: () => void,
 ) {
   const { site, color } = mark;
   const isMachine = site.target.kind === 'machine';
   const t = p.t;
+  const name =
+    urgent || failed
+      ? iconWord({
+          icon: urgent ? ICONS.attention : ICONS.failed,
+          word: site.name,
+          color: urgent ? t.attentionBeacon : t.cardFlag,
+          size: isMachine ? ICON_SIZE.md : ICON_SIZE.sm,
+        }).justify_center()
+      : div()
+          .truncate()
+          .text_color(selected ? t.cyan : t.text)
+          .child(site.name);
   const target = buttonAt(p, mark, w, 'atlas-label-', {
     left,
     top,
@@ -603,17 +732,13 @@ function label(
     .truncate()
     .text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body)
     .child(
-      urgent || failed
-        ? iconWord({
-            icon: urgent ? ICONS.attention : ICONS.failed,
-            word: site.name,
-            color: urgent ? t.attentionBeacon : t.cardFlag,
-            size: isMachine ? ICON_SIZE.md : ICON_SIZE.sm,
-          }).justify_center()
-        : div()
-            .truncate()
-            .text_color(selected ? t.cyan : t.text)
-            .child(site.name),
+      answer === undefined
+        ? name
+        : h_flex()
+            .justify_center()
+            .gap(SPACE.s6)
+            .child(name.min_w(SPACE.s0))
+            .child(div().flex_none().text_color(t.cyan).child(answer)),
     );
   const m = site.source;
   if ('displayName' in m) {

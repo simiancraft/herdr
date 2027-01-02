@@ -2,6 +2,7 @@ import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { cutShort } from '../../../lib/simian-herdr-ui/cut-short.ts';
 import { isBunDryRun, isSkillProbe, makeMemoryCache } from '../board-setup-standin.ts';
 import {
+  collectText,
   findById,
   herdrMock,
   importMod,
@@ -11,6 +12,7 @@ import {
   type RecordedNode,
   resetHerdrMock,
 } from '../kit-standin.ts';
+import { until } from '../settle.ts';
 
 await installKitStandin();
 
@@ -24,10 +26,19 @@ interface Provisioning {
   runConfirmed(): Promise<boolean>;
 }
 interface SimianSpaceInstance {
-  readonly live: { readonly factorySettings: { provisioning: Provisioning } };
+  readonly live: {
+    readonly factorySettings: {
+      provisioning: Provisioning;
+      message: string;
+      readonly busy: boolean;
+      visit(active: boolean, host: object): void;
+      find(cx: unknown): void;
+    };
+  };
   readonly nav: { readonly camera: object };
   readonly focus: {
     readonly hasKeys: () => boolean;
+    readonly focusedMemberId: () => string | null;
     readonly takeKeysFromPress: () => void;
     readonly onInputFocus: (kind: 'board-url') => void;
     readonly onInputBlur: (kind: 'board-url') => void;
@@ -373,6 +384,119 @@ describe('the confirmation of a new board takes the keys', () => {
     expect([m.isOpen(), m.boards()]).toEqual([true, 0]);
     m.click(confirm);
     expect([m.isOpen(), m.boards()]).toEqual([false, 1]);
+  });
+
+  /** Starts a search for boards that goes on until the returned function is called. */
+  async function searchBoards() {
+    const settings = mod.view.live.factorySettings;
+    settings.visit(true, { spawn: mod.cx.spawn, notify: () => {} });
+    await until(() => !settings.busy, 'the list is read');
+    const ends: (() => void)[] = [];
+    herdrMock.exec = (() =>
+      new Promise((resolve) =>
+        ends.push(() => resolve({ code: 1, stdout: '', stderr: '' })),
+      )) as typeof herdrMock.exec;
+    settings.find(mod.cx);
+    return async () => {
+      await until(() => {
+        for (const end of ends.splice(0)) end();
+        return !settings.busy;
+      }, 'the search has ended');
+    };
+  }
+  const createSays = () =>
+    collectText(findById(mod.view.render(), `${DIALOG}-confirm`) as RecordedNode).join(' ');
+
+  test('while other work runs only Cancel answers, and the question stays until it has ended', async () => {
+    const m = start();
+    const end = await searchBoards();
+    await m.open();
+    expect(createSays()).toBe('Looking for boards…');
+    const button = findById(m.view.render(), `${DIALOG}-confirm`) as RecordedNode;
+    expect(lastCallArg(button, 'disabled')).toBe(true);
+    m.click(`${DIALOG}-confirm`);
+    for (const key of ['tab', 'shift-tab']) {
+      m.press(key);
+      expect(m.ring()).toBe('cancel');
+    }
+    expect([m.isOpen(), m.boards()]).toEqual([true, 0]);
+    expect(m.view.live.factorySettings.message).toBe('Looking for boards…');
+    // A press on the waiting button does not count when the work ends before its release.
+    m.mouseDown(`${DIALOG}-confirm`);
+    await end();
+    m.mouseUp(`${DIALOG}-confirm`);
+    expect([createSays(), m.isOpen(), m.boards()]).toEqual(['Create board', true, 0]);
+    m.click(`${DIALOG}-confirm`);
+    expect([m.isOpen(), m.boards()]).toEqual([false, 1]);
+  });
+
+  test.each(['enter', 'mouse', 'mouse, released after its end'])(
+    'Cancel answers while other work runs (%s)',
+    async (by) => {
+      const m = start();
+      const end = await searchBoards();
+      await m.open();
+      if (by === 'enter') m.press('enter');
+      else if (by === 'mouse') m.click(`${DIALOG}-cancel`);
+      else {
+        m.mouseDown(`${DIALOG}-cancel`);
+        await end();
+        m.mouseUp(`${DIALOG}-cancel`);
+      }
+      expect([m.isOpen(), m.boards()]).toEqual([false, 0]);
+      await end();
+    },
+  );
+
+  test('work that begins while the question is open takes the ring and the press from Create board', async () => {
+    const m = start();
+    await (await searchBoards())();
+    await m.open();
+    m.press('tab');
+    m.press('enter');
+    const before = m.view.render();
+    m.mouseDown(`${DIALOG}-confirm`, before);
+    const end = await searchBoards();
+    m.mouseUp(`${DIALOG}-confirm`, before);
+    expect([m.isOpen(), m.ring(), m.boards()]).toEqual([true, 'cancel', 0]);
+    await end();
+    expect([m.isOpen(), m.ring(), m.boards()]).toEqual([true, 'cancel', 0]);
+  });
+
+  test('nothing else begins between Create board and the setup', async () => {
+    const m = start();
+    await (await searchBoards())();
+    await m.open();
+    m.click(`${DIALOG}-confirm`);
+    const settings = m.view.live.factorySettings;
+    settings.find(m.cx);
+    expect([settings.busy, settings.message]).toEqual([true, 'Setting up board…']);
+    expect(m.boards()).toBe(1);
+    await until(() => !settings.busy, 'the setup has ended');
+    expect(settings.message).toBe('Board added as a factory.');
+  });
+
+  test('leaving the screen right after Create board creates none, also after the return', async () => {
+    const m = start();
+    await (await searchBoards())();
+    await m.open();
+    m.click(`${DIALOG}-confirm`);
+    const settings = m.view.live.factorySettings;
+    for (const isShown of [false, true]) {
+      settings.visit(isShown, { spawn: m.cx.spawn, notify: () => {} });
+      await until(() => !settings.busy, 'nothing runs');
+      expect([isShown, settings.message, m.boards()]).toEqual([isShown, '', 0]);
+    }
+  });
+
+  test('for a board that exists already the button says that it is only added', async () => {
+    const m = start();
+    await m.open();
+    expect(createSays()).toBe('Create board');
+    Object.assign((m.provisioning.confirm as unknown as { dryRun: object }).dryRun, {
+      exists: { url: 'https://github.com/orgs/acme/projects/1' },
+    });
+    expect(createSays()).toBe('Add board');
   });
 
   test('two clicks on Cancel in one picture leave the keys with the page', async () => {
@@ -750,8 +874,10 @@ describe('the confirmation of a new board takes the keys', () => {
     'while no question is open, %s presses a button at once after a cut drawing',
     (key) => {
       const m = start();
-      // The seventh stop is the button that opens the page About.
-      for (let stop = 1; stop <= 7; stop += 1) m.press('tab');
+      // The button that opens the page About, wherever it stands in the order.
+      const ring = () => m.view.focus.focusedMemberId();
+      for (let stop = 1; stop <= 20 && ring() !== 'footer-about'; stop += 1) m.press('tab');
+      expect(ring()).toBe('footer-about');
       expect(m.view.nav.camera).toMatchObject({ tab: 'universe' });
       cutDrawing();
       m.wait(100);

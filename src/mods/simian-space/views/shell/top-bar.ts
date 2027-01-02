@@ -9,7 +9,7 @@ import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import { bodyWords, formatNarrowPlanetContext } from '../../model/format/agent.ts';
-import { nextScan, nextScanHint } from '../../model/mode.ts';
+import { nextScanChip } from '../../model/mode.ts';
 import { needsYouHint } from '../../model/next-need.ts';
 import { SCAN_MODES, viewTitleFor } from '../../model/presentation.ts';
 import { openBody, planetSteps } from '../../model/select/planet-steps.ts';
@@ -349,8 +349,15 @@ function renderScanCluster(props: ShellProps, focusedId: string | null): NativeE
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = props.modePresentation.cycleScansOnNarrow && props.narrowWindow;
   const gaps = props.scanGaps ?? NO_SCAN_GAPS;
-  const next = nextScan(props.modePresentation, scan, gaps);
-  const nextLabel = visibleScans.find((s) => s.id === next)?.label ?? '';
+  const one = cycleScans
+    ? nextScanChip(
+        props.modePresentation,
+        scan,
+        props.chosenScan ?? scan,
+        gaps,
+        (id) => visibleScans.find((s) => s.id === id)?.label ?? '',
+      )
+    : null;
   const room = props.headerRoom ?? 'wide';
   const iconOnly =
     room === 'tight' ||
@@ -377,13 +384,14 @@ function renderScanCluster(props: ShellProps, focusedId: string | null): NativeE
             iconOnly,
             size: 'sm',
             focused: focusedId === `scan-${s.id}`,
-            disabled: gaps.has(s.id),
+            disabled: one?.isIdle ?? gaps.has(s.id),
             tooltip: scanTooltip(
               s.label,
-              cycleScans ? nextScanHint(nextLabel, gaps) : (gaps.get(s.id) ?? s.legend),
-              iconOnly,
+              one?.hint ?? gaps.get(s.id) ?? s.legend,
+              // Without a next one the reason stands alone: it is not about this scan.
+              iconOnly && one?.isIdle !== true,
             ),
-            onClick: (cx) => handlers.onSelectScan(cycleScans ? next : s.id, cx),
+            onClick: (cx) => handlers.onSelectScan(one?.next ?? s.id, cx),
           }),
         ),
     );

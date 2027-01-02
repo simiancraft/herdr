@@ -42,23 +42,12 @@ describe('scanEmphasis', () => {
     expect(scanEmphasis('attention', errored, false)).toBe('normal');
   });
 
-  test('emphasizes high-context bodies (>= 0.7) and softens unknown/low in context scan', () => {
-    const unknown = makeBody({ id: 'u', address: 't1', contextUsed: null, contextCapacity: null });
-    const zeroCap = makeBody({ id: 'z', address: 't2', contextUsed: 10, contextCapacity: 0 });
-    const low = makeBody({ id: 'l', address: 't3', contextUsed: 69, contextCapacity: 100 });
-    const high = makeBody({ id: 'h', address: 't4', contextUsed: 70, contextCapacity: 100 });
-
-    expect(scanEmphasis('context', unknown, false)).toBe('unknown');
-    expect(scanEmphasis('context', zeroCap, false)).toBe('unknown');
-    expect(scanEmphasis('context', low, false)).toBe('low');
-    expect(scanEmphasis('context', high, false)).toBe('normal');
-  });
-
   test('returns normal for non-filtering scan modes', () => {
     const body = makeBody({ id: 'w', address: 't1', status: 'idle' });
     expect(scanEmphasis('activity', body, false)).toBe('normal');
     expect(scanEmphasis('communication', body, false)).toBe('normal');
     expect(scanEmphasis('consumption', body, false)).toBe('normal');
+    expect(scanEmphasis('context', body, false)).toBe('normal');
     expect(scanEmphasis('ownership', body, false)).toBe('normal');
   });
 });

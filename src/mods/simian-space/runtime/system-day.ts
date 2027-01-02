@@ -19,6 +19,7 @@ import { demoHistoryDays, demoStartMs, demoTrail } from '../model/demo/system-da
 import { type HeldOrder, holdOrder } from '../model/held-order.ts';
 import type { HistoryDayRecord } from '../model/history/types.ts';
 import { isHostUnavailable } from '../model/select/availability.ts';
+import type { ChartQuestion } from '../model/select/lens.ts';
 import { openBody } from '../model/select/planet-steps.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import { needsPerson } from '../model/select/subtree.ts';
@@ -72,6 +73,8 @@ export interface SystemSceneInput {
   readonly index: SnapshotIndex;
   readonly systemId: string;
   readonly selectedId: string | null;
+  /** What the system is asked and can answer; the chart turns to it. */
+  readonly question: ChartQuestion | null;
   readonly demo: boolean;
   readonly nowMs: number;
   readonly canvasHeight: number;
@@ -86,6 +89,10 @@ const LOW_CANVAS_H = 620;
 const STORED_DAYS = 2;
 const TRAIL_SLOT_MS = 10 * 60_000;
 const QUIET_CONTRAST = 3.2;
+const CHARTS: Readonly<Record<ChartQuestion, Measure>> = {
+  consumption: 'tokens',
+  context: 'context',
+};
 const NO_HOURS: ReadonlySet<number> = new Set();
 /** One object for all renders: the chart keeps its shapes and paths only while it stays the same. */
 const KIT_TOKENS = simianSpaceTokens();
@@ -101,6 +108,9 @@ interface HeldDay {
 
 export class SystemDayView {
   private measure: Measure = 'working';
+  private question: ChartQuestion | null = null;
+  /** The chart last chosen by hand, which comes back with the end of a question. */
+  private ownMeasure: Measure = 'working';
   private fold: boolean | null = null;
   private readingX: number | null = null;
   private pointedId: string | null = null;
@@ -177,6 +187,7 @@ export class SystemDayView {
     this.shown = true;
     this.demo = demo;
     this.nowMs = nowMs;
+    this.turnTo(input.question);
     const planets = index.peersBySystem.get(systemId) ?? [];
     this.planets = planets;
     const day = this.systemDay();
@@ -233,6 +244,33 @@ export class SystemDayView {
         });
       },
     };
+  }
+
+  /**
+   * Call with the person's choice whenever it may have changed, on every screen. Once it is another
+   * one, the chart last chosen by hand comes back, before the question or during it. Numbers that
+   * are missing for a moment are no other choice.
+   */
+  keepQuestion(chosen: ChartQuestion | null): void {
+    const { question } = this;
+    if (question === null || question === chosen) return;
+    this.question = null;
+    if (this.measure === CHARTS[question]) this.show(this.ownMeasure);
+  }
+
+  /** A question turns the chart once, where it is answered first, so another can be chosen then. */
+  private turnTo(question: ChartQuestion | null): void {
+    if (question === null || question === this.question) return;
+    this.keepQuestion(question);
+    this.question = question;
+    if (this.measure !== CHARTS[question]) this.show(CHARTS[question]);
+  }
+
+  private show(measure: Measure): void {
+    this.measure = measure;
+    this.readingX = null;
+    this.pointedId = null;
+    this.prominent = [];
   }
 
   /** A pressed chart or mark holds the keyboard. */
@@ -444,10 +482,12 @@ export class SystemDayView {
         }
       } else {
         const hours = this.tokenSeries(trail, day);
-        if (hours.points.every((point) => point.y === null)) {
-          missing(body, whyNoTokens(trail, day.fromMs));
-          continue;
-        }
+        const isBlank = hours.points.every((point) => point.y === null);
+        // An agent whose hours at work are all gaps is no quiet one, though its other hours are 0.
+        if (hours.onlyWritten.size > 0 && !hours.points.some((point) => (point.y ?? 0) > 0))
+          missing(body, 'only-written');
+        else if (isBlank) missing(body, whyNoTokens(trail, day.fromMs));
+        if (isBlank) continue;
         lines.push({ ...base, ...hours });
       }
     }
@@ -496,10 +536,8 @@ export class SystemDayView {
       pointedId: this.pointedId,
       context: this.context(input.reducedMotion),
       onMeasure: (next, cx) => {
-        this.measure = next;
-        this.readingX = null;
-        this.pointedId = null;
-        this.prominent = [];
+        this.show(next);
+        this.ownMeasure = next;
         cx.notify();
       },
       onFold: (folded, cx) => {
@@ -642,6 +680,7 @@ function bandKey({ t, band, width, canvasHeight }: BandProps): readonly unknown[
       line.partial,
       line.missed,
       line.read,
+      line.onlyWritten,
       line.helpers,
       line.limit,
     ]),
@@ -652,7 +691,7 @@ function scopeOf({ demo, systemId }: SystemSceneInput): string {
   return `${demo ? 'demo' : 'live'}/${systemId}`;
 }
 
-type Missing = NoValue | 'waiting' | 'failed' | 'no-limit';
+type Missing = NoValue | 'waiting' | 'failed' | 'no-limit' | 'only-written';
 
 // Not read yet, a failed read, and a program that does not report are different states.
 function missingText(body: Body, why: Missing): string {
@@ -667,6 +706,8 @@ function missingText(body: Body, why: Missing): string {
       return 'No value in the last 24 hours';
     case 'no-limit':
       return 'In tokens, because the context size is not known';
+    case 'only-written':
+      return 'Only written tokens recorded';
     case 'not-reported':
       return `Not reported by ${body.software ?? 'its software'}`;
   }

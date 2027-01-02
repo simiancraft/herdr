@@ -393,15 +393,16 @@ export function renderProvisionConfirmDialog(
   const { dialogHost } = state.provisioning;
   if (hasKeys) dialogHost.requestFocus(CONFIRM_PARTS[confirm.ring]);
   else if (shownConfirmRing(state.provisioning) !== null) dialogHost.clearFocus();
-  const answer = (details: AlertDialogActionDetails, run: () => void) => {
+  const answer = (pressed: ConfirmButton, details: AlertDialogActionDetails, run: () => void) => {
     takeKeys();
-    if (state.provisioning.takesPress()) run();
+    const isWaiting = pressed === 'confirm' && state.busy;
+    if (state.provisioning.takesPress(pressed) && !isWaiting) run();
     else details.cancel();
   };
   // Herdr gives a pressed button the keys already when the mouse goes down.
   const onPress = (_event: unknown, cx: Context) => {
     cx.stop_propagation();
-    state.provisioning.notePress();
+    state.provisioning.notePress(state.busy);
     takeKeys();
     cx.notify();
   };
@@ -420,7 +421,9 @@ export function renderProvisionConfirmDialog(
       open: true,
       title: exists ? 'Add existing GitHub project board?' : 'Create GitHub project board?',
       cancelLabel: 'Cancel',
-      confirmLabel: exists ? 'Add board' : 'Create board',
+      // The question stays open until the other work has ended; till then its button says what runs.
+      confirmLabel: state.busy ? state.work : exists ? 'Add board' : 'Create board',
+      confirmDisabled: state.busy,
       tone: 'accent',
       bodyZone: v_flex()
         .gap(SPACE.s6)
@@ -441,8 +444,8 @@ export function renderProvisionConfirmDialog(
       onOpenChange: (open) => {
         if (!open) state.cancelRepositorySetup();
       },
-      onCancel: (details) => answer(details, () => state.cancelRepositorySetup()),
-      onConfirm: (details) => answer(details, () => state.queueConfirmedSetup()),
+      onCancel: (details) => answer('cancel', details, () => state.cancelRepositorySetup()),
+      onConfirm: (details) => answer('confirm', details, () => state.queueConfirmedSetup()),
     },
   );
   return div()

@@ -80,3 +80,19 @@ test('a search for the checkout no longer counts as the reason once a folder is 
   provisioning.stopByRepo.set('r-1', describeProvisionStop('no-skill'));
   expect(stopText(draw({ phase: 'added' }, provisioning))).toContain('skill folder');
 });
+
+test.each(['checkout', 'skill'] as const)(
+  'the %s path on another machine cannot be saved while a setup or its check runs',
+  (kind) => {
+    const provisioning = new RepoProvisioning();
+    provisioning.editingPathByRepo.set('r-1', kind);
+    const canSave = (entry = {}) => {
+      const card = draw({ machine: 'edge', phase: 'added', ...entry }, provisioning);
+      return typeof findById(card, `registration-save-remote-${kind}-r-1`)?.onClick === 'function';
+    };
+    expect(canSave()).toBe(true);
+    expect(canSave({ lockedAtMs: NOW - 1_000 })).toBe(false);
+    provisioning.preparing.add('r-1');
+    expect(canSave()).toBe(false);
+  },
+);

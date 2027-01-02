@@ -4,6 +4,7 @@ import {
   type ScanPlace,
   shellModePresentation,
 } from '../../../../../src/mods/simian-space/model/mode.ts';
+import { KeptLens, lensQuestion } from '../../../../../src/mods/simian-space/model/select/lens.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type { ScanMode } from '../../../../../src/mods/simian-space/model/types.ts';
 import { createNode, importMod, installKitStandin, type RecordedNode } from '../../kit-standin.ts';
@@ -66,12 +67,15 @@ function drawer(mode: 'live' | 'demo', place: ScanPlace): (scan: ScanMode) => st
     nowMs: NOW,
     selection: { kind: 'none' },
   };
+  const lensOf = (scan: ScanMode, systemId: string | null) =>
+    new KeptLens().ask(lensQuestion(scan, systemId === null), snapshot, index, NOW, systemId);
   const draw = (scan: ScanMode): RecordedNode => {
     if (place !== 'map')
       return renderUniverseCanvas({
         ...shared,
         scale: place,
         scan,
+        lens: place === 'system' ? lensOf(scan, 'sys-nav') : null,
         machineId: 'mach-orbital',
         systemId: 'sys-nav',
         planetId: 'planet-arch',
@@ -86,6 +90,7 @@ function drawer(mode: 'live' | 'demo', place: ScanPlace): (scan: ScanMode) => st
     return map.render({
       ...shared,
       scan,
+      lens: lensOf(scan, null),
       motionTime: 0,
       freeze: () => {},
       animate: () => {},

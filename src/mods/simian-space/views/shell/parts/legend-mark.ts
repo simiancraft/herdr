@@ -4,6 +4,7 @@ import { type Context, div, type NativeElement } from 'gpui-kit';
 import { renderAnchoredPopup } from '../../../../../lib/simian-herdr-ui/adapter/popup-host.ts';
 import { ICONS } from '../../../model/assets.ts';
 import { LEGEND_MARK_ID } from '../../../model/focus/path.ts';
+import type { Lens } from '../../../model/select/lens.ts';
 import type { UniverseScale } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { SPACE, type UiTokens } from '../../../ui/tokens.ts';
@@ -26,6 +27,7 @@ export function renderLegendMark(
   hasUnknownStatus: boolean,
   scale: UniverseScale,
   focused: boolean,
+  lens: Lens | null = null,
 ): NativeElement {
   const mark = button(t, {
     id: LEGEND_MARK_ID,
@@ -43,7 +45,7 @@ export function renderLegendMark(
       .w(LEGEND_W)
       .ml(SPACE.s8)
       .bg(t.canvasBg)
-      .child(renderUniverseLegendCard(t, hasUnknownStatus, scale, 'dense'));
+      .child(renderUniverseLegendCard(t, hasUnknownStatus, scale, lens, 'dense'));
   return renderAnchoredPopup({
     id: `${LEGEND_MARK_ID}-popup`,
     trigger: mark,

@@ -5,12 +5,14 @@ import { PathTrace } from '../../../../lib/simian-herdr-ui/adapter/path-trace.ts
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { recentRoutes } from '../../model/traffic.ts';
 import { dot } from '../../ui/dot.ts';
-import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
+import { OPACITY, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import type { Mark } from './index.ts';
 import { alpha } from './spiral.ts';
 
 /** Every message takes this long for its way, however long the way is. */
 const TRIP_MS = 4800;
+/** A third of a line's strength, in its color: Herdr paints a path without the opacity around it. */
+const QUIET_LINE = '3a';
 
 /** Between two renders Herdr glides each message on; `sinceMs` is the time since the last one. */
 export function traffic(
@@ -45,13 +47,15 @@ export function traffic(
       a.hoveredEndpoint = true;
       b.hoveredEndpoint = true;
     }
+    // Under a question messages step back with the planets, but for the one that is pointed at.
+    const stepsBack = !!p.lens && !active;
     const opacity = Math.min(1, strength * 5);
     const path = PathTrace.stroke((active ? 3 : 1) + strength * 4)
       .move_to(a.x, a.y)
       .line_to(b.x, b.y);
     layer.child(
       globalThis.window
-        .paint_path(path.build(), alpha(p.t.cyan, active ? 'ff' : 'ab'))
+        .paint_path(path.build(), alpha(p.t.cyan, active ? 'ff' : stepsBack ? QUIET_LINE : 'ab'))
         .absolute()
         .inset_0()
         .opacity(opacity),
@@ -107,7 +111,13 @@ export function traffic(
               .filter(Boolean)
               .join('\n'),
           )
-          .child(div().rounded_full().size(7).bg(p.t.cyan).opacity(opacity)),
+          .child(
+            div()
+              .rounded_full()
+              .size(7)
+              .bg(p.t.cyan)
+              .opacity(stepsBack ? opacity * OPACITY.emphasisQuiet : opacity),
+          ),
       );
     }
   }

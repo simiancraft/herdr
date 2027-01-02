@@ -19,7 +19,7 @@ import {
   AGENT_USAGE_SWITCH_LABEL,
 } from '../format/usage.ts';
 import { railNavLayout } from '../geometry.ts';
-import { nextScan, nextScanHint, type ShellModePresentation } from '../mode.ts';
+import { nextScanChip, type ShellModePresentation } from '../mode.ts';
 import { destinationGridCell, destinationHint, NAV_DESTINATIONS } from '../nav/destinations.ts';
 import { showsSmallMap } from '../nav/minimap.ts';
 import { visibleSettingsSections } from '../nav/settings.ts';
@@ -65,6 +65,8 @@ interface BuildFocusPathInput {
   readonly tab: TopTab;
   readonly scale: UniverseScale;
   readonly scan: ScanMode;
+  /** The person's choice, also while it is not drawn; `scan` when it is not given. */
+  readonly chosenScan?: ScanMode;
   /** None when it is not given. */
   readonly scanGaps?: ScanGaps;
   readonly machineId: string | null;
@@ -365,8 +367,15 @@ function appendBackAndScanStops(stops: FocusStop[], input: BuildFocusPathInput):
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = modePresentation.cycleScansOnNarrow && narrowWindow;
   const gaps = input.scanGaps ?? NO_SCAN_GAPS;
-  const next = nextScan(modePresentation, scan, gaps);
-  const nextLabel = visibleScans.find((s) => s.id === next)?.label ?? '';
+  const one = cycleScans
+    ? nextScanChip(
+        modePresentation,
+        scan,
+        input.chosenScan ?? scan,
+        gaps,
+        (id) => visibleScans.find((s) => s.id === id)?.label ?? '',
+      )
+    : null;
   const renderedScans = visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id);
   if (renderedScans.length > 0) {
     stops.push({
@@ -374,9 +383,9 @@ function appendBackAndScanStops(stops: FocusStop[], input: BuildFocusPathInput):
       orientation: renderedScans.length > 1 ? 'horizontal' : 'single',
       members: renderedScans.map((s) => ({
         id: `scan-${s.id}`,
-        target: { kind: 'scan', scan: cycleScans ? next : s.id },
-        ...(gaps.has(s.id) ? { disabled: true } : {}),
-        hint: cycleScans ? nextScanHint(nextLabel, gaps) : (gaps.get(s.id) ?? s.legend),
+        target: { kind: 'scan', scan: one?.next ?? s.id },
+        ...((one?.isIdle ?? gaps.has(s.id)) ? { disabled: true } : {}),
+        hint: one?.hint ?? gaps.get(s.id) ?? s.legend,
       })),
     });
   }

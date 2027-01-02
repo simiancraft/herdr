@@ -33,6 +33,11 @@ export interface TrailBucket {
   readonly readNew: number | null;
   readonly readCached: number | null;
   readonly toolCalls: number | null;
+  /**
+   * Set where some answers do not say what they read: the two numbers lack that part, and are null
+   * where no answer says it.
+   */
+  readonly readMissing?: true;
   /** The part of the numbers above that its helpers account for; unset where they had none. */
   readonly helpers?: {
     readonly written: number;

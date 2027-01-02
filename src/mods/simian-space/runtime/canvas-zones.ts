@@ -10,6 +10,7 @@ import { INSPECTOR_W } from '../model/geometry.ts';
 import { DEFAULT_SETTINGS_SECTION } from '../model/nav/settings.ts';
 import { cameraFields, canNavigateBack, systemFromTree } from '../model/nav/state.ts';
 import { isHostUnavailable } from '../model/select/availability.ts';
+import { chartQuestion } from '../model/select/lens.ts';
 import { peersOf } from '../model/select/planet-steps.ts';
 import { showsFactoryOverview } from '../model/select/selection.ts';
 import type { Body, Factory } from '../model/types.ts';
@@ -69,6 +70,8 @@ export function buildShellProps(
     scale: cam.scale,
     scan: frame.scan,
     scanGaps: frame.scanGaps,
+    chosenScan: frame.nav.scan,
+    lens: frame.lens,
     machineId: cam.machineId,
     systemId: cam.systemId,
     planetId: cam.planetId,
@@ -140,6 +143,7 @@ export function renderActiveCanvasZone(
               index,
               systemId: cam.systemId,
               selectedId: nav.selection.kind === 'body' ? nav.selection.bodyId : null,
+              question: chartQuestion(frame.scan),
               demo: nav.demoMode,
               nowMs,
               canvasHeight: budget.canvasHeight,
@@ -185,6 +189,7 @@ export function renderActiveCanvasZone(
         index,
         scale: cam.scale,
         scan: frame.scan,
+        lens: frame.lens,
         machineId: cam.machineId,
         systemId: cam.systemId,
         planetId: cam.planetId,

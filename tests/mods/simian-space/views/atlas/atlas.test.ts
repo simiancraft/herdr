@@ -4,6 +4,7 @@ import { ART } from '../../../../../src/mods/simian-space/model/assets.ts';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import type { NavAction } from '../../../../../src/mods/simian-space/model/nav/state.ts';
 import type { WayIn } from '../../../../../src/mods/simian-space/model/nav/way-in.ts';
+import type { Lens } from '../../../../../src/mods/simian-space/model/select/lens.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type {
   Body,
@@ -15,6 +16,7 @@ import {
   homeOf,
   keyFor,
 } from '../../../../../src/mods/simian-space/views/atlas/positions.ts';
+import { findNodes } from '../../../../drawn-tree.ts';
 import { type NestedViewClass, nestedView } from '../../../../nested-view.ts';
 import {
   collectText,
@@ -31,7 +33,10 @@ import {
 } from '../../kit-standin.ts';
 
 await installKitStandin();
-const { uiTokens } = await importMod<{ uiTokens: () => unknown }>('ui/tokens.ts');
+const { uiTokens, OPACITY } = await importMod<{
+  uiTokens: () => unknown;
+  OPACITY: Record<string, number>;
+}>('ui/tokens.ts');
 const { AtlasView } = await importMod<{
   AtlasView: new () => {
     prepare(s: SimianSpaceSnapshot): void;
@@ -822,6 +827,255 @@ describe('the way into a chosen sun', () => {
   });
 });
 
+describe('a question asked of the map', () => {
+  const lensed = (answers: readonly string[], text = '82%') => {
+    const h = harness();
+    Object.assign(h.props, {
+      lens: {
+        question: 'context',
+        answers: new Map(answers.map((id) => [id, text])),
+        unit: '',
+        unknown: 0,
+      } satisfies Lens,
+    });
+    return h;
+  };
+  const names = (root: RecordedNode) =>
+    findNodes(root, (node) => !!node.idName?.startsWith('atlas-label-world/')).map(
+      (node) => node.idName?.slice('atlas-label-world/'.length) ?? '',
+    );
+  /** What lies in the layer that steps back. */
+  const back = (root: RecordedNode) =>
+    findNodes(root, (node) => lastCallArg(node, 'opacity') === OPACITY.emphasisQuiet).flatMap(
+      (layer) =>
+        findNodes(layer, (node) => !!node.idName?.startsWith('atlas-point-world/')).map(
+          (node) => node.idName?.slice('atlas-point-world/'.length) ?? '',
+        ),
+    );
+
+  test('its answers stay strong with name and number, all other planets step back without', () => {
+    const h = lensed(['planet-arch', 'planet-design']);
+    const plain = names(harness().draw());
+    const root = h.draw();
+    const calling = h.props.snapshot.bodies
+      .filter(({ status }) => status === 'blocked' || status === 'error')
+      .map(({ id }) => id);
+    expect(calling).toEqual(['moon-schema']);
+    const shown = names(root);
+    expect(plain.length).toBeGreaterThan(shown.length);
+    expect(shown).toContain('moon-schema');
+    for (const id of shown) expect(['planet-arch', 'planet-design', ...calling]).toContain(id);
+    for (const id of ['planet-arch', 'planet-design'])
+      expect(collectText(findById(root, `atlas-label-world/${id}`) as RecordedNode)).toContain(
+        '82%',
+      );
+    for (const id of calling.filter((body) => shown.includes(body)))
+      expect(collectText(findById(root, `atlas-label-world/${id}`) as RecordedNode)).not.toContain(
+        '82%',
+      );
+    const points = findNodes(root, (node) => !!node.idName?.startsWith('atlas-point-world/'));
+    expect(back(root).length).toBe(points.length - 2);
+    expect(back(root)).not.toContain('planet-arch');
+    expect(back(harness().draw())).toEqual([]);
+    // Names of machines and systems stay.
+    for (const id of ['galaxy/mach-orbital', 'star/sys-nav'])
+      expect(findById(root, `atlas-label-${id}`), id).not.toBeNull();
+  });
+
+  test('a line leads from an answer to its name where that does not stand right beside it', () => {
+    const number = (node: RecordedNode | null, method: string) =>
+      Number(node && lastCallArg(node, method));
+    const h = lensed(['planet-arch']);
+    const id = 'atlas-line-to-world/planet-arch';
+    expect(findById(h.draw(), id)).toBeNull();
+
+    // Zoomed out on a low map, names of machines and systems take the places beside the planets.
+    const bodies = h.props.snapshot.bodies.filter(({ role }) => role === 'planet');
+    const sides = new Set<string>();
+    for (const [body, y] of bodies.flatMap((each) => [
+      [each, 250] as const,
+      [each, 500] as const,
+    ])) {
+      const far = lensed([body.id]);
+      Object.assign(far.props, { canvasWidth: 308, canvasHeight: 600, glideMs: 250 });
+      far.props.camera.set(154, y, 0.12);
+      far.draw();
+      const root = far.draw();
+      const line = findById(root, `atlas-line-to-world/${body.id}`);
+      if (!line) continue;
+      const label = findById(root, `atlas-label-world/${body.id}`);
+      const point = findById(root, `atlas-point-world/${body.id}`);
+      const planet = {
+        x: number(point, 'left') + widthOf(point as RecordedNode) / 2,
+        y: number(point, 'top') + widthOf(point as RecordedNode) / 2,
+      };
+      const [top, bottom] = [number(line, 'top'), number(line, 'top') + number(line, 'h')];
+      // One end at the edge of the planet's dot, the other at the nearest edge of its name.
+      const name = number(label, 'top');
+      sides.add(name > planet.y ? 'below' : 'above');
+      const ends = name > planet.y ? [top, bottom] : [bottom, top];
+      expect(Math.abs((ends[0] ?? 0) - planet.y)).toBeLessThanOrEqual(6.01);
+      expect(ends[1]).toBeCloseTo(name > planet.y ? name : name + 22, 3);
+      const left = number(line, 'left');
+      expect(left).toBeGreaterThanOrEqual(Math.min(planet.x, number(label, 'left')) - 6.01);
+      const glides = (node: RecordedNode | null) =>
+        node?.calls.filter(({ method }) => method === 'transition').map(({ args }) => args);
+      expect(glides(line)?.length).toBe(2);
+      expect(glides(line)).toEqual(glides(point));
+      // It lies under its name and above all that steps back.
+      const order = findNodes(root, (node) => node === line || node === label || node === point);
+      expect(order).toEqual([line, point, label] as RecordedNode[]);
+    }
+    expect([...sides].sort()).toEqual(['above', 'below']);
+  });
+
+  test('the place of a name is not kept for an agent that was gone in between', () => {
+    const number = (root: RecordedNode, id: string) => {
+      const node = findById(root, `atlas-label-world/${id}`);
+      return node && ['left', 'top'].map((method) => Number(lastCallArg(node, method)));
+    };
+    const bodies = harness().props.snapshot.bodies.filter(({ role }) => role === 'planet');
+    let kept = 0;
+    for (const { id } of bodies)
+      for (const zoom of [0.14, 0.16, 0.18, 0.2]) {
+        const look = (between: 'nothing' | 'gone' | 'elsewhere') => {
+          const h = lensed([id]);
+          Object.assign(h.props, { canvasWidth: 308, canvasHeight: 600 });
+          const { snapshot } = h.props;
+          if (between !== 'nothing') {
+            h.props.camera.set(154, 500, 0.12);
+            h.draw();
+          }
+          if (between === 'gone') {
+            const without = {
+              ...snapshot,
+              bodies: snapshot.bodies.filter((body) => body.id !== id),
+            };
+            const show = (shown: typeof snapshot) => {
+              h.prepare(shown);
+              Object.assign(h.props, { snapshot: shown, index: indexSnapshot(shown) });
+              return number(h.draw(), id);
+            };
+            expect(show(without)).toBeNull();
+            h.props.camera.set(154, 250, zoom);
+            return show(snapshot);
+          }
+          h.props.camera.set(154, 250, zoom);
+          return number(h.draw(), id);
+        };
+        const fresh = look('nothing');
+        expect(look('gone'), `${id} at ${zoom}`).toEqual(fresh);
+        if (JSON.stringify(look('elsewhere')) !== JSON.stringify(fresh)) kept++;
+      }
+    // The control: without that gap a name does keep its place.
+    expect(kept).toBeGreaterThan(0);
+  });
+
+  test('messages step back with the planets, but for the one that is pointed at', () => {
+    const strength = (map: ReturnType<typeof harness>) => {
+      const message = map.props.snapshot.exchanges[0];
+      const dot = findById(map.draw(), `traffic-${message?.id}`)?.childNodes[0];
+      return Number(dot && lastCallArg(dot, 'opacity'));
+    };
+    // The line steps back by its color: a painted path does not take the opacity around it.
+    const { cyan } = uiTokens() as Record<string, string>;
+    const lines = (map: ReturnType<typeof harness>) => [
+      ...new Set(
+        findNodes(map.draw(), (node) => String(node.paintColor).startsWith(`${cyan}`)).map((node) =>
+          String(node.paintColor).slice(-2),
+        ),
+      ),
+    ];
+    const plain = strength(harness());
+    expect(lines(harness())).toEqual(['ab']);
+    const h = lensed(['planet-arch']);
+    expect(plain).toBeGreaterThan(0);
+    expect(strength(h)).toBeCloseTo(plain * (OPACITY.emphasisQuiet ?? 1), 6);
+    expect(lines(h)).toEqual(['3a']);
+    Object.assign(h.props, { hoveredMessage: h.props.snapshot.exchanges[0]?.id });
+    expect(strength(h)).toBeCloseTo(plain, 6);
+    expect(lines(h).sort()).toEqual(['3a', 'ff']);
+  });
+
+  test('the chosen planet keeps its name and its strength, without a number', () => {
+    const h = lensed(['planet-arch']);
+    const other = h.props.snapshot.bodies.find(
+      ({ id, role, status }) => role === 'planet' && status === 'working' && id !== 'planet-arch',
+    );
+    if (!other) throw new Error('Expected another planet');
+    expect(back(h.draw())).toContain(other.id);
+    h.props.selection = { kind: 'body', bodyId: other.id };
+    const root = h.draw();
+    expect(back(root)).not.toContain(other.id);
+    const name = findById(root, `atlas-label-world/${other.id}`);
+    expect(name && collectText(name)).not.toContain('82%');
+    expect(name).not.toBeNull();
+    // The one that the map was opened from is marked without its card, and counts as chosen.
+    Object.assign(h.props, { selection: { kind: 'none' }, marked: undefined });
+    expect(names(h.draw())).not.toContain(other.id);
+    Object.assign(h.props, { marked: { kind: 'body', bodyId: other.id } });
+    expect(back(h.draw())).not.toContain(other.id);
+    expect(names(h.draw())).toContain(other.id);
+  });
+
+  test('a pressed name stays until the release, also when its agent is no answer any more', () => {
+    const at = (root: RecordedNode) => {
+      const node = findById(root, 'atlas-label-world/planet-arch');
+      return node && ['left', 'top'].map((method) => Number(lastCallArg(node, method)));
+    };
+    const h = lensed(['planet-arch', 'planet-design']);
+    const pressed = h.draw();
+    const before = at(pressed);
+    expect(before).not.toBeNull();
+    const name = findById(pressed, 'atlas-label-world/planet-arch');
+    name?.mouseDown.get('left')?.({ button: 'left', click_count: 1 }, makeFakeContext());
+    Object.assign(h.props.camera, { isHolding: true });
+    const { lens } = lensed(['planet-design']).props as { lens?: Lens };
+    Object.assign(h.props, { lens });
+    const held = at(h.draw());
+    expect(held?.[1]).toBe(before?.[1]);
+    // It may become narrower without its number, and then does so around the same side.
+    expect(Math.abs((held?.[0] ?? 0) - (before?.[0] ?? 0))).toBeLessThan(40);
+    Object.assign(h.props.camera, { isHolding: false });
+    expect(at(h.draw())).toBeNull();
+  });
+
+  test('the tooltip says the number with its unit, also where the window leaves it out', () => {
+    for (const unit of ['/min', '']) {
+      const h = lensed([]);
+      const lens: Lens = {
+        question: 'consumption',
+        answers: new Map([['planet-arch', '183k']]),
+        unit,
+        unknown: 0,
+      };
+      Object.assign(h.props, { lens });
+      const root = h.draw();
+      const label = findById(root, 'atlas-label-world/planet-arch');
+      expect(label && collectText(label)).toContain(`183k${unit}`);
+      for (const part of ['label', 'point'])
+        expect(findById(root, `atlas-${part}-world/planet-arch`)?.tooltipText?.split('\n')[0]).toBe(
+          'Architect · 183k/min',
+        );
+      expect(findById(root, 'atlas-point-world/planet-design')?.tooltipText).not.toContain('183k');
+    }
+  });
+
+  test('zoomed out, where planets are dots, an answer has a larger dot, its name, and its number', () => {
+    const size = (map: RecordedNode) =>
+      widthOf(findById(map, 'atlas-point-world/planet-arch')?.childNodes[0] ?? createNode('div'));
+    const far = (h: ReturnType<typeof harness>) => {
+      h.props.camera.zoom = 0.05;
+      return h.draw();
+    };
+    const root = far(lensed(['planet-arch']));
+    expect(size(far(harness()))).toBe(8);
+    expect(size(root)).toBe(12);
+    // The numbers are painted last, so that no gliding name hides them.
+    expect(names(root).at(-1)).toBe('planet-arch');
+  });
+});
+
 test('a machine caption holds its place through a complete orbit', () => {
   const h = harness();
   const location = () => {
@@ -906,6 +1160,7 @@ function harness() {
     element.onClick({ click_count: count }, makeFakeContext());
   };
   return {
+    prepare: (next: typeof snapshot) => view.prepare(next),
     draw,
     click,
     props,

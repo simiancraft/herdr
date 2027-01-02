@@ -11,6 +11,7 @@ import { ACCORDION_CATALOGUE_ENTRY } from './components/accordion/scene.ts';
 import { ALERT_CATALOGUE_ENTRY } from './components/alert/scene.ts';
 import { ALERT_DIALOG_CATALOGUE_ENTRY } from './components/alert-dialog/scene.ts';
 import { AREA_CHART_CATALOGUE_ENTRY } from './components/area-chart/scene.ts';
+import { ART_ROW_CATALOGUE_ENTRY } from './components/art-row/scene.ts';
 import { AUTOCOMPLETE_CATALOGUE_ENTRY } from './components/autocomplete/scene.ts';
 import { AVATAR_CATALOGUE_ENTRY } from './components/avatar/scene.ts';
 import { BADGE_CATALOGUE_ENTRY } from './components/badge/scene.ts';
@@ -128,6 +129,7 @@ export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   TOOLTIP_CATALOGUE_ENTRY,
   CARD_CATALOGUE_ENTRY,
   LIST_ITEM_CATALOGUE_ENTRY,
+  ART_ROW_CATALOGUE_ENTRY,
   RESIZABLE_CATALOGUE_ENTRY,
   CAROUSEL_CATALOGUE_ENTRY,
   TIMELINE_CATALOGUE_ENTRY,

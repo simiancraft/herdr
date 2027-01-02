@@ -340,7 +340,7 @@ describe('RULE, RADIUS, CONTROL, ICON_SIZE, and OPACITY metrics', () => {
       emphasisLow: 0.5,
       quietTile: 0.54,
       disabledText: 0.55,
-      emphasisUnknown: 0.55,
+      emphasisReadable: 0.6,
       ringSubtle: 0.65,
       caliperCue: 0.7,
       ringActive: 0.77,
