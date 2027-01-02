@@ -59,6 +59,7 @@ function openFactories() {
   const drawn = (id: string) => findById(view.render(), id);
   return {
     drawn,
+    text: () => collectText(view.render()).join(' '),
     /** The checkout that the question is about, or null when nothing is asked. */
     question: () => {
       const said = collectText(view.render());
@@ -180,6 +181,53 @@ test('who comes back is also asked when the check ends before the cards are read
   await endCheck();
   expect(screen.question()).toBe('/work/aurora');
   goOn();
+});
+
+test('the line that a check runs is gone once it has ended', async () => {
+  await startCheck();
+  expect(screen.text()).toContain('Checking acme/aurora…');
+  await endCheck();
+  expect(screen.question()).toBe('/work/aurora');
+  expect(screen.text()).not.toContain('Checking acme/aurora…');
+});
+
+test('a question that opens while the list is read again waits for it on its button', async () => {
+  await startCheck();
+  leave();
+  await comeBack();
+  const { readTextFile } = herdrMock;
+  let goOn = () => {};
+  const held = new Promise<void>((resolve) => {
+    goOn = resolve;
+  });
+  herdrMock.readTextFile = async (path) => {
+    if (path.endsWith('factories.json')) await held;
+    return readTextFile(path);
+  };
+  screen.click('registration-reload');
+  await endCheck();
+  expect(screen.question()).toBe('/work/aurora');
+  const says = () =>
+    collectText(screen.drawn('registration-provision-dialog-confirm') as RecordedNode).join(' ');
+  expect(says()).toBe('Reading registered factories…');
+  goOn();
+  await until(() => says() === 'Create board', 'the button can be pressed');
+  expect(screen.question()).toBe('/work/aurora');
+});
+
+test('the end of one check keeps what another has found out meanwhile', async () => {
+  await startCheck('r-1');
+  leave();
+  await comeBack();
+  hasConfig = false;
+  await startCheck('r-2');
+  leave();
+  checks.reverse();
+  await endCheck(scriptSays('', 1));
+  await endCheck();
+  screen.click('settings-sec-factories');
+  await until(() => canSetUp('r-1'), 'the cards can be used again');
+  expect(cardText('r-2')).toContain('burn-down-github-issues.config.ts');
 });
 
 test('only the newest check asks, whichever ends first', async () => {

@@ -529,13 +529,13 @@ export default class SimianSpace extends View {
   }
 
   private onTab(direction: 'next' | 'prev', cx: Context): void {
-    const { provisioning } = this.live.factorySettings;
-    if (provisioning.confirm === null) {
+    const { factorySettings } = this.live;
+    if (factorySettings.provisioning.confirm === null) {
       this.focus.handleTabAction(direction, cx);
       return;
     }
     cx.stop_propagation();
-    if (this.focus.hasKeys()) provisioning.moveRing();
+    if (this.focus.hasKeys()) factorySettings.moveConfirmRing();
     else this.focus.takeKeysFromPress();
     cx.notify();
   }

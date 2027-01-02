@@ -76670,14 +76670,15 @@ function renderProvisionConfirmDialog(t, state, { hasKeys, takeKeys }) {
   const { dialogHost } = state.provisioning;
   if (hasKeys) dialogHost.requestFocus(CONFIRM_PARTS[confirm.ring]);
   else if (shownConfirmRing(state.provisioning) !== null) dialogHost.clearFocus();
-  const answer = (details, run2) => {
+  const answer = (pressed, details, run2) => {
     takeKeys();
-    if (state.provisioning.takesPress()) run2();
+    const isWaiting = pressed === "confirm" && state.busy;
+    if (state.provisioning.takesPress(pressed) && !isWaiting) run2();
     else details.cancel();
   };
   const onPress = (_event, cx) => {
     cx.stop_propagation();
-    state.provisioning.notePress();
+    state.provisioning.notePress(state.busy);
     takeKeys();
     cx.notify();
   };
@@ -76696,7 +76697,9 @@ function renderProvisionConfirmDialog(t, state, { hasKeys, takeKeys }) {
       open: true,
       title: exists2 ? "Add existing GitHub project board?" : "Create GitHub project board?",
       cancelLabel: "Cancel",
-      confirmLabel: exists2 ? "Add board" : "Create board",
+      // The question stays open until the other work has ended; till then its button says what runs.
+      confirmLabel: state.busy ? state.work : exists2 ? "Add board" : "Create board",
+      confirmDisabled: state.busy,
       tone: "accent",
       bodyZone: v_flex91().gap(SPACE.s6).child(label3(`Board: ${confirm.dryRun.title}`, true)).child(
         label3(
@@ -76710,8 +76713,8 @@ function renderProvisionConfirmDialog(t, state, { hasKeys, takeKeys }) {
       onOpenChange: (open) => {
         if (!open) state.cancelRepositorySetup();
       },
-      onCancel: (details) => answer(details, () => state.cancelRepositorySetup()),
-      onConfirm: (details) => answer(details, () => state.queueConfirmedSetup())
+      onCancel: (details) => answer("cancel", details, () => state.cancelRepositorySetup()),
+      onConfirm: (details) => answer("confirm", details, () => state.queueConfirmedSetup())
     }
   );
   return div146().id("registration-provision-overlay").absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("left", onPress).on_mouse_down("right", onPress).on_mouse_down("middle", onPress).on_mouse_up("left", stopEvent).on_mouse_up("right", stopEvent).on_mouse_up("middle", stopEvent).on_scroll_wheel(stopEvent).child(dialogEl);
@@ -77203,7 +77206,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "f6f7e7055bc3a764" : "source";
+var BUILD_MARK = true ? "1e43f408221bf5a1" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -87011,6 +87014,7 @@ async function pointAtBoard(params, tools, urlForCount) {
 }
 
 // src/mods/simian-space/runtime/repo-provisioning.ts
+var NO_BUTTONS = { cancel: false, confirm: false };
 var ACTIVE_PROVISIONS = /* @__PURE__ */ new Set();
 var DOUBLE_PRESS_MS = 500;
 var HELD_KEY_REPEATS_MS = 150;
@@ -87050,8 +87054,8 @@ var RepoProvisioning = class {
   confirmShownAtMs = 0;
   /** Counts the checks; only the newest one may open the confirmation. */
   lastCheck = 0;
-  /** The mouse went down in this confirmation, and it took an answer then. */
-  isPressTaken = false;
+  /** The buttons that took an answer when the mouse went down in this confirmation. */
+  pressTakenBy = NO_BUTTONS;
   deps;
   constructor(deps = {}) {
     this.deps = deps;
@@ -87358,7 +87362,7 @@ var RepoProvisioning = class {
   noteConfirmDrawing(drawing) {
     if (this.confirmDrawing?.isFinished === false) {
       this.confirmShownAtMs = (this.deps.now ?? Date.now)();
-      this.isPressTaken = false;
+      this.pressTakenBy = NO_BUTTONS;
     }
     this.confirmDrawing = drawing;
   }
@@ -87367,12 +87371,14 @@ var RepoProvisioning = class {
     if (this.confirm === null || this.confirmDrawing?.isFinished === false) return false;
     return (this.deps.now ?? Date.now)() - this.confirmShownAtMs >= DOUBLE_PRESS_MS;
   }
-  notePress() {
-    this.isPressTaken = this.takesAnswer();
+  /** `isWaiting`: something else runs, so that only Cancel can be pressed. */
+  notePress(isWaiting) {
+    const cancel = this.takesAnswer();
+    this.pressTakenBy = { cancel, confirm: cancel && !isWaiting };
   }
   /** A mouse press answers with its release, and must have begun when it could answer already. */
-  takesPress() {
-    return this.isPressTaken && this.takesAnswer();
+  takesPress(button3) {
+    return this.pressTakenBy[button3] && this.takesAnswer();
   }
   /** The ring goes back to Cancel when the keys leave: whoever comes back decides anew. */
   resetRing() {
@@ -87733,6 +87739,8 @@ var FactorySettings = class {
   editing = null;
   draft = "";
   busy = false;
+  /** What runs while `busy`; `message` can say something else by then. */
+  work = "";
   message = "";
   menu = null;
   discoveryWarning = "";
@@ -87904,16 +87912,21 @@ var FactorySettings = class {
     if (shown === "confirm") this.provisioning.noteCreate();
     else this.cancelRepositorySetup(cx);
   }
+  /** While something else runs, Create board cannot be pressed, and the ring stays on Cancel. */
+  moveConfirmRing() {
+    if (!this.busy) this.provisioning.moveRing();
+  }
   queueConfirmedSetup() {
     const plan = this.provisioning.takePendingConfirm();
     if (!plan) return;
     this.pendingConfirmedPlan = plan;
-    this.message = "Setting up board…";
+    this.begin("Setting up board…");
   }
   flushPendingConfirm(cx) {
     const plan = this.pendingConfirmedPlan;
     if (!plan) return;
     this.pendingConfirmedPlan = null;
+    this.busy = false;
     this.confirmRepositorySetup(cx, plan);
   }
   confirmRepositorySetup(cx, explicitPlan) {
@@ -88167,16 +88180,21 @@ var FactorySettings = class {
     }
     return true;
   }
+  begin(work) {
+    this.busy = true;
+    this.work = work;
+    this.menu = null;
+    this.discoveryWarning = "";
+    this.message = work;
+    this.provisioning.resetRing();
+  }
   /**
    * Runs a confirmed setup action to completion as long as this mod instance still lives,
    * independent of window visibility or leaving Settings.
    */
   runPersistent(host, label3, action) {
     if (!this.alive || this.busy) return;
-    this.busy = true;
-    this.menu = null;
-    this.discoveryWarning = "";
-    this.message = label3;
+    this.begin(label3);
     const serial = this.serial;
     const alive = () => this.alive;
     host.spawn(async (task) => {
@@ -88196,10 +88214,7 @@ var FactorySettings = class {
   }
   run(host, label3, action) {
     if (!this.active || this.busy) return;
-    this.busy = true;
-    this.menu = null;
-    this.discoveryWarning = "";
-    this.message = label3;
+    this.begin(label3);
     const serial = this.serial;
     const current2 = () => serial === this.serial && this.active && isWindowVisible();
     host.spawn(async (task) => {
@@ -98659,13 +98674,13 @@ var SimianSpace = class extends View2 {
     return provisioning.resetRing();
   }
   onTab(direction, cx) {
-    const { provisioning } = this.live.factorySettings;
-    if (provisioning.confirm === null) {
+    const { factorySettings } = this.live;
+    if (factorySettings.provisioning.confirm === null) {
       this.focus.handleTabAction(direction, cx);
       return;
     }
     cx.stop_propagation();
-    if (this.focus.hasKeys()) provisioning.moveRing();
+    if (this.focus.hasKeys()) factorySettings.moveConfirmRing();
     else this.focus.takeKeysFromPress();
     cx.notify();
   }

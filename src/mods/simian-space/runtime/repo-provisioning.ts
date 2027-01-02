@@ -63,6 +63,7 @@ export interface ProvisionConfirmState {
 }
 
 export type ConfirmButton = 'cancel' | 'confirm';
+const NO_BUTTONS: Readonly<Record<ConfirmButton, boolean>> = { cancel: false, confirm: false };
 
 export interface ProvisioningDeps {
   readonly exec?: ExecFn | undefined;
@@ -118,8 +119,8 @@ export class RepoProvisioning {
   private confirmShownAtMs = 0;
   /** Counts the checks; only the newest one may open the confirmation. */
   private lastCheck = 0;
-  /** The mouse went down in this confirmation, and it took an answer then. */
-  private isPressTaken = false;
+  /** The buttons that took an answer when the mouse went down in this confirmation. */
+  private pressTakenBy = NO_BUTTONS;
   private readonly deps: ProvisioningDeps;
 
   constructor(deps: ProvisioningDeps = {}) {
@@ -483,7 +484,7 @@ export class RepoProvisioning {
   noteConfirmDrawing(drawing: Drawing | null): void {
     if (this.confirmDrawing?.isFinished === false) {
       this.confirmShownAtMs = (this.deps.now ?? Date.now)();
-      this.isPressTaken = false;
+      this.pressTakenBy = NO_BUTTONS;
     }
     this.confirmDrawing = drawing;
   }
@@ -494,13 +495,15 @@ export class RepoProvisioning {
     return (this.deps.now ?? Date.now)() - this.confirmShownAtMs >= DOUBLE_PRESS_MS;
   }
 
-  notePress(): void {
-    this.isPressTaken = this.takesAnswer();
+  /** `isWaiting`: something else runs, so that only Cancel can be pressed. */
+  notePress(isWaiting: boolean): void {
+    const cancel = this.takesAnswer();
+    this.pressTakenBy = { cancel, confirm: cancel && !isWaiting };
   }
 
   /** A mouse press answers with its release, and must have begun when it could answer already. */
-  takesPress(): boolean {
-    return this.isPressTaken && this.takesAnswer();
+  takesPress(button: ConfirmButton): boolean {
+    return this.pressTakenBy[button] && this.takesAnswer();
   }
 
   /** The ring goes back to Cancel when the keys leave: whoever comes back decides anew. */

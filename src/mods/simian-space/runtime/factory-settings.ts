@@ -29,6 +29,8 @@ export class FactorySettings {
   editing: string | null = null;
   draft = '';
   busy = false;
+  /** What runs while `busy`; `message` can say something else by then. */
+  work = '';
   message = '';
   menu: string | null = null;
   discoveryWarning = '';
@@ -229,17 +231,24 @@ export class FactorySettings {
     else this.cancelRepositorySetup(cx);
   }
 
+  /** While something else runs, Create board cannot be pressed, and the ring stays on Cancel. */
+  moveConfirmRing() {
+    if (!this.busy) this.provisioning.moveRing();
+  }
+
   queueConfirmedSetup() {
     const plan = this.provisioning.takePendingConfirm();
     if (!plan) return;
     this.pendingConfirmedPlan = plan;
-    this.message = 'Setting up board…';
+    // Nothing else may begin before the setup does.
+    this.begin('Setting up board…');
   }
 
   flushPendingConfirm(cx: Context) {
     const plan = this.pendingConfirmedPlan;
     if (!plan) return;
     this.pendingConfirmedPlan = null;
+    this.busy = false;
     this.confirmRepositorySetup(cx, plan);
   }
 
@@ -545,6 +554,15 @@ export class FactorySettings {
     return true;
   }
 
+  private begin(work: string) {
+    this.busy = true;
+    this.work = work;
+    this.menu = null;
+    this.discoveryWarning = '';
+    this.message = work;
+    this.provisioning.resetRing();
+  }
+
   /**
    * Runs a confirmed setup action to completion as long as this mod instance still lives,
    * independent of window visibility or leaving Settings.
@@ -555,10 +573,7 @@ export class FactorySettings {
     action: (alive: () => boolean, task: FactoryLoaderHost) => Promise<void>,
   ) {
     if (!this.alive || this.busy) return;
-    this.busy = true;
-    this.menu = null;
-    this.discoveryWarning = '';
-    this.message = label;
+    this.begin(label);
     const serial = this.serial;
     const alive = () => this.alive;
     host.spawn(async (task) => {
@@ -587,10 +602,7 @@ export class FactorySettings {
     action: (current: () => boolean, task: FactoryLoaderHost) => Promise<void>,
   ) {
     if (!this.active || this.busy) return;
-    this.busy = true;
-    this.menu = null;
-    this.discoveryWarning = '';
-    this.message = label;
+    this.begin(label);
     const serial = this.serial;
     const current = () => serial === this.serial && this.active && isWindowVisible();
     host.spawn(async (task) => {
