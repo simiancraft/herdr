@@ -796,7 +796,13 @@ export function renderLiveWorkspace(
       : null;
   const lens =
     scale === 'system'
-      ? new KeptLens().ask(lensQuestion(scan), fleet.snapshot, fleet.index, systemId)
+      ? new KeptLens().ask(
+          lensQuestion(scan, false),
+          fleet.snapshot,
+          fleet.index,
+          LIVE_NOW_MS,
+          systemId,
+        )
       : null;
   const shellProps = {
     t,

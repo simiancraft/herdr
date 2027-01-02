@@ -74,7 +74,7 @@ const DEMO_SCAN_IDS: ReadonlySet<ScanMode> = new Set<ScanMode>([
 export type ScanPlace = 'map' | UniverseScale;
 /** The scans that change the drawing at each place. One that changes nothing is not shown there. */
 const ANSWERING_SCANS: Readonly<Record<ScanPlace, readonly ScanMode[]>> = {
-  map: ['activity', 'consumption', 'context'],
+  map: ['activity', 'attention', 'consumption', 'context'],
   all: ['activity', 'attention'],
   galaxy: ['activity', 'attention'],
   system: ['activity', 'attention', 'communication', 'consumption', 'context', 'ownership'],

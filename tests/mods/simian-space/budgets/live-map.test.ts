@@ -50,8 +50,10 @@ const { default: SimianSpace } = await importMod<{
 const ROWS = [
   { at: 'Fit', zoom: null, pan: 0, scan: 'activity', measured: 3806, ceiling: 4151 },
   { at: 'Fit', zoom: null, pan: 0, scan: 'context', measured: 3936, ceiling: 4151 },
+  { at: 'Fit', zoom: null, pan: 0, scan: 'attention', measured: 3959, ceiling: 4151 },
   { at: 'worst', zoom: 0.204, pan: 0, scan: 'activity', measured: 3950, ceiling: 4309 },
   { at: 'worst', zoom: 0.204, pan: 0, scan: 'context', measured: 4143, ceiling: 4309 },
+  { at: 'worst', zoom: 0.204, pan: 0, scan: 'attention', measured: 4011, ceiling: 4309 },
 ] as const;
 
 beforeAll(() => {
@@ -118,9 +120,10 @@ function opened(
     }
   };
   settle();
-  if (scan !== 'activity') {
-    // One chip stands for all scans here, and a press asks the next question that has an answer.
-    const chip = findById(view.render(), 'scan-activity');
+  // One chip stands for all scans here, and a press asks the next question that has an answer.
+  for (let step = 0; step < 4; step++) {
+    if (findById(view.render(), `scan-${scan}`) !== null) break;
+    const [chip] = findNodes(view.render(), (node) => !!node.idName?.startsWith('scan-'));
     if (!chip?.onClick) throw new Error('Expected the chip of the scans');
     chip.onClick({ click_count: 1 }, cx);
     settle();
@@ -154,8 +157,9 @@ test.each([...ROWS])(
     // The control: only under a question do names carry numbers.
     const numbers = findNodes(result, (node) => !!node.idName?.startsWith('atlas-label-world/'))
       .flatMap(collectText)
-      .filter((text) => /^\d+%$/.test(text));
-    expect(numbers.length).toBe(scan === 'context' ? 5 : 0);
+      .filter((text) => (scan === 'attention' ? /^~?\d+[smhd]$/ : /^\d+%$/).test(text));
+    // Four of this fleet wait or have failed.
+    expect(numbers.length).toBe({ activity: 0, context: 5, attention: 4 }[scan]);
     expect(hostCalls).toBe(measured);
     expect(hostCalls).toBeLessThanOrEqual(ceiling);
   },
@@ -164,15 +168,17 @@ test.each([...ROWS])(
 /**
  * A minute of a crowd, one picture a second. `moves` counts how often the name of an answer takes
  * another place beside its planet. Measured on 2027-01-01: 25 and 84; 98 and 92 when no name keeps
- * its row. In a lower window, beside the card of a chosen place, some numbers find no room.
+ * its row. Under Attention 22 and 35. In a lower window, beside the card of a chosen place, some numbers find no room.
  */
 test.each([
-  { width: 360, height: 900, moves: 35 },
-  { width: 870, height: 535, moves: 88 },
-])(
-  'in a crowd at $width x $height all five numbers stand there all the time, and seldom jump',
-  ({ width, height, moves }) => {
-    const { view, tick, close } = opened({ width, height }, 'consumption', crowd());
+  { scan: 'consumption', width: 360, height: 900, moves: 35 },
+  { scan: 'consumption', width: 870, height: 535, moves: 88 },
+  { scan: 'attention', width: 360, height: 900, moves: 25 },
+  { scan: 'attention', width: 870, height: 535, moves: 39 },
+] as const)(
+  'in a crowd under $scan at $width x $height all five numbers stand there all the time, and seldom jump',
+  ({ scan, width, height, moves }) => {
+    const { view, tick, close } = opened({ width, height }, scan, crowd());
     const at = (node: RecordedNode | null | undefined) =>
       node
         ? { x: Number(lastCallArg(node, 'left')), y: Number(lastCallArg(node, 'top')) }
@@ -188,7 +194,7 @@ test.each([
         root,
         (node) =>
           !!node.idName?.startsWith('atlas-label-world/') &&
-          collectText(node).some((text) => /^≥?[\d.]+[kM]?$/.test(text)),
+          collectText(node).some((text) => /^≥?[\d.]+[kM]?$|^~?\d+[smhd]$/.test(text)),
       );
       expect(names.length, `numbers after ${second} s`).toBe(5);
       const lines = findNodes(root, (node) => !!node.idName?.startsWith('atlas-line-to-world/'));

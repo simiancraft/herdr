@@ -750,7 +750,11 @@ test.each([
       });
     const start = () => {
       const w = open({ width, height: 1080 });
-      const ask = () => w.click(width < 900 ? 'scan-activity' : 'scan-context');
+      const ask = () => {
+        // In the narrow window one chip stands for all scans: to who needs a person, and on.
+        if (width < 900) for (const id of ['activity', 'attention']) w.click(`scan-${id}`);
+        else w.click('scan-context');
+      };
       if (begin === 'zoomed out') {
         ask();
         for (let step = 0; step < 4; step += 1) w.click('spatial-in');

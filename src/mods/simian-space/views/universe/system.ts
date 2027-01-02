@@ -246,7 +246,7 @@ function planetCards(
       answer: props.lens
         ? {
             stepsBack: !(selected || props.lens.answers.has(peer.id)),
-            ...numberOf(props.lens, peer, index),
+            ...numberOf(props.lens, peer, index, props.nowMs),
           }
         : undefined,
       usage: props.snapshot.usage,
@@ -320,8 +320,9 @@ function numberOf(
   { question, unit }: Lens,
   peer: Body,
   index: SnapshotIndex,
+  nowMs: number,
 ): { readonly number: string | null; readonly numberTip: string | null } {
-  const text = lensReading(question, peer, index)?.text;
+  const text = lensReading(question, peer, index, nowMs)?.text;
   if (text === undefined) return { number: null, numberTip: null };
   const number = `${text}${unit}`;
   const full = lensNumber(question, text);

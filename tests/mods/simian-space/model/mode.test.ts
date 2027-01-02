@@ -50,7 +50,7 @@ describe('model/mode shellModePresentation', () => {
         expect(cycleScansOnNarrow).toBe(place === 'map');
         expect([...allowedScanIds]).toEqual(
           place === 'map'
-            ? ['activity', 'consumption', 'context']
+            ? ['activity', 'attention', 'consumption', 'context']
             : place === 'planet'
               ? []
               : ['activity', 'attention'],
@@ -102,18 +102,25 @@ describe('model/mode shellModePresentation', () => {
       hint: 'Next scan · attention',
     });
     expect(chip('system', 'context', off).hint).toBe('Next scan · attention\nTurn it on.');
+    // On the map, who needs a person is known without the numbers.
     expect(chip('map', 'activity', off)).toEqual({
+      next: 'attention',
+      isIdle: false,
+      hint: 'Next scan · attention\nTurn it on.',
+    });
+    const none = new Map([...off, ['attention', 'No state.'] as const]);
+    expect(chip('map', 'activity', none)).toEqual({
       next: 'activity',
       isIdle: true,
-      hint: 'Turn it on.',
+      hint: 'Turn it on.\nNo state.',
     });
     // A chosen one that waits for its numbers can be taken off; one of another place cannot.
-    expect(chip('map', 'context', off)).toEqual({
+    expect(chip('map', 'context', none)).toEqual({
       next: 'activity',
       isIdle: false,
-      hint: 'Take context off\nTurn it on.',
+      hint: 'Take context off\nTurn it on.\nNo state.',
     });
-    expect(chip('map', 'attention', off).isIdle).toBe(true);
+    expect(chip('map', 'ownership', none).isIdle).toBe(true);
   });
 });
 

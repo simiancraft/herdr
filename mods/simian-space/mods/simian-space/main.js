@@ -6646,7 +6646,7 @@ var DEMO_SCAN_IDS = /* @__PURE__ */ new Set([
   "ownership"
 ]);
 var ANSWERING_SCANS = {
-  map: ["activity", "consumption", "context"],
+  map: ["activity", "attention", "consumption", "context"],
   all: ["activity", "attention"],
   galaxy: ["activity", "attention"],
   system: ["activity", "attention", "communication", "consumption", "context", "ownership"],
@@ -7276,8 +7276,26 @@ function planetSteps(index, bodyId) {
 
 // src/mods/simian-space/model/select/lens.ts
 var MAX_ANSWERS = 5;
+var WAITS = 1e15;
+var NO_TIME = "–";
 var COUNTS = ["", "", "two", "three", "four", "five"];
 var QUESTIONS = {
+  attention: {
+    read: ({ status, sinceMs, sinceSource }, nowMs) => {
+      if (status === "unknown") return null;
+      if (status !== "blocked" && status !== "error") return { value: 0, text: "" };
+      const age = formatShortAge(sinceMs, nowMs, sinceSource);
+      const lasted = age === null || sinceMs === null ? 0 : Math.max(0, nowMs - sinceMs);
+      return { value: (status === "blocked" ? WAITS : 1) + lasted, text: age ?? NO_TIME };
+    },
+    unit: "",
+    held: (value) => value,
+    one: "one who needs you",
+    several: "who need you first",
+    none: "needs you",
+    meaning: "Number · waiting for so long, or failed so long ago; who waits comes first",
+    nobody: "Nobody needs you"
+  },
   consumption: {
     read: (body) => {
       const rate = totalRate(body);
@@ -7303,21 +7321,24 @@ var QUESTIONS = {
     nobody: "Every context is empty"
   }
 };
-function lensQuestion(scan) {
+function chartQuestion(scan) {
   return scan === "consumption" || scan === "context" ? scan : null;
 }
+function lensQuestion(scan, onMap) {
+  return onMap && scan === "attention" ? scan : chartQuestion(scan);
+}
 function lensNumber(question, text3) {
-  return `${text3}${QUESTIONS[question].unit}`;
+  return text3 === NO_TIME ? "time not known" : `${text3}${QUESTIONS[question].unit}`;
 }
-function lensReading(question, body, index) {
-  return isHostUnavailable(body, index) ? null : QUESTIONS[question].read(body);
+function lensReading(question, body, index, nowMs) {
+  return isHostUnavailable(body, index) ? null : QUESTIONS[question].read(body, nowMs);
 }
-function askLens(question, bodies, index, before = /* @__PURE__ */ new Map(), isNarrow = false) {
+function askLens(question, bodies, index, nowMs, before = /* @__PURE__ */ new Map(), isNarrow = false) {
   const { held, unit } = QUESTIONS[question];
   const ranked2 = [];
   let unknown = 0;
   for (const body of bodies) {
-    const reading = lensReading(question, body, index);
+    const reading = lensReading(question, body, index, nowMs);
     if (reading === null) unknown++;
     else if (reading.value > 0)
       ranked2.push({
@@ -7339,11 +7360,12 @@ function lensWords({
   answers,
   unknown
 }) {
-  const { one, several, meaning, nobody } = QUESTIONS[question];
-  const words = answers.size === 1 ? one : `${COUNTS[answers.size] ?? ""} ${several}`.trim();
+  const { one, several, none = several, meaning, nobody } = QUESTIONS[question];
+  const count = answers.size;
+  const words = count === 0 ? none : count === 1 ? one : `${COUNTS[count]} ${several}`;
   return {
     title: words.charAt(0).toUpperCase() + words.slice(1),
-    meaning: answers.size > 0 ? meaning : nobody,
+    meaning: count > 0 ? meaning : nobody,
     unknown: unknown > 0 ? `${unknown} not known` : null
   };
 }
@@ -7351,21 +7373,25 @@ var KeptLens = class {
   snapshot = null;
   systemId = null;
   isNarrow = false;
+  second = 0;
   last = null;
   /** The same object for as long as the answers stay the same. */
-  ask(question, snapshot, index, systemId = null, isNarrow = false) {
+  ask(question, snapshot, index, nowMs, systemId = null, isNarrow = false) {
     const same = question !== null && this.last?.question === question && this.systemId === systemId;
-    const drawnSame = this.isNarrow === isNarrow;
+    const second = question === "attention" ? Math.floor(nowMs / 1e3) : 0;
+    const drawnSame = this.isNarrow === isNarrow && this.second === second;
     if (same && drawnSame && this.snapshot === snapshot) return this.last;
     const before = same ? this.last : null;
     const next = question === null ? null : askLens(
       question,
       systemId === null ? snapshot.bodies : index.peersBySystem.get(systemId) ?? [],
       index,
+      nowMs,
       before?.answers,
       isNarrow
     );
     this.snapshot = snapshot;
+    this.second = second;
     this.systemId = systemId;
     this.isNarrow = isNarrow;
     if (!(before && next && isEqual(before, next))) this.last = next;
@@ -7381,7 +7407,10 @@ function isEqual(a, b) {
 
 // src/mods/simian-space/model/select/scan-gaps.ts
 var NO_SCAN_GAPS = /* @__PURE__ */ new Map();
+var IN_SYSTEM = ["consumption", "context"];
+var ON_MAP = ["attention", ...IN_SYSTEM];
 var MISSING = {
+  attention: "No agent here reports its state yet.",
   consumption: "No agent here reports its token use yet.",
   context: "No agent here reports its context yet."
 };
@@ -7400,11 +7429,11 @@ function gapsOf(snapshot, index, at) {
   const bodies = at === MAP ? snapshot.bodies : index.peersBySystem.get(at) ?? [];
   const gaps = /* @__PURE__ */ new Map();
   const away = bodies.length > 0 && areAllHostsUnavailable(bodies, index);
-  for (const question of ["consumption", "context"]) {
-    if (bodies.some((body) => lensReading(question, body, index) !== null)) continue;
+  for (const question of at === MAP ? ON_MAP : IN_SYSTEM) {
+    if (bodies.some((body) => lensReading(question, body, index, 0) !== null)) continue;
     gaps.set(
       question,
-      snapshot.usage === "off" ? AGENT_USAGE_OFF_LINES : away ? "No machine here is available now." : MISSING[question]
+      snapshot.usage === "off" && question !== "attention" ? AGENT_USAGE_OFF_LINES : away ? "No machine here is available now." : MISSING[question]
     );
   }
   return gaps;
@@ -39294,7 +39323,7 @@ function buildFrameContext(params) {
   const modePresentation = shellModePresentation(snapshot.mode, place3);
   const gaps = scanGaps(snapshot, index, place3, cam.systemId);
   const scan = drawnScan(modePresentation, nav.scan, gaps);
-  const question = cam.tab === "universe" && (place3 === "map" || place3 === "system") ? lensQuestion(scan) : null;
+  const question = cam.tab === "universe" && (place3 === "map" || place3 === "system") ? lensQuestion(scan, onMap) : null;
   const physicalWidth = Math.max(0, viewportWidth - budget.railWidth - budget.inspectorWidth);
   if (cam.tab === "agents") budget.canvasWidth = physicalWidth;
   return {
@@ -39312,6 +39341,7 @@ function buildFrameContext(params) {
       question,
       snapshot,
       index,
+      nowMs,
       onMap ? null : cam.systemId,
       budget.narrowWindow
     ),
@@ -60443,7 +60473,7 @@ function planetCards(props2, peers, shuttleByPeerIdx, layout, inSight) {
       scan,
       answer: props2.lens ? {
         stepsBack: !(selected || props2.lens.answers.has(peer.id)),
-        ...numberOf(props2.lens, peer, index)
+        ...numberOf(props2.lens, peer, index, props2.nowMs)
       } : void 0,
       usage: props2.snapshot.usage,
       reducedMotion,
@@ -60492,8 +60522,8 @@ function renderSystemFooterSection(props2, width, visiblePeers, sysExchanges, as
     handlers
   });
 }
-function numberOf({ question, unit }, peer, index) {
-  const text3 = lensReading(question, peer, index)?.text;
+function numberOf({ question, unit }, peer, index, nowMs) {
+  const text3 = lensReading(question, peer, index, nowMs)?.text;
   if (text3 === void 0) return { number: null, numberTip: null };
   const number = `${text3}${unit}`;
   const full = lensNumber(question, text3);
@@ -76769,7 +76799,7 @@ function renderActiveCanvasZone(frame3, deps) {
         index,
         systemId: cam.systemId,
         selectedId: nav.selection.kind === "body" ? nav.selection.bodyId : null,
-        question: frame3.lens?.question ?? null,
+        question: chartQuestion(frame3.scan),
         demo: nav.demoMode,
         nowMs,
         canvasHeight: budget.canvasHeight,
@@ -77206,7 +77236,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "1e43f408221bf5a1" : "source";
+var BUILD_MARK = true ? "1c000927b4573f36" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -98578,7 +98608,7 @@ var SimianSpace = class extends View2 {
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
     this.nav = next;
-    this.systemDay.keepQuestion(lensQuestion(next.scan));
+    this.systemDay.keepQuestion(chartQuestion(next.scan));
     const { planetId: leftPlanetId } = cameraFields(prev.camera);
     if (prev.camera !== next.camera) {
       this.systemDay.comeFrom(leftPlanetId);
@@ -98851,7 +98881,7 @@ var SimianSpace = class extends View2 {
       if (this.explorer.minimap.fold(cx)) return;
       const asked = drawnScan(frame3.modePresentation, this.nav.scan, frame3.scanGaps);
       const isCovered = frame3.budget.narrowWindow && this.nav.selection.kind !== "none";
-      if (this.explorer.onMap && !isCovered && lensQuestion(asked) !== null) {
+      if (this.explorer.onMap && !isCovered && lensQuestion(asked, true) !== null) {
         cx.stop_propagation();
         this.dispatch({ type: "select-scan", scan: "activity" }, cx);
         return;

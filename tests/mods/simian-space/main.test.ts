@@ -588,6 +588,9 @@ describe('SimianSpace main.ts integration behavior', () => {
   describe('the scans above the Universe', () => {
     const SCANS = ['activity', 'attention', 'communication', 'consumption', 'context', 'ownership'];
     const COLORS = ['bg', 'text_color', 'border_color', 'opacity'];
+    /** What the chip of a map without any agent says. */
+    const NO_NUMBERS =
+      'No agent here reports its state yet.\nTurn on “Read session records”\nin Settings > Data.';
     const open = (demo: boolean, width: number) => {
       herdrMock.props = () => ({ demo });
       const timers: ((cx: unknown) => void)[] = [];
@@ -660,10 +663,15 @@ describe('SimianSpace main.ts integration behavior', () => {
         for (let step = 0; step < SCANS.indexOf(id); step++) key(alone ? 'enter' : 'right');
         if (!alone) key('enter');
       };
+      /** In a narrow window one chip stands for all scans, and each press asks the next one. */
+      const ask = (id: string) => {
+        if (scans().includes(id)) click(`scan-${id}`);
+        else for (let step = 0; step < 4 && scans()[0] !== id; step++) click(`scan-${scans()[0]}`);
+      };
       const act = (name: string) => view.render().onActions.get(`simian-space:${name}`)?.({}, cx);
       const close = () => view.close(cx);
       return {
-        ...{ act, click, press, scans, marked, lookOf, hints, key, tabTo, chooseByKey },
+        ...{ act, ask, click, press, scans, marked, lookOf, hints, key, tabTo, chooseByKey },
         ...{ view, cx, close },
       };
     };
@@ -677,24 +685,24 @@ describe('SimianSpace main.ts integration behavior', () => {
       'in %s at %p px the map and the cards have those that answer there, for the pointer and the keyboard',
       (mode, width) => {
         for (const [way, shown] of [
-          [[], ['activity', 'consumption', 'context']],
+          [[], ['activity', 'attention', 'consumption', 'context']],
           [['spatial-cards'], ['activity', 'attention']],
           [
             ['spatial-cards', 'spatial-atlas'],
-            ['activity', 'consumption', 'context'],
+            ['activity', 'attention', 'consumption', 'context'],
           ],
         ] as const) {
           const h = open(mode === 'Demo', width);
           try {
             for (const id of way) h.click(id);
             const where = way.join(' ');
-            // Two stand side by side in a narrow window; one chip stands for three.
+            // Two stand side by side in a narrow window; one chip stands for four.
             expect(h.scans(), where).toEqual(
               width < 900 && shown.length > 2 ? ['activity'] : [...shown],
             );
             const stops = [...h.hints()];
             expect(stops.length, where).toBeGreaterThan(3);
-            const hint = /^(Next scan|Live working state|Turn on “Read session records”)/;
+            const hint = /^(Next scan|Live working state|No agent here reports its state)/;
             expect(
               stops.some((stop) => hint.test(stop)),
               where,
@@ -706,7 +714,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       },
     );
 
-    test('one chosen on the cards changes nothing on the map, and is still chosen on the way back', () => {
+    test('Attention, chosen on the cards, is asked on the map as well, and still chosen on the way back', () => {
       const h = open(true, 1440);
       try {
         const map = [
@@ -717,13 +725,19 @@ describe('SimianSpace main.ts integration behavior', () => {
         const shown = map.filter((id) => findById(h.view.render(), id) !== null);
         expect(shown.length).toBeGreaterThan(1);
         const plain = shown.map(h.lookOf);
+        const title = () => {
+          const rows = findById(h.view.render(), 'legend-lens');
+          return rows ? collectText(rows)[0] : null;
+        };
         for (const id of ['attention', 'activity']) {
           h.click('spatial-cards');
           expect(h.scans()).toEqual(['activity', 'attention']);
           h.click(`scan-${id}`);
           expect(h.marked()).toEqual([id]);
           h.click('spatial-atlas');
+          // Who stands out looks as before, and so does all that is no agent.
           expect(shown.map(h.lookOf), id).toEqual(plain);
+          expect(title()).toBe(id === 'attention' ? 'One who needs you' : null);
           h.click('spatial-cards');
           expect(h.marked()).toEqual([id]);
           h.click('spatial-atlas');
@@ -820,7 +834,7 @@ describe('SimianSpace main.ts integration behavior', () => {
         // In a narrow window one chip stands for all scans and carries the chosen one.
         const asked = () => there(width === 360 ? 'scan-consumption' : 'legend-lens');
         try {
-          h.click(width === 360 ? 'scan-activity' : 'scan-context');
+          h.ask(width === 360 ? 'consumption' : 'context');
           expect(asked()).toBe(true);
           h.click(opener);
           expect(there(shown)).toBe(true);
@@ -849,7 +863,7 @@ describe('SimianSpace main.ts integration behavior', () => {
         question: (width < 900 ? h.scans() : h.marked())[0] === 'consumption',
       });
       try {
-        h.click(width < 900 ? 'scan-activity' : 'scan-consumption');
+        h.ask('consumption');
         expect(shown()).toEqual({ panel: false, question: true });
         const isEvent = ({ idName }: RecordedNode) => idName?.startsWith('tl-pip-') === true;
         const event = findNodes(h.view.render(), isEvent)[0]?.idName ?? 'an event';
@@ -865,6 +879,29 @@ describe('SimianSpace main.ts integration behavior', () => {
         h.close();
       }
     });
+
+    test.each([360, 1440])(
+      'Esc ends Attention on the map at %p px, and first closes a panel that lies over it',
+      (width) => {
+        const h = open(true, width);
+        const shown = () => ({
+          panel: findById(h.view.render(), 'inspector-close') !== null,
+          asked: (width < 900 ? h.scans() : h.marked())[0] === 'attention',
+        });
+        try {
+          h.ask('attention');
+          h.click('top-needs-you');
+          expect(shown()).toEqual({ panel: true, asked: true });
+          h.act('escape');
+          const isOver = width < 900;
+          expect(shown()).toEqual({ panel: !isOver, asked: isOver });
+          h.act('escape');
+          expect(shown()).toEqual({ panel: false, asked: false });
+        } finally {
+          h.close();
+        }
+      },
+    );
 
     test('Esc takes off the question just chosen, also before its first picture is there', () => {
       const h = open(true, 1440);
@@ -895,7 +932,7 @@ describe('SimianSpace main.ts integration behavior', () => {
           return { text, tip: node?.tooltipText?.split('\n')[0] };
         };
         try {
-          h.click(width < 960 ? 'scan-activity' : 'scan-consumption');
+          h.ask('consumption');
           expect(pace('atlas-label-world/planet-arch')).toEqual({
             text: `37k${unit}`,
             tip: 'Architect · 37k/min',
@@ -1003,20 +1040,19 @@ describe('SimianSpace main.ts integration behavior', () => {
       (by) => {
         const h = open(true, 360);
         try {
-          h.click('scan-activity');
+          h.ask('consumption');
           expect(h.scans()).toEqual(['consumption']);
           // Live has no number here, and the choice is kept.
           h.click('top-demo-toggle');
           const chip = () => findById(h.view.render(), 'scan-activity');
-          const why = 'Turn on “Read session records”\nin Settings > Data.';
-          expect(chip()?.tooltipText).toBe(`Activity · Take Consumption off\n${why}`);
+          expect(chip()?.tooltipText).toBe(`Activity · Take Consumption off\n${NO_NUMBERS}`);
           if (by === 'the pointer') h.click('scan-activity');
           else {
             expect(h.tabTo(/^Take /)).toContain('Settings > Data');
             h.key('enter');
           }
           expect(chip()?.onClick).toBeNull();
-          expect(chip()?.tooltipText).toBe(why);
+          expect(chip()?.tooltipText).toBe(NO_NUMBERS);
           // Back in Demo, where the numbers are, it does not come again.
           h.click('top-demo-toggle');
           expect(h.scans()).toEqual(['activity']);
@@ -1031,7 +1067,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       try {
         const chip = findById(h.view.render(), 'scan-activity');
         expect(chip?.onClick).toBeNull();
-        expect(chip?.tooltipText).toBe('Turn on “Read session records”\nin Settings > Data.');
+        expect(chip?.tooltipText).toBe(NO_NUMBERS);
         expect(h.tabTo(/Read session records/)).toContain('Settings > Data');
         h.key('enter');
         expect(h.scans()).toEqual(['activity']);

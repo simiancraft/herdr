@@ -20,7 +20,7 @@ import { drawnScan } from './model/mode.ts';
 import { navigate } from './model/nav/reduce.ts';
 import type { NavAction, NavState } from './model/nav/state.ts';
 import { cameraFields, createInitialNavState } from './model/nav/state.ts';
-import { KeptLens, lensQuestion } from './model/select/lens.ts';
+import { chartQuestion, KeptLens, lensQuestion } from './model/select/lens.ts';
 import { showsFactoryOverview } from './model/select/selection.ts';
 import type { SelectionTarget } from './model/types.ts';
 import { ActivityController } from './runtime/activity-controller.ts';
@@ -412,7 +412,7 @@ export default class SimianSpace extends View {
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
     this.nav = next;
-    this.systemDay.keepQuestion(lensQuestion(next.scan));
+    this.systemDay.keepQuestion(chartQuestion(next.scan));
     const { planetId: leftPlanetId } = cameraFields(prev.camera);
     if (prev.camera !== next.camera) {
       this.systemDay.comeFrom(leftPlanetId);
@@ -737,7 +737,7 @@ export default class SimianSpace extends View {
         // The choice itself is asked, as the last picture may be from before it.
         const asked = drawnScan(frame.modePresentation, this.nav.scan, frame.scanGaps);
         const isCovered = frame.budget.narrowWindow && this.nav.selection.kind !== 'none';
-        if (this.explorer.onMap && !isCovered && lensQuestion(asked) !== null) {
+        if (this.explorer.onMap && !isCovered && lensQuestion(asked, true) !== null) {
           cx.stop_propagation();
           this.dispatch({ type: 'select-scan', scan: 'activity' }, cx);
           return;

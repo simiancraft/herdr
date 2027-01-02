@@ -19,7 +19,7 @@ import { demoHistoryDays, demoStartMs, demoTrail } from '../model/demo/system-da
 import { type HeldOrder, holdOrder } from '../model/held-order.ts';
 import type { HistoryDayRecord } from '../model/history/types.ts';
 import { isHostUnavailable } from '../model/select/availability.ts';
-import type { LensQuestion } from '../model/select/lens.ts';
+import type { ChartQuestion } from '../model/select/lens.ts';
 import { openBody } from '../model/select/planet-steps.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import { needsPerson } from '../model/select/subtree.ts';
@@ -74,7 +74,7 @@ export interface SystemSceneInput {
   readonly systemId: string;
   readonly selectedId: string | null;
   /** What the system is asked and can answer; the chart turns to it. */
-  readonly question: LensQuestion | null;
+  readonly question: ChartQuestion | null;
   readonly demo: boolean;
   readonly nowMs: number;
   readonly canvasHeight: number;
@@ -89,7 +89,7 @@ const LOW_CANVAS_H = 620;
 const STORED_DAYS = 2;
 const TRAIL_SLOT_MS = 10 * 60_000;
 const QUIET_CONTRAST = 3.2;
-const CHARTS: Readonly<Record<LensQuestion, Measure>> = {
+const CHARTS: Readonly<Record<ChartQuestion, Measure>> = {
   consumption: 'tokens',
   context: 'context',
 };
@@ -108,7 +108,7 @@ interface HeldDay {
 
 export class SystemDayView {
   private measure: Measure = 'working';
-  private question: LensQuestion | null = null;
+  private question: ChartQuestion | null = null;
   /** The chart last chosen by hand, which comes back with the end of a question. */
   private ownMeasure: Measure = 'working';
   private fold: boolean | null = null;
@@ -251,7 +251,7 @@ export class SystemDayView {
    * one, the chart last chosen by hand comes back, before the question or during it. Numbers that
    * are missing for a moment are no other choice.
    */
-  keepQuestion(chosen: LensQuestion | null): void {
+  keepQuestion(chosen: ChartQuestion | null): void {
     const { question } = this;
     if (question === null || question === chosen) return;
     this.question = null;
@@ -259,7 +259,7 @@ export class SystemDayView {
   }
 
   /** A question turns the chart once, where it is answered first, so another can be chosen then. */
-  private turnTo(question: LensQuestion | null): void {
+  private turnTo(question: ChartQuestion | null): void {
     if (question === null || question === this.question) return;
     this.keepQuestion(question);
     this.question = question;

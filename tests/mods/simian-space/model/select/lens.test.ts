@@ -4,12 +4,15 @@ import {
   KeptLens,
   type LensQuestion,
   lensNumber,
+  lensQuestion,
   lensWords,
 } from '../../../../../src/mods/simian-space/model/select/lens.ts';
 import type { Body, Machine } from '../../../../../src/mods/simian-space/model/types.ts';
 import { makeBody } from './fixtures.ts';
 
 const NOBODY_AWAY = { machineById: new Map<string, Machine>(), peersBySystem: new Map() };
+
+const NOW = Date.UTC(2026, 0, 15, 12);
 
 const full = (id: string, percent: number | null): Body =>
   makeBody({
@@ -33,7 +36,7 @@ const busy = (id: string, perMin: number, rest: Partial<NonNullable<Body['rates'
   });
 
 const ask = (question: LensQuestion, bodies: readonly Body[], before?: ReadonlySet<string>) =>
-  askLens(question, bodies, NOBODY_AWAY, before);
+  askLens(question, bodies, NOBODY_AWAY, NOW, before);
 
 describe('a question asked of the whole map', () => {
   test('the first five stand out with their number, and who did not say is counted', () => {
@@ -97,7 +100,7 @@ describe('a question asked of the whole map', () => {
     const kept = new KeptLens();
     const snapshot = { bodies: [full('a', 50), busy('b', 183_000)] };
     const unit = (question: LensQuestion, isNarrow: boolean) =>
-      kept.ask(question, snapshot, NOBODY_AWAY, null, isNarrow)?.unit;
+      kept.ask(question, snapshot, NOBODY_AWAY, NOW, null, isNarrow)?.unit;
     expect(unit('consumption', false)).toBe('/min');
     // The same snapshot, in a window that was made narrow.
     expect(unit('consumption', true)).toBe('');
@@ -125,7 +128,7 @@ describe('a question asked of the whole map', () => {
       makeBody({ ...full('a', 90), machineId: 'mach-a' }),
       makeBody({ ...full('b', 30), machineId: 'mach-b' }),
     ];
-    const lens = askLens('context', bodies, { machineById: new Map([['mach-a', away]]) });
+    const lens = askLens('context', bodies, { machineById: new Map([['mach-a', away]]) }, NOW);
     expect([...lens.answers.keys()]).toEqual(['b']);
     expect(lens.unknown).toBe(1);
   });
@@ -140,7 +143,7 @@ describe('the fifth and the sixth', () => {
     const kept = new KeptLens();
     const round = (five: number, six: number) => {
       const bodies = [...four.map((id) => full(id, 90)), full('five', five), full('six', six)];
-      const lens = kept.ask('context', { bodies }, NOBODY_AWAY);
+      const lens = kept.ask('context', { bodies }, NOBODY_AWAY, NOW);
       if (!lens) throw new Error('Expected an answer');
       return fifth(lens);
     };
@@ -175,9 +178,9 @@ describe('the fifth and the sixth', () => {
     const bodies = (five: number, six: number) => ({
       bodies: [...four.map((id) => full(id, 90)), full('five', five), full('six', six)],
     });
-    kept.ask('context', bodies(50, 49), NOBODY_AWAY);
-    kept.ask(null, bodies(50, 49), NOBODY_AWAY);
-    const lens = kept.ask('context', bodies(50, 51), NOBODY_AWAY);
+    kept.ask('context', bodies(50, 49), NOBODY_AWAY, NOW);
+    kept.ask(null, bodies(50, 49), NOBODY_AWAY, NOW);
+    const lens = kept.ask('context', bodies(50, 51), NOBODY_AWAY, NOW);
     expect(lens && fifth(lens)).toEqual(['six']);
   });
 });
@@ -192,13 +195,13 @@ test('one snapshot is asked once, and the answers stay one object until they cha
     },
   });
   const first = snapshot(40);
-  const lens = kept.ask('context', first, NOBODY_AWAY);
+  const lens = kept.ask('context', first, NOBODY_AWAY, NOW);
   for (let frame = 0; frame < 100; frame++)
-    expect(kept.ask('context', first, NOBODY_AWAY)).toBe(lens);
+    expect(kept.ask('context', first, NOBODY_AWAY, NOW)).toBe(lens);
   expect(reads).toBe(1);
-  expect(kept.ask('context', snapshot(40.4), NOBODY_AWAY)).toBe(lens);
-  expect(kept.ask('context', snapshot(42), NOBODY_AWAY)).not.toBe(lens);
-  expect(kept.ask('consumption', snapshot(42), NOBODY_AWAY)?.question).toBe('consumption');
+  expect(kept.ask('context', snapshot(40.4), NOBODY_AWAY, NOW)).toBe(lens);
+  expect(kept.ask('context', snapshot(42), NOBODY_AWAY, NOW)).not.toBe(lens);
+  expect(kept.ask('consumption', snapshot(42), NOBODY_AWAY, NOW)?.question).toBe('consumption');
 });
 
 test('a system is asked about its own planets, and keeps no places of another one', () => {
@@ -214,9 +217,82 @@ test('a system is asked about its own planets, and keeps no places of another on
     ]),
   };
   const ids = (systemId: string | null) => [
-    ...(kept.ask('context', snapshot, index, systemId)?.answers.keys() ?? []),
+    ...(kept.ask('context', snapshot, index, NOW, systemId)?.answers.keys() ?? []),
   ];
   expect(ids('one')).toEqual(['f', 'a', 'b', 'c', 'd']);
   expect(ids('two')).toEqual(['a', 'b', 'c', 'd', 'e']);
   expect(ids(null)).toEqual(['elsewhere']);
+});
+
+describe('who needs a person', () => {
+  const MINUTE = 60_000;
+  const state = (id: string, status: Body['status'], minutes: number | null) =>
+    makeBody({
+      id,
+      address: id,
+      status,
+      sinceMs: minutes === null ? null : NOW - minutes * MINUTE,
+      sinceSource: minutes === null ? null : 'agent',
+    });
+
+  test('who waits comes before who failed, the longest first, and the others are known to be well', () => {
+    const lens = ask('attention', [
+      state('works', 'working', 300),
+      state('failed-long', 'error', 200),
+      state('waits', 'blocked', 2),
+      state('failed', 'error', 10),
+      state('waits-long', 'blocked', 75),
+      state('done', 'done', 5),
+      state('silent', 'unknown', 5),
+    ]);
+    expect([...lens.answers]).toEqual([
+      ['waits-long', '1h'],
+      ['waits', '2m'],
+      ['failed-long', '3h'],
+      ['failed', '10m'],
+    ]);
+    expect([lens.unit, lens.unknown]).toEqual(['', 1]);
+    expect(lensWords(lens)).toEqual({
+      title: 'Four who need you first',
+      meaning: 'Number · waiting for so long, or failed so long ago; who waits comes first',
+      unknown: '1 not known',
+    });
+  });
+
+  test('a time that is not known is no zero, and its agent still stands out before who failed', () => {
+    const { answers } = ask('attention', [state('b', 'error', 9), state('a', 'blocked', null)]);
+    expect([...answers]).toEqual([
+      ['a', '–'],
+      ['b', '9m'],
+    ]);
+    expect(lensNumber('attention', '–')).toBe('time not known');
+    expect(lensNumber('attention', '9m')).toBe('9m');
+  });
+
+  test('says so where nobody does, and names one alone', () => {
+    const title = (bodies: readonly Body[]) => lensWords(ask('attention', bodies));
+    expect(title([state('a', 'working', 1)])).toMatchObject({
+      title: 'Needs you',
+      meaning: 'Nobody needs you',
+    });
+    expect(title([state('a', 'blocked', 1)]).title).toBe('One who needs you');
+  });
+
+  test('the time goes on without a new snapshot, and the answers stay one object until a word changes', () => {
+    const kept = new KeptLens();
+    const snapshot = { bodies: [state('a', 'blocked', 2)] };
+    const at = (seconds: number) =>
+      kept.ask('attention', snapshot, NOBODY_AWAY, NOW + seconds * 1000);
+    const first = at(0);
+    expect(at(0.5)).toBe(first);
+    expect(at(30)).toBe(first);
+    expect(at(60)?.answers.get('a')).toBe('3m');
+  });
+
+  test('is a question to the map alone', () => {
+    expect(lensQuestion('attention', true)).toBe('attention');
+    expect(lensQuestion('attention', false)).toBeNull();
+    expect(lensQuestion('context', false)).toBe('context');
+    expect(lensQuestion('activity', true)).toBeNull();
+  });
 });

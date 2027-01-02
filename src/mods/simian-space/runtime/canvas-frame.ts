@@ -95,7 +95,9 @@ export function buildFrameContext(params: {
   const gaps = scanGaps(snapshot, index, place, cam.systemId);
   const scan = drawnScan(modePresentation, nav.scan, gaps);
   const question =
-    cam.tab === 'universe' && (place === 'map' || place === 'system') ? lensQuestion(scan) : null;
+    cam.tab === 'universe' && (place === 'map' || place === 'system')
+      ? lensQuestion(scan, onMap)
+      : null;
   const physicalWidth = Math.max(0, viewportWidth - budget.railWidth - budget.inspectorWidth);
   if (cam.tab === 'agents') budget.canvasWidth = physicalWidth;
   return {
@@ -113,6 +115,7 @@ export function buildFrameContext(params: {
       question,
       snapshot,
       index,
+      nowMs,
       onMap ? null : cam.systemId,
       budget.narrowWindow,
     ),

@@ -68,7 +68,7 @@ function drawer(mode: 'live' | 'demo', place: ScanPlace): (scan: ScanMode) => st
     selection: { kind: 'none' },
   };
   const lensOf = (scan: ScanMode, systemId: string | null) =>
-    new KeptLens().ask(lensQuestion(scan), snapshot, index, systemId);
+    new KeptLens().ask(lensQuestion(scan, systemId === null), snapshot, index, NOW, systemId);
   const draw = (scan: ScanMode): RecordedNode => {
     if (place !== 'map')
       return renderUniverseCanvas({

@@ -14,8 +14,12 @@ export type ScanGaps = ReadonlyMap<ScanMode, string>;
 
 export const NO_SCAN_GAPS: ScanGaps = new Map();
 
+const IN_SYSTEM: readonly LensQuestion[] = ['consumption', 'context'];
+const ON_MAP: readonly LensQuestion[] = ['attention', ...IN_SYSTEM];
+
 /** What is missing when nobody has a number. */
 const MISSING: Readonly<Record<LensQuestion, string>> = {
+  attention: 'No agent here reports its state yet.',
   consumption: 'No agent here reports its token use yet.',
   context: 'No agent here reports its context yet.',
 };
@@ -48,11 +52,11 @@ function gapsOf(snapshot: Snapshot, index: Index, at: string): ScanGaps {
   const bodies = at === MAP ? snapshot.bodies : (index.peersBySystem.get(at) ?? []);
   const gaps = new Map<ScanMode, string>();
   const away = bodies.length > 0 && areAllHostsUnavailable(bodies, index);
-  for (const question of ['consumption', 'context'] as const) {
-    if (bodies.some((body) => lensReading(question, body, index) !== null)) continue;
+  for (const question of at === MAP ? ON_MAP : IN_SYSTEM) {
+    if (bodies.some((body) => lensReading(question, body, index, 0) !== null)) continue;
     gaps.set(
       question,
-      snapshot.usage === 'off'
+      snapshot.usage === 'off' && question !== 'attention'
         ? AGENT_USAGE_OFF_LINES
         : away
           ? 'No machine here is available now.'

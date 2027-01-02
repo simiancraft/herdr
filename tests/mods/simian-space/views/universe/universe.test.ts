@@ -1847,7 +1847,7 @@ describe('Universe views', () => {
 
     // Context: the first five stay, whoever is unknown steps back, every known number is there,
     // and the buttons keep their strength.
-    const lens = askLens('context', snap.bodies, indexSnapshot(snap));
+    const lens = askLens('context', snap.bodies, indexSnapshot(snap), 0);
     const contextRoot = renderSystemScale(
       makeUniverseProps(snap, {
         scale: 'system',

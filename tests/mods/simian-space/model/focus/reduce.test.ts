@@ -426,16 +426,14 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
         modePresentation: shellModePresentation('demo', 'map'),
         scanGaps: new Map(gaps),
       }).stops.find((s) => s.id === 'shell:scans')?.members;
-    expect(chip([['consumption', 'Off.']])).toMatchObject([
+    const noState: [ScanMode, string] = ['attention', 'Off.'];
+    expect(chip([noState, ['consumption', 'Off.']])).toMatchObject([
       { target: { scan: 'context' }, hint: 'Next scan · Context\nOff.' },
     ]);
-    expect(chip([['consumption', 'Off.']])?.[0]?.disabled).toBeUndefined();
-    expect(
-      chip([
-        ['consumption', 'Off.'],
-        ['context', 'Off.'],
-      ]),
-    ).toMatchObject([{ disabled: true, hint: 'Off.' }]);
+    expect(chip([noState, ['consumption', 'Off.']])?.[0]?.disabled).toBeUndefined();
+    expect(chip([noState, ['consumption', 'Off.'], ['context', 'Off.']])).toMatchObject([
+      { disabled: true, hint: 'Off.' },
+    ]);
 
     // Agents tab includes exactly one canvas stop: canvas:agents-roster matching orderedBodies
     const agentsPath = buildFocusPath({ ...base, tab: 'agents' });
