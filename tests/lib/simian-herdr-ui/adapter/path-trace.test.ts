@@ -32,6 +32,26 @@ describe('adapter/path-trace', () => {
     expect(holdsItself(PathBuilder.stroke(1))).toBe(true);
   });
 
+  test('a moving ring has four quarter arcs at full precision, with no diameter chord', () => {
+    const trace = PathTrace.stroke(1, [3, 6]);
+    const arcs = spyOn(trace, 'arc_to');
+    for (const r of [86.65, 172.65, 258.65]) {
+      for (let i = 0; i < 36; i++) {
+        const x = i / 36;
+        const y = 31 - x;
+        trace.circle(x, y, r);
+        expect(arcs.mock.calls.map((args) => args.slice(5))).toEqual([
+          [x, y - r],
+          [x + r, y],
+          [x, y + r],
+          [x - r, y],
+        ]);
+        arcs.mockClear();
+      }
+    }
+    expect(trace.build()).toMatchObject({ contours: 108, dashed: [3, 6] });
+  });
+
   test('a trace with nothing drawn is empty and starts no path', () => {
     const trace = PathTrace.stroke(1, [3, 6]);
     expect(trace.empty).toBe(true);

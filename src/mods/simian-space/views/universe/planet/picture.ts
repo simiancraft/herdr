@@ -119,10 +119,7 @@ function ringPath(
   if (rings.length === 0) return null;
   const stroke = PathTrace.stroke(1, dashed ? [3, 6] : []);
   for (const { radius: r } of rings) {
-    stroke
-      .move_to(center - r, center)
-      .arc_to(r, r, 0, false, true, center + r, center)
-      .arc_to(r, r, 0, false, true, center - r, center);
+    stroke.circle(center, center, r);
   }
   return stroke.build();
 }

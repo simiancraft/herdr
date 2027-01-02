@@ -840,10 +840,7 @@ function tracks(p: SpatialProps, marks: Map<string, Mark>, lanes: Map<string, st
       if (!visible(p, parent, radius)) continue;
       const missing = mapTokensPerMinute(site.source) === null;
       const path = missing ? unreported : orbits;
-      path
-        .move_to(parent.x - radius, parent.y)
-        .arc_to(radius, radius, 0, false, true, parent.x + radius, parent.y)
-        .arc_to(radius, radius, 0, false, true, parent.x - radius, parent.y);
+      path.circle(parent.x, parent.y, radius);
     }
   }
   const layers: NativeElement[] = [];

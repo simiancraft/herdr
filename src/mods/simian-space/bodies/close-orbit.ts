@@ -40,10 +40,7 @@ export function closeOrbit(
   for (const ring of rings) {
     if (mapTokensPerMinute(ring.moon) === null) {
       const r = ring.radius;
-      unknown
-        .move_to(center - r, center)
-        .arc_to(r, r, 0, false, true, center + r, center)
-        .arc_to(r, r, 0, false, true, center - r, center);
+      unknown.circle(center, center, r);
       continue;
     }
     const side = (ring.radius * 256) / 113;

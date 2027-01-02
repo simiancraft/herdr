@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "2c86853769c21c0d" : "source";
+var BUILD_MARK = true ? "b8589715318a6005" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -16519,6 +16519,14 @@ var PathTrace = class _PathTrace {
   line_to(x, y) {
     this.open().line_to(x, y);
     return this;
+  }
+  /**
+   * A diameter can lose a pixel when the host snaps its ends. On a half-circle
+   * that shifts the arc center by up to sqrt(radius) pixels. Four quarters keep
+   * the center stable even when an orbit follows a moving parent.
+   */
+  circle(x, y, radius2) {
+    return this.move_to(x - radius2, y).arc_to(radius2, radius2, 0, false, true, x, y - radius2).arc_to(radius2, radius2, 0, false, true, x + radius2, y).arc_to(radius2, radius2, 0, false, true, x, y + radius2).arc_to(radius2, radius2, 0, false, true, x - radius2, y);
   }
   arc_to(...arc) {
     this.open().arc_to(...arc);

@@ -895,6 +895,13 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
+  test('map and planet rings use the stable circle and arc helpers', () => {
+    const direct = listTsFiles(MOD_ROOT)
+      .filter((file) => /\.arc_to\s*\(/.test(readFileSync(file, 'utf8')))
+      .map((file) => relative(MOD_ROOT, file));
+    expect(direct).toEqual([]);
+  });
+
   test('only the path trace starts a path of Herdr, which holds itself until a clean-up', () => {
     const offenders = listTsFiles(join(REPO_ROOT, 'src'))
       .filter((file) => file !== resolve(MOD_ROOT, PATH_TRACE_REL))
