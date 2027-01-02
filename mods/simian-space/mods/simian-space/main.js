@@ -2350,7 +2350,7 @@ async function saveOnce(delta, deps) {
     if (reading?.kind === "foreign") continue;
     const next = nextText(reading, delta, deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY);
     let kept2 = parts;
-    if (prior !== null && !next.holdsPrior) {
+    if (prior !== null && next.isNewFile) {
       const part2 = `${date}.part-${fingerprint(prior)}.json`;
       if (!parts.includes(part2)) {
         if (parts.length >= HISTORY_MAX_PARTS_PER_DAY) continue;
@@ -2371,7 +2371,7 @@ async function saveOnce(delta, deps) {
       }
     }
     publishDaySaved(next.text, date, beside, deps?.maxBytes);
-    return { bytes: next.bytes, trimmed: next.trimmed };
+    return { bytes: next.bytes, trimmed: next.trimmed, isNewFile: next.isNewFile };
   }
   return "io-error";
 }
@@ -2382,9 +2382,9 @@ function onlyReadable(delta) {
 function nextText(prior, delta, maxBytes) {
   if (prior?.kind === "whole") {
     const whole2 = serializeDayRecordBounded(mergeDayRecords(prior.record, delta), Infinity);
-    if (whole2.bytes <= maxBytes) return { ...whole2, holdsPrior: true };
+    if (whole2.bytes <= maxBytes) return { ...whole2, isNewFile: false };
   }
-  return { ...serializeDayRecordBounded(delta, maxBytes), holdsPrior: false };
+  return { ...serializeDayRecordBounded(delta, maxBytes), isNewFile: true };
 }
 async function readBeside(saved, parts, date, deps) {
   let day = NOTHING_STORED;
@@ -77036,7 +77036,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "93d0832f2390398c" : "source";
+var BUILD_MARK = true ? "0ea237e801971be0" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -88246,6 +88246,9 @@ var HistoryRecorder = class {
   unsavedSinceMs = null;
   /** The start of a part that was too long for one file, so that its oldest entries are lost. */
   cutSinceMs = null;
+  lastSavedDate = null;
+  /** A file begun in the middle of a day holds none of the agents that did not change since. */
+  needsList = false;
   nowMs = 0;
   closed = false;
   /** Counts the agent changes recorded so far, so a reader knows when to look again. */
@@ -88384,6 +88387,8 @@ var HistoryRecorder = class {
       if (res.saved) {
         this.pieces = this.pieces.filter((other) => other !== piece);
         if (res.trimmed) this.cutSinceMs = spans[0]?.startMs ?? nowMs;
+        if (res.isNewFile && date === this.lastSavedDate) this.needsList = true;
+        this.lastSavedDate = date;
         this.flushBeganAtMs = this.nowMs;
         this.leaveUnsaved();
       } else if (res.reason !== "checking") {
@@ -88437,8 +88442,18 @@ var HistoryRecorder = class {
           state: obs.state,
           turn: effectiveTurn
         });
+      } else if (this.needsList) {
+        this.recordedChanges += 1;
+        bucket2.changes.push({
+          atMs: nowMs,
+          agent: obs.agent,
+          from: null,
+          to: obs.state,
+          turn: obs.turn
+        });
       }
     }
+    this.needsList = false;
     for (const [keyStr, last] of this.lastAgents) {
       if (!current2.has(keyStr)) bucket2.changes.push(...this.missAgent(keyStr, last, input, nowMs));
     }

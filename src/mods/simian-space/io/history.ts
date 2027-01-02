@@ -68,6 +68,8 @@ export type SaveHistoryResult =
       readonly saved: true;
       readonly bytes: number;
       readonly trimmed: boolean;
+      /** Nothing that was there before is in the file it went into. */
+      readonly isNewFile: boolean;
       readonly attempts: number;
     }
   | {
@@ -180,6 +182,7 @@ export async function mergeAndSaveHistoryDay(
 interface SavedText {
   readonly bytes: number;
   readonly trimmed: boolean;
+  readonly isNewFile: boolean;
 }
 
 /**
@@ -304,7 +307,7 @@ async function saveOnce(
     if (reading?.kind === 'foreign') continue;
     const next = nextText(reading, delta, deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY);
     let kept = parts;
-    if (prior !== null && !next.holdsPrior) {
+    if (prior !== null && next.isNewFile) {
       const part = `${date}.part-${fingerprint(prior)}.json`;
       if (!parts.includes(part)) {
         if (parts.length >= HISTORY_MAX_PARTS_PER_DAY) continue;
@@ -326,7 +329,7 @@ async function saveOnce(
       }
     }
     publishDaySaved(next.text, date, beside, deps?.maxBytes);
-    return { bytes: next.bytes, trimmed: next.trimmed };
+    return { bytes: next.bytes, trimmed: next.trimmed, isNewFile: next.isNewFile };
   }
   return 'io-error';
 }
@@ -345,12 +348,12 @@ function nextText(
   prior: DayReading | null,
   delta: HistoryDayRecord,
   maxBytes: number,
-): SavedText & { readonly text: string; readonly holdsPrior: boolean } {
+): SavedText & { readonly text: string } {
   if (prior?.kind === 'whole') {
     const whole = serializeDayRecordBounded(mergeDayRecords(prior.record, delta), Infinity);
-    if (whole.bytes <= maxBytes) return { ...whole, holdsPrior: true };
+    if (whole.bytes <= maxBytes) return { ...whole, isNewFile: false };
   }
-  return { ...serializeDayRecordBounded(delta, maxBytes), holdsPrior: false };
+  return { ...serializeDayRecordBounded(delta, maxBytes), isNewFile: true };
 }
 
 /** What the other files of a day hold, for those who are told about a save. */

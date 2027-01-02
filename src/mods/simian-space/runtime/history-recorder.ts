@@ -102,6 +102,9 @@ export class HistoryRecorder {
   private unsavedSinceMs: number | null = null;
   /** The start of a part that was too long for one file, so that its oldest entries are lost. */
   private cutSinceMs: number | null = null;
+  private lastSavedDate: string | null = null;
+  /** A file begun in the middle of a day holds none of the agents that did not change since. */
+  private needsList = false;
   private nowMs = 0;
   private closed = false;
   /** Counts the agent changes recorded so far, so a reader knows when to look again. */
@@ -270,6 +273,8 @@ export class HistoryRecorder {
       if (res.saved) {
         this.pieces = this.pieces.filter((other) => other !== piece);
         if (res.trimmed) this.cutSinceMs = spans[0]?.startMs ?? nowMs;
+        if (res.isNewFile && date === this.lastSavedDate) this.needsList = true;
+        this.lastSavedDate = date;
         // Many pieces may take longer than one save may.
         this.flushBeganAtMs = this.nowMs;
         this.leaveUnsaved();
@@ -327,8 +332,18 @@ export class HistoryRecorder {
           state: obs.state,
           turn: effectiveTurn,
         });
+      } else if (this.needsList) {
+        this.recordedChanges += 1;
+        bucket.changes.push({
+          atMs: nowMs,
+          agent: obs.agent,
+          from: null,
+          to: obs.state,
+          turn: obs.turn,
+        });
       }
     }
+    this.needsList = false;
 
     for (const [keyStr, last] of this.lastAgents) {
       if (!current.has(keyStr)) bucket.changes.push(...this.missAgent(keyStr, last, input, nowMs));
