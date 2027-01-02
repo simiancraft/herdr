@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { buildDemoSnapshot } from '../../../../src/mods/simian-space/model/demo.ts';
 import { indexSnapshot } from '../../../../src/mods/simian-space/model/select/snapshot-index.ts';
+import type { WholeWindow } from '../../../../src/mods/simian-space/runtime/whole-window.ts';
 import { type NestedViewClass, nestedView } from '../../../nested-view.ts';
 import {
   findById,
@@ -10,6 +11,7 @@ import {
   makeFakeContext,
   type RecordedNode,
 } from '../kit-standin.ts';
+import { wholeWindow } from './whole-window-standin.ts';
 
 await installKitStandin();
 interface SmallMap {
@@ -25,7 +27,9 @@ interface SmallMap {
   flush(cx: unknown): void;
   close(): void;
 }
-const { Minimap } = await importMod<{ Minimap: new () => SmallMap }>('runtime/minimap.ts');
+const { Minimap } = await importMod<{ Minimap: new (window: WholeWindow) => SmallMap }>(
+  'runtime/minimap.ts',
+);
 const { AtlasPositions } = await importMod<{
   AtlasPositions: new () => { prepare(snapshot: unknown): void };
 }>('views/atlas/positions.ts');
@@ -34,7 +38,6 @@ const { uiTokens } = await importMod<{ uiTokens: () => unknown }>('ui/tokens.ts'
 const PLACE = 'mini-star/sys-nav';
 
 function harness() {
-  const minimap = new Minimap();
   const atlas = new AtlasPositions();
   let snapshot = buildDemoSnapshot(Date.UTC(2026, 0, 15, 12));
   atlas.prepare(snapshot);
@@ -51,6 +54,7 @@ function harness() {
       return entity;
     },
   };
+  const minimap = new Minimap(wholeWindow(cx));
   const camera = { x: 0, y: 0, zoom: 1, set: () => {} };
   const frame = (
     selection: object = { kind: 'none' },

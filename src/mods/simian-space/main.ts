@@ -45,6 +45,7 @@ import { renderProvisionConfirmDialog, shownConfirmRing } from './runtime/regist
 import { ScriptLoads } from './runtime/script-loads.ts';
 import { SystemDayView } from './runtime/system-day.ts';
 import { ViewHandles } from './runtime/view-handles.ts';
+import { WholeWindow } from './runtime/whole-window.ts';
 import { AgentRosterView } from './views/agents/roster-view.ts';
 import { DATA_LOADS_ROW } from './views/settings/sections/data.ts';
 import { renderWorkspaceShell } from './views/shell/index.ts';
@@ -90,7 +91,9 @@ export default class SimianSpace extends View {
     prepareActivity: (view) => this.activity.prepare(view),
     onObserved: (nowMs) => this.agentsView.recordingStarted(nowMs),
   });
+  private readonly wholeWindow = new WholeWindow();
   private readonly systemDay = new SystemDayView({
+    wholeWindow: this.wholeWindow,
     unsaved: () => this.live.unsavedHistory(),
     saveFailure: () => this.live.saveFailure,
     trails: {
@@ -120,6 +123,7 @@ export default class SimianSpace extends View {
     (t, cx) => this.dispatch(explorerTargetAction(t), cx),
     (tab, cx) => this.dispatch({ type: 'switch-tab', tab }, cx),
     (event, cx) => this.onRootMouseDown(event, cx),
+    this.wholeWindow,
   );
   private readonly meter = new DrawingMeter();
   private readonly cutRender = new CutRender(() => this.meter.noteCut());
@@ -259,10 +263,11 @@ export default class SimianSpace extends View {
     const initialTab = cameraFields(this.nav.camera).tab;
     this.focus.init(cx, { isOverlay: this.modProps.overlay !== null, initialTab });
     if (initialTab === 'tree') this.explorer.enter('tree');
-    this.components.init(cx);
+    this.wholeWindow.keep(cx);
+    this.components.init(this.wholeWindow);
     if (isSection(cameraFields(this.nav.camera), 'components')) this.components.enter();
-    this.activity.init(cx, (by) => this.focus.recoverKeys(by));
-    this.planetRecords.init(cx, {
+    this.activity.init(this.wholeWindow, (by) => this.focus.recoverKeys(by));
+    this.planetRecords.init(this.wholeWindow, {
       onLeave: () => this.focus.focusRoot(),
       onGone: (by) => this.focus.recoverKeys(by),
     });
@@ -289,6 +294,7 @@ export default class SimianSpace extends View {
         this.live.tick(this.nav, tickCx);
       });
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
+        this.wholeWindow.keep(tickCx);
         this.watchConfirmRing(tickCx);
         if (!isWindowVisible()) {
           // Nobody looks: whoever comes back finds every row in a fresh order.
@@ -337,6 +343,7 @@ export default class SimianSpace extends View {
     this.explorer.close();
     this.worlds.close();
     this.components.close();
+    this.wholeWindow.forget();
     this.activity.close();
     this.focus.close();
     this.handles.close();

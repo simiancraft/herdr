@@ -46,6 +46,7 @@ import type { BandLine, BandModel, SystemRow, SystemScene } from '../views/unive
 import { KeptView } from './kept-view.ts';
 import { type LoadDays, StoredDays } from './stored-days.ts';
 import { VisitScroll } from './visit-scroll.ts';
+import type { WholeWindow } from './whole-window.ts';
 
 /** Where a planet's past comes from. */
 interface TrailSource {
@@ -60,6 +61,8 @@ export interface SystemDayOptions {
   readonly saveFailure?: () => string | undefined;
   readonly trails: TrailSource;
   readonly load?: LoadDays;
+  /** For a press in the band, which has a view of its own. */
+  readonly wholeWindow?: WholeWindow;
   /** Gives the keyboard of a pressed part back to the window. */
   readonly returnKeys?: () => void;
 }
@@ -148,9 +151,6 @@ export class SystemDayView {
   private bandProps: BandProps | null = null;
   /** The part with the keys, as the band was last drawn. */
   private drawnFocus: string | null = null;
-  /** Redraws the whole screen, also when a press inside the band's own view asks for it. */
-  private owner: Context | null = null;
-
   private readonly options: SystemDayOptions;
 
   constructor(options: SystemDayOptions) {
@@ -266,18 +266,19 @@ export class SystemDayView {
     if (drawn === null) return div();
     this.drawnFocus = this.host.focusedPartAddress();
     const newest = (): BandProps => this.bandProps ?? drawn;
+    const { wholeWindow } = this.options;
     return renderSystemBand({
       ...drawn,
       band: {
         ...drawn.band,
         readingX: this.readingX,
         pointedId: this.pointedId,
-        onMeasure: (next, cx) => newest().band.onMeasure(next, this.owner ?? cx),
-        onFold: (folded, cx) => newest().band.onFold(folded, this.owner ?? cx),
-        onShowChart: (cx) => newest().band.onShowChart(this.owner ?? cx),
+        onMeasure: (next, cx) => newest().band.onMeasure(next, wholeWindow?.insteadOf(cx) ?? cx),
+        onFold: (folded, cx) => newest().band.onFold(folded, wholeWindow?.insteadOf(cx) ?? cx),
+        onShowChart: (cx) => newest().band.onShowChart(wholeWindow?.insteadOf(cx) ?? cx),
       },
-      onSelect: (bodyId, cx) => newest().onSelect(bodyId, this.owner ?? cx),
-      onOpenData: (cx) => newest().onOpenData(this.owner ?? cx),
+      onSelect: (bodyId, cx) => newest().onSelect(bodyId, wholeWindow?.insteadOf(cx) ?? cx),
+      onOpenData: (cx) => newest().onOpenData(wholeWindow?.insteadOf(cx) ?? cx),
     });
   }
 
@@ -297,7 +298,6 @@ export class SystemDayView {
 
   /** Between renders: reads the record and names the shown agents. */
   flush(cx: Context): void {
-    this.owner = cx;
     this.scroll.tend();
     // The band's own view does not hear that the keys went elsewhere, and would keep the frame.
     const keysMoved = this.shown && this.host.focusedPartAddress() !== this.drawnFocus;

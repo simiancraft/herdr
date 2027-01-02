@@ -5,7 +5,7 @@
  */
 
 import { v_flex } from 'gpui-base';
-import { type AsyncContext, type Context, div, type NativeElement } from 'gpui-kit';
+import { type Context, div, type NativeElement } from 'gpui-kit';
 import { createKitHost, type KitHost } from '../../../lib/simian-herdr-ui/adapter/host.ts';
 import type { KitRenderContext } from '../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import type { KitTabMoveResult } from '../../../lib/simian-herdr-ui/adapter/tab-order.ts';
@@ -59,6 +59,7 @@ import type {
 import { renderWorkSection } from '../views/universe/planet/work-section.ts';
 import { KeptView } from './kept-view.ts';
 import { PlanetScroll } from './planet-scroll.ts';
+import type { WholeWindow } from './whole-window.ts';
 
 /** How the window gets its keys back from the sections. */
 interface KeysBack {
@@ -167,8 +168,7 @@ export class PlanetRecords {
   private drawn: { readonly input: PlanetSectionsInput; readonly records: Records } | null = null;
   /** What is not drawn from the newest reading yet: the sections below, then the strip. */
   private former: Former | null = null;
-  /** Of the whole window; the sections' own view would redraw only itself. */
-  private cx: AsyncContext | null = null;
+  private wholeWindow: WholeWindow | null = null;
   private keys: KeysBack = { onLeave: () => {}, onGone: () => {} };
   readonly scroll = new PlanetScroll();
   /** The part with the keys, as the sections were last drawn. */
@@ -185,8 +185,8 @@ export class PlanetRecords {
     this.source = source;
   }
 
-  init(cx: AsyncContext, keys: KeysBack): void {
-    this.cx = cx;
+  init(wholeWindow: WholeWindow, keys: KeysBack): void {
+    this.wholeWindow = wholeWindow;
     this.keys = keys;
     this.scroll.tend();
   }
@@ -214,8 +214,8 @@ export class PlanetRecords {
     if (this.drawnId !== drawnId) {
       this.drawnId = drawnId;
       this.former = null;
-      this.turn = this.cx === null ? TURN.rest : 0;
-    } else if (before !== undefined && before !== records && this.cx !== null) {
+      this.turn = this.wholeWindow === null ? TURN.rest : 0;
+    } else if (before !== undefined && before !== records && this.wholeWindow !== null) {
       this.former = { records: before, window: this.window, step: 'below' };
     }
     const { context } = records;
@@ -233,7 +233,8 @@ export class PlanetRecords {
       records,
     );
     // Not at the next look of the watch: the facts beside the planet have the new number already.
-    if (this.sectionsView.waits) this.cx?.timer.after(0, (cx) => this.sectionsView.flush(cx));
+    if (this.sectionsView.waits)
+      this.wholeWindow?.cx?.timer.after(0, (cx) => this.sectionsView.flush(cx));
     return ['release' in part ? div().w_full().flex_none().child(part) : part];
   }
 
@@ -354,7 +355,7 @@ export class PlanetRecords {
     this.ask([]);
     this.sectionsView.release();
     this.scroll.release();
-    this.cx = null;
+    this.wholeWindow = null;
     this.host.dispose();
   }
 
@@ -392,7 +393,8 @@ export class PlanetRecords {
         this.pointedMs = atMs;
       },
       onOpenData: () => {
-        if (this.cx !== null) (this.drawn?.input ?? input).onOpenData(this.cx);
+        const cx = this.wholeWindow?.cx;
+        if (cx) (this.drawn?.input ?? input).onOpenData(cx);
       },
     };
     const context = renderContextSection({

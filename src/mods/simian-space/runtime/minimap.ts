@@ -10,6 +10,7 @@ import type { TreeView } from '../views/tree/index.ts';
 import type { Projection } from '../views/universe/spatial-stage.ts';
 import type { UniverseCanvasProps } from '../views/universe/types.ts';
 import { KeptView } from './kept-view.ts';
+import type { WholeWindow } from './whole-window.ts';
 
 type Options = UniverseCanvasProps &
   Pick<Parameters<TreeView['render']>[0], 'select' | 'camera' | 'marked'>;
@@ -47,11 +48,12 @@ export class Minimap {
   private readonly placesView = new KeptView(() =>
     this.places === null ? div() : drawPlaces(this.places),
   );
-  /** Redraws the whole screen, also when a press inside the places' own view asks for it. */
-  private owner: Context | null = null;
+  private readonly wholeWindow: WholeWindow;
+  constructor(wholeWindow: WholeWindow) {
+    this.wholeWindow = wholeWindow;
+  }
   /** Between renders: gives places that rest a view of their own. */
   flush(cx: Context): void {
-    this.owner = cx;
     this.placesView.flush(cx);
   }
   close(): void {
@@ -155,7 +157,7 @@ export class Minimap {
       focused: focus?.startsWith('mini-') ? dots.get(focus.slice('mini-'.length)) : undefined,
       ink: (host: string) => machineColor(host, slots?.get(host)),
       alpha,
-      jump: (key: string, cx: Context) => this.activate(key, this.owner ?? cx),
+      jump: (key: string, cx: Context) => this.activate(key, this.wholeWindow.insteadOf(cx)),
     };
     this.places = places;
     let names = '';

@@ -34663,7 +34663,7 @@ var ActivityController = class {
   isSettlingPictures = false;
   host = createKitHost();
   tokens = simianSpaceTokens();
-  cx = null;
+  wholeWindow = null;
   onFocusLost = () => {
   };
   drawings = 0;
@@ -34674,8 +34674,8 @@ var ActivityController = class {
   /** A focused part that was not among the drawn ones, and how many drawings there were then. */
   missing = null;
   /** `onFocusLost` gives the keys back to the window; `by` says how they had come here. */
-  init(cx, onFocusLost) {
-    this.cx = cx;
+  init(wholeWindow, onFocusLost) {
+    this.wholeWindow = wholeWindow;
     this.onFocusLost = onFocusLost;
     this.scroll ??= ScrollHandle.new();
   }
@@ -34686,11 +34686,13 @@ var ActivityController = class {
   }
   /** Does the work of a view before it is drawn; run it in a task. */
   *prepare(view) {
-    if (this.cx !== null) yield* this.state.prepare(view, this.cx);
+    const cx = this.wholeWindow?.cx;
+    if (cx) yield* this.state.prepare(view, cx);
   }
   /** Runs what a press asks for, with the window's context. */
   act = (run2) => {
-    if (this.cx !== null) run2(this.cx);
+    const cx = this.wholeWindow?.cx;
+    if (cx) run2(cx);
   };
   /** Draws again after a choice, once the work for it is done beside the drawing. */
   refresh = () => this.act((cx) => {
@@ -34764,7 +34766,7 @@ var ActivityController = class {
     this.stills.close();
     this.scroll?.release();
     this.scroll = null;
-    this.cx = null;
+    this.wholeWindow = null;
     this.host.dispose();
   }
   // A focused part that scrolled out of the drawing would take the keys with it. A part that
@@ -34789,10 +34791,10 @@ var ActivityController = class {
     }
     if (this.drawings === missing.drawings) return;
     this.missing = null;
-    if (this.cx !== null && address !== CLEAR_ADDRESS && stops.includes(CLEAR_ADDRESS)) {
+    if (this.wholeWindow !== null && address !== CLEAR_ADDRESS && stops.includes(CLEAR_ADDRESS)) {
       this.lastFocused = CLEAR_ADDRESS;
       if (this.reached === address) this.reached = CLEAR_ADDRESS;
-      host.focusPart(CLEAR_ADDRESS, this.cx);
+      host.focusPart(CLEAR_ADDRESS, this.wholeWindow.cx ?? void 0);
       cx.notify();
       return;
     }
@@ -34815,8 +34817,8 @@ var ActivityController = class {
   }
   // Asked for while drawing; the host makes views only afterwards.
   settlePictures() {
-    const { cx } = this;
-    if (cx === null || this.isSettlingPictures) return;
+    const cx = this.wholeWindow?.cx;
+    if (!cx || this.isSettlingPictures) return;
     this.isSettlingPictures = true;
     cx.spawn(async (task) => {
       await task.sleep(0);
@@ -76961,7 +76963,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "5b9b2ba72984d6cd" : "source";
+var BUILD_MARK = true ? "da027ca17fdf4f0b" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -76977,7 +76979,7 @@ var ComponentsLoader = class {
   shown = false;
   drawn = false;
   closed = false;
-  cx = null;
+  wholeWindow = null;
   needs;
   read;
   constructor(needs, read) {
@@ -76985,26 +76987,27 @@ var ComponentsLoader = class {
     this.host = createKitHost(needs.drawing, needs.onKeysGone);
     this.read = read;
   }
-  init(cx) {
-    this.cx = cx;
+  init(wholeWindow) {
+    this.wholeWindow = wholeWindow;
   }
   /** The Components screen opens: brings its file in, once until the mod loads again. */
   enter = () => {
     this.shown = true;
-    if (this.cx === null || this.screen !== null || this.task !== null) return;
+    const cx = this.wholeWindow?.cx;
+    if (!cx || this.screen !== null || this.task !== null) return;
     this.problem = null;
     this.canRetry = false;
     this.drawn = false;
-    this.task = this.cx.spawn(async (cx) => {
-      await this.afterDrawing(cx);
+    this.task = cx.spawn(async (task) => {
+      await this.afterDrawing(task);
       try {
         if (this.shown && !this.closed) await this.open();
       } finally {
         this.task = null;
-        if (!this.closed) cx.notify();
+        if (!this.closed) task.notify();
       }
     });
-    this.cx.notify();
+    cx.notify();
   };
   leave() {
     this.shown = false;
@@ -77086,7 +77089,7 @@ var ComponentsLoader = class {
   }
   close() {
     this.closed = true;
-    this.cx = null;
+    this.wholeWindow = null;
     this.task?.cancel();
     this.task = null;
     this.screen?.close();
@@ -80269,11 +80272,12 @@ var Minimap = class {
   placesView = new KeptView(
     () => this.places === null ? div159() : drawPlaces(this.places)
   );
-  /** Redraws the whole screen, also when a press inside the places' own view asks for it. */
-  owner = null;
+  wholeWindow;
+  constructor(wholeWindow) {
+    this.wholeWindow = wholeWindow;
+  }
   /** Between renders: gives places that rest a view of their own. */
   flush(cx) {
-    this.owner = cx;
     this.placesView.flush(cx);
   }
   close() {
@@ -80353,7 +80357,7 @@ var Minimap = class {
       focused: focus2?.startsWith("mini-") ? dots.get(focus2.slice("mini-".length)) : void 0,
       ink: (host) => machineColor(host, slots?.get(host)),
       alpha,
-      jump: (key, cx) => this.activate(key, this.owner ?? cx)
+      jump: (key, cx) => this.activate(key, this.wholeWindow.insteadOf(cx))
     };
     this.places = places2;
     let names = "";
@@ -80809,7 +80813,7 @@ var MINI_ROOM_W = 36;
 var MESSAGE_STEP_MS = 250;
 var Explorer = class {
   machineSlots = /* @__PURE__ */ new Map();
-  minimap = new Minimap();
+  minimap;
   tree = new TreeView();
   atlas = new AtlasView();
   cameras = { tree: new MapCamera(), atlas: new MapCamera() };
@@ -80836,7 +80840,8 @@ var Explorer = class {
   select;
   switchTab;
   press;
-  constructor(worlds, select2, switchTab, press) {
+  constructor(worlds, select2, switchTab, press, wholeWindow) {
+    this.minimap = new Minimap(wholeWindow);
     this.press = press;
     this.switchTab = switchTab;
     this.worlds = worlds;
@@ -94053,8 +94058,7 @@ var PlanetRecords = class {
   drawn = null;
   /** What is not drawn from the newest reading yet: the sections below, then the strip. */
   former = null;
-  /** Of the whole window; the sections' own view would redraw only itself. */
-  cx = null;
+  wholeWindow = null;
   keys = { onLeave: () => {
   }, onGone: () => {
   } };
@@ -94068,8 +94072,8 @@ var PlanetRecords = class {
   constructor(source) {
     this.source = source;
   }
-  init(cx, keys) {
-    this.cx = cx;
+  init(wholeWindow, keys) {
+    this.wholeWindow = wholeWindow;
     this.keys = keys;
     this.scroll.tend();
   }
@@ -94094,8 +94098,8 @@ var PlanetRecords = class {
     if (this.drawnId !== drawnId) {
       this.drawnId = drawnId;
       this.former = null;
-      this.turn = this.cx === null ? TURN.rest : 0;
-    } else if (before !== void 0 && before !== records && this.cx !== null) {
+      this.turn = this.wholeWindow === null ? TURN.rest : 0;
+    } else if (before !== void 0 && before !== records && this.wholeWindow !== null) {
       this.former = { records: before, window: this.window, step: "below" };
     }
     const { context } = records;
@@ -94112,7 +94116,8 @@ var PlanetRecords = class {
       ],
       records
     );
-    if (this.sectionsView.waits) this.cx?.timer.after(0, (cx) => this.sectionsView.flush(cx));
+    if (this.sectionsView.waits)
+      this.wholeWindow?.cx?.timer.after(0, (cx) => this.sectionsView.flush(cx));
     return ["release" in part2 ? div164().w_full().flex_none().child(part2) : part2];
   }
   /** Between renders: names the agents whose records are read, and keeps sections that rest. */
@@ -94215,7 +94220,7 @@ var PlanetRecords = class {
     this.ask([]);
     this.sectionsView.release();
     this.scroll.release();
-    this.cx = null;
+    this.wholeWindow = null;
     this.host.dispose();
   }
   ask(addresses) {
@@ -94250,7 +94255,8 @@ var PlanetRecords = class {
         this.pointedMs = atMs;
       },
       onOpenData: () => {
-        if (this.cx !== null) (this.drawn?.input ?? input).onOpenData(this.cx);
+        const cx = this.wholeWindow?.cx;
+        if (cx) (this.drawn?.input ?? input).onOpenData(cx);
       }
     };
     const context = renderContextSection({
@@ -95221,8 +95227,6 @@ var SystemDayView = class {
   bandProps = null;
   /** The part with the keys, as the band was last drawn. */
   drawnFocus = null;
-  /** Redraws the whole screen, also when a press inside the band's own view asks for it. */
-  owner = null;
   options;
   constructor(options) {
     this.options = options;
@@ -95328,18 +95332,19 @@ var SystemDayView = class {
     if (drawn === null) return div166();
     this.drawnFocus = this.host.focusedPartAddress();
     const newest2 = () => this.bandProps ?? drawn;
+    const { wholeWindow } = this.options;
     return renderSystemBand({
       ...drawn,
       band: {
         ...drawn.band,
         readingX: this.readingX,
         pointedId: this.pointedId,
-        onMeasure: (next, cx) => newest2().band.onMeasure(next, this.owner ?? cx),
-        onFold: (folded, cx) => newest2().band.onFold(folded, this.owner ?? cx),
-        onShowChart: (cx) => newest2().band.onShowChart(this.owner ?? cx)
+        onMeasure: (next, cx) => newest2().band.onMeasure(next, wholeWindow?.insteadOf(cx) ?? cx),
+        onFold: (folded, cx) => newest2().band.onFold(folded, wholeWindow?.insteadOf(cx) ?? cx),
+        onShowChart: (cx) => newest2().band.onShowChart(wholeWindow?.insteadOf(cx) ?? cx)
       },
-      onSelect: (bodyId, cx) => newest2().onSelect(bodyId, this.owner ?? cx),
-      onOpenData: (cx) => newest2().onOpenData(this.owner ?? cx)
+      onSelect: (bodyId, cx) => newest2().onSelect(bodyId, wholeWindow?.insteadOf(cx) ?? cx),
+      onOpenData: (cx) => newest2().onOpenData(wholeWindow?.insteadOf(cx) ?? cx)
     });
   }
   /** The styles of a system's planets, which they keep on every screen until they end. */
@@ -95353,7 +95358,6 @@ var SystemDayView = class {
   }
   /** Between renders: reads the record and names the shown agents. */
   flush(cx) {
-    this.owner = cx;
     this.scroll.tend();
     const keysMoved = this.shown && this.host.focusedPartAddress() !== this.drawnFocus;
     if (keysMoved && !(this.bandView.redraw() && this.bandView.placed)) cx.notify();
@@ -96040,6 +96044,26 @@ function syncTextInputValue(input, nextValue, setSyncing) {
     setSyncing(false);
   }
 }
+
+// src/mods/simian-space/runtime/whole-window.ts
+var WholeWindow = class {
+  kept = null;
+  /** From `init`, where the window itself runs, and then from each look of its watch. */
+  keep(cx) {
+    this.kept = cx;
+  }
+  /** The window's context; null until `init`. */
+  get cx() {
+    return this.kept;
+  }
+  /** The context for what a press asks of the window; `cx` is the one that the press got. */
+  insteadOf(cx) {
+    return this.kept ?? cx;
+  }
+  forget() {
+    this.kept = null;
+  }
+};
 
 // src/mods/simian-space/views/shell/index.ts
 import { div as div174, image as image20 } from "gpui-kit";
@@ -97805,7 +97829,9 @@ var SimianSpace = class extends View2 {
     prepareActivity: (view) => this.activity.prepare(view),
     onObserved: (nowMs) => this.agentsView.recordingStarted(nowMs)
   });
+  wholeWindow = new WholeWindow();
   systemDay = new SystemDayView({
+    wholeWindow: this.wholeWindow,
     unsaved: () => this.live.unsavedHistory(),
     saveFailure: () => this.live.saveFailure,
     trails: {
@@ -97834,7 +97860,8 @@ var SimianSpace = class extends View2 {
     this.worlds,
     (t, cx) => this.dispatch(explorerTargetAction(t), cx),
     (tab, cx) => this.dispatch({ type: "switch-tab", tab }, cx),
-    (event, cx) => this.onRootMouseDown(event, cx)
+    (event, cx) => this.onRootMouseDown(event, cx),
+    this.wholeWindow
   );
   meter = new DrawingMeter();
   cutRender = new CutRender(() => this.meter.noteCut());
@@ -97962,10 +97989,11 @@ var SimianSpace = class extends View2 {
     const initialTab = cameraFields(this.nav.camera).tab;
     this.focus.init(cx, { isOverlay: this.modProps.overlay !== null, initialTab });
     if (initialTab === "tree") this.explorer.enter("tree");
-    this.components.init(cx);
+    this.wholeWindow.keep(cx);
+    this.components.init(this.wholeWindow);
     if (isSection(cameraFields(this.nav.camera), "components")) this.components.enter();
-    this.activity.init(cx, (by) => this.focus.recoverKeys(by));
-    this.planetRecords.init(cx, {
+    this.activity.init(this.wholeWindow, (by) => this.focus.recoverKeys(by));
+    this.planetRecords.init(this.wholeWindow, {
       onLeave: () => this.focus.focusRoot(),
       onGone: (by) => this.focus.recoverKeys(by)
     });
@@ -97986,6 +98014,7 @@ var SimianSpace = class extends View2 {
         this.live.tick(this.nav, tickCx);
       });
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
+        this.wholeWindow.keep(tickCx);
         this.watchConfirmRing(tickCx);
         if (!isWindowVisible()) {
           this.systemDay.leave();
@@ -98032,6 +98061,7 @@ var SimianSpace = class extends View2 {
     this.explorer.close();
     this.worlds.close();
     this.components.close();
+    this.wholeWindow.forget();
     this.activity.close();
     this.focus.close();
     this.handles.close();

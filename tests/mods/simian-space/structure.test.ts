@@ -918,6 +918,15 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
+  test('only the whole window keeps a context, which elsewhere would redraw one part alone', () => {
+    const keepsContext =
+      /(?:^|[\s#])[\w#]+\??: (?:(?:null|undefined) \| )?(?:Async)?Context(?: \| (?:null|undefined))*(?:;| =)|this\.\w+ (?:\?\?)?= (?:cx|\w+Cx);/;
+    const offending = listTsFiles(MOD_ROOT)
+      .filter((file) => keepsContext.test(readFileSync(file, 'utf8')))
+      .map((file) => relative(MOD_ROOT, file));
+    expect(offending).toEqual(['runtime/whole-window.ts']);
+  });
+
   test('no bare .on_click( calls outside documented stop-propagation surfaces', () => {
     const offenders: string[] = [];
     const seenCounts = new Map<string, number>();

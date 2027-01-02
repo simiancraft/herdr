@@ -27,6 +27,7 @@ import type { UniverseCanvasProps } from '../views/universe/types.ts';
 import type { AgentWorlds } from './agent-worlds.ts';
 import { Minimap } from './minimap.ts';
 import { MapCamera, type MapPlace } from './spatial-camera.ts';
+import type { WholeWindow } from './whole-window.ts';
 
 type ExplorerTarget = Extract<
   SelectionTarget,
@@ -58,7 +59,7 @@ const MESSAGE_STEP_MS = 250;
 
 export class Explorer {
   private readonly machineSlots = new Map<string, number>();
-  readonly minimap = new Minimap();
+  readonly minimap: Minimap;
   private tree = new TreeView();
   private atlas = new AtlasView();
   private readonly cameras = { tree: new MapCamera(), atlas: new MapCamera() };
@@ -91,7 +92,9 @@ export class Explorer {
     switchTab: (tab: 'tree' | 'universe', cx: Context) => void,
     /** What the screen does at every press, for those that go no further. */
     press: (event: MouseButtonEvent, cx: Context) => void,
+    wholeWindow: WholeWindow,
   ) {
+    this.minimap = new Minimap(wholeWindow);
     this.press = press;
     this.switchTab = switchTab;
     this.worlds = worlds;

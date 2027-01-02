@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { performance } from 'node:perf_hooks';
-import type { AsyncContext, Context } from 'gpui-kit';
+import type { Context } from 'gpui-kit';
 import type { AgentTrailState } from '../../../../src/mods/simian-space/model/session/trail.ts';
 import { type NestedViewClass, nestedView } from '../../../nested-view.ts';
 import {
@@ -14,6 +14,7 @@ import {
 } from '../kit-standin.ts';
 import { crowdedSystem } from '../views/universe/band/crowded.ts';
 import { lasting } from '../views/universe/planet/lasting.ts';
+import { wholeWindow } from './whole-window-standin.ts';
 
 await installKitStandin();
 const { PlanetRecords } = await importMod<
@@ -159,7 +160,7 @@ const says = (section: RecordedNode): string =>
 describe('runtime/planet-records', () => {
   test('gives the sections of a planet their lines one after the other, each in its place', () => {
     const { records, owner, pictures, show, leave } = stage(lasting(NOW, 26));
-    records.init(owner as AsyncContext, NO_KEYS);
+    records.init(wholeWindow(owner), NO_KEYS);
     const charts = [
       'planet-context-chart-plotFrame',
       'planet-tokens-chart-plotFrame',
@@ -182,7 +183,7 @@ describe('runtime/planet-records', () => {
     const { records, owner, pictures, show } = stage({ kind: 'not-reported' }, 3, {
       'sample/p1': { kind: 'waiting' },
     });
-    records.init(owner as AsyncContext, NO_KEYS);
+    records.init(wholeWindow(owner), NO_KEYS);
     for (let frame = 0; frame < 4; frame += 1) show(0);
     const from = pictures.length;
     for (let frame = 0; frame < 4; frame += 1) show(1);
@@ -193,7 +194,7 @@ describe('runtime/planet-records', () => {
 
   test('a later reading gives the first chart its line, then the two below it, and the strip last', () => {
     const { records, owner, pictures, views, show, read, windows } = stage(lasting(NOW, 26));
-    records.init(owner as AsyncContext, NO_KEYS);
+    records.init(wholeWindow(owner), NO_KEYS);
     for (let frame = 0; frame < 4; frame += 1) show();
     const stripOf = (section: RecordedNode) =>
       JSON.stringify(part(section, 'planet-context-strip'));
@@ -221,7 +222,7 @@ describe('runtime/planet-records', () => {
 
   test('a new context value stands on the chart right after the facts have it, before any watch', () => {
     const { records, owner, pictures, views, render, show, windows } = stage(lasting(NOW, 26));
-    records.init(owner as AsyncContext, NO_KEYS);
+    records.init(wholeWindow(owner), NO_KEYS);
     const shares = (section: RecordedNode): string =>
       collectText(part(section, 'planet-context-chart')).join(' ');
     for (let frame = 0; frame < 6; frame += 1) show(0, false, { contextUsed: 114_000 });
@@ -479,7 +480,7 @@ describe('runtime/planet-records', () => {
 
   test('the resting view draws a chart again when it gets the keys, and when they go elsewhere', () => {
     const { records, draw, show, owner, redrawn } = charts();
-    records.init(owner, NO_KEYS);
+    records.init(wholeWindow(owner), NO_KEYS);
     const strip = 'planet-context-strip-strip';
     const look = (): string => JSON.stringify(part(draw(), strip).calls);
     const rest = look();
@@ -507,7 +508,7 @@ describe('runtime/planet-records', () => {
   test('the window gets the keys back when the chart that has them is no longer drawn', () => {
     const { records, show, leave, read, draw, owner } = charts();
     const gone: string[] = [];
-    records.init(owner, { ...NO_KEYS, onGone: (by) => gone.push(by) });
+    records.init(wholeWindow(owner), { ...NO_KEYS, onGone: (by) => gone.push(by) });
     records.focusBoundary('first', owner);
     show();
     show();
