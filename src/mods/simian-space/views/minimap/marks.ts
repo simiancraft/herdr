@@ -88,14 +88,7 @@ function shape(kind: MapMark, dots: readonly Dot[], edge: number): Path {
         .line_to(x - arm, y + arm);
     } else {
       const r = reach - 1;
-      // Herdr rounds the ends of an arc; two halves would then lose their common center.
-      trace
-        .move_to(x - r, y)
-        .arc_to(r, r, 0, false, true, x, y - r)
-        .arc_to(r, r, 0, false, true, x + r, y)
-        .arc_to(r, r, 0, false, true, x, y + r)
-        .arc_to(r, r, 0, false, true, x - r, y)
-        .close();
+      trace.circle(x, y, r).close();
     }
   }
   return trace.build();

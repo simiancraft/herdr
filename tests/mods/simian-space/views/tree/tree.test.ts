@@ -384,9 +384,9 @@ describe('Tree canvas', () => {
     props.reducedMotion = false;
     const moving = draw();
     expect(markers(moving).map((n) => lastCallArg(n, 'spin'))).toEqual([
-      15000,
-      60000,
-      90000,
+      40000,
+      100000,
+      120000,
       undefined,
     ]);
     expect(findById(moving, 'tree-moon-pearl-4')).toBeNull();

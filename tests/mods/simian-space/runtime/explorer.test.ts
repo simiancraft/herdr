@@ -33,7 +33,7 @@ test('orbit rate follows reported throughput independently of model tier', () =>
     return phases.phase(body, 200, enabled);
   };
   expect(angle(5400)).toBeGreaterThan(angle(600));
-  expect(angle(null)).toBeCloseTo(Math.PI / 225);
+  expect(angle(null)).toBeCloseTo(Math.PI / 300);
   expect(angle(0)).toBe(0);
   expect(angle(5400, 'idle')).toBe(0);
   expect(angle(5400, 'working', false)).toBe(0);
@@ -42,7 +42,7 @@ test('orbit rate follows reported throughput independently of model tier', () =>
   );
   for (let i = 1; i < sizes.length; i++) expect(sizes[i]).toBeGreaterThan(sizes[i - 1] ?? 0);
 });
-test('map orbits scale linearly with fresh tokens and cap at one lap per 15 seconds', () => {
+test('map orbits scale linearly with fresh tokens and cap at one lap per 40 seconds', () => {
   const degreesPerSecond = (
     readPerMin: number | null,
     readCachedPerMin: number | null,
@@ -59,11 +59,11 @@ test('map orbits scale linearly with fresh tokens and cap at one lap per 15 seco
   };
   expect(degreesPerSecond(0, 0, 0)).toBe(0);
   expect(degreesPerSecond(220000, 220000, 0)).toBe(0);
-  expect(degreesPerSecond(219000, 200000, 1000)).toBeCloseTo(6);
-  expect(degreesPerSecond(null, null, 20000)).toBeCloseTo(6);
-  expect(degreesPerSecond(100000, null, null)).toBeCloseTo(14);
-  expect(degreesPerSecond(200000, 0, 0)).toBeCloseTo(24);
-  expect(degreesPerSecond(1000000, 0, 5000)).toBeCloseTo(24);
+  expect(degreesPerSecond(219000, 200000, 1000)).toBeCloseTo(3.6);
+  expect(degreesPerSecond(null, null, 20000)).toBeCloseTo(3.6);
+  expect(degreesPerSecond(100000, null, null)).toBeCloseTo(6);
+  expect(degreesPerSecond(200000, 0, 0)).toBeCloseTo(9);
+  expect(degreesPerSecond(1000000, 0, 5000)).toBeCloseTo(9);
 });
 
 test('changing throughput and pausing preserve the current orbital position', () => {
@@ -75,10 +75,10 @@ test('changing throughput and pausing preserve the current orbital position', ()
   });
   phases.phase(agent(20000), 0, true);
   const changed = phases.phase(agent(200000), 250, true);
-  expect(changed).toBeCloseTo(Math.PI / 120, 6);
+  expect(changed).toBeCloseTo(Math.PI / 200, 6);
   expect(phases.phase(agent(200000), 250, true)).toBe(changed);
   const paused = phases.phase(agent(200000), 500, false);
-  expect(paused - changed).toBeCloseTo(Math.PI / 30, 6);
+  expect(paused - changed).toBeCloseTo(Math.PI / 80, 6);
   expect(phases.phase(agent(20000), 750, true)).toBe(paused);
 });
 

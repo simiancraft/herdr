@@ -54,6 +54,19 @@ export class PathTrace {
     return this;
   }
 
+  /**
+   * A diameter can lose a pixel when the host snaps its ends. On a half-circle
+   * that shifts the arc center by up to sqrt(radius) pixels. Four quarters keep
+   * the center stable even when an orbit follows a moving parent.
+   */
+  circle(x: number, y: number, radius: number): this {
+    return this.move_to(x - radius, y)
+      .arc_to(radius, radius, 0, false, true, x, y - radius)
+      .arc_to(radius, radius, 0, false, true, x + radius, y)
+      .arc_to(radius, radius, 0, false, true, x, y + radius)
+      .arc_to(radius, radius, 0, false, true, x - radius, y);
+  }
+
   arc_to(...arc: Parameters<PathBuilder['arc_to']>): this {
     this.open().arc_to(...arc);
     return this;

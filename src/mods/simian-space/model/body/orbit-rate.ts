@@ -62,11 +62,11 @@ export function mapOrbitPeriod(body: Pick<Body, 'status' | 'rates'>): number | n
   return body.status === 'working' ? mapPeriodMs(mapTokensPerMinute(body)) : null;
 }
 
-// Linear angular speed gives a one-minute lap at 20k fresh tokens per minute.
+// A two-minute baseline narrows to 40 seconds only at 200k fresh tokens per minute.
 function mapPeriodMs(tokensPerMinute: number | null): number | null {
-  if (tokensPerMinute === null) return 90_000;
+  if (tokensPerMinute === null) return 120_000;
   if (!Number.isFinite(tokensPerMinute) || tokensPerMinute <= 0) return null;
   const activity = Math.min(1, tokensPerMinute / 200_000);
-  const degreesPerSecond = 4 + 20 * activity;
+  const degreesPerSecond = 3 + 6 * activity;
   return 360_000 / degreesPerSecond;
 }
