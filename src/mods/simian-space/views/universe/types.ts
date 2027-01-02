@@ -48,6 +48,8 @@ export interface UniverseCanvasProps {
   /** How far the small map reaches up from the lower end of the rail. */
   smallMapReach?: number;
   overlayWidth?: number;
+  /** What the line of hints for the keyboard takes of the lower end of the page. */
+  hintHeight?: number;
   layoutWidth?: number;
   canvasWidth: number;
   canvasHeight: number;

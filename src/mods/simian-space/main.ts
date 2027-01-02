@@ -656,6 +656,7 @@ export default class SimianSpace extends View {
         factoryLooks,
       ),
       focusedMemberId,
+      hasFocusHint: this.focus.hintLine() !== null,
       focusedAgentId: this.focus.focusedAgentId(),
       rememberedAgentId: this.focus.rememberedAgentId(),
       browseAgent: (id) => this.focus.adoptPointer('canvas:agents-roster', id),

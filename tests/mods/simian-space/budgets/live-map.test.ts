@@ -49,12 +49,12 @@ const { default: SimianSpace } = await importMod<{
  * was before.
  */
 const ROWS = [
-  { at: 'Fit', zoom: null, pan: 0, scan: 'activity', measured: 3723, ceiling: 4151 },
-  { at: 'Fit', zoom: null, pan: 0, scan: 'context', measured: 3853, ceiling: 4151 },
-  { at: 'Fit', zoom: null, pan: 0, scan: 'attention', measured: 3876, ceiling: 4151 },
-  { at: 'worst', zoom: 0.204, pan: 0, scan: 'activity', measured: 3862, ceiling: 4309 },
-  { at: 'worst', zoom: 0.204, pan: 0, scan: 'context', measured: 4055, ceiling: 4309 },
-  { at: 'worst', zoom: 0.204, pan: 0, scan: 'attention', measured: 3951, ceiling: 4309 },
+  { at: 'Fit', zoom: null, pan: 0, scan: 'activity', measured: 3722, ceiling: 4151 },
+  { at: 'Fit', zoom: null, pan: 0, scan: 'context', measured: 3852, ceiling: 4151 },
+  { at: 'Fit', zoom: null, pan: 0, scan: 'attention', measured: 3875, ceiling: 4151 },
+  { at: 'worst', zoom: 0.204, pan: 0, scan: 'activity', measured: 3861, ceiling: 4309 },
+  { at: 'worst', zoom: 0.204, pan: 0, scan: 'context', measured: 4054, ceiling: 4309 },
+  { at: 'worst', zoom: 0.204, pan: 0, scan: 'attention', measured: 3950, ceiling: 4309 },
 ] as const;
 
 beforeAll(() => {

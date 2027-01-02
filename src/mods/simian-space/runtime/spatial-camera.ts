@@ -9,7 +9,10 @@ import {
   type ViewportTransform,
 } from '../../../lib/simian-herdr-ui/behaviors/viewport.ts';
 
-/** Where a map stood, and in which window, so that a later change of the window still counts. */
+/**
+ * Where a map stood, or was going, and in which window, so that a later change of the window still
+ * counts.
+ */
 export interface MapPlace {
   readonly pose: ViewportTransform;
   readonly size: { readonly width: number; readonly height: number };
@@ -17,6 +20,11 @@ export interface MapPlace {
   readonly covered: number;
   /** It was still on its way to the whole, which is what it returns to. */
   readonly isWhole: boolean;
+}
+
+interface MapCorner {
+  readonly width: number;
+  readonly height: number;
 }
 
 const NARROW_W = 860;
@@ -35,6 +43,8 @@ export class MapCamera {
   private box: ViewportBounds = { x: 0, y: 0, width: 1, height: 1 };
   private size = { width: 0, height: 0 };
   private tween: Task | null = null;
+  /** Where that step by step takes the map. */
+  private heading: (() => ViewportTransform) | null = null;
   /** Counts what moves the map besides the steps of a glide. */
   private moves = 0;
   /** The whole follows once the place it starts at is drawn. */
@@ -43,6 +53,8 @@ export class MapCamera {
   private onPlace = false;
   /** A press stopped the map on its way to the whole, where Back still leads. */
   private isWholeHeld = false;
+  /** Where else the map was going when a press stopped it; Back leads there as well. */
+  private held: (() => ViewportTransform) | null = null;
   /** That press may still turn out to be no click; then the map goes on. */
   private isInterrupted = false;
   /** Where the release let it go on, which may come before the click. */
@@ -75,7 +87,10 @@ export class MapCamera {
       height !== this.size.height ||
       this.left !== left ||
       this.covered !== covered;
-    if (changed) this.moves += 1;
+    if (changed) {
+      this.moves += 1;
+      this.held = null;
+    }
     const shift = this.left - left;
     this.left = left;
     this.covered = covered;
@@ -124,18 +139,36 @@ export class MapCamera {
     const old = this.box;
     const changed = old.x !== x || old.y !== y || old.width !== width || old.height !== height;
     this.box = { x, y, width, height };
-    if (!this.initialized || (followBounds && this.automatic && changed && !this.start))
-      this.glideToWhole();
+    const isFollowing = followBounds && this.automatic && changed && !this.start;
+    if (!this.initialized) this.glideToWhole();
+    // New places give no reason to make room for a panel that has opened since.
+    else if (isFollowing) this.glideToWhole(undefined, this.wholeCorner);
   }
-  private fitted() {
-    const { limits, box, size, fitsClose } = this;
+  /** What the open panel takes of the lower right corner. */
+  corner: MapCorner | null = null;
+  /** The corner that was taken when the whole was asked for. */
+  private wholeCorner: MapCorner | null = null;
+  /** The whole stands beside that corner or above it, wherever it gets larger. */
+  private whole() {
+    const { wholeCorner: corner, size } = this;
+    if (corner === null) return this.fitted();
+    const beside = this.fitted({ width: size.width - corner.width, height: size.height });
+    const above = this.fitted({ width: size.width, height: size.height - corner.height });
+    return above.zoom > beside.zoom ? above : beside;
+  }
+  private fitted(size = this.size) {
+    const { limits, box, fitsClose } = this;
     const isClose = fitsClose && size.width < NARROW_W;
     return fitBoundsToViewport(
       box,
-      { width: Math.max(1, size.width - (fitsClose ? this.covered : 0)), height: size.height },
+      {
+        width: Math.max(1, size.width - (fitsClose ? this.covered : 0)),
+        height: Math.max(1, size.height),
+      },
       { ...limits, padding: isClose ? NARROW_FIT_PADDING : FIT_PADDING, maxZoom: 1.25 },
     );
   }
+  /** The size of things on the map goes by this, so it is the same whether a panel is open or not. */
   get fitZoom() {
     return this.fitted().zoom;
   }
@@ -166,8 +199,17 @@ export class MapCamera {
   private get isGlidingToWhole() {
     return this.tween !== null && this.automatic;
   }
+  /** Where the map will stand once it has arrived; its own place where it is not on its way. */
+  get goal(): { readonly x: number; readonly y: number; readonly zoom: number } {
+    const { panX, panY, zoom } = this.heading?.() ?? this.pose;
+    return { x: panX, y: panY, zoom };
+  }
+  get isOnWay(): boolean {
+    return this.heading !== null;
+  }
   get place(): MapPlace {
-    const { pose, size, left, covered } = this;
+    const { size, left, covered } = this;
+    const pose = (this.heading ?? this.held)?.() ?? this.pose;
     return { pose, size, left, covered, isWhole: this.isGoingWhole || this.isWholeHeld };
   }
   /** Stands there again, also when the map has grown in the meantime. */
@@ -192,12 +234,22 @@ export class MapCamera {
     this.start = null;
     this.onPlace = false;
     this.isWholeHeld = false;
+    this.held = null;
     this.isInterrupted = false;
     this.wentOnAt = null;
+  }
+  /** After a press that stopped the map and chose nothing new. */
+  resume(cx: Context) {
+    if (this.held !== null && !this.isWholeHeld) this.glide(this.held, cx);
+  }
+  /** After a press that chose something else: the map has come to stay where it stopped. */
+  rest() {
+    this.held = null;
   }
   private halt() {
     this.tween?.cancel();
     this.tween = null;
+    this.heading = null;
   }
   private moveTo(pose: ViewportTransform) {
     this.pose = pose;
@@ -206,6 +258,7 @@ export class MapCamera {
   /** With a context it is the hand that moves the map, and that wins. */
   set(x: number, y: number, z: number, cx?: Context) {
     this.isWholeHeld = false;
+    this.held = null;
     this.isInterrupted = false;
     this.show(x, y, z, cx);
   }
@@ -219,8 +272,9 @@ export class MapCamera {
     const goal = { panX: x, panY: y, zoom: clampViewportZoom(z, this.limits) };
     this.glide(() => goal, cx);
   }
-  private glideToWhole(cx?: Context) {
-    this.glide(() => this.fitted(), cx);
+  private glideToWhole(cx?: Context, corner = this.corner) {
+    this.wholeCorner = corner;
+    this.glide(() => this.whole(), cx);
     this.automatic = true;
   }
   private glide(goal: () => ViewportTransform, cx?: Context) {
@@ -235,6 +289,7 @@ export class MapCamera {
     }
     const began = Date.now();
     const a = this.pose;
+    this.heading = goal;
     this.tween = cx.timer.every(16, (tick) => {
       const phase = Math.min(1, (Date.now() - began) / 290);
       const k = 1 - (1 - phase) ** 3;
@@ -244,7 +299,10 @@ export class MapCamera {
         panY: a.panY + k * (b.panY - a.panY),
         zoom: a.zoom + k * (b.zoom - a.zoom),
       };
-      if (phase === 1) this.halt();
+      if (phase === 1) {
+        this.halt();
+        this.held = null;
+      }
       tick.notify();
     });
   }
@@ -285,8 +343,9 @@ export class MapCamera {
   hold(): () => void {
     const { pose, moves } = this;
     return () => {
-      const { isGoingWhole } = this;
+      const { isGoingWhole, isOnWay } = this;
       const { isWhole } = this.place;
+      const held = this.heading ?? this.held;
       if (this.moves === moves) {
         this.grab();
         this.pose = pose;
@@ -297,7 +356,8 @@ export class MapCamera {
       }
       this.onPlace = true;
       this.isWholeHeld = isWhole;
-      this.isInterrupted = isGoingWhole;
+      this.held = held;
+      this.isInterrupted = isGoingWhole || isOnWay;
     };
   }
   /** From the press on something held until its release. */
@@ -344,7 +404,8 @@ export class MapCamera {
     this.start = null;
     if (this.isInterrupted) {
       this.isInterrupted = false;
-      this.glideToWhole(cx);
+      if (this.isWholeHeld) this.glideToWhole(cx);
+      else if (this.held !== null) this.glide(this.held, cx);
       this.wentOnAt = this.pose;
     }
     return isClick;

@@ -83,10 +83,12 @@ export class DoorAtPlace {
     const spots = spotsAround(mark).map((box) => ({ box, crossings: crossed(box, orbits) }));
     const stands = ({ box }: Spot) => inView(p, box) && !fixed.some((o) => meets(box, o, 2));
     const kept = this.key === mark.site.key ? spots[this.spot] : undefined;
-    if (kept && kept.crossings <= this.crossings && stands(kept)) return kept.box;
+    const near = spots.slice(0, DIRECTIONS.length).filter(stands);
+    // A spot of the second ring serves only until the map has gone on and one of the first is free.
+    const isNearest = this.spot < DIRECTIONS.length || near.length === 0;
+    if (kept && isNearest && kept.crossings <= this.crossings && stands(kept)) return kept.box;
     this.key = mark.site.key;
     const open = spots.filter(stands);
-    const near = open.filter((spot) => spots.indexOf(spot) < DIRECTIONS.length);
     const from = near.length ? near : open;
     const clear = ({ box }: Spot) => !moving.some((other) => meets(box, other, GAP));
     const quiet = from.filter(({ crossings }) => crossings === 0);

@@ -20,11 +20,8 @@ import { STATUS_PRESENTATION } from '../../model/presentation.ts';
 import type { Body } from '../../model/types.ts';
 import { button } from '../../ui/button.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
+import { CHILD_H, CHILDREN_H, panelMaxHeight, panelSpan } from './corner.ts';
 import type { Site } from './positions.ts';
-
-/** The widest it gets, and the space it keeps to the edge of the map. */
-const INSPECT_W = 280;
-const INSPECT_EDGE = SPACE.s10;
 
 interface DetailLine {
   readonly text: string;
@@ -39,17 +36,15 @@ export function inspect(
   ancestor: Site | undefined,
   center: (cx: Context) => void,
   children: Site[],
-  upperLeft: boolean,
 ) {
   const { t, camera } = p;
-  const w = Math.min(INSPECT_W, Math.max(1, p.canvasWidth - 2 * INSPECT_EDGE));
+  const { right, w } = panelSpan(p);
   const panel = v_flex()
     .absolute()
-    .left(INSPECT_EDGE)
-    .when(upperLeft, (el) => el.top(SPACE.s12))
-    .when(!upperLeft, (el) => el.bottom(SPACE.s12))
+    .right(right)
+    .bottom(SPACE.s12)
     .w(w)
-    .max_h(Math.max(1, p.canvasHeight - 64))
+    .max_h(panelMaxHeight(p))
     .id('atlas-inspect')
     .bg(t.panelDenseBg)
     .border(RULE.hairline)
@@ -120,14 +115,14 @@ export function inspect(
   if (children.length) {
     const list = v_flex()
       .id(`atlas-children-${site.key}`)
-      .h(Math.min(112, children.length * 28))
+      .h(Math.min(CHILDREN_H, children.length * CHILD_H))
       .overflow_y_scroll();
     for (const item of children) {
       list.child(
         onPressClick(
           h_flex()
             .id(`atlas-child-${item.key}`)
-            .h(28)
+            .h(CHILD_H)
             .flex_none()
             .items_center()
             .gap(SPACE.s6)

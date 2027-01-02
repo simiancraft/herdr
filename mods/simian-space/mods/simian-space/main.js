@@ -62578,13 +62578,13 @@ function createFactoryLooksRegistrationAdapter(options) {
         const age = formatFactoryRefreshAge(factory.refreshedAtMs, now);
         const status = factory.staleError ? "Could not read" : age ? `Read ${age}` : "Not read yet";
         const colWidth = Math.floor((width - (columns + 1) * SPACE.s12) / columns);
-        const nameSize = fitFactoryNameFontSize(
+        const nameSize2 = fitFactoryNameFontSize(
           factory.name,
           colWidth - 88 - 2 * SPACE.s16,
           SETTINGS_CARD_NAME_SIZES
         );
         const nameNode = styleName(
-          div118().text_size(nameSize).text_color(t.text).truncate().child(factory.name),
+          div118().text_size(nameSize2).text_color(t.text).truncate().child(factory.name),
           id
         );
         const card3 = factoryCardFrame(t, id, {
@@ -76936,6 +76936,7 @@ function renderActiveCanvasZone(frame4, deps) {
         smallMapReach: smallMapRoom(budget).reach,
         layoutWidth: budget.canvasWidth + budget.inspectorWidth,
         overlayWidth: budget.narrowWindow && nav.selection.kind !== "none" ? INSPECTOR_W : 0,
+        hintHeight: deps.hasFocusHint ? CONTROL.focusHintH : 0,
         canvasWidth: budget.canvasWidth,
         canvasHeight: budget.canvasHeight,
         expandedLists: frame4.expandedSet,
@@ -77343,7 +77344,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "b39725567faacc74" : "source";
+var BUILD_MARK = true ? "328652996a00b1f8" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -78365,10 +78366,11 @@ var DoorAtPlace = class {
     const spots = spotsAround(mark).map((box) => ({ box, crossings: crossed(box, orbits) }));
     const stands = ({ box }) => inView(p, box) && !fixed.some((o) => meets(box, o, 2));
     const kept2 = this.key === mark.site.key ? spots[this.spot] : void 0;
-    if (kept2 && kept2.crossings <= this.crossings && stands(kept2)) return kept2.box;
+    const near = spots.slice(0, DIRECTIONS.length).filter(stands);
+    const isNearest = this.spot < DIRECTIONS.length || near.length === 0;
+    if (kept2 && isNearest && kept2.crossings <= this.crossings && stands(kept2)) return kept2.box;
     this.key = mark.site.key;
     const open = spots.filter(stands);
-    const near = open.filter((spot) => spots.indexOf(spot) < DIRECTIONS.length);
     const from = near.length ? near : open;
     const clear = ({ box }) => !moving.some((other) => meets(box, other, GAP2));
     const quiet = from.filter(({ crossings }) => crossings === 0);
@@ -78454,15 +78456,93 @@ function meets(a, b, room) {
   return Math.abs(a.x - b.x) < (a.w + b.w) / 2 + room && a.y < b.y + b.h + room && a.y + a.h > b.y - room;
 }
 
+// src/mods/simian-space/views/atlas/corner.ts
+var PANEL_W = 280;
+var EDGE2 = SPACE.s10;
+var GAP3 = SPACE.s8;
+var MARGIN2 = 4;
+var BUTTON_H = CONTROL.buttonSmH;
+var LINE_H3 = 19.5;
+var CHILD_H = 28;
+var CHILDREN_H = 4 * CHILD_H;
+function panelSpan({ canvasWidth, overlayWidth = 0 }) {
+  const isBeside = canvasWidth - overlayWidth >= PANEL_W + 2 * EDGE2;
+  return {
+    right: EDGE2 + (isBeside ? overlayWidth : 0),
+    w: Math.min(PANEL_W, Math.max(1, canvasWidth - 2 * EDGE2))
+  };
+}
+function cornerOf(p, site) {
+  const { right, w } = panelSpan(p);
+  const h = Math.min(panelMaxHeight(p), panelHeight(p, site));
+  return { left: p.canvasWidth - right - w, top: lowerEnd(p) - SPACE.s12 - h };
+}
+function panelMaxHeight(p) {
+  return Math.max(1, lowerEnd(p) - 64);
+}
+function freeRoom(p, { left, top }, zoomIn) {
+  const beside = { w: Math.max(1, left), h: lowerEnd(p) };
+  const above = { w: p.canvasWidth, h: Math.max(1, top) };
+  return zoomIn(above.w, above.h) > zoomIn(beside.w, beside.h) ? above : beside;
+}
+function stepClear(p, { x, y, reach }, name, corner) {
+  const right = x + Math.max(reach, name.w / 2) + GAP3;
+  const left = x - Math.max(reach, name.w / 2);
+  const named = belowWith(reach, name);
+  let best = null;
+  for (const [above, below] of [
+    [reach, named],
+    [named, reach]
+  ]) {
+    const top = y - above;
+    const bottom = y + below + GAP3;
+    if (right <= corner.left || bottom <= corner.top && top >= MARGIN2) return null;
+    const aside = corner.left - right;
+    const up = corner.top - bottom;
+    if (left + aside >= MARGIN2) best = shorter(best, { x: aside, y: 0 });
+    if (top + up >= MARGIN2) best = shorter(best, { x: 0, y: up });
+  }
+  if (best) return best;
+  const room = freeRoom(p, corner, Math.min);
+  const step = room.w === p.canvasWidth ? { x: 0, y: Math.min(0, room.h / 2 - y) } : { x: Math.min(0, room.w / 2 - x), y: 0 };
+  return step.x === 0 && step.y === 0 ? null : step;
+}
+function stepIntoView(p, { x, y, reach }, name) {
+  const half = Math.max(reach, name.w / 2) + MARGIN2;
+  const into = (at, before, after, room) => Math.max(before, Math.min(room - after, at)) - at;
+  return {
+    x: into(x, half, half, p.canvasWidth),
+    y: into(y, reach + MARGIN2, belowWith(reach, name) + MARGIN2, lowerEnd(p))
+  };
+}
+function lowerEnd({ canvasHeight, hintHeight = 0 }) {
+  return canvasHeight - hintHeight;
+}
+function belowWith(reach, name) {
+  return Math.max(reach + SPACE.s6, DOOR_SIDE / 2 + 3) + name.h;
+}
+function shorter(a, b) {
+  return a && Math.hypot(a.x, a.y) <= Math.hypot(b.x, b.y) ? a : b;
+}
+function panelHeight({ index }, site) {
+  const { source, target } = site;
+  const lines = "role" in source ? 4 : "displayName" in source ? 3 : 2;
+  let buttons2 = 2;
+  if (wayInto(target, index)) buttons2 += 1;
+  if (site.parentKey !== null) buttons2 += 1;
+  const list = Math.min(CHILDREN_H, site.children.length * CHILD_H);
+  const gaps = buttons2 + lines + (list > 0 ? 1 : 0) - 1;
+  const text3 = ("role" in source ? lines + 1 : lines) * LINE_H3;
+  return 2 * (SPACE.s10 + RULE.hairline) + buttons2 * BUTTON_H + text3 + list + gaps * SPACE.s6;
+}
+
 // src/mods/simian-space/views/atlas/inspection.ts
 import { h_flex as h_flex104, v_flex as v_flex94 } from "gpui-base";
 import { div as div151 } from "gpui-kit";
-var INSPECT_W = 280;
-var INSPECT_EDGE = SPACE.s10;
-function inspect(p, site, ancestor, center2, children, upperLeft) {
+function inspect(p, site, ancestor, center2, children) {
   const { t, camera } = p;
-  const w = Math.min(INSPECT_W, Math.max(1, p.canvasWidth - 2 * INSPECT_EDGE));
-  const panel3 = v_flex94().absolute().left(INSPECT_EDGE).when(upperLeft, (el) => el.top(SPACE.s12)).when(!upperLeft, (el) => el.bottom(SPACE.s12)).w(w).max_h(Math.max(1, p.canvasHeight - 64)).id("atlas-inspect").bg(t.panelDenseBg).border(RULE.hairline).border_color(t.borderStrong).p(SPACE.s10).gap(SPACE.s6).child(
+  const { right, w } = panelSpan(p);
+  const panel3 = v_flex94().absolute().right(right).bottom(SPACE.s12).w(w).max_h(panelMaxHeight(p)).id("atlas-inspect").bg(t.panelDenseBg).border(RULE.hairline).border_color(t.borderStrong).p(SPACE.s10).gap(SPACE.s6).child(
     h_flex104().items_center().justify_between().child(
       div151().flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.titleXs).text_color(t.text).child(site.name)
     ).child(
@@ -78507,11 +78587,11 @@ function inspect(p, site, ancestor, center2, children, upperLeft) {
     );
   }
   if (children.length) {
-    const list = v_flex94().id(`atlas-children-${site.key}`).h(Math.min(112, children.length * 28)).overflow_y_scroll();
+    const list = v_flex94().id(`atlas-children-${site.key}`).h(Math.min(CHILDREN_H, children.length * CHILD_H)).overflow_y_scroll();
     for (const item of children) {
       list.child(
         onPressClick(
-          h_flex104().id(`atlas-child-${item.key}`).h(28).flex_none().items_center().gap(SPACE.s6).cursor_pointer().px(SPACE.s6).bg(t.cardBg).hover((s) => s.bg(t.hoverBg)),
+          h_flex104().id(`atlas-child-${item.key}`).h(CHILD_H).flex_none().items_center().gap(SPACE.s6).cursor_pointer().px(SPACE.s6).bg(t.cardBg).hover((s) => s.bg(t.hoverBg)),
           `atlas-child-${item.key}`,
           (_, cx) => {
             if (camera.dragged) return;
@@ -78665,9 +78745,10 @@ function domains(marks, p, borders, cache) {
 // src/mods/simian-space/views/atlas/traffic.ts
 import { h_flex as h_flex105 } from "gpui-base";
 import { div as div152 } from "gpui-kit";
+var WORDS_ROOM = 270;
 var TRIP_MS = 4800;
 var QUIET_LINE = "3a";
-function traffic(p, marks, glideMs, sinceMs) {
+function traffic(p, marks, glideMs, sinceMs, free) {
   const layer2 = div152().absolute().inset_0();
   const routes = recentRoutes(p.snapshot.exchanges, p.nowMs);
   let drawn = 0;
@@ -78732,9 +78813,9 @@ function traffic(p, marks, glideMs, sinceMs) {
       );
     }
   }
-  if (drawn && p.canvasWidth > 490)
+  if (drawn && p.canvasWidth > 490 && free > WORDS_ROOM)
     layer2.child(
-      h_flex105().items_center().gap(SPACE.s4).absolute().bottom(SPACE.s12).right(SPACE.s12).bg(p.t.scrimPlate).text_color(p.t.cyan).text_size(TEXT_SIZE.caption).p(SPACE.s6).child(dot(p.t, { tone: "cyan" })).child("Messages · 60 min · thicker = busier")
+      h_flex105().items_center().gap(SPACE.s4).absolute().bottom(SPACE.s12).right(p.canvasWidth - free + SPACE.s12).bg(p.t.scrimPlate).text_color(p.t.cyan).text_size(TEXT_SIZE.caption).p(SPACE.s6).child(dot(p.t, { tone: "cyan" })).child("Messages · 60 min · thicker = busier")
     );
   return layer2;
 }
@@ -78799,6 +78880,41 @@ var AtlasView = class {
     );
     return compact !== null;
   }
+  /** What the panel of a chosen place takes of the map; null where none opens. */
+  cornerFor(p, target) {
+    const site = this.positions.sites.get(keyFor(target));
+    return site ? cornerOf(p, site) : null;
+  }
+  /**
+   * For a place that is about to be chosen: how far the map steps aside for its panel. The map may
+   * still be on its way, so this counts where the place will stand at `goal`. Null where the panel
+   * covers nothing of it, or where it is not in view; a map that is on its way there brings it in.
+   */
+  stepFor(p, target, goal, isOnWay) {
+    const { sites } = this.positions;
+    const site = sites.get(keyFor(target));
+    const corner = this.cornerFor({ ...p, hintHeight: CONTROL.focusHintH }, target);
+    if (!(site && corner)) return null;
+    const { fitZoom } = p.camera;
+    const at = {
+      ...p,
+      camera: { ...p.camera, ...goal, fitZoom },
+      // Without a radius this asks where the body is, and not for a step of its orbit.
+      orbitPhase: (body) => p.orbitPhase(body, 0)
+    };
+    const profile = fitProfile(at);
+    const markOf = (node) => {
+      const parent = node.parentKey === null ? void 0 : sites.get(node.parentKey);
+      return project3(node, at, profile, parent && markOf(parent), this.angles.get(node.key));
+    };
+    const mark = markOf(site);
+    const name = nameSize(site, true);
+    if (!isOnWay) return visible(p, mark, mark.radius) ? stepClear(p, mark, name, corner) : null;
+    const into = stepIntoView(p, mark, name);
+    const rest = stepClear(p, { ...mark, x: mark.x + into.x, y: mark.y + into.y }, name, corner);
+    const step = { x: into.x + (rest?.x ?? 0), y: into.y + (rest?.y ?? 0) };
+    return step.x === 0 && step.y === 0 ? null : step;
+  }
   render(p) {
     const { camera, t } = p;
     const canvas = div153().relative().size_full().font_family(HEADING_FONT2);
@@ -78809,7 +78925,7 @@ var AtlasView = class {
       );
     camera.fit(bounds.x, bounds.y, bounds.width, bounds.height, true);
     const reveal = p.reveal && sites.get(keyFor(p.reveal));
-    if (reveal) focus(p, homeOf(reveal, sites));
+    if (reveal) focus(p, homeOf(reveal, sites), this.cornerFor(p, p.selection));
     const selectedKey = keyFor(p.selection);
     const markedKey = selectedKey || (p.marked ? keyFor(p.marked) : "");
     const profile = fitProfile(p);
@@ -78843,14 +78959,24 @@ var AtlasView = class {
       this.hints.clear();
     }
     const picked = marks.get(selectedKey);
+    const taken = this.cornerFor(p, p.selection);
     if (picked && !reveal) {
       const side = picked.radius * 2;
-      const move = camera.contain?.(picked.x, picked.y, side, side);
-      if (move)
+      const shift = (dx, dy) => {
         for (const mark of marks.values()) {
-          mark.x += move.dx;
-          mark.y += move.dy;
+          mark.x += dx;
+          mark.y += dy;
         }
+      };
+      const move = camera.contain?.(picked.x, picked.y, side, side);
+      if (move) {
+        shift(move.dx, move.dy);
+        const step = taken && stepClear(p, picked, nameSize(picked.site, true), taken);
+        if (step) {
+          camera.set(camera.x + step.x, camera.y + step.y, camera.zoom);
+          shift(step.x, step.y);
+        }
+      }
     }
     canvas.children(domains(marks, p, this.borders, this.paths));
     canvas.children(tracks2(p, marks, this.lanes));
@@ -78859,7 +78985,9 @@ var AtlasView = class {
     const pose = [camera.x, camera.y, camera.zoom].join("/");
     const duration = pose === this.lastCamera && !p.reducedMotion ? p.glideMs ?? 0 : 0;
     this.lastCamera = pose;
-    canvas.child(traffic(p, marks, duration, p.motionTime - this.lastMotion));
+    canvas.child(
+      traffic(p, marks, duration, p.motionTime - this.lastMotion, taken?.left ?? p.canvasWidth)
+    );
     this.lastMotion = p.motionTime;
     const glide = (el) => {
       if (!p.reducedMotion && this.positions.movedUntil > Date.now())
@@ -78885,12 +79013,15 @@ var AtlasView = class {
     const smallMapTop = p.smallMapTop ?? p.canvasHeight;
     if (smallMapTop < p.canvasHeight)
       occupied.push({ x: edge / 2, y: smallMapTop, w: -edge, h: p.canvasHeight - smallMapTop });
-    const lowerLeft = (m) => m.site.target.kind !== "body" && m.x + (m.site.target.kind === "machine" ? MACHINE_NAME_W / 2 : m.reach) >= 0 && m.x < 300 && m.y <= p.canvasHeight && m.y + (m.site.target.kind === "machine" ? m.radius + 50 : 0) > p.canvasHeight - 285;
     const way = picked ? wayInto(picked.site.target, p.index) : null;
     const moves = picked?.site.target.kind === "body";
-    const upperLeft = picked && way && !moves && picked.x < 340 && (lowerLeft(picked) || picked.y < 340) ? lowerLeft(picked) : Array.from(marks.values()).some(lowerLeft);
-    if (marks.has(selectedKey))
-      occupied.push({ x: 150, y: upperLeft ? 0 : p.canvasHeight - 300, w: 290, h: 300 });
+    if (taken)
+      occupied.push({
+        x: (taken.left + p.canvasWidth) / 2,
+        y: taken.top,
+        w: p.canvasWidth - taken.left,
+        h: p.canvasHeight - taken.top
+      });
     const stepsBack = ({ site }) => !!p.lens && site.target.kind === "body" && site.key !== markedKey && !answers.has(site.key);
     const quietBoxes = /* @__PURE__ */ new Set();
     const attention = /* @__PURE__ */ new Set();
@@ -78994,11 +79125,11 @@ var AtlasView = class {
       const answer = answers.get(site.key);
       if (!(urgent || selected || failed || answer || mark === first || (p.lens ? mark.hoveredEndpoint : mark.endpoint)) && site.target.kind === "body" && (p.lens || radius2 < 5 && candidates.length > 40))
         continue;
+      const { w: own, h } = nameSize(site, urgent || failed);
       const w = Math.min(
         p.canvasWidth - 2 * NAME_EDGE,
-        machine ? MACHINE_NAME_W : Math.min(210, Math.max(64, site.name.length * 8 + (urgent || failed ? 36 : 18))) + (answer ? answer.length * 6 + SPACE.s6 : 0)
+        own + (answer ? answer.length * 6 + SPACE.s6 : 0)
       );
-      const h = machine ? 43 : 22;
       if (w < 40 || x < edge || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
       if (x < 0 && (y < railBottom || y > smallMapTop)) continue;
       const near = mark.reach + (machine ? 3 : 6);
@@ -79053,9 +79184,8 @@ var AtlasView = class {
           p,
           site,
           sites.get(site.parentKey ?? ""),
-          (cx) => focus(p, active.home, cx),
-          children,
-          upperLeft
+          (cx) => focus(p, active.home, taken, cx),
+          children
         )
       );
     }
@@ -79094,6 +79224,9 @@ function lensAnswers({ lens }) {
     answers.set(keyFor({ kind: "body", bodyId }), `${text3}${lens?.unit ?? ""}`);
   return answers;
 }
+function nameSize({ target, name }, hasSign) {
+  return target.kind === "machine" ? { w: MACHINE_NAME_W, h: 43 } : { w: Math.min(210, Math.max(64, name.length * 8 + (hasSign ? 36 : 18))), h: 22 };
+}
 var MACHINE_NAME_W = 172;
 var LEAST_SIGN_ROOM = 9;
 function signAt(p, source, size2, urgent, failed) {
@@ -79127,10 +79260,7 @@ function signAt(p, source, size2, urgent, failed) {
 function visible(p, { x, y }, r) {
   return x + r >= leftEdge(p) && x - r <= p.canvasWidth && y + r >= 0 && y - r <= p.canvasHeight;
 }
-function focus(p, anchor, cx) {
-  const { canvasWidth: w, canvasHeight: h } = p;
-  const hasCard = keyFor(p.selection) !== "";
-  const inset = hasCard && w >= 720 ? 290 : 0;
+function focus(p, anchor, corner, cx) {
   let span2 = anchor.extent * 2 + 72;
   if (anchor.target.kind === "machine") {
     for (const child of anchor.children)
@@ -79139,8 +79269,10 @@ function focus(p, anchor, cx) {
         2 * (Math.hypot(child.x - anchor.x, child.y - anchor.y) + child.extent + 48)
       );
   }
-  const z = Math.min(6, Math.max(0.03, Math.min(w - inset, h - 44) / Math.max(208, span2)));
-  p.camera.set((w + inset) / 2 - anchor.x * z, h / 2 + 22 - anchor.y * z, z, cx);
+  const zoomIn = (width, height) => Math.min(6, Math.max(0.03, Math.min(width, height - 44) / Math.max(208, span2)));
+  const { w, h } = corner ? freeRoom(p, corner, zoomIn) : { w: p.canvasWidth, h: p.canvasHeight };
+  const z = zoomIn(w, h);
+  p.camera.set(w / 2 - anchor.x * z, h / 2 + 22 - anchor.y * z, z, cx);
 }
 function sunAreas(p, suns) {
   const areas = [];
@@ -79187,7 +79319,7 @@ function buttonAt(p, mark, side, id, place3 = {}) {
         return;
       }
       p.select(site.target, cx);
-      if (e.click_count > 1) focus(p, suns?.pressed ?? mark.home, cx);
+      if (e.click_count > 1) focus(p, suns?.pressed ?? mark.home, cornerOf(p, site), cx);
     },
     {
       // The drawing is often replaced before the release, so the choice is made at the press.
@@ -79282,13 +79414,13 @@ import { div as div156 } from "gpui-kit";
 var MACHINE = { w: 200, h: 64 };
 var SYSTEM = { w: 214, h: 64 };
 var PLANET = { w: 258, h: 88 };
-var GAP3 = 36;
+var GAP4 = 36;
 var MACHINE_GAP = 44;
 var SYSTEM_GAP = 26;
 var PITCH = PLANET.h + 10;
-var SYSTEM_X = MACHINE.w + GAP3;
-var PLANET_X = SYSTEM_X + SYSTEM.w + GAP3;
-var SECOND_X = PLANET_X + PLANET.w + GAP3;
+var SYSTEM_X = MACHINE.w + GAP4;
+var PLANET_X = SYSTEM_X + SYSTEM.w + GAP4;
+var SECOND_X = PLANET_X + PLANET.w + GAP4;
 var DOUBLE_WIDTH = SECOND_X + PLANET.w;
 var treeLayouts = {
   flat: (data) => rows2(data, false, false),
@@ -79590,7 +79722,7 @@ function renderCrumbItem(t, item, index) {
 
 // src/mods/simian-space/views/tree/branches.ts
 var TREE_MIN_ZOOM = 0.48;
-var EDGE2 = 4;
+var EDGE3 = 4;
 var Branches = class {
   style;
   cache = null;
@@ -79688,7 +79820,7 @@ function pathFor(forest, target, index) {
 }
 function frameFor(forest, node, width, height) {
   const fit = Math.min(1, width / forest.expandedWidth, height / forest.height);
-  const zoom = fit >= 0.65 ? fit : Math.max(TREE_MIN_ZOOM, Math.min(1, (width - 2 * EDGE2) / forest.expandedWidth));
+  const zoom = fit >= 0.65 ? fit : Math.max(TREE_MIN_ZOOM, Math.min(1, (width - 2 * EDGE3) / forest.expandedWidth));
   const center2 = (room, extent, focus2) => {
     const spare = room - extent * zoom;
     return spare >= 0 ? spare / 2 : Math.max(spare, Math.min(0, room / 2 - focus2 * zoom));
@@ -79711,7 +79843,7 @@ function wholeColumn(forest, node, x, zoom) {
     node.x,
     ...columns.filter((item) => x + item.x * zoom >= 0).map((item) => item.x)
   );
-  return EDGE2 - first * zoom;
+  return EDGE3 - first * zoom;
 }
 
 // src/mods/simian-space/views/tree/tile.ts
@@ -80409,7 +80541,7 @@ function spatialStage(p, controls, mode, change, scene, layout) {
   const inset = mode === "atlas" ? p.railWidth ?? 0 : 0;
   const stage = div157().relative().flex_1().min_h(0).overflow_hidden();
   if (inset) {
-    stage.ml(-inset).w(p.canvasWidth + inset).child(scene.absolute().left(inset).top(0).w(p.canvasWidth));
+    stage.ml(-inset).child(div157().absolute().inset_0().left(inset).child(scene));
   } else stage.w_full().child(scene);
   const anchor = (point) => point && { x: point.x - inset, y: point.y };
   if (mode !== "cards") {
@@ -80496,9 +80628,9 @@ import {
 
 // src/mods/simian-space/views/minimap/marks.ts
 var REACH2 = 4.5;
-var EDGE3 = 1.5;
+var EDGE4 = 1.5;
 var CROSS_W = 2.5;
-var MARK_SIDE = 2 * (REACH2 + 1.4 * EDGE3);
+var MARK_SIDE = 2 * (REACH2 + 1.4 * EDGE4);
 var KINDS = ["answer", "failed", "needs"];
 var SPOKEN = {
   needs: "Needs you",
@@ -80512,7 +80644,7 @@ function markPaths(dots, marks) {
   for (const kind of KINDS) {
     const own = places2.filter(({ site }) => marks.get(site.key) === kind);
     for (const layer2 of layersOf(own))
-      paths2.push({ kind, edge: shape(kind, layer2, EDGE3), fill: shape(kind, layer2, 0) });
+      paths2.push({ kind, edge: shape(kind, layer2, EDGE4), fill: shape(kind, layer2, 0) });
   }
   return paths2;
 }
@@ -81465,6 +81597,8 @@ var MapCamera = class {
   box = { x: 0, y: 0, width: 1, height: 1 };
   size = { width: 0, height: 0 };
   tween = null;
+  /** Where that step by step takes the map. */
+  heading = null;
   /** Counts what moves the map besides the steps of a glide. */
   moves = 0;
   /** The whole follows once the place it starts at is drawn. */
@@ -81473,6 +81607,8 @@ var MapCamera = class {
   onPlace = false;
   /** A press stopped the map on its way to the whole, where Back still leads. */
   isWholeHeld = false;
+  /** Where else the map was going when a press stopped it; Back leads there as well. */
+  held = null;
   /** That press may still turn out to be no click; then the map goes on. */
   isInterrupted = false;
   /** Where the release let it go on, which may come before the click. */
@@ -81501,7 +81637,10 @@ var MapCamera = class {
   keepVisible = false;
   resize(width, height, selected = false, left = 0, covered = 0) {
     const changed = width !== this.size.width || height !== this.size.height || this.left !== left || this.covered !== covered;
-    if (changed) this.moves += 1;
+    if (changed) {
+      this.moves += 1;
+      this.held = null;
+    }
     const shift = this.left - left;
     this.left = left;
     this.covered = covered;
@@ -81548,18 +81687,35 @@ var MapCamera = class {
     const old = this.box;
     const changed = old.x !== x || old.y !== y || old.width !== width || old.height !== height;
     this.box = { x, y, width, height };
-    if (!this.initialized || followBounds && this.automatic && changed && !this.start)
-      this.glideToWhole();
+    const isFollowing = followBounds && this.automatic && changed && !this.start;
+    if (!this.initialized) this.glideToWhole();
+    else if (isFollowing) this.glideToWhole(void 0, this.wholeCorner);
   }
-  fitted() {
-    const { limits, box, size: size2, fitsClose } = this;
+  /** What the open panel takes of the lower right corner. */
+  corner = null;
+  /** The corner that was taken when the whole was asked for. */
+  wholeCorner = null;
+  /** The whole stands beside that corner or above it, wherever it gets larger. */
+  whole() {
+    const { wholeCorner: corner, size: size2 } = this;
+    if (corner === null) return this.fitted();
+    const beside = this.fitted({ width: size2.width - corner.width, height: size2.height });
+    const above = this.fitted({ width: size2.width, height: size2.height - corner.height });
+    return above.zoom > beside.zoom ? above : beside;
+  }
+  fitted(size2 = this.size) {
+    const { limits, box, fitsClose } = this;
     const isClose = fitsClose && size2.width < NARROW_W3;
     return fitBoundsToViewport(
       box,
-      { width: Math.max(1, size2.width - (fitsClose ? this.covered : 0)), height: size2.height },
+      {
+        width: Math.max(1, size2.width - (fitsClose ? this.covered : 0)),
+        height: Math.max(1, size2.height)
+      },
       { ...limits, padding: isClose ? NARROW_FIT_PADDING : FIT_PADDING, maxZoom: 1.25 }
     );
   }
+  /** The size of things on the map goes by this, so it is the same whether a panel is open or not. */
   get fitZoom() {
     return this.fitted().zoom;
   }
@@ -81589,8 +81745,17 @@ var MapCamera = class {
   get isGlidingToWhole() {
     return this.tween !== null && this.automatic;
   }
+  /** Where the map will stand once it has arrived; its own place where it is not on its way. */
+  get goal() {
+    const { panX, panY, zoom } = this.heading?.() ?? this.pose;
+    return { x: panX, y: panY, zoom };
+  }
+  get isOnWay() {
+    return this.heading !== null;
+  }
   get place() {
-    const { pose, size: size2, left, covered } = this;
+    const { size: size2, left, covered } = this;
+    const pose = (this.heading ?? this.held)?.() ?? this.pose;
     return { pose, size: size2, left, covered, isWhole: this.isGoingWhole || this.isWholeHeld };
   }
   /** Stands there again, also when the map has grown in the meantime. */
@@ -81615,12 +81780,22 @@ var MapCamera = class {
     this.start = null;
     this.onPlace = false;
     this.isWholeHeld = false;
+    this.held = null;
     this.isInterrupted = false;
     this.wentOnAt = null;
+  }
+  /** After a press that stopped the map and chose nothing new. */
+  resume(cx) {
+    if (this.held !== null && !this.isWholeHeld) this.glide(this.held, cx);
+  }
+  /** After a press that chose something else: the map has come to stay where it stopped. */
+  rest() {
+    this.held = null;
   }
   halt() {
     this.tween?.cancel();
     this.tween = null;
+    this.heading = null;
   }
   moveTo(pose) {
     this.pose = pose;
@@ -81629,6 +81804,7 @@ var MapCamera = class {
   /** With a context it is the hand that moves the map, and that wins. */
   set(x, y, z, cx) {
     this.isWholeHeld = false;
+    this.held = null;
     this.isInterrupted = false;
     this.show(x, y, z, cx);
   }
@@ -81642,8 +81818,9 @@ var MapCamera = class {
     const goal = { panX: x, panY: y, zoom: clampViewportZoom(z, this.limits) };
     this.glide(() => goal, cx);
   }
-  glideToWhole(cx) {
-    this.glide(() => this.fitted(), cx);
+  glideToWhole(cx, corner = this.corner) {
+    this.wholeCorner = corner;
+    this.glide(() => this.whole(), cx);
     this.automatic = true;
   }
   glide(goal, cx) {
@@ -81658,6 +81835,7 @@ var MapCamera = class {
     }
     const began = Date.now();
     const a = this.pose;
+    this.heading = goal;
     this.tween = cx.timer.every(16, (tick) => {
       const phase = Math.min(1, (Date.now() - began) / 290);
       const k = 1 - (1 - phase) ** 3;
@@ -81667,7 +81845,10 @@ var MapCamera = class {
         panY: a.panY + k * (b.panY - a.panY),
         zoom: a.zoom + k * (b.zoom - a.zoom)
       };
-      if (phase === 1) this.halt();
+      if (phase === 1) {
+        this.halt();
+        this.held = null;
+      }
       tick.notify();
     });
   }
@@ -81708,8 +81889,9 @@ var MapCamera = class {
   hold() {
     const { pose, moves } = this;
     return () => {
-      const { isGoingWhole } = this;
+      const { isGoingWhole, isOnWay } = this;
       const { isWhole: isWhole3 } = this.place;
+      const held = this.heading ?? this.held;
       if (this.moves === moves) {
         this.grab();
         this.pose = pose;
@@ -81719,7 +81901,8 @@ var MapCamera = class {
       }
       this.onPlace = true;
       this.isWholeHeld = isWhole3;
-      this.isInterrupted = isGoingWhole;
+      this.held = held;
+      this.isInterrupted = isGoingWhole || isOnWay;
     };
   }
   /** From the press on something held until its release. */
@@ -81765,7 +81948,8 @@ var MapCamera = class {
     this.start = null;
     if (this.isInterrupted) {
       this.isInterrupted = false;
-      this.glideToWhole(cx);
+      if (this.isWholeHeld) this.glideToWhole(cx);
+      else if (this.held !== null) this.glide(this.held, cx);
       this.wentOnAt = this.pose;
     }
     return isClick;
@@ -81966,6 +82150,7 @@ var Explorer = class {
     const camera = this.cameras.atlas;
     const isOpen = tab === "universe" && this.mode === "atlas";
     this.chosen = { kind: "none" };
+    camera.corner = null;
     if (isOpen && this.animated) {
       if (this.reveal === null) camera.reset(cx);
       else camera.wholeNext();
@@ -82065,6 +82250,11 @@ var Explorer = class {
       props2.overlayWidth
     );
     camera.reduced = props2.reducedMotion;
+    const corner = mode === "atlas" ? this.atlas.cornerFor({ ...props2, canvasHeight }, selection) : null;
+    camera.corner = corner && {
+      width: props2.canvasWidth - corner.left,
+      height: canvasHeight - corner.top
+    };
     if (props2.reducedMotion && mode === "atlas" && camera.isGoingWhole) {
       camera.refit();
       this.reveal = null;
@@ -82100,8 +82290,13 @@ var Explorer = class {
     let frozenVisible = false;
     const select2 = (target, cx) => {
       if (this.mode !== mode) return;
+      const isOther = keyFor(target) !== keyFor(selection);
       this.chosen = target;
       this.marked = void 0;
+      if (mode === "atlas") {
+        if (isOther) this.stepAside(target, cx);
+        else camera.resume(cx);
+      }
       if (target.kind === "exchange" || mode === "tree" && target.kind === "body")
         this.select(target, cx);
       else if (props2.selection.kind !== "none") this.select({ kind: "none" }, cx);
@@ -82206,6 +82401,16 @@ var Explorer = class {
       tree2.initialized = false;
     }
     cx.notify();
+  }
+  /** The map makes room for the panel of what is chosen now, once; where it then goes is free. */
+  stepAside(target, cx) {
+    const { seen } = this;
+    const { atlas } = this.cameras;
+    if (seen === null) return;
+    const { x, y, zoom } = atlas.goal;
+    const step = this.atlas.stepFor(seen, target, { x, y, zoom }, atlas.isOnWay);
+    if (step) atlas.set(x + step.x, y + step.y, zoom, cx);
+    else atlas.rest();
   }
   /** To a place of the map from a screen that has none. */
   goTo(target, selection, cx) {
@@ -94927,7 +95132,7 @@ import { div as div163 } from "gpui-kit";
 // src/mods/simian-space/model/demo/system-day.ts
 var MINUTE = 6e4;
 var HOUR = 60 * MINUTE;
-var GAP4 = { from: 18, to: 16 };
+var GAP5 = { from: 18, to: 16 };
 var GUZZLER = { address: "orbital-west/t1", hours: 60, pace: 8 };
 var TRAIL_HOURS = 26;
 function demoStartMs(address, nowMs) {
@@ -94936,8 +95141,8 @@ function demoStartMs(address, nowMs) {
 }
 function demoHistoryDays(agents3, nowMs) {
   const spans = [
-    { startMs: nowMs - 26 * HOUR, endMs: nowMs - GAP4.from * HOUR },
-    { startMs: nowMs - GAP4.to * HOUR, endMs: nowMs }
+    { startMs: nowMs - 26 * HOUR, endMs: nowMs - GAP5.from * HOUR },
+    { startMs: nowMs - GAP5.to * HOUR, endMs: nowMs }
   ];
   const changes = [];
   for (const body of agents3) {
@@ -99539,6 +99744,7 @@ var SimianSpace = class extends View2 {
         factoryLooks
       ),
       focusedMemberId,
+      hasFocusHint: this.focus.hintLine() !== null,
       focusedAgentId: this.focus.focusedAgentId(),
       rememberedAgentId: this.focus.rememberedAgentId(),
       browseAgent: (id) => this.focus.adoptPointer("canvas:agents-roster", id),

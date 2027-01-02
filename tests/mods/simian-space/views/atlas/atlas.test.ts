@@ -31,6 +31,7 @@ import {
   resetHerdrMock,
   signsOf,
 } from '../../kit-standin.ts';
+import { panelHeight } from '../../panel-height.ts';
 
 await installKitStandin();
 const { uiTokens, OPACITY } = await importMod<{
@@ -40,6 +41,7 @@ const { uiTokens, OPACITY } = await importMod<{
 const { AtlasView } = await importMod<{
   AtlasView: new () => {
     prepare(s: SimianSpaceSnapshot): void;
+    cornerFor(p: unknown, target: SelectionTarget): { left: number; top: number } | null;
     render(p: Record<string, unknown>): RecordedNode;
   };
 }>('views/atlas/index.ts');
@@ -445,20 +447,82 @@ describe('Universe atlas', () => {
   test('machine labels near the left edge remain on screen and clear of the inspector', () => {
     const h = harness();
     h.props.canvasWidth = 580;
-    h.props.camera.x = 34;
     h.props.camera.y = 470;
     h.props.selection = architect;
-    const tag = findById(h.draw(), 'atlas-label-galaxy/mach-orbital');
-    if (!tag) throw new Error('Missing machine label');
-    const edge = (method: string) =>
-      Number(tag.calls.filter((call) => call.method === method).at(-1)?.args[0]);
-    expect(edge('left')).toBeGreaterThan(0);
-    const panel = findById(h.draw(), 'atlas-inspect');
-    if (!panel) throw new Error('Missing inspector');
-    const upper = panel.calls.some((c) => c.method === 'top');
-    expect(upper).toBe(true);
-    expect(edge('top')).toBeGreaterThan(300);
-    expect(edge('top') + 43).toBeLessThan(h.props.canvasHeight);
+    for (const x of [34, 120, 210]) {
+      h.props.camera.x = x;
+      const tag = findById(h.draw(), 'atlas-label-galaxy/mach-orbital');
+      if (!tag) throw new Error('Missing machine label');
+      const edge = (method: string) => Number(lastCallArg(tag, method));
+      expect(edge('left')).toBeGreaterThan(0);
+      const panel = panelBox(h);
+      expect(edge('left') + widthOf(tag) <= panel.left || edge('top') + 43 <= panel.top).toBe(true);
+      expect(edge('top') + 43).toBeLessThan(h.props.canvasHeight);
+    }
+  });
+  test('the map counts the height of the panel as it is drawn, for every kind', () => {
+    const body = (bodyId: string) => ({ kind: 'body', bodyId }) as const;
+    const seen = new Set<number>();
+    for (const height of [780, 300])
+      for (const target of [
+        { kind: 'machine', machineId: 'mach-orbital' } as const,
+        { kind: 'machine', machineId: 'mach-relay' } as const,
+        system,
+        architect,
+        body('planet-review'),
+        body('moon-schema'),
+      ]) {
+        const h = harness();
+        h.props.canvasHeight = height;
+        h.props.selection = target;
+        const counted = h.corner(target);
+        const drawn = panelBox(h);
+        expect(counted?.left).toBe(drawn.left);
+        expect(Math.abs(Number(counted?.top) - drawn.top)).toBeLessThan(1);
+        seen.add(Math.round(drawn.top));
+      }
+    expect(seen.size).toBeGreaterThan(4);
+  });
+  test('no name and no button of the map lies under the panel, and both are back once it closes', () => {
+    let covered = 0;
+    for (const zoom of [0.1, 0.35, 0.65, 1.5])
+      for (const x of [500, 700, 900])
+        for (const target of [
+          architect,
+          system,
+          { kind: 'machine', machineId: 'mach-orbital' },
+        ] as const) {
+          const h = harness();
+          Object.assign(h.props.camera, { x, y: 500, zoom });
+          h.props.selection = target;
+          const { left, top } = panelBox(h);
+          const under = () =>
+            findNodes(h.draw(), ({ idName }) => /^atlas-(label-|door$)/.test(idName ?? '')).filter(
+              (node) =>
+                Number(lastCallArg(node, 'left')) + widthOf(node) > left &&
+                Number(lastCallArg(node, 'top')) + 22 > top,
+            );
+          expect(under().map(({ idName }) => idName)).toEqual([]);
+          h.props.selection = { kind: 'none' };
+          covered += under().length;
+        }
+    expect(covered).toBeGreaterThan(20);
+  });
+  test('the words about messages stand beside the open panel, or not at all without room', () => {
+    const h = harness();
+    const words = () => {
+      const line = findNodes(h.draw(), ({ texts }) =>
+        texts.some((text) => text.startsWith('Messages · 60 min')),
+      )[0];
+      return line && Number(lastCallArg(line, 'right'));
+    };
+    expect(words()).toBe(12);
+    h.props.selection = architect;
+    expect(words()).toBe(1200 - panelBox(h).left + 12);
+    h.props.canvasWidth = 550;
+    expect(words()).toBeUndefined();
+    h.props.selection = { kind: 'none' };
+    expect(words()).toBe(12);
   });
   test('the card of a machine words its rates as the head of the agents does', () => {
     const h = harness();
@@ -1175,6 +1239,7 @@ function harness() {
   };
   return {
     prepare: (next: typeof snapshot) => view.prepare(next),
+    corner: (target: SelectionTarget) => view.cornerFor(props, target),
     draw,
     click,
     props,
@@ -1188,6 +1253,17 @@ function harness() {
     setPhase: (n: number) => {
       phase = n;
     },
+  };
+}
+
+/** From where on the panel covers the map, by its own place and the sum of its parts. */
+function panelBox(h: ReturnType<typeof harness>) {
+  const panel = findById(h.draw(), 'atlas-inspect');
+  if (!panel) throw new Error('Missing inspector');
+  const last = (method: string) => Number(lastCallArg(panel, method));
+  return {
+    left: h.props.canvasWidth - last('right') - last('w'),
+    top: h.props.canvasHeight - last('bottom') - panelHeight(panel),
   };
 }
 

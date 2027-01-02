@@ -44,6 +44,8 @@ export interface SpatialProps {
   /** The pointer is on one of them, so what lies under it says nothing. */
   overRail?: boolean;
   overlayWidth?: number;
+  /** So much of the lower end is taken by the line of hints for the keyboard. */
+  hintHeight?: number;
   canvasHeight: number;
   expandedLists: ReadonlySet<string>;
   t: UiTokens;

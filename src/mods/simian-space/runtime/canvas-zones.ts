@@ -14,6 +14,7 @@ import { chartQuestion } from '../model/select/lens.ts';
 import { peersOf } from '../model/select/planet-steps.ts';
 import { showsFactoryOverview } from '../model/select/selection.ts';
 import type { Body, Factory } from '../model/types.ts';
+import { CONTROL } from '../ui/tokens.ts';
 import { renderAgentsTab } from '../views/agents/index.ts';
 import { renderAgentStrip } from '../views/agents/parts/agent-strip.ts';
 import { renderAgentTiles } from '../views/agents/parts/agent-tiles.ts';
@@ -112,6 +113,7 @@ export function renderActiveCanvasZone(
     factorySkySlots?: ReadonlyMap<number, string> | undefined;
     factorySkies?: ReadonlyMap<string, string> | undefined;
     focusedMemberId?: string | null;
+    hasFocusHint?: boolean;
     focusedAgentId: string | null;
     rememberedAgentId: string | null;
     browseAgent: (id: string) => void;
@@ -187,6 +189,7 @@ export function renderActiveCanvasZone(
         smallMapReach: smallMapRoom(budget).reach,
         layoutWidth: budget.canvasWidth + budget.inspectorWidth,
         overlayWidth: budget.narrowWindow && nav.selection.kind !== 'none' ? INSPECTOR_W : 0,
+        hintHeight: deps.hasFocusHint ? CONTROL.focusHintH : 0,
         canvasWidth: budget.canvasWidth,
         canvasHeight: budget.canvasHeight,
         expandedLists: frame.expandedSet,

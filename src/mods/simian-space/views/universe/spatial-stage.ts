@@ -104,10 +104,8 @@ export function spatialStage(
   const inset = mode === 'atlas' ? (p.railWidth ?? 0) : 0;
   const stage = div().relative().flex_1().min_h(0).overflow_hidden();
   if (inset) {
-    stage
-      .ml(-inset)
-      .w(p.canvasWidth + inset)
-      .child(scene.absolute().left(inset).top(0).w(p.canvasWidth));
+    // Up to the edge of the window, which may be a little further than the map counts on.
+    stage.ml(-inset).child(div().absolute().inset_0().left(inset).child(scene));
   } else stage.w_full().child(scene);
   const anchor = (point?: { x: number; y: number }) => point && { x: point.x - inset, y: point.y };
   if (mode !== 'cards') {

@@ -81,7 +81,7 @@ export class Explorer {
   private lastScene = '';
   private scene = '';
   /** What this frame shows of the places; null on a screen without any. */
-  private seen: Scene | null = null;
+  private seen: (Scene & Parameters<AtlasView['render']>[0]) | null = null;
   private tick: Task | null = null;
   private now = 0;
   private time = 0;
@@ -262,6 +262,7 @@ export class Explorer {
     const camera = this.cameras.atlas;
     const isOpen = tab === 'universe' && this.mode === 'atlas';
     this.chosen = { kind: 'none' };
+    camera.corner = null;
     if (isOpen && this.animated) {
       // A place the next drawing still moves to comes first.
       if (this.reveal === null) camera.reset(cx);
@@ -388,6 +389,12 @@ export class Explorer {
       props.overlayWidth,
     );
     camera.reduced = props.reducedMotion;
+    const corner =
+      mode === 'atlas' ? this.atlas.cornerFor({ ...props, canvasHeight }, selection) : null;
+    camera.corner = corner && {
+      width: props.canvasWidth - corner.left,
+      height: canvasHeight - corner.top,
+    };
     if (props.reducedMotion && mode === 'atlas' && camera.isGoingWhole) {
       camera.refit();
       this.reveal = null;
@@ -428,8 +435,13 @@ export class Explorer {
     const select = (target: SelectionTarget, cx: Context) => {
       // A release on a map that has just been left.
       if (this.mode !== mode) return;
+      const isOther = keyFor(target) !== keyFor(selection);
       this.chosen = target;
       this.marked = undefined;
+      if (mode === 'atlas') {
+        if (isOther) this.stepAside(target, cx);
+        else camera.resume(cx);
+      }
       if (target.kind === 'exchange' || (mode === 'tree' && target.kind === 'body'))
         this.select(target, cx);
       else if (props.selection.kind !== 'none') this.select({ kind: 'none' }, cx);
@@ -547,6 +559,17 @@ export class Explorer {
       tree.initialized = false;
     }
     cx.notify();
+  }
+
+  /** The map makes room for the panel of what is chosen now, once; where it then goes is free. */
+  private stepAside(target: SelectionTarget, cx: Context): void {
+    const { seen } = this;
+    const { atlas } = this.cameras;
+    if (seen === null) return;
+    const { x, y, zoom } = atlas.goal;
+    const step = this.atlas.stepFor(seen, target, { x, y, zoom }, atlas.isOnWay);
+    if (step) atlas.set(x + step.x, y + step.y, zoom, cx);
+    else atlas.rest();
   }
 
   /** To a place of the map from a screen that has none. */

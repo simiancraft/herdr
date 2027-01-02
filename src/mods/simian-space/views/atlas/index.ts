@@ -12,10 +12,11 @@ import { callsPerson, STATUS_PRESENTATION } from '../../model/presentation.ts';
 import { isHostUnavailable } from '../../model/select/availability.ts';
 import { lensNumber } from '../../model/select/lens.ts';
 import { mapCall } from '../../model/select/map-marks.ts';
-import type { SimianSpaceSnapshot } from '../../model/types.ts';
+import type { SelectionTarget, SimianSpaceSnapshot } from '../../model/types.ts';
 import { iconDisc } from '../../ui/icon-disc.ts';
 import { iconWord } from '../../ui/icon-word.ts';
 import {
+  CONTROL,
   callColor,
   HEADING_FONT,
   ICON_SIZE,
@@ -25,6 +26,7 @@ import {
   TEXT_SIZE,
   toneColor,
 } from '../../ui/tokens.ts';
+import { type Corner, cornerOf, freeRoom, stepClear, stepIntoView } from './corner.ts';
 import { type Box, DOOR_SIDE, DoorAtPlace, planetPaths } from './door.ts';
 import { border } from './hulls.ts';
 import { detail, inspect } from './inspection.ts';
@@ -53,6 +55,11 @@ export interface Mark extends Point {
   /** Given for the sun of a system. */
   sun: SunSize | null;
   color: Color;
+}
+
+/** How a map lies in its window. */
+export interface Pose extends Point {
+  readonly zoom: number;
 }
 
 /** Stable geometry and host-owned paths are prepared once per data change. */
@@ -117,6 +124,42 @@ export class AtlasView {
     );
     return compact !== null;
   }
+  /** What the panel of a chosen place takes of the map; null where none opens. */
+  cornerFor(p: Parameters<typeof cornerOf>[0], target: SelectionTarget): Corner | null {
+    const site = this.positions.sites.get(keyFor(target));
+    return site ? cornerOf(p, site) : null;
+  }
+  /**
+   * For a place that is about to be chosen: how far the map steps aside for its panel. The map may
+   * still be on its way, so this counts where the place will stand at `goal`. Null where the panel
+   * covers nothing of it, or where it is not in view; a map that is on its way there brings it in.
+   */
+  stepFor(p: SpatialProps, target: SelectionTarget, goal: Pose, isOnWay: boolean): Point | null {
+    const { sites } = this.positions;
+    const site = sites.get(keyFor(target));
+    // The line of hints may come later, and the map does not move for it again.
+    const corner = this.cornerFor({ ...p, hintHeight: CONTROL.focusHintH }, target);
+    if (!(site && corner)) return null;
+    const { fitZoom } = p.camera;
+    const at: SpatialProps = {
+      ...p,
+      camera: { ...p.camera, ...goal, fitZoom },
+      // Without a radius this asks where the body is, and not for a step of its orbit.
+      orbitPhase: (body) => p.orbitPhase(body, 0),
+    };
+    const profile = fitProfile(at);
+    const markOf = (node: Site): Mark => {
+      const parent = node.parentKey === null ? undefined : sites.get(node.parentKey);
+      return project(node, at, profile, parent && markOf(parent), this.angles.get(node.key));
+    };
+    const mark = markOf(site);
+    const name = nameSize(site, true);
+    if (!isOnWay) return visible(p, mark, mark.radius) ? stepClear(p, mark, name, corner) : null;
+    const into = stepIntoView(p, mark, name);
+    const rest = stepClear(p, { ...mark, x: mark.x + into.x, y: mark.y + into.y }, name, corner);
+    const step = { x: into.x + (rest?.x ?? 0), y: into.y + (rest?.y ?? 0) };
+    return step.x === 0 && step.y === 0 ? null : step;
+  }
   render(p: SpatialProps): NativeElement {
     const { camera, t } = p;
     const canvas = div().relative().size_full().font_family(HEADING_FONT);
@@ -127,7 +170,7 @@ export class AtlasView {
       );
     camera.fit(bounds.x, bounds.y, bounds.width, bounds.height, true);
     const reveal = p.reveal && sites.get(keyFor(p.reveal));
-    if (reveal) focus(p, homeOf(reveal, sites));
+    if (reveal) focus(p, homeOf(reveal, sites), this.cornerFor(p, p.selection));
     const selectedKey = keyFor(p.selection);
     const markedKey = selectedKey || (p.marked ? keyFor(p.marked) : '');
     // Keep small crews recognizable at Fit. Below Fit, shrink with the camera.
@@ -164,14 +207,25 @@ export class AtlasView {
       this.hints.clear();
     }
     const picked = marks.get(selectedKey);
+    const taken = this.cornerFor(p, p.selection);
     if (picked && !reveal) {
       const side = picked.radius * 2;
-      const move = camera.contain?.(picked.x, picked.y, side, side);
-      if (move)
+      const shift = (dx: number, dy: number) => {
         for (const mark of marks.values()) {
-          mark.x += move.dx;
-          mark.y += move.dy;
+          mark.x += dx;
+          mark.y += dy;
         }
+      };
+      const move = camera.contain?.(picked.x, picked.y, side, side);
+      if (move) {
+        shift(move.dx, move.dy);
+        // After a change of the window the corner lies elsewhere.
+        const step = taken && stepClear(p, picked, nameSize(picked.site, true), taken);
+        if (step) {
+          camera.set(camera.x + step.x, camera.y + step.y, camera.zoom);
+          shift(step.x, step.y);
+        }
+      }
     }
     canvas.children(domains(marks, p, this.borders, this.paths));
     canvas.children(tracks(p, marks, this.lanes));
@@ -180,7 +234,9 @@ export class AtlasView {
     const pose = [camera.x, camera.y, camera.zoom].join('/');
     const duration = pose === this.lastCamera && !p.reducedMotion ? (p.glideMs ?? 0) : 0;
     this.lastCamera = pose;
-    canvas.child(traffic(p, marks, duration, p.motionTime - this.lastMotion));
+    canvas.child(
+      traffic(p, marks, duration, p.motionTime - this.lastMotion, taken?.left ?? p.canvasWidth),
+    );
     this.lastMotion = p.motionTime;
     const glide = (el: NativeElement) => {
       if (!p.reducedMotion && this.positions.movedUntil > Date.now())
@@ -207,22 +263,15 @@ export class AtlasView {
     const smallMapTop = p.smallMapTop ?? p.canvasHeight;
     if (smallMapTop < p.canvasHeight)
       occupied.push({ x: edge / 2, y: smallMapTop, w: -edge, h: p.canvasHeight - smallMapTop });
-    // Only fixed anchors can move the panel, so moving agents never dislodge a control.
-    const lowerLeft = (m: Mark) =>
-      m.site.target.kind !== 'body' &&
-      m.x + (m.site.target.kind === 'machine' ? MACHINE_NAME_W / 2 : m.reach) >= 0 &&
-      m.x < 300 &&
-      m.y <= p.canvasHeight &&
-      m.y + (m.site.target.kind === 'machine' ? m.radius + 50 : 0) > p.canvasHeight - 285;
     const way = picked ? wayInto(picked.site.target, p.index) : null;
     const moves = picked?.site.target.kind === 'body';
-    // The chosen sun and its button come before others that the panel could cover.
-    const upperLeft =
-      picked && way && !moves && picked.x < 340 && (lowerLeft(picked) || picked.y < 340)
-        ? lowerLeft(picked)
-        : Array.from(marks.values()).some(lowerLeft);
-    if (marks.has(selectedKey))
-      occupied.push({ x: 150, y: upperLeft ? 0 : p.canvasHeight - 300, w: 290, h: 300 });
+    if (taken)
+      occupied.push({
+        x: (taken.left + p.canvasWidth) / 2,
+        y: taken.top,
+        w: p.canvasWidth - taken.left,
+        h: p.canvasHeight - taken.top,
+      });
     const stepsBack = ({ site }: Mark) =>
       !!p.lens && site.target.kind === 'body' && site.key !== markedKey && !answers.has(site.key);
     const quietBoxes = new Set<Box>();
@@ -377,14 +426,11 @@ export class AtlasView {
       )
         continue;
       // A name has room to spare, so its number takes no more than its characters are wide.
+      const { w: own, h } = nameSize(site, urgent || failed);
       const w = Math.min(
         p.canvasWidth - 2 * NAME_EDGE,
-        machine
-          ? MACHINE_NAME_W
-          : Math.min(210, Math.max(64, site.name.length * 8 + (urgent || failed ? 36 : 18))) +
-              (answer ? answer.length * 6 + SPACE.s6 : 0),
+        own + (answer ? answer.length * 6 + SPACE.s6 : 0),
       );
-      const h = machine ? 43 : 22;
       if (w < 40 || x < edge || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
       // Nothing may be named that lies under a card.
       if (x < 0 && (y < railBottom || y > smallMapTop)) continue;
@@ -451,9 +497,8 @@ export class AtlasView {
           p,
           site,
           sites.get(site.parentKey ?? ''),
-          (cx) => focus(p, active.home, cx),
+          (cx) => focus(p, active.home, taken, cx),
           children,
-          upperLeft,
         ),
       );
     }
@@ -525,6 +570,13 @@ function lensAnswers({ lens }: SpatialProps): ReadonlyMap<string, string> {
   return answers;
 }
 
+/** The room a name takes; one with a sign is wider. */
+function nameSize({ target, name }: Site, hasSign: boolean): { w: number; h: number } {
+  return target.kind === 'machine'
+    ? { w: MACHINE_NAME_W, h: 43 }
+    : { w: Math.min(210, Math.max(64, name.length * 8 + (hasSign ? 36 : 18))), h: 22 };
+}
+
 /** Room for `12 systems · 10 need you` under the name of a machine. */
 const MACHINE_NAME_W = 172;
 
@@ -585,12 +637,9 @@ function visible(p: SpatialProps, { x, y }: Point, r: number) {
   return x + r >= leftEdge(p) && x - r <= p.canvasWidth && y + r >= 0 && y - r <= p.canvasHeight;
 }
 
-function focus(p: SpatialProps, anchor: Site, cx?: Context) {
-  const { canvasWidth: w, canvasHeight: h } = p;
+function focus(p: SpatialProps, anchor: Site, corner: Corner | null, cx?: Context) {
   // Keep the selected agent visible throughout its orbit by framing the system
   // envelope, including every helper. The camera is independent of orbital phase.
-  const hasCard = keyFor(p.selection) !== '';
-  const inset = hasCard && w >= 720 ? 290 : 0;
   let span = anchor.extent * 2 + 72;
   if (anchor.target.kind === 'machine') {
     for (const child of anchor.children)
@@ -599,8 +648,11 @@ function focus(p: SpatialProps, anchor: Site, cx?: Context) {
         2 * (Math.hypot(child.x - anchor.x, child.y - anchor.y) + child.extent + 48),
       );
   }
-  const z = Math.min(6, Math.max(0.03, Math.min(w - inset, h - 44) / Math.max(208, span)));
-  p.camera.set((w + inset) / 2 - anchor.x * z, h / 2 + 22 - anchor.y * z, z, cx);
+  const zoomIn = (width: number, height: number) =>
+    Math.min(6, Math.max(0.03, Math.min(width, height - 44) / Math.max(208, span)));
+  const { w, h } = corner ? freeRoom(p, corner, zoomIn) : { w: p.canvasWidth, h: p.canvasHeight };
+  const z = zoomIn(w, h);
+  p.camera.set(w / 2 - anchor.x * z, h / 2 + 22 - anchor.y * z, z, cx);
 }
 
 /**
@@ -670,7 +722,7 @@ function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string, place: 
         return;
       }
       p.select(site.target, cx);
-      if (e.click_count > 1) focus(p, suns?.pressed ?? mark.home, cx);
+      if (e.click_count > 1) focus(p, suns?.pressed ?? mark.home, cornerOf(p, site), cx);
     },
     {
       // The drawing is often replaced before the release, so the choice is made at the press.
