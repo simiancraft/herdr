@@ -26,7 +26,7 @@ import { renderInspector } from '../views/inspector/index.ts';
 import { renderSettingsScreen } from '../views/settings/index.ts';
 import { renderBackgrounds } from '../views/settings/sections/backgrounds.ts';
 import { renderSettingsDataSection } from '../views/settings/sections/data.ts';
-import { MAP_RAIL_W } from '../views/shell/layout.ts';
+import { MAP_RAIL_W, smallMapRoom } from '../views/shell/layout.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
 import type { PlanetScreen } from '../views/universe/planet/types.ts';
 import type { ActivityController } from './activity-controller.ts';
@@ -58,6 +58,8 @@ export function buildShellProps(
     handlers: ActiveZoneHandlers['shell'];
     legend?: ShellProps['legend'];
     mapRail?: ShellProps['mapRail'];
+    smallMap?: ShellProps['smallMap'];
+    railScroll?: ShellProps['railScroll'];
   },
 ): ShellProps {
   const cam = cameraFields(frame.nav.camera);
@@ -85,6 +87,8 @@ export function buildShellProps(
     headerRoom: frame.budget.headerRoom,
     compactMap: frame.budget.railWidth === MAP_RAIL_W,
     mapRail: options.mapRail,
+    smallMap: options.smallMap,
+    railScroll: options.railScroll,
     windowWidth: frame.budget.windowWidth,
     inspectorOpen,
     replayEventId: frame.nav.replayEventId,
@@ -179,8 +183,8 @@ export function renderActiveCanvasZone(
         openTerminal: deps.handlers.inspector.onOpenTerminal,
         focusAction: (b: Body) => bodyActions(b, snapshot.mode, nav.replayEventId !== null).focus,
         focusAgent: deps.handlers.inspector.onFocusAgent,
-        miniFocus: deps.focusedMemberId ?? null,
         railWidth: budget.railWidth,
+        smallMapReach: smallMapRoom(budget).reach,
         layoutWidth: budget.canvasWidth + budget.inspectorWidth,
         overlayWidth: budget.narrowWindow && nav.selection.kind !== 'none' ? INSPECTOR_W : 0,
         canvasWidth: budget.canvasWidth,

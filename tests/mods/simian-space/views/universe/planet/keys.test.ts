@@ -141,12 +141,13 @@ describe("the keys on a planet's own screen", () => {
       for (let step = 0; step < 40 && way.at(-1) !== 'toggle-reduced-motion'; step += 1) {
         way.push(act('focus-next'));
       }
+      // The small map belongs to the sidebar, before all that is the planet's own.
       const from = way.indexOf('planet-terminal-planet-arch');
+      expect(way.slice(0, from)).toContain('mini-universe');
       const to = way.indexOf('planet-work-rows-plot');
       expect(way.slice(from, to + 1)).toEqual([
         'planet-terminal-planet-arch',
         'moon-request-planet-arch',
-        'mini-universe',
         ...SECTIONS,
       ]);
       const back: (string | null)[] = [];
@@ -169,7 +170,6 @@ describe("the keys on a planet's own screen", () => {
       };
       to('planet-terminal-planet-arch');
       expect(calls(() => act('focus-next'))).toEqual([2]);
-      expect(calls(() => act('focus-next'))).toEqual([]);
       expect(calls(() => act('focus-next'))).toEqual([2]);
       expect(calls(() => watch())).toEqual([]);
       expect(calls(() => click('planet-tokens-new'))).toEqual([]);
@@ -218,7 +218,7 @@ describe("the keys on a planet's own screen", () => {
       expect(act('escape')).toBe(chart);
       expect(words()).toBe(rest);
       // The keys are back at the stop before the sections, and the planet is still there.
-      expect(act('escape')).toBe('mini-universe');
+      expect(act('escape')).toBe('moon-request-planet-arch');
       expect(findById(view.render(), 'planet-facts')).not.toBeNull();
     } finally {
       view.close(cx);

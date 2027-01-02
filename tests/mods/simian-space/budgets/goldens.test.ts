@@ -131,31 +131,31 @@ function hashRecordedTree(root: unknown): string {
 const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   [
     'Live narrow Universe workspace (870x535)',
-    '53ce549310ab7183e5f87daa220da4dc5dd0e0afa59014757b89e439042e22f1',
+    '93c5c5459939068138ef5482ec97765e85a564001052b96d7c30b16b546bd3e4',
   ],
   [
     'Live narrow Galaxy workspace (870x535)',
-    '2f19e1d78f455bc30c9b4fae1c7a45cbc0450e557f2a0b7dcabe2aa2ce2f9ec9',
+    'e155d85a78fc3323887a4104fa826b69011143b917119d3efdb7434fb05d6fd9',
   ],
   [
     'Live narrow System workspace (870x535)',
-    'baa8521be108593cbeb4468e0d3473d8ec7033af412e2e7cf3ccbd96d60efe4d',
+    '7b43a66cfc7a4741ea5f12dbca63e9679c3ec25f7a7fade586333cfedf92d2bb',
   ],
   [
     'System workspace under Context scan (870x535)',
-    '4b92a199cdd6dd1eec5ca95155a7e2968f6b2b0d901850beaa51526b38af7095',
+    '7621257ee833da81bed1eb27e668263681ddfa6007d13d18dab15a73a56ae065',
   ],
   [
     'Zoomed Planet workspace (870x535)',
-    '20f2cab01feebcefea13aba7f95ee8e6a091af9753233e2c52359e6b9f64d8b9',
+    'baa2e6a49498463fdfb4bffd4cd8f66fe33e56f9c474e19d09c21fd96c77217a',
   ],
   [
     'Zoomed Moon workspace (870x535, jump to parent)',
-    '26a57c8bdecba31aeea62c694ca8ac7f5c80c3cd7e14ba99060d761c686c82aa',
+    'a13abe9b682b8685f6b6705bad4ee06c96fe848c024321830f53a0a0ec730295',
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
-    '3e2546b8ca6f86f2113f3551fba5fb96c72b9aa8e1b4a6830255ede8590f22a7',
+    '75bfad45807905056d8ac105b775f93db9daa30d917657b17b6928eef2246af4',
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',
@@ -184,7 +184,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Left rail Factory card (wide)',
-    'e3fe085afdaae7bbcbb52ac2bdbc2944efe5ec02342f8c55a4e36a9440e67490',
+    '491e2e249bc45f11c88ad22500a6cfc87e3c5fc069c9d89a0a2b0ff037bbb30a',
   ],
   [
     'Station inspector lane (172 cards)',

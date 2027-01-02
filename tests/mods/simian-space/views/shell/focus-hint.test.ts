@@ -28,6 +28,7 @@ import {
   importMod,
   inputMock,
   installKitStandin,
+  lastCallArg,
   makeFakeContext,
   type RecordedNode,
   resetHerdrMock,
@@ -159,16 +160,13 @@ describe('keyboard focus layout, repeat-key gating, focus transitions, and scope
       expect(hintNode?.isAbsolute).toBe(false);
       expect(collectText(hintNode as RecordedNode).join(' ')).toContain('Agent t8');
 
-      // Hint strip is a sibling of the middle workspace row inside the outer column (not inside the list)
-      const outerColumn = findParent(root, 'keyboard-focus-hint');
-      expect(outerColumn).not.toBeNull();
-      const hintIndex =
-        outerColumn?.childNodes.findIndex((c) => c.idName === 'keyboard-focus-hint') ?? -1;
-      expect(hintIndex).toBeGreaterThan(1);
-      // The workspace row sits BEFORE the hint strip and carries flex_1() + min_h(0)
-      const workspaceRow = outerColumn?.childNodes[1];
-      expect(workspaceRow?.calls.some((c) => c.method === 'flex_1')).toBe(true);
-      expect(workspaceRow?.calls.some((c) => c.method === 'min_h' && c.args[0] === 0)).toBe(true);
+      // The line stands under the page and beside the rail, not inside the list.
+      const column = findParent(root, 'keyboard-focus-hint');
+      expect(column?.childNodes.map(({ idName }) => idName)).toEqual([null, 'keyboard-focus-hint']);
+      // The page before it gives the room: flex_1() + min_h(0)
+      const page = column?.childNodes[0];
+      expect(page?.calls.some((c) => c.method === 'flex_1')).toBe(true);
+      expect(page?.calls.some((c) => c.method === 'min_h' && c.args[0] === 0)).toBe(true);
 
       // Agents table card and list viewport flex to remaining height instead of a hardcoded .h(...)
       const tableCard = findById(root, 'agents-table-card');
@@ -341,10 +339,10 @@ describe('keyboard focus layout, repeat-key gating, focus transitions, and scope
     const cx = makeFakeContext();
     const view = new SimianSpace();
     view.init({}, cx);
-    // Everything in the outer column below the page; a change of it moves a page scrolled to its end.
+    // Everything below the page; a change of it moves a page scrolled to its end.
     const belowPage = (root: RecordedNode, hintId: string): string[][] => {
       const column = findParent(root, hintId);
-      return (column?.childNodes.slice(2) ?? []).map((node) => collectText(node));
+      return (column?.childNodes.slice(1) ?? []).map((node) => collectText(node));
     };
     try {
       let root = view.render();
@@ -394,6 +392,47 @@ describe('keyboard focus layout, repeat-key gating, focus transitions, and scope
       view.close(cx);
     }
   });
+
+  test.each([1440, 870, 360])(
+    'the small map keeps its place at %i px before the line, with it, and after a press of the mouse',
+    (width) => {
+      herdrMock.props = () => ({ overlay: 'ov-hint-rail', demo: true, tab: 'agents' });
+      const cx = makeFakeContext();
+      const view = new SimianSpace();
+      view.init({}, cx);
+      /** What takes height beside the row that holds the rail: the line must not be in it. */
+      const around = (root: RecordedNode): (string | null)[] => {
+        const holds = (node: RecordedNode) => findById(node, 'small-map') !== null;
+        let column = root;
+        while (
+          !column.childNodes.some((node) => findById(node, 'footer-about') !== null && !holds(node))
+        ) {
+          const next = column.childNodes.find(holds);
+          if (!next) throw new Error('Expected the rail above the bottom bar');
+          column = next;
+        }
+        return column.childNodes.map((node) => (holds(node) ? 'the rail' : node.idName));
+      };
+      try {
+        view.render().onSizeChange?.({ width, height: 800 }, cx);
+        const before = around(view.render());
+        expect(before).toContain('the rail');
+        view.render().onActions.get(ACTION_FOCUS_NEXT)?.({ action: ACTION_FOCUS_NEXT }, cx);
+        let root = view.render();
+        const line = findById(root, 'keyboard-focus-hint');
+        expect(line && lastCallArg(line, 'h')).toBe(30);
+        // Never a second line, as the room under the page is for one.
+        expect(line?.childNodes[0]?.calls.some(({ method }) => method === 'truncate')).toBe(true);
+        expect(around(root)).toEqual(before);
+        root.mouseDown.get('left')?.({ position: { x: 300, y: 300 } }, cx);
+        root = view.render();
+        expect(findById(root, 'keyboard-focus-hint-place')).not.toBeNull();
+        expect(around(root)).toEqual(before);
+      } finally {
+        view.close(cx);
+      }
+    },
+  );
 
   test('scoped simian-space:escape action runs every rung of the Escape ladder in an overlay without prematurely closing the dialog', () => {
     seedLiveFleet(2);

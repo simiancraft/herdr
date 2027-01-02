@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { buildSynthetic100Factory } from '../../../src/mods/simian-space/model/demo/factory-data.ts';
 import type { FactoryLoadState } from '../../../src/mods/simian-space/model/factory/load.ts';
 import type { FocusPath } from '../../../src/mods/simian-space/model/focus/types.ts';
-import { miniCorner } from '../../../src/mods/simian-space/model/nav/minimap.ts';
 import { indexSnapshot } from '../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import { findNodes } from '../../drawn-tree.ts';
 import { cutShort } from '../../lib/simian-herdr-ui/cut-short.ts';
@@ -366,22 +365,16 @@ describe('SimianSpace main.ts integration behavior', () => {
     }
   });
 
-  test('Fit draws the tree as large as the canvas lets it, beside the small map or above it', () => {
+  test('Fit draws the tree as large as the canvas lets it, in the lower right corner too', () => {
     herdrMock.props = () => ({ demo: true });
     const cx = makeFakeContext();
     // Without a timer the map stands at its new place at once.
     const still = Object.assign(makeFakeContext(), { timer: undefined });
     const pages = [
-      { width: 360, canvasWidth: 308, edge: 12, end: () => 296 },
-      {
-        width: 1440,
-        canvasWidth: 1208,
-        edge: 54,
-        end: (layout: string) => (/staggered|compact/.test(layout) ? 1154 : 954),
-      },
+      { width: 360, canvasWidth: 308, edge: 12 },
+      { width: 1440, canvasWidth: 1208, edge: 54 },
     ];
-    for (const { width, canvasWidth, edge, end } of pages) {
-      const map = miniCorner(canvasWidth, 'tree');
+    for (const { width, canvasWidth, edge } of pages) {
       const view = new SimianSpace();
       view.init({}, cx);
       const click = (id: string, context = cx) => {
@@ -404,15 +397,10 @@ describe('SimianSpace main.ts integration behavior', () => {
           const left = Math.min(...cards.map(({ x }) => x));
           const right = Math.max(...cards.map((card) => card.right));
           const bottom = Math.max(...cards.map((card) => card.bottom));
-          expect([layout, Math.round(left), Math.round(right)]).toEqual([
-            layout,
-            edge,
-            end(layout),
-          ]);
-          // Where the tree takes the width of the small map, it ends above it.
-          if (right > canvasWidth - edge - map.width) {
-            expect(bottom).toBeLessThanOrEqual(898 - map.height);
-          }
+          // It stands in the middle, and its width or its height takes all the room there is.
+          const ends = [canvasWidth - right, 898 - bottom].map(Math.round);
+          expect([layout, Math.abs(left - (canvasWidth - right)) <= 1]).toEqual([layout, true]);
+          expect([layout, Math.min(...ends)]).toEqual([layout, edge]);
         }
       } finally {
         view.close(cx);
@@ -452,8 +440,12 @@ describe('SimianSpace main.ts integration behavior', () => {
     const open = (width: number) => {
       herdrMock.props = () => ({ demo: true, overlay: 'ov-test' });
       const timers: ((cx: unknown) => void)[] = [];
+      let stopped = 0;
       const cx = {
         ...makeFakeContext(),
+        stop_propagation: () => {
+          stopped += 1;
+        },
         timer: {
           every(ms: number, fn: (cx: unknown) => void) {
             if (ms === 100) timers.push(fn);
@@ -488,40 +480,162 @@ describe('SimianSpace main.ts integration behavior', () => {
         const root = view.render();
         return ids.map((id) => findById(root, id) !== null);
       };
-      return { resize, act, click, pressMark, shows, view, close: () => view.close(cx) };
+      const key = (name: string) => {
+        view.render().onKeyDown?.({ key: name }, cx);
+        view.render().onKeyUp?.({ key: name }, cx);
+      };
+      return {
+        ...{ resize, act, click, key, pressMark, shows, view, cx },
+        stops: () => stopped,
+        close: () => view.close(cx),
+      };
     };
 
-    test('without room beside the panel of a sun the small map steps aside and comes back', () => {
+    test('the small map stays at its place beside the panel of a sun at every width', () => {
       const h = open(360);
       try {
-        const shown = () => h.shows('atlas-inspect', 'mini-universe');
-        expect(shown()).toEqual([false, true]);
+        const shown = () => h.shows('atlas-inspect', 'mini-open', 'mini-universe');
+        expect(shown()).toEqual([false, true, false]);
         h.click(SUN);
-        expect(shown()).toEqual([true, false]);
-        h.resize(700);
-        expect(shown()).toEqual([true, true]);
-        h.resize(360);
-        expect(shown()).toEqual([true, false]);
-        h.click('atlas-close');
-        expect(shown()).toEqual([false, true]);
+        expect(shown()).toEqual([true, true, false]);
+        h.resize(899);
+        expect(shown()).toEqual([true, true, false]);
+        h.resize(900);
+        expect(shown()).toEqual([true, false, true]);
       } finally {
         h.close();
       }
     });
 
-    test('the keyboard never stands on a small map that is not drawn', () => {
+    test('the folded small map is one stop with a name, and Enter opens it for the keys', () => {
       const h = open(360);
+      const hint = () => {
+        const node = findById(h.view.render(), 'keyboard-focus-hint');
+        return node ? collectText(node).join(' ') : '';
+      };
       try {
         h.click(SUN);
-        let reached = 0;
-        for (let step = 0; step < 20; step++) {
+        const way: string[] = [];
+        for (let step = 0; step < 30; step++) {
           h.act('focus-next');
-          const map = findById(h.view.render(), 'mini-universe');
-          if (map) reached++;
+          way.push(hint());
         }
+        expect(way.filter((said) => said.startsWith('Map, '))[0]).toBe(
+          'Map, Navigation Core · 1 needs you',
+        );
+        while (hint() !== 'Map, Navigation Core · 1 needs you') h.act('focus-next');
+        h.key('enter');
+        expect(h.shows('mini-universe', 'atlas-inspect')).toEqual([true, true]);
+        h.key('right');
+        expect(hint()).not.toBe('Map, Navigation Core · 1 needs you');
+        // Escape closes the form alone, and the keys are back at its mark.
+        h.act('escape');
+        expect(h.shows('mini-universe', 'atlas-inspect')).toEqual([false, true]);
+        h.act('focus-next');
+        h.act('focus-prev');
+        expect(hint()).toBe('Map, Navigation Core · 1 needs you');
+      } finally {
+        h.close();
+      }
+    });
+
+    test('a press beside the opened small map closes it and does nothing else', () => {
+      const h = open(360);
+      try {
+        h.click('mini-open');
+        expect(h.shows('mini-universe', 'atlas-inspect')).toEqual([true, false]);
+        // Herdr tells them of the press before the planet that lies right there.
+        const waiting = () =>
+          findNodes(h.view.render(), (node) =>
+            node.calls.some(({ method }) => method === 'on_mouse_down_out'),
+          );
+        /** Whether the press was taken away from what lies under it. */
+        const press = (click_count: number, heardBy = waiting()) => {
+          const event = { button: 'left', click_count, position: { x: 200, y: 300 } };
+          const before = h.stops();
+          for (const node of heardBy)
+            (lastCallArg(node, 'on_mouse_down_out') as (e: unknown, cx: unknown) => void)(
+              event,
+              h.cx,
+            );
+          return h.stops() - before;
+        };
+        expect(press(1)).toBe(1);
+        expect(h.shows('mini-universe', 'atlas-inspect')).toEqual([false, false]);
+        // The second half of a fast double press belongs to the press that closed it.
+        expect(press(2)).toBe(1);
+        // With nothing open, nobody takes the next double press away from the planet, even where
+        // nothing was drawn since.
+        const still = waiting();
+        expect(still).not.toEqual([]);
+        expect([press(1, still), press(2, still)]).toEqual([0, 0]);
+        expect(waiting()).toEqual([]);
+        h.click('atlas-point-world/planet-arch');
         expect(h.shows('atlas-inspect')).toEqual([true]);
-        expect(reached).toBeGreaterThan(0);
-        expect(reached).toBeLessThan(20);
+      } finally {
+        h.close();
+      }
+    });
+
+    /** Whether a press was taken away from what lies under the pointer. */
+    const takes = (h: ReturnType<typeof open>, click_count: number) => {
+      const event = { button: 'left', click_count, position: { x: 200, y: 300 } };
+      const before = h.stops();
+      for (const node of findNodes(h.view.render(), ({ calls }) =>
+        calls.some(({ method }) => method === 'on_mouse_down_out'),
+      ))
+        (lastCallArg(node, 'on_mouse_down_out') as (e: unknown, cx: unknown) => void)(event, h.cx);
+      return h.stops() > before;
+    };
+
+    test.each([
+      ['a place in the picture', ['mini-open'], 'mini-star/sys-nav', 'atlas-inspect'],
+      ['a row of the list', ['mini-open', 'mini-places'], 'choose-star/sys-nav', 'atlas-inspect'],
+      ['the whole Tree', ['mini-open'], 'mini-tree', 'tree-system-sys-nav'],
+      ['the whole map', ['nav-agents', 'mini-open'], 'mini-universe', SUN],
+    ])(
+      'a fast double press on %s in the large form does no more than a single one',
+      (_what, way, choice, page) => {
+        const h = open(870);
+        try {
+          for (const id of way) h.click(id);
+          h.click(choice);
+          // The form is gone, and the second half falls on what lay under it.
+          expect(h.shows('mini-universe', page)).toEqual([false, true]);
+          expect(takes(h, 2)).toBe(true);
+          // The press after it is an ordinary one, slow or fast.
+          expect([takes(h, 1), takes(h, 2)]).toEqual([false, false]);
+        } finally {
+          h.close();
+        }
+      },
+    );
+
+    test('after a choice by Enter every press on the map counts', () => {
+      const h = open(870);
+      try {
+        h.click(SUN);
+        const isOnMap = () => {
+          const hint = findById(h.view.render(), 'keyboard-focus-hint');
+          return hint !== null && collectText(hint).join().startsWith('Map, ');
+        };
+        for (let step = 0; step < 30 && !isOnMap(); step++) h.act('focus-next');
+        h.key('enter');
+        expect(h.shows('mini-universe')).toEqual([true]);
+        h.key('right');
+        h.key('enter');
+        expect(h.shows('mini-universe')).toEqual([false]);
+        expect([takes(h, 1), takes(h, 2)]).toEqual([false, false]);
+      } finally {
+        h.close();
+      }
+    });
+
+    test('where a choice closes nothing, a fast double press is none of its business', () => {
+      const h = open(1440);
+      try {
+        h.click('mini-star/sys-nav');
+        expect(takes(h, 2)).toBe(false);
       } finally {
         h.close();
       }
@@ -530,12 +644,13 @@ describe('SimianSpace main.ts integration behavior', () => {
     test.each([
       ['on the map', 1440, [], 'mini-places'],
       ['in the Tree', 1440, ['nav-tree'], 'mini-places'],
-      ['on a system', 1440, ['nav-tree', 'tree-system-sys-nav'], 'system-places'],
+      ['on a system', 1440, ['nav-tree', 'tree-system-sys-nav'], 'mini-places'],
+      ['on a page without places', 1440, ['nav-agents'], 'mini-places'],
       [
         'on a planet',
         360,
         ['nav-tree', 'tree-system-sys-nav', 'zoom-planet-planet-arch'],
-        'planet-places',
+        'mini-places',
       ],
     ])(
       'Esc closes the open list of places %s, and only then what lies under it',
@@ -545,11 +660,18 @@ describe('SimianSpace main.ts integration behavior', () => {
           const closed: string[] = [];
           herdrMock.closeOverlay = (id) => closed.push(id);
           for (const id of way) h.click(id);
+          const isFolded = width < 900;
+          if (isFolded) h.click('mini-open');
           h.click(opener);
           expect(h.shows('mini-places-list')).toEqual([true]);
           h.act('escape');
           expect(h.shows('mini-places-list', opener)).toEqual([false, true]);
           expect(closed).toEqual([]);
+          if (isFolded) {
+            h.act('escape');
+            expect(h.shows(opener, 'mini-open')).toEqual([false, true]);
+            expect(closed).toEqual([]);
+          }
           h.act('escape');
           expect(closed).toEqual(['ov-test']);
         } finally {
@@ -1345,13 +1467,51 @@ describe('SimianSpace main.ts integration behavior', () => {
       click('tree-system-sys-nav');
       click('zoom-planet-planet-review');
       view.render().onSizeChange?.({ width: 1440, height: 1100 }, cx);
-      const map = findById(view.render(), 'planet-map');
-      expect(map && collectText(map)).toContain('Reviewer');
+      const map = findById(view.render(), 'mini-places');
+      expect(map && collectText(map)).toEqual(['Reviewer']);
     } finally {
       view.close(cx);
     }
   });
-  test('a low System screen folds the minimap into a button that still leads to every place', () => {
+  test('the computers have the same colors in the small map before the large one was ever shown', () => {
+    herdrMock.props = () => ({ demo: true, tab: 'agents' });
+    const timers: ((cx: unknown) => void)[] = [];
+    const cx = {
+      ...makeFakeContext(),
+      timer: {
+        every(ms: number, fn: (cx: unknown) => void) {
+          if (ms === 100) timers.push(fn);
+          return { cancel: () => {} };
+        },
+      },
+    };
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      view.render().onSizeChange?.({ width: 1440, height: 1000 }, cx);
+      view.render();
+      for (const fn of timers) fn(cx);
+      const go = (id: string) => findById(view.render(), id)?.onClick?.({ click_count: 1 }, cx);
+      const colors = () => {
+        const picture = findById(view.render(), 'mini-picture');
+        const squares = picture
+          ? findNodes(picture, (node) => lastCallArg(node, 'size') === 9 && node.onClick === null)
+          : [];
+        return squares.map((square) => lastCallArg(square, 'bg'));
+      };
+      const first = colors();
+      expect(new Set(first).size).toBe(3);
+      expect(findById(view.render(), 'spatial-atlas')).toBeNull();
+      go('nav-universe');
+      expect(findById(view.render(), 'spatial-atlas')).not.toBeNull();
+      expect(colors()).toEqual(first);
+      go('nav-agents');
+      expect(colors()).toEqual(first);
+    } finally {
+      view.close(cx);
+    }
+  });
+  test('a low System screen keeps the small map, which leads to every place from there', () => {
     herdrMock.props = () => ({ demo: true });
     const timers: ((cx: unknown) => void)[] = [];
     const cx = {
@@ -1377,15 +1537,16 @@ describe('SimianSpace main.ts integration behavior', () => {
       for (const fn of timers) fn(cx);
       click('nav-tree');
       click('tree-system-sys-nav');
-      expect(find('mini-places')).not.toBeNull();
-      expect(find('system-places')).toBeNull();
-      view.render().onSizeChange?.({ width: 1440, height: 900 }, cx);
-      expect(find('mini-places')).toBeNull();
-      click('system-places');
-      expect(find('mini-tree')).not.toBeNull();
+      for (const height of [1600, 535]) {
+        view.render().onSizeChange?.({ width: 1440, height }, cx);
+        expect(find('mini-places')).not.toBeNull();
+      }
+      // Without marks for the row nothing stands between the chart and the cards.
+      expect(find('system-buttons') === null).toBe(markIds(view.render()).length === 0);
+      click('mini-places');
       click('choose-galaxy/mach-orbital');
       expect(planetRow(view.render())).toBeNull();
-      expect(find('system-places')).toBeNull();
+      expect(find('mini-places-list')).toBeNull();
     } finally {
       view.close(cx);
     }

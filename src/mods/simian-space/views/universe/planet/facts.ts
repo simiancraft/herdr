@@ -25,7 +25,6 @@ import { iconWord } from '../../../ui/icon-word.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
 import { ICON_SIZE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import { renderStateBadge } from '../parts/state-badge.ts';
-import type { UniverseCanvasProps } from '../types.ts';
 import { FACT_GAP, FACT_H, factRooms, type PlanetLayout } from './layout.ts';
 import { renderMoonList } from './moon-list.ts';
 
@@ -39,7 +38,6 @@ export interface PlanetFactsProps {
   readonly layout: PlanetLayout;
   readonly pictures: SystemPictures | undefined;
   readonly actions: BodyActionSet;
-  readonly places: UniverseCanvasProps['places'];
   /** What the keyboard is on. */
   readonly focusedId?: string | null | undefined;
   readonly moonRows?: ScrollHandle | undefined;
@@ -99,7 +97,7 @@ export function renderPlanetFacts(props: PlanetFactsProps): NativeElement {
 
 // A moon says whose it is and leads back there; a planet says which of its system it is.
 function renderPlace(props: PlanetFactsProps): NativeElement {
-  const { t, planet, index, places, onZoom } = props;
+  const { t, planet, index, onZoom } = props;
   const system = index.systemById.get(planet.systemId) ?? null;
   const parent = planet.parentId === null ? undefined : index.bodyById.get(planet.parentId);
   const peers = peersOf(index, planet.id);
@@ -137,19 +135,6 @@ function renderPlace(props: PlanetFactsProps): NativeElement {
       .tooltip(formatLocation(planet, system))
       .child(words.join(' · ')),
   );
-  if (places !== undefined) {
-    row.child(
-      button(t, {
-        id: 'planet-places',
-        icon: ICONS.universe,
-        label: 'Places',
-        tooltip: 'Show the small map and its places',
-        size: 'sm',
-        disabled: places.open,
-        onClick: places.show,
-      }).flex_none(),
-    );
-  }
   return row;
 }
 

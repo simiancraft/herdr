@@ -18,7 +18,6 @@ interface SpatialCamera {
   readonly x: number;
   readonly y: number;
   readonly zoom: number;
-  readonly fitInset?: { readonly width: number } | null;
   readonly fitZoom: number;
   readonly autoFraming: boolean;
   readonly initialized: boolean;
@@ -40,6 +39,8 @@ export interface SpatialProps {
   railWidth?: number;
   /** Down to here those cards cover it. */
   railBottom?: number;
+  /** From here on down the small map covers it. */
+  smallMapTop?: number;
   /** The pointer is on one of them, so what lies under it says nothing. */
   overRail?: boolean;
   overlayWidth?: number;

@@ -58,8 +58,6 @@ export interface PlanetLayout {
   /** The state has a line of its own, or shares that of the software. */
   readonly stateAlone: boolean;
   readonly moonsHeight: number;
-  /** Whether the small map has room of its own under the facts. */
-  readonly showsMap: boolean;
   readonly sectionWidth: number;
 }
 
@@ -85,9 +83,8 @@ export function pictureEnd({ side, pad, picture, firstHeight }: PlanetLayout): n
 export function planetLayout(input: {
   readonly width: number;
   readonly height: number;
-  readonly mapHeight: number;
 }): PlanetLayout {
-  const { width, height, mapHeight } = input;
+  const { width, height } = input;
   const pad = width < NARROW_W ? PAD_NARROW : PAD_WIDE;
   const inner = Math.max(1, width - pad * 2);
   const first = Math.max(1, height - PEEK_H);
@@ -101,15 +98,13 @@ export function planetLayout(input: {
   const below = Math.min(inner, first - belowHeight - FACT_GAP - pad * 2);
   if (beside >= below && beside >= PICTURE_MIN) {
     const oneColumn = ABOUT_H + NUMBERS_H + MOONS_MIN_H + FACT_GAP * 2;
-    const factsRoom = Math.max(oneColumn, first - pad * 2);
-    const showsMap = factsRoom - mapHeight - FACT_GAP >= oneColumn;
-    const factsHeight = showsMap ? factsRoom - mapHeight - FACT_GAP : factsRoom;
+    const factsHeight = Math.max(oneColumn, first - pad * 2);
     return {
       side: 'beside',
       columns: 1,
       pad,
       gap: COLUMN_GAP,
-      firstHeight: factsRoom + pad * 2,
+      firstHeight: factsHeight + pad * 2,
       picture: Math.floor(beside),
       factsWidth,
       columnWidth: factsWidth,
@@ -117,7 +112,6 @@ export function planetLayout(input: {
       messageHeight: FACT_H.message,
       stateAlone: true,
       moonsHeight: factsHeight - ABOUT_H - NUMBERS_H - FACT_GAP * 2,
-      showsMap,
       sectionWidth: inner,
     };
   }
@@ -135,7 +129,6 @@ export function planetLayout(input: {
     messageHeight: columns === 2 ? FACT_H.message : SHORT_MESSAGE_H,
     stateAlone: columns === 2,
     moonsHeight: columns === 2 ? belowHeight - NUMBERS_H - FACT_GAP : MOONS_MIN_H,
-    showsMap: false,
     sectionWidth: inner,
   };
 }

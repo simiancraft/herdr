@@ -23,8 +23,8 @@ import { RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import type { Site } from './positions.ts';
 
 /** The widest it gets, and the space it keeps to the edge of the map. */
-export const INSPECT_W = 280;
-export const INSPECT_EDGE = SPACE.s10;
+const INSPECT_W = 280;
+const INSPECT_EDGE = SPACE.s10;
 
 interface DetailLine {
   readonly text: string;

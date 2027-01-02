@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test';
 import {
   destination,
   footprint,
-  miniSize,
   projection,
 } from '../../../../../src/mods/simian-space/model/nav/minimap.ts';
 
@@ -30,5 +29,14 @@ test('Tree and details use the same anchor and keep even edge footprints on the 
   expect(moon.width).toBeLessThan(view.width);
   expect(moon.x + moon.width).toBeLessThanOrEqual(map.width);
   expect(moon.y + moon.height).toBeLessThanOrEqual(map.height);
-  expect(miniSize(648, 'atlas').bottom).toBeGreaterThan(miniSize(1208, 'atlas').bottom);
+});
+test('a point of the picture leads to the place on the map that is drawn there', () => {
+  for (const place of [
+    { x: 200, y: 100 },
+    { x: -480, y: 290 },
+  ]) {
+    const back = map.world(map.point(place));
+    expect(back.x).toBeCloseTo(place.x);
+    expect(back.y).toBeCloseTo(place.y);
+  }
 });

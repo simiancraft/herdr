@@ -358,7 +358,7 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
     expect(resolveVisibleFocusHint(state, path)).toBeNull();
   });
 
-  test('buildFocusPath includes the minimap only on spatial screens and maps every FocusTarget canonically', () => {
+  test('buildFocusPath has the small map on every screen and maps every FocusTarget canonically', () => {
     const snap = buildDemoSnapshot(NOW);
     const index = indexSnapshot(snap);
     const base = {
@@ -382,15 +382,21 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
       canvasHeight: 874,
     };
 
+    const places = 2 + snap.machines.length + snap.systems.length + snap.bodies.length;
     for (const tab of ['universe', 'tree', 'factories', 'events'] as const) {
       const p = buildFocusPath({ ...base, tab });
-      const mini = p.stops.find((s) => s.id === 'canvas:minimap');
-      if (tab === 'universe' || tab === 'tree') {
-        expect(mini?.members.slice(0, 2).map((m) => m.id)).toEqual(['mini-universe', 'mini-tree']);
-        expect(mini?.members.length).toBe(
-          2 + snap.machines.length + snap.systems.length + snap.bodies.length,
-        );
-      } else expect(p.stops.some((s) => s.id.startsWith('canvas:'))).toBe(false);
+      const mini = p.stops.find((s) => s.id === 'shell:small-map');
+      expect(mini?.members.slice(0, 2).map((m) => m.id)).toEqual(['mini-universe', 'mini-tree']);
+      expect(mini?.members).toHaveLength(places);
+      // Folded it is one target, and what it opens belongs to the same stop.
+      const folded = (smallMapOpen: boolean) =>
+        buildFocusPath({ ...base, tab, narrowWindow: true, compactMap: true, smallMapOpen })
+          .stops.find((s) => s.id === 'shell:small-map')
+          ?.members.map((m) => m.id);
+      expect(folded(false)).toEqual(['mini-open']);
+      expect(folded(true)?.slice(0, 2)).toEqual(['mini-open', 'mini-universe']);
+      expect(folded(true)).toHaveLength(1 + places);
+      expect(p.stops.some((s) => s.id.startsWith('canvas:'))).toBe(false);
       // Every stop member maps cleanly through focusTargetToNavAction (or shell side effect)
       for (const stop of p.stops) {
         for (const member of stop.members) {
@@ -456,14 +462,13 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
     });
     expect(emptyAgentsPath.stops.some((s) => s.id === 'canvas:agents-roster')).toBe(false);
 
-    // An agent that ends under the keys: the small map goes, and the keys keep to the way back.
+    // An agent that ends under the keys: they go to the way back, and stay on the small map.
     const planetId = index.orderedBodies.find(({ role }) => role === 'planet')?.id ?? null;
     const onPlanet = { ...base, tab: 'universe', scale: 'planet', planetId } as const;
     const gone = buildFocusPath({ ...onPlanet, planetId: 'planet:gone' });
-    expect(gone.stops.some(({ id }) => id === 'canvas:minimap')).toBe(false);
-    for (const [activeStopId, activeMemberId] of [
-      ['planet:actions', `planet-terminal-${planetId}`],
-      ['canvas:minimap', 'mini-universe'],
+    for (const [activeStopId, activeMemberId, next] of [
+      ['planet:actions', `planet-terminal-${planetId}`, 'planet-gone-back'],
+      ['shell:small-map', 'mini-universe', 'mini-universe'],
     ] as const) {
       const held = { ...createInitialFocusState({ isOverlay: false, initialTab: 'universe' }) };
       const before = reconcileFocus(
@@ -471,7 +476,7 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
         buildFocusPath(onPlanet),
       );
       expect(before.activeMemberId).toBe(activeMemberId);
-      expect(reconcileFocus(before, gone).activeMemberId).toBe('planet-gone-back');
+      expect(reconcileFocus(before, gone).activeMemberId).toBe(next);
     }
 
     // Settings -> About exposes the section strip and the four About links inside the shell path

@@ -28,8 +28,6 @@ export interface UniverseViewHandlers {
 export interface UniverseCanvasProps {
   /** The solar system screen's styles, card words, and row position. */
   systemScene?: import('./band/types.ts').SystemScene | undefined;
-  /** Opens the small map where its panel has no room of its own on the solar system screen. */
-  places?: { readonly open: boolean; readonly show: (cx: Context) => void } | undefined;
   /** What a planet's own screen takes besides the snapshot. */
   planetScreen?: import('./planet/types.ts').PlanetScreen | undefined;
   pictures?: import('../../bodies/close-orbit.ts').SystemPictures | undefined;
@@ -47,6 +45,8 @@ export interface UniverseCanvasProps {
     | undefined;
   machineSlots?: ReadonlyMap<string, number>;
   railWidth?: number;
+  /** How far the small map reaches up from the lower end of the rail. */
+  smallMapReach?: number;
   overlayWidth?: number;
   layoutWidth?: number;
   canvasWidth: number;

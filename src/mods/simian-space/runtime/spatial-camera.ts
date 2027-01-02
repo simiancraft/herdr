@@ -19,19 +19,17 @@ export interface MapPlace {
   readonly isWhole: boolean;
 }
 
-interface MapCorner {
-  readonly width: number;
-  readonly height: number;
-}
-
 const NARROW_W = 860;
 const FIT_PADDING = 54;
 const NARROW_FIT_PADDING = 12;
 
 export class MapCamera {
   private readonly limits: { minZoom: number; maxZoom: number };
-  constructor(minZoom = 0.03) {
+  /** Fits beside the panel that covers part of the map, and in a narrow window closer to the edges. */
+  private readonly fitsClose: boolean;
+  constructor(minZoom = 0.03, fitsClose = false) {
     this.limits = { minZoom, maxZoom: 6 };
+    this.fitsClose = fitsClose;
   }
   private pose: ViewportTransform = { panX: 0, panY: 0, zoom: 1 };
   private box: ViewportBounds = { x: 0, y: 0, width: 1, height: 1 };
@@ -129,23 +127,14 @@ export class MapCamera {
     if (!this.initialized || (followBounds && this.automatic && changed && !this.start))
       this.glideToWhole();
   }
-  /** What the small map takes of the lower right corner, with its margins. */
-  fitInset: MapCorner | null = null;
   private fitted() {
-    const { limits, box, size, fitInset: corner } = this;
-    const fitInto = (w: number, h: number, padding: number) =>
-      fitBoundsToViewport(
-        box,
-        { width: Math.max(1, w), height: Math.max(1, h) },
-        { ...limits, padding, maxZoom: 1.25 },
-      );
-    if (corner === null) return fitInto(size.width, size.height, FIT_PADDING);
-    const edge = size.width < NARROW_W ? NARROW_FIT_PADDING : FIT_PADDING;
-    const room = size.width - this.covered;
-    // The drawing stands beside the small map or above it, wherever it gets larger.
-    const beside = fitInto(room - corner.width, size.height, edge);
-    const above = fitInto(room, size.height - corner.height, edge);
-    return above.zoom > beside.zoom ? above : beside;
+    const { limits, box, size, fitsClose } = this;
+    const isClose = fitsClose && size.width < NARROW_W;
+    return fitBoundsToViewport(
+      box,
+      { width: Math.max(1, size.width - (fitsClose ? this.covered : 0)), height: size.height },
+      { ...limits, padding: isClose ? NARROW_FIT_PADDING : FIT_PADDING, maxZoom: 1.25 },
+    );
   }
   get fitZoom() {
     return this.fitted().zoom;
@@ -264,6 +253,12 @@ export class MapCamera {
     this.stop();
     this.initialized = true;
     this.onHand?.();
+  }
+  /** The hand moves the map from elsewhere: its middle goes where the part in view was put. */
+  carry(x: number, y: number) {
+    this.grab();
+    this.automatic = false;
+    this.moveTo({ panX: x, panY: y, zoom: this.zoom });
   }
   wheel(deltaY: number, local?: { x: number; y: number }) {
     this.grab();

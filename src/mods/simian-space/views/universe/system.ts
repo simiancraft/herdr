@@ -23,7 +23,6 @@ import { renderShuttleLink } from './dock/shuttle.ts';
 import { renderDirectories } from './parts/directories-panel.ts';
 import { helperLinkLines } from './parts/helper-links.ts';
 import { peerCardRoom, planetCenterInCard, renderPeerColumn } from './parts/peer-card.ts';
-import { renderSystemButtons } from './parts/system-cue.ts';
 import type { UniverseCanvasProps } from './types.ts';
 
 /** Renders the System scale showing peer planet columns, shuttle connectors, and directories or dock. */
@@ -91,10 +90,25 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
       ),
     ],
   });
-  return v_flex()
-    .size_full()
-    .child(renderSystemButtons({ t, padX: layout.padX, places: props.places, marksZone }))
-    .child(cards);
+  const page = v_flex().size_full();
+  // Without the marks nothing stands between the chart and the cards.
+  if (marksZone !== null) page.child(marksRow(marksZone, layout.padX));
+  return page.child(cards);
+}
+
+/** One mark per planet, beside the chart whose colors they share; those that do not fit wrap. */
+const MARKS_ROW_H = 32;
+
+function marksRow(marksZone: NativeElement, padX: number): NativeElement {
+  return h_flex()
+    .id('system-buttons')
+    .w_full()
+    .min_h(MARKS_ROW_H)
+    .flex_none()
+    .items_center()
+    .gap(SPACE.s10)
+    .px(padX)
+    .child(marksZone);
 }
 
 function indexAdjacentShuttles(

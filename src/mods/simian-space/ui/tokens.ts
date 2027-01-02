@@ -251,6 +251,10 @@ export const CONTROL = {
   iconButtonSize: 28,
   /** 29 px: compact preview list row height. */
   rowCompactH: 29,
+  /** 30 px: the line under the picture of the small map. */
+  smallMapBarH: 30,
+  /** 30 px: the line that says what the keyboard is on. */
+  focusHintH: 30,
   /** 30 px: text-only action button height. */
   actionButtonH: 30,
   /** 32 px: icon-and-label action button and card footer row height. */
@@ -436,6 +440,11 @@ type UiTone =
   | 'family'
   | 'kindRefactor'
   | 'contextFull';
+
+/** The color in which a map signs an agent that wants something of the person. */
+export function callColor(t: UiTokens, call: 'needs' | 'failed'): Color {
+  return call === 'needs' ? t.attentionBeacon : t.cardFlag;
+}
 
 type UiFillTone = 'working' | 'blocked' | 'done' | 'error' | 'card';
 

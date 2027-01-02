@@ -17,7 +17,7 @@ import { OPACITY, SPACE } from '../../ui/tokens.ts';
 import { renderActionNoticeBar, renderBottomBar } from './bottom-bar.ts';
 import { workspaceLayout } from './layout.ts';
 import { renderFocusHintBar } from './parts/focus-hint-bar.ts';
-import { railWidthOf, renderLeftRail } from './rail.ts';
+import { railWidthOf, renderBesideRail, renderLeftRail } from './rail.ts';
 import { renderTopBar } from './top-bar.ts';
 import type { ShellProps } from './types.ts';
 
@@ -205,10 +205,12 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
     topBarZone,
     railZone,
     widthUnderRail: shellProps.mapRail ? railWidthOf(shellProps) : 0,
+    besideRailZone: renderBesideRail(shellProps),
     canvasZone: props.canvasZone,
     inspectorZone: props.inspectorZone,
     actionNoticeZone,
     focusHintZone,
+    focusHintLeft: railWidthOf(shellProps),
     bottomBarZone,
     ...(hudOverlayZone !== null ? { hudOverlayZone } : {}),
     modalZone: props.modalZone ?? null,

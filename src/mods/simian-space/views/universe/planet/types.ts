@@ -18,8 +18,6 @@ export interface PlanetScreen {
   readonly onPin: (planet: Body, cx: Context) => void;
   /** The sections under the first screen, at the width they get. */
   readonly sections: (planet: Body, width: number) => readonly NativeElement[];
-  /** The small map in a place of its own, where the first screen has room for it. */
-  readonly map?: NativeElement | null | undefined;
   /** What the keyboard is on: a button or a moon by its id, a part of a section by its address. */
   readonly focusedId?: string | null | undefined;
   /** Where the page and the list of moons stand; none until the first visit is prepared. */

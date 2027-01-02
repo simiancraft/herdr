@@ -17,7 +17,7 @@ test('a control brings its whole section into view, one below the other', () => 
     [1584, 998],
     [420, 2000],
   ] as const) {
-    const layout = planetLayout({ width, height, mapHeight: 150 });
+    const layout = planetLayout({ width, height });
     const whole = (id: string) => {
       const band = focusBand(layout, 10_000, id);
       if (band === null) throw new Error(`${id} is on the page`);
@@ -35,7 +35,7 @@ test('a control brings its whole section into view, one below the other', () => 
 });
 
 test('where the section is higher than the view, the end with the control is shown', () => {
-  const layout = planetLayout({ width: 1584, height: 998, mapHeight: 150 });
+  const layout = planetLayout({ width: 1584, height: 998 });
   const view = 120;
   const strip = focusBand(layout, view, 'planet-context-strip:strip');
   const chart = focusBand(layout, view, 'planet-context-chart:plotFrame');
@@ -46,7 +46,7 @@ test('where the section is higher than the view, the end with the control is sho
 });
 
 test('what does not scroll with the page moves nothing', () => {
-  const layout = planetLayout({ width: 1584, height: 998, mapHeight: 150 });
+  const layout = planetLayout({ width: 1584, height: 998 });
   for (const id of ['mini-universe', 'nav-tree', 'planet-next']) {
     expect(isOnPage(id)).toBe(false);
     expect(focusBand(layout, 900, id)).toBeNull();

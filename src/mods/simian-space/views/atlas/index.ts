@@ -7,15 +7,16 @@ import { ICONS } from '../../model/assets.ts';
 import { mapTokensPerMinute } from '../../model/body/orbit-rate.ts';
 import { attentionWords, formatNeedsYouCount } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
-import { miniSize } from '../../model/nav/minimap.ts';
 import { wayInto } from '../../model/nav/way-in.ts';
 import { callsPerson, STATUS_PRESENTATION } from '../../model/presentation.ts';
 import { isHostUnavailable } from '../../model/select/availability.ts';
 import { lensNumber } from '../../model/select/lens.ts';
+import { mapCall } from '../../model/select/map-marks.ts';
 import type { SimianSpaceSnapshot } from '../../model/types.ts';
 import { iconDisc } from '../../ui/icon-disc.ts';
 import { iconWord } from '../../ui/icon-word.ts';
 import {
+  callColor,
   HEADING_FONT,
   ICON_SIZE,
   OPACITY,
@@ -203,13 +204,9 @@ export class AtlasView {
     const edge = leftEdge(p);
     const railBottom = p.railBottom ?? 0;
     if (railBottom > 0) occupied.push({ x: edge / 2, y: 0, w: -edge, h: railBottom });
-    const mini = miniSize(p.canvasWidth, 'atlas');
-    occupied.push({
-      x: p.canvasWidth - 19 - mini.width / 2,
-      y: p.canvasHeight - mini.bottom - mini.height - 50,
-      w: mini.width + 26,
-      h: mini.height + 56,
-    });
+    const smallMapTop = p.smallMapTop ?? p.canvasHeight;
+    if (smallMapTop < p.canvasHeight)
+      occupied.push({ x: edge / 2, y: smallMapTop, w: -edge, h: p.canvasHeight - smallMapTop });
     // Only fixed anchors can move the panel, so moving agents never dislodge a control.
     const lowerLeft = (m: Mark) =>
       m.site.target.kind !== 'body' &&
@@ -234,13 +231,13 @@ export class AtlasView {
     const candidates: Mark[] = [];
     for (const m of marks.values()) {
       const source = m.site.source;
-      if ('role' in source && source.status === 'blocked' && !isHostUnavailable(source, p.index)) {
+      const call = 'role' in source ? mapCall(source, p.index) : null;
+      if (call === 'needs') {
         for (let node: Site | undefined = m.site; node; node = sites.get(node.parentKey ?? '')) {
           if (node === m.site || node.target.kind !== 'body') attention.add(node.key);
         }
       }
-      if ('role' in source && source.status === 'error' && !isHostUnavailable(source, p.index))
-        failures.add(m.site.key);
+      if (call === 'failed') failures.add(m.site.key);
       if (!visible(p, m, m.radius)) continue;
       const r = m.reach;
       const box = { x: m.x, y: m.y - r, w: r * 2, h: 2 * r };
@@ -390,7 +387,7 @@ export class AtlasView {
       const h = machine ? 43 : 22;
       if (w < 40 || x < edge || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
       // Nothing may be named that lies under a card.
-      if (x < 0 && y < railBottom) continue;
+      if (x < 0 && (y < railBottom || y > smallMapTop)) continue;
       const near = mark.reach + (machine ? 3 : 6);
       // The button beside the chosen sun is a little taller than the sun; the name clears both.
       const gap = selected && doorAt ? Math.max(near, DOOR_SIDE / 2 + 3) : near;
@@ -556,7 +553,8 @@ function signAt(
       : STATUS_PRESENTATION[known?.status ?? 'unknown'];
   const { icon, label: spoken } = status;
   if (icon === null) return null;
-  const color = urgent ? t.attentionBeacon : failed ? t.cardFlag : toneColor(t, status.tone);
+  const color =
+    urgent || failed ? callColor(t, urgent ? 'needs' : 'failed') : toneColor(t, status.tone);
   const calls = urgent || failed || (known !== null && callsPerson(known));
   const room = Math.max(5, Math.floor(size / 3));
   if (room < LEAST_SIGN_ROOM)
@@ -706,7 +704,7 @@ function label(
       ? iconWord({
           icon: urgent ? ICONS.attention : ICONS.failed,
           word: site.name,
-          color: urgent ? t.attentionBeacon : t.cardFlag,
+          color: callColor(t, urgent ? 'needs' : 'failed'),
           size: isMachine ? ICON_SIZE.md : ICON_SIZE.sm,
         }).justify_center()
       : div()
@@ -729,11 +727,11 @@ function label(
       mark.endpoint
         ? t.cyan
         : urgent
-          ? t.attentionBeacon
+          ? callColor(t, 'needs')
           : selected
             ? t.cyan
             : failed
-              ? t.cardFlag
+              ? callColor(t, 'failed')
               : alpha(color, '88'),
     )
     .px(SPACE.s6)

@@ -52,6 +52,13 @@ export class ViewHandles {
     if (focus !== this.revealedFocus && row >= 0) this.settingsScroll?.scroll_to_item(row);
     this.revealedFocus = focus;
   }
+  railScroll: ScrollHandle | null = null;
+  private revealedRailFocus: string | null = null;
+  /** Where the rail scrolls, what the keyboard comes to there is brought into view. */
+  readonly revealInRail = (focus: string | null, item: number): void => {
+    if (focus !== this.revealedRailFocus && item >= 0) this.railScroll?.scroll_to_item(item);
+    this.revealedRailFocus = focus;
+  };
   factoryScroll: ScrollHandle | null = null;
   bandScroll: ScrollHandle | null = null;
   private bandOffset = 0;
@@ -86,6 +93,7 @@ export class ViewHandles {
     this.bandScroll = ScrollHandle.new();
     this.settingsScroll = ScrollHandle.new();
     this.factoryScroll = ScrollHandle.new();
+    this.railScroll = ScrollHandle.new();
     this.agentsScroll = VirtualListScrollHandle.new();
     this.tileScroll = new TileScroll();
     this.laneScroll = VirtualListScrollHandle.new();
@@ -119,6 +127,8 @@ export class ViewHandles {
     this.savedScroll.clear();
     this.settingsScroll?.release();
     this.settingsScroll = null;
+    this.railScroll?.release();
+    this.railScroll = null;
     this.factoryScroll?.release();
     this.factoryScroll = null;
     this.agentsScroll?.release();

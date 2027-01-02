@@ -44,16 +44,17 @@ const { default: SimianSpace } = await importMod<{
 
 /**
  * Measured on 2027-01-01, with 48 agents on 4 machines. `worst` is the zoom that drew most between
- * 0.14 and 0.26, at nine places each. Before the map could be asked a question it drew 3773 and
- * 3917. The ceilings are a tenth above those, so a question fits into the room there was before.
+ * 0.14 and 0.26, at nine places each, give or take 13. Before the map could be asked a question it
+ * drew 3773 and 3917. The ceilings are a tenth above those, so a question fits into the room there
+ * was before.
  */
 const ROWS = [
-  { at: 'Fit', zoom: null, pan: 0, scan: 'activity', measured: 3823, ceiling: 4151 },
-  { at: 'Fit', zoom: null, pan: 0, scan: 'context', measured: 3953, ceiling: 4151 },
-  { at: 'Fit', zoom: null, pan: 0, scan: 'attention', measured: 3976, ceiling: 4151 },
-  { at: 'worst', zoom: 0.204, pan: 0, scan: 'activity', measured: 3967, ceiling: 4309 },
-  { at: 'worst', zoom: 0.204, pan: 0, scan: 'context', measured: 4160, ceiling: 4309 },
-  { at: 'worst', zoom: 0.204, pan: 0, scan: 'attention', measured: 4028, ceiling: 4309 },
+  { at: 'Fit', zoom: null, pan: 0, scan: 'activity', measured: 3723, ceiling: 4151 },
+  { at: 'Fit', zoom: null, pan: 0, scan: 'context', measured: 3853, ceiling: 4151 },
+  { at: 'Fit', zoom: null, pan: 0, scan: 'attention', measured: 3876, ceiling: 4151 },
+  { at: 'worst', zoom: 0.204, pan: 0, scan: 'activity', measured: 3862, ceiling: 4309 },
+  { at: 'worst', zoom: 0.204, pan: 0, scan: 'context', measured: 4055, ceiling: 4309 },
+  { at: 'worst', zoom: 0.204, pan: 0, scan: 'attention', measured: 3951, ceiling: 4309 },
 ] as const;
 
 beforeAll(() => {
@@ -167,13 +168,13 @@ test.each([...ROWS])(
 
 /**
  * A minute of a crowd, one picture a second. `moves` counts how often the name of an answer takes
- * another place beside its planet. Measured on 2027-01-01: 25 and 84; 98 and 92 when no name keeps
- * its row. Under Attention 22 and 35. In a lower window, beside the card of a chosen place, some numbers find no room.
+ * another place beside its planet. Measured on 2027-01-01: 25 and 89; 84 and 97 when no name keeps
+ * its row. Under Attention 16 and 33; 28 and 43 without the rule. In a lower window, beside the card of a chosen place, some numbers find no room.
  */
 test.each([
   { scan: 'consumption', width: 360, height: 900, moves: 35 },
-  { scan: 'consumption', width: 870, height: 535, moves: 88 },
-  { scan: 'attention', width: 360, height: 900, moves: 25 },
+  { scan: 'consumption', width: 870, height: 535, moves: 93 },
+  { scan: 'attention', width: 360, height: 900, moves: 20 },
   { scan: 'attention', width: 870, height: 535, moves: 39 },
 ] as const)(
   'in a crowd under $scan at $width x $height all five numbers stand there all the time, and seldom jump',

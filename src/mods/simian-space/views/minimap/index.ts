@@ -4,20 +4,34 @@ import {
   type Context,
   div,
   type Entity,
+  type MouseButtonEvent,
+  type MouseMoveEvent,
   type NativeElement,
   type Path,
   svg,
 } from 'gpui-kit';
-import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { onPressClick, stopEvent } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { ICONS } from '../../model/assets.ts';
+import { MINI_OPEN_ID } from '../../model/focus/path.ts';
+import { attentionWords } from '../../model/format/fleet.ts';
+import type { MapCall, MapMark } from '../../model/select/map-marks.ts';
 import { button } from '../../ui/button.ts';
+import { applyKeyboardFocusMark } from '../../ui/focus.ts';
 import { iconWord } from '../../ui/icon-word.ts';
 import { scrollArea } from '../../ui/scroll-area.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
-import { ICON_SIZE, OPACITY, RADIUS, RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
+import { CONTROL, ICON_SIZE, OPACITY, RADIUS, RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
+import { MARK_SIDE, type MarkPath, markPaths, paintMarks, spokenMark } from './marks.ts';
 
 const HIDDEN = 0;
-interface Dot {
+const PIN_SIDE = 14;
+/** Of a computer that is away: its area, and what stands on it. */
+const AWAY_AREA = '24';
+const AWAY_DOT = '73';
+const LIST_W = 240;
+const LIST_ROW_H = 28;
+export const LAST_PLACE = 'Last place viewed';
+export interface Dot {
   x: number;
   y: number;
   host: string;
@@ -27,48 +41,91 @@ interface Dot {
 export interface PlacesProps {
   t: UiTokens;
   width: number;
+  height: number;
   dots: Iterable<Dot>;
   pin: Dot | undefined;
   focused: Dot | undefined;
-  /** The keys of the agents that answer the question asked of the map. */
-  answers: readonly string[];
+  /** Who wants something of the person, or answers the question asked of the map. */
+  marks: ReadonlyMap<string, MapMark>;
+  markPaths: readonly MarkPath[];
+  /** Asked who needs the person, all others step back behind those who do. */
+  stepsBack: boolean;
+  /** Computers that are away: all of theirs is paler. */
+  away: ReadonlySet<string>;
   ink: (host: string) => Color;
   alpha: (color: Color, a: string) => Color;
   jump: (key: string, cx: Context) => void;
+  /** A press on a place, which may become a drag of the part in view. */
+  press?: ((event: MouseButtonEvent, cx: Context) => void) | undefined;
+  /** The mark is where one was last, on a screen that has no place itself. */
+  isPast?: boolean | undefined;
 }
-interface MiniProps extends PlacesProps {
-  height: number;
-  bottom: number;
-  right: number;
-  mode: 'tree' | 'atlas' | 'cards';
-  box: { x: number; y: number; width: number; height: number };
+
+/** What the picture hears of the pointer, where there is a part in view to move. */
+export interface Grip {
+  readonly down: (event: MouseButtonEvent, cx: Context) => void;
+  readonly move: (event: MouseMoveEvent, cx: Context) => void;
+  readonly up: (cx: Context) => void;
+}
+
+export interface MiniProps extends PlacesProps {
+  mode: 'tree' | 'atlas' | 'cards' | null;
+  /** The part in view; none before any screen showed one. */
+  box: { x: number; y: number; width: number; height: number } | null;
   /** What `drawPlaces` makes of the same dots, or the view that shows it. */
-  places: NativeElement | Entity;
+  places: NativeElement | Entity | null;
   regions: readonly { host: string; path: Path }[];
   focus: string | null;
   fit: (tab: 'tree' | 'universe', cx: Context) => void;
   open: boolean;
   toggle: (cx: Context) => void;
+  grip: Grip | null;
+  wheel: (delta: number, cx: Context) => void;
+  pinch: (delta: number, cx: Context) => void;
+}
+type NameProps = Pick<MiniProps, 'pin' | 'mode' | 'isPast'>;
+/** The strip shows less, so its name also says how many call. */
+export function spokenStrip(props: NameProps & Pick<PlacesProps, 'marks'>): string {
+  let needs = 0;
+  let failed = 0;
+  for (const mark of props.marks.values()) {
+    if (mark === 'needs') needs++;
+    else if (mark === 'failed') failed++;
+  }
+  const calls = attentionWords(needs, false, { failed });
+  return calls === null ? spokenPlace(props) : `${spokenPlace(props)} · ${calls.text}`;
+}
+/** In the strip: where one is, and which computers hold somebody who calls. */
+export function drawStripMarks(props: PlacesProps, pinSide: number): NativeElement {
+  const { t, marks } = props;
+  const layer = div().absolute().inset_0();
+  const ring = drawPin(props, pinSide);
+  if (ring) layer.child(ring);
+  return layer.children(paintMarks(t, markPaths(stripCalls(props, pinSide), marks)));
 }
 /** The places and the marks on them; the frame of the window's own view lies beneath. */
 export function drawPlaces(props: PlacesProps) {
-  const { t, width, dots, pin, focused, answers, ink, alpha, jump } = props;
+  const { t, width, height, dots, focused, marks, away, ink, alpha, jump, press } = props;
   const plot = div().absolute().inset_0();
+  const ordinary = div().absolute().inset_0();
+  if (props.stepsBack) ordinary.opacity(OPACITY.emphasisQuiet);
   const hits: ReturnType<typeof div>[] = [];
   for (const dot of dots) {
     const { x, y, site, parent, host } = dot;
     const kind = site.target.kind;
-    const size =
-      kind === 'machine' ? 9 : kind === 'system' ? 6 : answers.includes(site.key) ? 7 : 3;
-    plot.child(
-      div()
-        .absolute()
-        .left(x - size / 2)
-        .top(y - size / 2)
-        .size(size)
-        .rounded(kind === 'machine' ? 2 : size)
-        .bg(kind === 'body' ? t.text : ink(host)),
-    );
+    const size = kind === 'machine' ? 9 : kind === 'system' ? 6 : 3;
+    const color = kind === 'body' ? t.text : ink(host);
+    const mark = marks.get(site.key);
+    if (mark === undefined)
+      ordinary.child(
+        div()
+          .absolute()
+          .left(x - size / 2)
+          .top(y - size / 2)
+          .size(size)
+          .rounded(kind === 'machine' ? 2 : size)
+          .bg(away.has(host) ? alpha(color, AWAY_DOT) : color),
+      );
     const id = `mini-${site.key}`;
     const hit = site.target.kind === 'body' ? 7 : 24;
     const label = site.name + (parent ? ` · ${parent.name}` : '');
@@ -82,44 +139,35 @@ export function drawPlaces(props: PlacesProps) {
           .size(hit)
           .rounded(hit)
           .cursor_pointer()
-          .accessibility_label(label)
+          .accessibility_label(label + spokenMark(mark))
           .opacity(HIDDEN)
           .hover((s) => s.opacity(OPACITY.full).bg(alpha(ink(host), '60')))
           .child(
-            div()
+            // Over the line under the picture, so that it covers nothing else.
+            h_flex()
               .absolute()
-              .top(hit / 2 - y - 28)
-              .left(hit / 2 - x - 5)
-              .w(width + 10)
-              .bg(t.panelDenseBg)
+              .top(height + RULE.hairline + hit / 2 - y)
+              .left(hit / 2 - x)
+              .w(width)
+              .h(CONTROL.smallMapBarH - RULE.hairline)
+              .items_center()
+              .bg(alpha(t.panelDenseBg, 'ff'))
               .rounded(RADIUS.swatch)
-              .p(SPACE.s4)
+              .px(SPACE.s6)
               .text_color(t.text)
               .text_size(TEXT_SIZE.caption)
-              .truncate()
-              .child(label),
+              .child(div().flex_1().min_w(0).truncate().child(label)),
           ),
         id,
         (_, cx) => jump(site.key, cx),
-        { stopMouseDown: true },
+        { onMouseDown: press },
       ),
     );
   }
-  if (pin)
-    plot.child(
-      div()
-        .absolute()
-        .left(pin.x - 7)
-        .top(pin.y - 7)
-        .size(14)
-        .rounded(RADIUS.indicatorSm)
-        .border(RULE.strong)
-        .border_color(t.text)
-        .bg(t.panelDenseBg)
-        .p(SPACE.s2)
-        .child(div().size_full().rounded(RADIUS.swatch).bg(t.cyan)),
-    );
-
+  plot.child(ordinary);
+  const pin = drawPin(props);
+  if (pin) plot.child(pin);
+  plot.children(paintMarks(t, props.markPaths));
   if (focused)
     plot.child(
       div()
@@ -133,50 +181,37 @@ export function drawPlaces(props: PlacesProps) {
     );
   return plot.children(hits);
 }
-export function drawMinimap({
-  t,
-  width,
-  height,
-  bottom,
-  right,
-  mode,
-  box,
-  dots,
-  places,
-  regions,
-  pin,
-  focused,
-  focus,
-  ink,
-  alpha,
-  fit,
-  jump,
-  open,
-  toggle,
-}: MiniProps) {
-  const plot = div().relative().w(width).h(height);
-  for (const { host, path } of regions)
-    plot.child(
-      globalThis.window
-        .paint_path(path, alpha(ink(host), '52'))
-        .absolute()
-        .inset_0(),
-    );
-  plot.child(
-    div()
-      .absolute()
-      .left(box.x)
-      .top(box.y)
-      .w(box.width)
-      .h(box.height)
-      .border(RULE.hairline)
-      .border_color(alpha(t.cyan, 'bf'))
-      .bg(alpha(t.cyan, '0d'))
-      .rounded(RADIUS.dot),
-  );
-
-  plot.child(places);
-  const bar = h_flex().items_center().gap(SPACE.s4).w_full();
+/** The picture with the line under it: the whole map, the whole tree, and the list of places. */
+export function drawMinimap(props: MiniProps): NativeElement {
+  const { t, mode, pin, focused, focus, fit, open, toggle, grip } = props;
+  const plot = drawPicture(props)
+    .id('mini-picture')
+    .mb(CONTROL.smallMapBarH)
+    .on_scroll_wheel((event, cx) => {
+      cx.stop_propagation();
+      props.wheel(event.delta.y, cx);
+    })
+    .on_pinch((event, cx) => {
+      cx.stop_propagation();
+      props.pinch(event.delta, cx);
+    });
+  if (grip)
+    plot
+      .on_mouse_down('left', grip.down)
+      .on_window_mouse_move(grip.move)
+      .on_window_mouse_up('left', (_, cx) => grip.up(cx));
+  const bar = h_flex()
+    .absolute()
+    .bottom(SPACE.s0)
+    .left(SPACE.s0)
+    .items_center()
+    .gap(SPACE.s4)
+    .w_full()
+    .h(CONTROL.smallMapBarH)
+    .px(SPACE.s3)
+    .border_t(RULE.hairline)
+    .border_color(t.borderStrong)
+    .on_scroll_wheel(stopEvent);
   for (const tab of ['universe', 'tree'] as const)
     bar.child(
       button(t, {
@@ -189,7 +224,8 @@ export function drawMinimap({
         onClick: (cx) => fit(tab, cx),
       }),
     );
-  const caption = focused?.site.name ?? pin?.site.name ?? (mode === 'tree' ? 'Tree' : 'Universe');
+  const isLast = props.isPast === true && pin !== undefined && (!focused || focused === pin);
+  const caption = focused?.site.name ?? placeName(props);
   const choose = 'mini-places';
   const trigger = h_flex()
     .id(choose)
@@ -198,92 +234,220 @@ export function drawMinimap({
     .h(26)
     .items_center()
     .cursor_pointer()
-    .text_color(t.text)
+    .text_color(isLast ? t.textDim : t.text)
     .text_size(TEXT_SIZE.caption)
     .hover((s) => s.bg(t.hoverBg))
-    .tooltip('Choose a place')
-    .child(div().flex_1().min_w(0).truncate().child(caption))
+    .tooltip(isLast ? LAST_PLACE : 'Choose a place')
+    .child(
+      h_flex()
+        .flex_1()
+        .min_w(0)
+        .justify_end()
+        .gap(SPACE.s4)
+        // The name gives way, never the word before it.
+        .children(isLast ? [div().flex_none().child('Last:')] : [])
+        .child(div().min_w(0).truncate().child(caption)),
+    )
     .child(
       svg(open ? ICONS.chevronDown : ICONS.chevronUp)
         .size(ICON_SIZE.sm)
         .flex_none()
         .text_color(t.text),
     );
-  bar.child(onPressClick(trigger, choose, (_, cx) => toggle(cx), { stopMouseDown: true }));
-  const panel = v_flex()
-    .absolute()
-    .bottom(open ? 0 : bottom)
-    .right(open ? 0 : right)
-    .w(width + 14)
-    .p(SPACE.s6)
-    .gap(SPACE.s4)
-    .bg(open ? alpha(t.panelDenseBg, 'ff') : t.panelDenseBg)
+  bar.child(onPressClick(trigger, choose, (_, cx) => toggle(cx)));
+  // The picture comes last: the name of the place under the pointer lies over the line.
+  return frame(t, props.alpha(t.panelDenseBg, 'ff'))
+    .id('mini-map')
+    .accessibility_label(spokenPlace(props))
+    .relative()
+    .child(bar)
+    .child(plot);
+}
+
+/** The small map of the folded rail: where one is, and the way to the large form. */
+export function drawMiniMark(
+  props: PictureProps &
+    NameProps &
+    Pick<PlacesProps, 'marks'> & { focused: boolean; open: boolean; press: (cx: Context) => void },
+): NativeElement {
+  const { t, focused, open } = props;
+  const id = MINI_OPEN_ID;
+  const name = spokenStrip(props);
+  const mark = frame(t, props.alpha(t.panelDenseBg, 'ff'))
+    .id(id)
+    .cursor_pointer()
+    .overflow_hidden()
+    .tooltip(name)
+    .accessibility_label(name)
+    .when(open, (el) => el.border_color(t.cyan))
+    .hover((s) => s.border_color(t.cyan))
+    .child(drawPicture(props));
+  return onPressClick(applyKeyboardFocusMark(mark, t, focused), id, (_, cx) => props.press(cx));
+}
+
+/** Every place by name, those near the marked one first. */
+export function drawPlaceList(
+  { t, dots, pin, jump, alpha }: PlacesProps,
+  room: number,
+): NativeElement {
+  const options = [...dots];
+  if (pin) {
+    const distance = (dot: Dot) => Math.hypot(pin.x - dot.x, pin.y - dot.y);
+    options.sort((a, b) => distance(a) - distance(b));
+  }
+  const rows = options.map(({ site, parent }) => {
+    const label = site.name + (parent ? ` · ${parent.name}` : '');
+    const id = `choose-${site.key}`;
+    const chosen = pin?.site.key === site.key;
+    return onPressClick(
+      div()
+        .id(id)
+        .w_full()
+        .h(LIST_ROW_H)
+        .flex_none()
+        .cursor_pointer()
+        .px(SPACE.s6)
+        .py(SPACE.s4)
+        .text_size(TEXT_SIZE.caption)
+        .truncate()
+        .tooltip(label)
+        .text_color(chosen ? t.cyan : t.text)
+        .hover((s) => s.bg(t.hoverBg))
+        .child(
+          chosen
+            ? iconWord({ icon: ICONS.finished, spoken: 'Chosen', word: label, color: t.cyan })
+            : label,
+        ),
+      id,
+      (_, cx) => jump(site.key, cx),
+    );
+  });
+  return frame(t, alpha(t.panelDenseBg, 'ff')).child(
+    scrollArea({
+      id: 'mini-places-list',
+      width: LIST_W,
+      height: Math.min(rows.length * LIST_ROW_H, Math.max(LIST_ROW_H, room)),
+      itemZones: rows,
+    }),
+  );
+}
+
+function frame(t: UiTokens, bg: Color): NativeElement {
+  return v_flex()
+    .flex_none()
+    .bg(bg)
     .rounded(RADIUS.indicatorSm)
     .border(RULE.hairline)
-    .border_color(t.borderStrong)
-    .child(plot)
-    .child(bar);
+    .border_color(t.borderStrong);
+}
 
-  if (open) {
-    const options = [...dots];
-    if (pin) {
-      const distance = (dot: Dot) => Math.hypot(pin.x - dot.x, pin.y - dot.y);
-      options.sort((a, b) => distance(a) - distance(b));
-    }
-    const rows = options.map(({ site, parent }) => {
-      const label = site.name + (parent ? ` · ${parent.name}` : '');
-      const id = `choose-${site.key}`;
-      const chosen = pin?.site.key === site.key;
-      return onPressClick(
-        div()
-          .id(id)
-          .w_full()
-          .h(28)
-          .flex_none()
-          .cursor_pointer()
-          .px(SPACE.s6)
-          .py(SPACE.s4)
-          .text_size(TEXT_SIZE.caption)
-          .truncate()
-          .tooltip(label)
-          .text_color(chosen ? t.cyan : t.text)
-          .hover((s) => s.bg(t.hoverBg))
-          .child(
-            chosen
-              ? iconWord({ icon: ICONS.finished, spoken: 'Chosen', word: label, color: t.cyan })
-              : label,
-          ),
-        id,
-        (_, cx) => jump(site.key, cx),
-        { stopMouseDown: true },
-      );
-    });
-    const listHeight = Math.min(6, rows.length) * 28;
-    return div()
-      .absolute()
-      .right(right)
-      .bottom(bottom)
-      .w(210)
-      .h(height + 48 + listHeight)
-      .on_mouse_down_out((_, cx) => toggle(cx))
-      .child(panel)
-      .child(
-        div()
-          .absolute()
-          .bottom(height + 46)
-          .right(0)
-          .bg(alpha(t.panelDenseBg, 'ff'))
-          .border(RULE.hairline)
-          .border_color(t.borderStrong)
-          .child(
-            scrollArea({
-              id: 'mini-places-list',
-              width: 208,
-              height: listHeight,
-              itemZones: rows,
-            }),
-          ),
-      );
+type PictureProps = Pick<
+  MiniProps,
+  't' | 'width' | 'height' | 'box' | 'regions' | 'places' | 'ink' | 'alpha' | 'isPast' | 'away'
+>;
+
+function drawPicture(props: PictureProps) {
+  const { t, width, height, box, regions, places, ink, alpha, isPast, away } = props;
+  const plot = div().relative().w(width).h(height);
+  for (const { host, path } of regions)
+    plot.child(
+      globalThis.window
+        .paint_path(path, alpha(ink(host), away.has(host) ? AWAY_AREA : '52'))
+        .absolute()
+        .inset_0(),
+    );
+  if (box)
+    plot.child(
+      div()
+        .absolute()
+        .left(box.x)
+        .top(box.y)
+        .w(box.width)
+        .h(box.height)
+        .border(RULE.hairline)
+        .border_color(isPast ? t.borderStrong : alpha(t.cyan, 'bf'))
+        .bg(alpha(t.cyan, isPast ? '00' : '0d'))
+        .rounded(RADIUS.dot),
+    );
+  return places === null ? plot : plot.child(places);
+}
+
+function placeName({ pin, mode }: NameProps): string {
+  return pin?.site.name ?? (mode === 'tree' ? 'Tree' : 'Universe');
+}
+
+/** What the small map is called where nobody sees its picture: what it is, and where one is. */
+function spokenPlace(props: NameProps): string {
+  const isLast = props.isPast === true && props.pin !== undefined;
+  return `Map, ${isLast ? 'last place ' : ''}${placeName(props)}`;
+}
+
+/**
+ * One caller of each kind for a computer, at its place: who waits on the left, who failed on the
+ * right, all of it within the strip. Where they would meet the ring, or what another computer has
+ * there, they move up or down to the next free place.
+ */
+function stripCalls({ dots, marks, pin, width, height }: PlacesProps, pinSide: number): Dot[] {
+  const computers = new Map<string, Dot>();
+  const callers = new Map<string, Partial<Record<MapCall, Dot>>>();
+  for (const dot of dots) {
+    if (dot.site.target.kind === 'machine') computers.set(dot.host, dot);
+    const mark = marks.get(dot.site.key);
+    if (mark === 'needs' || mark === 'failed')
+      callers.set(dot.host, { [mark]: dot, ...callers.get(dot.host) });
   }
-  return panel;
+  const side = MARK_SIDE / 2;
+  const taken = pin ? [{ x: pin.x, y: pin.y, reach: pinSide / 2, half: pinSide / 2 }] : [];
+  return [...callers].flatMap(([host, { needs, failed }]) => {
+    const at = computers.get(host);
+    if (!at) return [];
+    const reach = needs && failed ? MARK_SIDE : side;
+    const x = Math.max(reach, Math.min(width - reach, at.x));
+    const isFree = (place: number) =>
+      taken.every(
+        (other) =>
+          Math.abs(other.x - x) >= other.reach + reach ||
+          Math.abs(other.y - place) >= other.half + side,
+      );
+    const y = nearest(at.y, side, height - side, isFree);
+    taken.push({ x, y, reach, half: side });
+    return [
+      ...(needs ? [{ ...needs, x: x - reach + side, y }] : []),
+      ...(failed ? [{ ...failed, x: x + reach - side, y }] : []),
+    ];
+  });
+}
+
+/** The place next to `wanted` that is free, or the wanted one where none is; above comes first. */
+function nearest(wanted: number, least: number, most: number, isFree: (at: number) => boolean) {
+  const start = Math.max(least, Math.min(most, wanted));
+  for (let away = 0; away <= most - least; away++)
+    for (const at of [start - away, start + away])
+      if (at >= least && at <= most && isFree(at)) return at;
+  return start;
+}
+
+/** Where one is, or was last. */
+function drawPin({ t, pin, isPast, marks }: PlacesProps, side = PIN_SIDE): NativeElement | null {
+  if (!pin) return null;
+  // A mark at the same place takes the middle, and the ring goes around both.
+  const isMarked = side === PIN_SIDE && marks.has(pin.site.key);
+  const size = isMarked ? side + 6 : side;
+  const ring = div()
+    .absolute()
+    .left(pin.x - size / 2)
+    .top(pin.y - size / 2)
+    .size(size)
+    .rounded(RADIUS.indicatorSm)
+    .border(RULE.strong)
+    .border_color(isPast ? t.textDim : t.text)
+    .bg(t.panelDenseBg);
+  return isMarked
+    ? ring
+    : ring.p(SPACE.s2).child(
+        div()
+          .size_full()
+          .rounded(RADIUS.swatch)
+          .bg(isPast ? t.textDim : t.cyan),
+      );
 }

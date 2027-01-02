@@ -1,6 +1,7 @@
 /** Shared prop and handler contracts for the persistent shell chrome zones. */
 
-import type { Context, MouseButtonEvent } from 'gpui-kit';
+import type { ScrollHandle } from 'gpui-base';
+import type { Context, Entity, MouseButtonEvent, NativeElement } from 'gpui-kit';
 import type { ResolvedFactoryLook } from '../../model/factory/looks.ts';
 import type { ShellModePresentation } from '../../model/mode.ts';
 import type { Lens } from '../../model/select/lens.ts';
@@ -38,15 +39,35 @@ export interface ShellHandlers {
   onOpenAbout: (cx: Context) => void;
 }
 
+/** What of the rail can lie between the pointer and the map. */
+export type RailPart = 'cards' | 'smallMap' | 'beside';
+
 /** What a rail that lies on the map tells it. */
 export interface MapRail {
   readonly onPress: (event: MouseButtonEvent, cx: Context) => void;
-  readonly onHover: (over: boolean, cx: Context) => void;
+  readonly onHover: (part: RailPart, over: boolean, cx: Context) => void;
   /** How far down the page it may reach, and how far its cards do. */
   onRoom: (bottom: number, cx: Context) => void;
   onCards: (bottom: number, cx: Context) => void;
   /** Its cards fill that room, and there may be more of them. */
   readonly scrolls: boolean;
+}
+
+/** The small map, which ends the rail on every screen. */
+export interface SmallMapZones {
+  readonly parked: NativeElement | Entity;
+  readonly beside: NativeElement | null;
+  readonly onPress: (event: MouseButtonEvent, cx: Context) => void;
+  /** A press outside both closes what is open and does nothing else; says whether anything was. */
+  readonly onOutsidePress: (cx: Context) => boolean;
+  /** After such a press: hears of the next one before anything else does. */
+  readonly onNextPress?: ((event: MouseButtonEvent, cx: Context) => void) | undefined;
+}
+
+/** Brings what the keyboard is on into view, where the rail scrolls. */
+interface RailScroll {
+  readonly handle: ScrollHandle | null;
+  readonly reveal: (focusedId: string | null, item: number) => void;
 }
 
 export interface ShellProps {
@@ -77,6 +98,8 @@ export interface ShellProps {
   compactMap?: boolean;
   /** Given where the map goes on under the rail. */
   mapRail?: MapRail | undefined;
+  smallMap?: SmallMapZones | undefined;
+  railScroll?: RailScroll | undefined;
   /** The foot bar names every event when it is not given. */
   windowWidth?: number;
   inspectorOpen: boolean;

@@ -20,7 +20,6 @@ import {
   jumpCenter,
   pathFor,
   slideParents,
-  TREE_MIN_ZOOM,
 } from './branches.ts';
 import { type Lens, tile, title } from './tile.ts';
 export class TreeView {
@@ -207,10 +206,7 @@ function jumps(canvas: NativeElement, p: SpatialProps, forest: Forest) {
 
 function frame(p: SpatialProps, forest: Forest, node: Branch, cx?: Context) {
   const room = p.canvasWidth - (p.overlayWidth ?? 0);
-  // The small map has room beside the tree, or it floats over the sky under it.
-  const inset = p.camera.fitInset?.width ?? 0;
-  const reserve = room - inset < forest.expandedWidth * TREE_MIN_ZOOM ? 0 : inset;
-  const { x, y, zoom } = frameFor(forest, node, Math.max(1, room - reserve), p.canvasHeight);
+  const { x, y, zoom } = frameFor(forest, node, Math.max(1, room), p.canvasHeight);
   p.camera.set(x, y, zoom, p.reducedMotion ? undefined : cx);
 }
 

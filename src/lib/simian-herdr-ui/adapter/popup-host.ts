@@ -91,24 +91,26 @@ export function restoreTriggerFocus(
  * Both elements hear of a press outside themselves before anything else hears of it. Only one
  * that both report lies outside the popup: a press on the trigger is the trigger's own, or the
  * popup would close here and its click would open it again. An element keeps only the last
- * listener of this kind it was given.
+ * listener of this kind it was given. A dismiss that stops the event keeps the press from all else.
  */
-function dismissOnPressOutside(
+export function dismissOnPressOutside(
   trigger: NativeElement,
   surface: NativeElement,
-  dismiss: () => boolean,
+  dismiss: (cx: Context) => boolean,
 ): void {
-  let first: { readonly heardBy: NativeElement; readonly event: MouseButtonEvent } | null = null;
-  const hear = (heardBy: NativeElement) => (event: MouseButtonEvent, cx: Context) => {
+  type Part = 'trigger' | 'surface';
+  let first: { readonly heardBy: Part; readonly event: MouseButtonEvent } | null = null;
+  // By its name: a listener that held its own element would keep each drawing alive.
+  const hear = (heardBy: Part) => (event: MouseButtonEvent, cx: Context) => {
     if (first === null || first.heardBy === heardBy || !isSamePress(first.event, event)) {
       first = { heardBy, event };
       return;
     }
     first = null;
-    if (dismiss()) cx.notify();
+    if (dismiss(cx)) cx.notify();
   };
-  trigger.on_mouse_down_out(hear(trigger));
-  surface.on_mouse_down_out(hear(surface));
+  trigger.on_mouse_down_out(hear('trigger'));
+  surface.on_mouse_down_out(hear('surface'));
 }
 
 /** A press inside one of the two was heard by the other alone; its place tells it from the next. */

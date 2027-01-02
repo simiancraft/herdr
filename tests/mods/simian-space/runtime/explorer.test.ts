@@ -149,7 +149,7 @@ const { Explorer } = await importMod<{
     showWhole(left: NavState, cx: unknown): void;
     returnToUniverse(snapshot: unknown): void;
     cards(): void;
-    begin(reduced: boolean): void;
+    begin(reduced: boolean, machines: readonly object[]): void;
     flush(cx: unknown): void;
     motion: boolean;
     readonly orbits: { stepMs: number; moving: boolean };
@@ -518,7 +518,7 @@ function leaveSun() {
   );
   explorer.atlas.prepare(snapshot);
   explorer.prepared = snapshot;
-  explorer.begin(false);
+  explorer.begin(false, snapshot.machines);
   explorer.cards();
   const nav = createInitialNavState({ demo: true, initialTab: null, initialScale: null });
   const open = wayInto({ kind: 'system', systemId: 'sys-nav' }, indexSnapshot(snapshot));
@@ -578,7 +578,7 @@ test('messages go along with the steps of the orbits and never ask for more rend
       () => {},
       () => {},
     );
-    explorer.begin(false);
+    explorer.begin(false, []);
     explorer.motion = motion;
     if (orbitMs !== null) Object.assign(explorer.orbits, { moving: true, stepMs: orbitMs });
     asked.length = 0;

@@ -18,29 +18,15 @@ import { type PlanetLayout, pictureEnd, planetLayout } from './layout.ts';
 import { renderPictureSlot, renderPlanetPicture } from './picture.ts';
 import type { PlanetScreen } from './types.ts';
 
-const MAP_H = 150;
 /** The child of the page that stands over the stretch to bring into view. */
 export const FOCUS_BAND_AT = 2;
-
-/** Where the small map stands in the place kept for it, or null where there is no such place. */
-export function planetMapPlace(
-  width: number,
-  height: number,
-): { readonly right: number; readonly bottom: number } | null {
-  const layout = planetLayout({ width, height, mapHeight: MAP_H });
-  return layout.showsMap ? { right: 0, bottom: 0 } : null;
-}
 
 export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
   const { index, planetId, planetScreen } = props;
   const planet = planetId === null ? null : openBody(index, planetId);
   if (planet === null || planetScreen === undefined) return renderGonePlanet(props, null);
   const { focusedId, scroll } = planetScreen;
-  const layout = planetLayout({
-    width: props.canvasWidth,
-    height: props.canvasHeight,
-    mapHeight: MAP_H,
-  });
+  const layout = planetLayout({ width: props.canvasWidth, height: props.canvasHeight });
   const first = (layout.side === 'beside' ? h_flex().items_start() : v_flex().items_center())
     .id('planet-first-screen')
     .w_full()
@@ -76,7 +62,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
   });
 }
 
-// The picture, and beside or below it the facts and the small map.
+// The picture, and beside or below it the facts.
 function fillFirstScreen(
   first: NativeElement,
   props: UniverseCanvasProps,
@@ -110,7 +96,6 @@ function fillFirstScreen(
     layout,
     pictures,
     actions: planetScreen.actions(planet),
-    places: layout.showsMap ? undefined : props.places,
     onTerminal: planetScreen.onTerminal,
     onFocus: planetScreen.onFocus,
     onPin: planetScreen.onPin,
@@ -119,26 +104,9 @@ function fillFirstScreen(
     moonRows: scroll?.moons,
   });
   if (layout.side === 'beside') {
-    first.child(h_flex().flex_1().h_full().items_center().justify_center().child(picture)).child(
-      v_flex()
-        .h_full()
-        .flex_none()
-        .justify_between()
-        .child(facts)
-        .children(
-          layout.showsMap
-            ? [
-                div()
-                  .id('planet-map')
-                  .relative()
-                  .w(layout.factsWidth)
-                  .h(MAP_H)
-                  .flex_none()
-                  .children(planetScreen.map ? [planetScreen.map] : []),
-              ]
-            : [],
-        ),
-    );
+    first
+      .child(h_flex().flex_1().h_full().items_center().justify_center().child(picture))
+      .child(facts);
   } else {
     first.child(picture).child(facts);
   }

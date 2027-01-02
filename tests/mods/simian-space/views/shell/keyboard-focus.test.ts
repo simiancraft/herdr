@@ -93,12 +93,23 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
 
   test('every FocusPath member exists in the rendered tree, every clickable shell/Agents id is covered, and click vs activate produce identical results', () => {
     herdrMock.props = () => ({ demo: true, overlay: 'ov-parity' });
-    const cx = makeFakeContext();
+    const timers: ((cx: unknown) => void)[] = [];
+    const cx = {
+      ...makeFakeContext(),
+      timer: {
+        every(_ms: number, run: (cx: unknown) => void) {
+          timers.push(run);
+          return { cancel: () => {} };
+        },
+      },
+    };
     const view = new SimianSpace();
     view.init({}, cx);
     try {
       // Switch to Agents tab so shell + Agents roster are both active
       let root = view.render();
+      // The places of the small map follow with the first look at the agents.
+      for (const run of timers) run(cx);
       findById(root, 'nav-agents')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
 
@@ -142,7 +153,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
           if (stop.id === 'canvas:agents-roster') {
             expect(virtualKeys.has(member.id)).toBe(true);
           } else {
-            expect(findById(root, member.id)).not.toBeNull();
+            expect(findById(root, member.id), member.id).not.toBeNull();
           }
         }
       }
@@ -151,6 +162,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       const EXCLUSIONS: ReadonlyMap<string, string> = new Map([
         ['agent-strip-previous', 'Previous planet is reachable through the keyboard roster'],
         ['agent-strip-next', 'Next planet is reachable through the keyboard roster'],
+        ['mini-places', 'the list of names; the arrow keys reach every place in shell:small-map'],
         [
           'agents-list',
           'virtual list container; individual rows are in canvas:agents-roster by body id',
