@@ -3,6 +3,9 @@
  * the top of the file, whose rows begin with their time and name what they are about themselves.
  * This build does not know what such a list says. It keeps it, and shows none of it.
  *
+ * Two equal rows become one, since windows and files overlap. A row that may rightly occur twice
+ * needs a value that tells the two apart. Numbers come back as JSON writes them: `-0` as `0`.
+ *
  * Everything else that is unknown makes the file another build's, which is left alone.
  */
 

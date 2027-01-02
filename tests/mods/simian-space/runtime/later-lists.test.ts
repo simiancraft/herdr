@@ -304,7 +304,26 @@ describe('another build’s file, as before', () => {
   test('a file of the first version has no such lists', () => {
     const legacy = { ...JSON.parse(textOf(observed(-60))), version: 1, spaces: [row] };
     const reading = readDayText(JSON.stringify(legacy), DATE);
-    expect(reading).toMatchObject({ kind: 'foreign' });
+    if (reading.kind !== 'foreign') throw new Error(reading.kind);
+    // What can be read of it is shown, and that does not bring the list into a file of ours.
+    expect(reading.record?.spans).toHaveLength(1);
+    expect(reading.record?.laterLists).toBeUndefined();
+  });
+
+  test('a ninth list begins a file of its own, and each of them is still ours', async () => {
+    const { files, deps } = disk();
+    files.set(FILE, manyKeys(8));
+    const ninth = readDayText(withRows(textOf(observed(-30)), [row], 'list8'), DATE);
+    if (ninth.kind !== 'whole') throw new Error(ninth.kind);
+    expect((await mergeAndSaveHistoryDay(ninth.record, deps)).saved).toBe(true);
+    for (const text of files.values()) expect(readDayText(text, DATE).kind).toBe('whole');
+    const keys = [...files.values()].flatMap((text) =>
+      Object.keys(JSON.parse(text)).filter((key) => key.startsWith('list')),
+    );
+    expect(keys.sort()).toEqual(Array.from({ length: 9 }, (_, i) => `list${i}`));
+    const { record, problem } = await readStoredDay(DATE, deps);
+    expect(problem).toBeNull();
+    expect(record?.spans).toHaveLength(2);
   });
 
   test('at the limits it still passes, and a save never writes a file beyond them', async () => {
