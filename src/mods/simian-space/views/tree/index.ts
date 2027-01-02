@@ -130,7 +130,7 @@ export class TreeView {
             },
             fold: (cx) => fold(node, cx),
             view: (cx) => {
-              if (camera.dragged) return;
+              if (!camera.click()) return;
               if (node.kind === 'system') handlers.onZoomSystem(node.value.id, cx);
               if (node.kind === 'body')
                 handlers.onZoomSystem(node.value.systemId, cx, node.value.id);
@@ -197,6 +197,8 @@ function jumps(canvas: NativeElement, p: SpatialProps, forest: Forest) {
               camera.zoom,
               p.reducedMotion ? undefined : cx,
             ),
+          // On its way the map would change where this leads, or take it away.
+          onMouseDown: camera.hold?.(),
         }),
       ),
     );

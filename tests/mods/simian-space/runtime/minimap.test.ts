@@ -52,7 +52,11 @@ function harness() {
     },
   };
   const camera = { x: 0, y: 0, zoom: 1, set: () => {} };
-  const frame = (selection: object = { kind: 'none' }, focus: string | null = null) => {
+  const frame = (
+    selection: object = { kind: 'none' },
+    focus: string | null = null,
+    marked?: object,
+  ) => {
     minimap.begin();
     const props = {
       t: uiTokens(),
@@ -62,6 +66,7 @@ function harness() {
       index: indexSnapshot(snapshot),
       scale: 'all',
       selection,
+      marked,
       select: (target: unknown, at: { notify(): void }) => {
         chosen.push(target);
         at.notify();
@@ -113,8 +118,12 @@ test('a new name, mark, or focused place shows at once', () => {
   expect(inView(rest(system))).toBe(true);
   expect(inView(frame(system, PLACE))).toBe(false);
   expect(inView(rest(system, PLACE))).toBe(true);
+  const left = [{ kind: 'none' }, null, { kind: 'body', bodyId: 'planet-arch' }] as const;
+  expect(inView(frame(...left))).toBe(false);
+  expect(inView(rest(...left))).toBe(true);
+  expect(inView(frame())).toBe(false);
   expect(views).toHaveLength(1);
-  expect(redrawn).toEqual([views[0], views[0], views[0]]);
+  expect(redrawn).toEqual(Array.from({ length: 4 }, () => views[0]));
   minimap.close();
 });
 

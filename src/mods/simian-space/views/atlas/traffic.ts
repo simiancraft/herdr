@@ -93,8 +93,9 @@ export function traffic(
             }),
           `traffic-${msg.id}`,
           (_ev, cx) => {
-            if (!p.camera.dragged) p.select({ kind: 'exchange', exchangeId: msg.id }, cx);
+            if (p.camera.click()) p.select({ kind: 'exchange', exchangeId: msg.id }, cx);
           },
+          { onMouseDown: p.camera.hold?.() },
         )
           .tooltip(
             [

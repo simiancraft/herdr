@@ -119,6 +119,7 @@ export default class SimianSpace extends View {
     this.worlds,
     (t, cx) => this.dispatch(explorerTargetAction(t), cx),
     (tab, cx) => this.dispatch({ type: 'switch-tab', tab }, cx),
+    (event, cx) => this.onRootMouseDown(event, cx),
   );
   private readonly meter = new DrawingMeter();
   private readonly cutRender = new CutRender(() => this.meter.noteCut());
@@ -384,7 +385,14 @@ export default class SimianSpace extends View {
     const { snapshot, index } = this.currentData();
     const prev = this.nav;
     const next = navigate(prev, action, snapshot, index);
-    if (next === prev) return;
+    const isToMap = action.type === 'switch-tab' && action.tab === 'universe';
+    if (next === prev) {
+      if (!isToMap) return;
+      this.explorer.showWhole(prev, cx);
+      if (prev.selection.kind !== 'none') this.dispatch({ type: 'close-inspector' }, cx);
+      cx.notify();
+      return;
+    }
     this.agentsView.sortCursor = null;
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
@@ -408,10 +416,10 @@ export default class SimianSpace extends View {
       next.camera.scale !== 'all'
     )
       this.explorer.cards();
+    else if (!restoredMap && isToMap) this.explorer.showWhole(prev, cx);
     else if (
       !restoredMap &&
-      (prev.camera.tab !== next.camera.tab ||
-        (action.type === 'switch-tab' && action.tab === 'universe')) &&
+      prev.camera.tab !== next.camera.tab &&
       (next.camera.tab === 'tree' || next.camera.tab === 'universe')
     ) {
       const from: SelectionTarget | undefined =

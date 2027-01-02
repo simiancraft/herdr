@@ -108,8 +108,9 @@ export class DoorAtPlace {
       icon: way.icon,
       tooltip: way.tooltip,
       onClick: (cx) => {
-        if (!p.camera.dragged) p.enterPlace(way, cx);
+        if (p.camera.click()) p.enterPlace(way, cx);
       },
+      onMouseDown: p.camera.hold?.(),
     })
       .absolute()
       .left(box.x - DOOR_SIDE / 2)

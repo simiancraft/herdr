@@ -1,11 +1,16 @@
 import { v_flex } from 'gpui-base';
-import { type Context, div, type NativeElement, type Task } from 'gpui-kit';
+import { type Context, div, type MouseButtonEvent, type NativeElement, type Task } from 'gpui-kit';
 import { isWindowVisible } from '../io/herdr.ts';
 import { MoonRings } from '../model/body/moon-rings.ts';
 import { OrbitPhases } from '../model/body/orbit-rate.ts';
 import type { InSight } from '../model/in-sight.ts';
 import { miniCorner, miniSize, showsSmallMap } from '../model/nav/minimap.ts';
-import { chosenAfterSteps, type NavAction, type NavState } from '../model/nav/state.ts';
+import {
+  cameraFields,
+  chosenAfterSteps,
+  type NavAction,
+  type NavState,
+} from '../model/nav/state.ts';
 import { type WayIn, wayInto } from '../model/nav/way-in.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget, SimianSpaceSnapshot } from '../model/types.ts';
@@ -64,6 +69,7 @@ export class Explorer {
   private requested: SimianSpaceSnapshot | null = null;
   private prepared: SimianSpaceSnapshot | null = null;
   private reveal: SelectionTarget | null = null;
+  private marked: SelectionTarget | undefined;
   private interval = 0;
   private lastScene = '';
   private scene = '';
@@ -78,14 +84,22 @@ export class Explorer {
   private readonly worlds: AgentWorlds;
   private readonly select: (target: ExplorerTarget, cx: Context) => void;
   private readonly switchTab: (tab: 'tree' | 'universe', cx: Context) => void;
+  private readonly press: (event: MouseButtonEvent, cx: Context) => void;
   constructor(
     worlds: AgentWorlds,
     select: (target: ExplorerTarget, cx: Context) => void,
     switchTab: (tab: 'tree' | 'universe', cx: Context) => void,
+    /** What the screen does at every press, for those that go no further. */
+    press: (event: MouseButtonEvent, cx: Context) => void,
   ) {
+    this.press = press;
     this.switchTab = switchTab;
     this.worlds = worlds;
     this.select = select;
+    // The map goes to no place any more once the hand has moved it.
+    this.cameras.atlas.onHand = () => {
+      this.reveal = null;
+    };
   }
   /** The mark of what is chosen on the map, in the small map's words; empty elsewhere. */
   get chosenKey(): string {
@@ -111,6 +125,7 @@ export class Explorer {
     this.prepared = null;
     this.chosen = { kind: 'none' };
     this.reveal = null;
+    this.marked = undefined;
     this.frozen = null;
     for (const camera of Object.values(this.cameras)) {
       camera.stop();
@@ -165,6 +180,7 @@ export class Explorer {
       cx.notify();
     }
     if (this.mode === 'atlas') this.atlas.galaxies.flush(cx);
+    if (this.mode === 'atlas' && this.reveal === null) this.cameras.atlas.goOn(cx);
     this.minimap.flush(cx);
     const running = this.animated && (this.motion || this.orbits.moving) && !this.frozen;
     const interval = this.motion
@@ -200,6 +216,7 @@ export class Explorer {
     this.cameras[this.mode === 'tree' ? 'tree' : 'atlas'].stop();
     this.mode = mode;
     this.frozen = null;
+    this.marked = undefined;
     const target = selection && selection.kind !== 'none' ? selection : this.chosen;
     this.reveal =
       target.kind === 'body' || target.kind === 'system' || target.kind === 'machine'
@@ -207,19 +224,61 @@ export class Explorer {
         : null;
     this.chosen = this.reveal ?? { kind: 'none' };
   }
+  /**
+   * The whole map with no card open, as the navigation shows it. It starts at the place one leaves,
+   * which stays marked; without motion, or without such a place, it is whole at once.
+   */
+  showWhole(left: NavState, cx: Context) {
+    const { tab } = left.camera;
+    // A button of the tree has opened the map at its place already, with the card.
+    if (tab === 'tree' && this.mode === 'atlas') return;
+    const from = this.placeOf(left);
+    const camera = this.cameras.atlas;
+    const isOpen = tab === 'universe' && this.mode === 'atlas';
+    this.chosen = { kind: 'none' };
+    if (isOpen && this.animated) {
+      // A place the next drawing still moves to comes first.
+      if (this.reveal === null) camera.reset(cx);
+      else camera.wholeNext();
+      return;
+    }
+    this.reveal = this.animated ? from : null;
+    camera.refit();
+    if (this.reveal !== null) camera.wholeNext();
+    if (isOpen) return;
+    this.cameras.tree.stop();
+    this.mode = 'atlas';
+    this.frozen = null;
+    this.marked = from ?? undefined;
+  }
+  private placeOf({ camera, selection }: NavState): SelectionTarget | null {
+    const { tab, planetId, systemId, machineId } = cameraFields(camera);
+    if (planetId !== null) return { kind: 'body', bodyId: planetId };
+    if (systemId !== null) return { kind: 'system', systemId };
+    if (machineId !== null) return { kind: 'machine', machineId };
+    const chosen = selection.kind === 'none' ? this.chosen : selection;
+    return tab === 'tree' && keyFor(chosen) ? chosen : null;
+  }
   private readonly mapOrigins = new WeakMap<
     object,
-    { readonly chosen: SelectionTarget; readonly place?: MapPlace }
+    {
+      readonly chosen: SelectionTarget;
+      readonly marked?: SelectionTarget | undefined;
+      readonly place?: MapPlace;
+      /** The tree was on its way to the whole, which is what Back shows. */
+      readonly isTreeWhole?: boolean;
+    }
   >();
   // Navigation records the scale. Remember whether that scale was drawn as a map, and its place.
   restoreMap(prev: NavState, next: NavState, action: NavAction, index: SnapshotIndex) {
     this.rings.visit(next.camera);
     const entry = next.history.at(-1);
     if (prev.camera.tab === 'tree' && next.camera.tab !== 'tree') {
-      this.tree.leave();
-      this.cameras.tree.stop();
+      const { tree } = this.cameras;
       if (entry && entry !== prev.history.at(-1) && action.type !== 'back')
-        this.mapOrigins.set(entry, { chosen: this.chosen });
+        this.mapOrigins.set(entry, { chosen: this.chosen, isTreeWhole: tree.place.isWhole });
+      this.tree.leave();
+      tree.stop();
     }
     const last = prev.history.at(-1);
     if (
@@ -227,9 +286,13 @@ export class Explorer {
       last?.camera.tab === 'tree' &&
       next.history.length < prev.history.length
     ) {
+      this.cameras.atlas.stop();
       this.mode = 'tree';
       this.reveal = null;
-      this.chosen = chosenAfterSteps(prev, this.mapOrigins.get(last)?.chosen ?? { kind: 'none' });
+      this.marked = undefined;
+      const origin = this.mapOrigins.get(last);
+      this.chosen = chosenAfterSteps(prev, origin?.chosen ?? { kind: 'none' });
+      if (origin?.isTreeWhole) this.cameras.tree.refit();
       return true;
     }
     if (
@@ -239,12 +302,17 @@ export class Explorer {
       entry !== prev.history.at(-1) &&
       action.type !== 'back'
     )
-      this.mapOrigins.set(entry, { chosen: this.chosen, place: this.cameras.atlas.place });
+      this.mapOrigins.set(entry, {
+        chosen: this.chosen,
+        marked: this.marked,
+        place: this.cameras.atlas.place,
+      });
     if (action.type !== 'back' || !last || next.history.length >= prev.history.length) return false;
     const origin = this.mapOrigins.get(last);
     if (!origin) return false;
     this.mode = 'atlas';
     this.reveal = null;
+    this.marked = origin.marked;
     const chosen = chosenAfterSteps(prev, origin.chosen);
     this.chosen = isListed(chosen, index) ? chosen : { kind: 'none' };
     if (origin.place) this.cameras.atlas.returnTo(origin.place);
@@ -256,14 +324,17 @@ export class Explorer {
     this.requested = snapshot;
     this.prepared = snapshot;
     if (repacked) {
-      this.cameras.atlas.stop();
-      this.cameras.atlas.initialized = false;
+      const { atlas } = this.cameras;
+      const { isGoingWhole } = atlas;
+      atlas.refit();
+      if (isGoingWhole) atlas.wholeNext();
       this.reveal ??= this.chosen.kind === 'none' ? null : this.chosen;
     }
   }
   cards() {
     // The second press of a double click still holds the map, and its release comes too late.
     this.cameras.atlas.stop();
+    this.marked = undefined;
     this.mode = 'cards';
     this.frozen = null;
   }
@@ -309,6 +380,10 @@ export class Explorer {
       props.overlayWidth,
     );
     camera.reduced = props.reducedMotion;
+    if (props.reducedMotion && mode === 'atlas' && camera.isGoingWhole) {
+      camera.refit();
+      this.reveal = null;
+    }
     if (mode === 'tree') camera.fitInset = mapped ? miniCorner(available, mode) : null;
     this.requested = props.snapshot;
     const change = (next: Projection, cx: Context, target?: SelectionTarget) => {
@@ -320,6 +395,7 @@ export class Explorer {
         return;
       }
       camera.stop();
+      this.marked = undefined;
       this.mode = next;
       this.frozen = null;
       const dest = target ?? selection;
@@ -346,6 +422,7 @@ export class Explorer {
       // A release on a map that has just been left.
       if (this.mode !== mode) return;
       this.chosen = target;
+      this.marked = undefined;
       if (target.kind === 'exchange' || (mode === 'tree' && target.kind === 'body'))
         this.select(target, cx);
       else if (props.selection.kind !== 'none') this.select({ kind: 'none' }, cx);
@@ -373,6 +450,12 @@ export class Explorer {
       },
       reveal: this.reveal,
       selection,
+      marked: this.marked,
+      clickSky: (cx: Context) => {
+        if (this.marked === undefined) return;
+        this.marked = undefined;
+        cx.notify();
+      },
       machineSlots: this.machineSlots,
       select,
       pressPlace: (target: SelectionTarget, clickCount: number, cx: Context) =>
@@ -396,16 +479,17 @@ export class Explorer {
     const fit = (tab: 'tree' | 'universe', cx: Context) => {
       this.fitTree = tab === 'tree' && mode !== 'tree';
       this.switchTab(tab, cx);
+      // The map shows itself as a whole, as by the navigation.
+      if (tab === 'universe') return;
       this.enter(tab);
       this.chosen = { kind: 'none' };
       this.reveal = null;
-      if (props.selection.kind !== 'none' && (tab === 'tree') === (mode === 'tree'))
-        this.select({ kind: 'none' }, cx);
-      const next = this.cameras[tab === 'tree' ? 'tree' : 'atlas'];
-      if (mode === (tab === 'tree' ? 'tree' : 'atlas')) next.reset(cx);
+      if (props.selection.kind !== 'none' && mode === 'tree') this.select({ kind: 'none' }, cx);
+      const { tree } = this.cameras;
+      if (mode === 'tree') tree.reset(cx);
       else {
-        next.stop();
-        next.initialized = false;
+        tree.stop();
+        tree.initialized = false;
       }
       cx.notify();
     };
@@ -466,7 +550,13 @@ export class Explorer {
           .child(
             footer ? div().absolute().left(0).right(0).top(0).bottom(footer).child(stage) : stage,
           )
-          .child(mini)
+          .child(
+            // A press on the small map is none on the map that lies under it.
+            mini.on_mouse_down('left', (event, cx) => {
+              this.press(event, cx);
+              cx.stop_propagation();
+            }),
+          )
       : stage;
   }
 }

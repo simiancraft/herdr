@@ -11,7 +11,8 @@ import type { Projection } from '../views/universe/spatial-stage.ts';
 import type { UniverseCanvasProps } from '../views/universe/types.ts';
 import { KeptView } from './kept-view.ts';
 
-type Options = UniverseCanvasProps & Pick<Parameters<TreeView['render']>[0], 'select' | 'camera'>;
+type Options = UniverseCanvasProps &
+  Pick<Parameters<TreeView['render']>[0], 'select' | 'camera' | 'marked'>;
 type Tab = 'tree' | 'universe';
 
 export class Minimap {
@@ -76,7 +77,7 @@ export class Minimap {
     if (!this.cache || this.cache.sites !== atlas.sites || this.cache.map.width !== width)
       this.cache = chart(atlas, width, height);
     const { map, dots, list, regions } = this.cache;
-    const selected = keyFor(p.selection);
+    const selected = keyFor(p.selection) || (p.marked ? keyFor(p.marked) : '');
     const place =
       mode !== 'cards'
         ? ''

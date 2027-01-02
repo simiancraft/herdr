@@ -39245,7 +39245,10 @@ function attachInteraction(el, o, stopMouseDown, disabledOpacity, pointer, hover
     const onClick = o.onClick;
     if (pointer) el.cursor_pointer();
     el.hover(hover);
-    onPressClick(el, o.id, (_e, cx) => onClick(cx), { stopMouseDown });
+    onPressClick(el, o.id, (_e, cx) => onClick(cx), {
+      stopMouseDown,
+      onMouseDown: o.onMouseDown
+    });
   } else if (o.disabled === true && disabledOpacity !== null) {
     el.opacity(disabledOpacity);
   }
@@ -76875,7 +76878,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "8a8c8c7d73858eaa" : "source";
+var BUILD_MARK = true ? "9e2f596d742b6d4c" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -77224,8 +77227,9 @@ var DoorAtPlace = class {
       icon: way.icon,
       tooltip: way.tooltip,
       onClick: (cx) => {
-        if (!p.camera.dragged) p.enterPlace(way, cx);
-      }
+        if (p.camera.click()) p.enterPlace(way, cx);
+      },
+      onMouseDown: p.camera.hold?.()
     }).absolute().left(box.x - DOOR_SIDE / 2).top(box.y).w(DOOR_SIDE).h(DOOR_SIDE).px(SPACE.s0).border_color(p.t.cyan).text_color(p.t.cyan).accessibility_label(way.tooltip);
   }
 };
@@ -78226,8 +78230,9 @@ function traffic(p, marks, glideMs, sinceMs) {
           }),
           `traffic-${msg.id}`,
           (_ev, cx) => {
-            if (!p.camera.dragged) p.select({ kind: "exchange", exchangeId: msg.id }, cx);
-          }
+            if (p.camera.click()) p.select({ kind: "exchange", exchangeId: msg.id }, cx);
+          },
+          { onMouseDown: p.camera.hold?.() }
         ).tooltip(
           [
             `${a.site.name} and ${b.site.name} · ${items.length} ${items.length === 1 ? "message" : "messages"}`,
@@ -78269,6 +78274,8 @@ var AtlasView = class {
   inspecting = false;
   door = new DoorAtPlace();
   suns = { marks: /* @__PURE__ */ new Map(), pressed: null };
+  /** The name under the button that is down. Planets go on and would push it out of its slot. */
+  heldName = null;
   prepare(snapshot, returning = false) {
     const updated = this.positions.prepare(snapshot);
     const compact = returning ? this.positions.compactAlternative(snapshot) : null;
@@ -78314,6 +78321,7 @@ var AtlasView = class {
     const reveal = p.reveal && sites.get(keyFor(p.reveal));
     if (reveal) focus(p, homeOf(reveal, sites));
     const selectedKey = keyFor(p.selection);
+    const markedKey = selectedKey || (p.marked ? keyFor(p.marked) : "");
     const profile = fitProfile(p);
     const padding = Math.min(profile.padding, this.positions.maxPadding);
     if (this.padding !== padding || this.fitBase !== profile.base) {
@@ -78412,7 +78420,7 @@ var AtlasView = class {
       const { site, radius: radius2, color: color2, sun } = mark;
       if (!visible(p, mark, radius2)) continue;
       const { source } = site;
-      const selected = site.key === selectedKey;
+      const selected = site.key === markedKey;
       const size2 = radius2 * 2;
       const hit = sun ? sun.ring : Math.max(16, size2);
       mark.tooltip = this.hints.get(site.key) ?? ("role" in source ? [site.name, ...detail(p, source).map(({ text: text3, tip }) => tip ?? text3)].join("\n") : site.name);
@@ -78450,9 +78458,13 @@ var AtlasView = class {
       else canvas.child(glide(box));
       candidates.push(mark);
     }
-    const priority2 = (m) => m.site.target.kind === "machine" ? -1 : attention.has(m.site.key) ? m.site.target.kind === "body" ? 0 : 1 : m.site.key === selectedKey ? 2 : failures.has(m.site.key) ? 2.5 : m.endpoint ? 3 : m.site.target.kind === "system" ? 4 : 5;
+    const priority2 = (m) => m.site.target.kind === "machine" ? -1 : attention.has(m.site.key) ? m.site.target.kind === "body" ? 0 : 1 : m.site.key === markedKey ? 2 : failures.has(m.site.key) ? 2.5 : m.endpoint ? 3 : m.site.target.kind === "system" ? 4 : 5;
+    if (!camera.isHolding) this.heldName = null;
+    const held = this.heldName;
     const order = /* @__PURE__ */ new Map();
     for (const mark of candidates) order.set(mark, priority2(mark));
+    const first = candidates.find((mark) => mark.site.key === held?.key);
+    if (first) order.set(first, first.site.target.kind === "machine" ? -2 : -0.5);
     candidates.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
     let doorAt = null;
     const settleMoving = () => {
@@ -78476,7 +78488,7 @@ var AtlasView = class {
       }
       const urgent = attention.has(site.key);
       const machine = site.target.kind === "machine";
-      const selected = site.key === selectedKey;
+      const selected = site.key === markedKey;
       const failed = failures.has(site.key);
       if (!(urgent || selected || failed || mark.endpoint) && site.target.kind === "body" && radius2 < 5 && candidates.length > 40)
         continue;
@@ -78489,19 +78501,23 @@ var AtlasView = class {
       const near = mark.reach + (machine ? 3 : 6);
       const gap2 = selected && doorAt ? Math.max(near, DOOR_SIDE / 2 + 3) : near;
       const rows3 = urgent || failed || site.target.kind === "body" ? 5 : 0;
-      slots: for (let slot = 0; slot < 4 + 2 * rows3; slot++) {
+      const heldSlot = site.key === held?.key ? held.slot : null;
+      slots: for (let slot = heldSlot ?? 0; slot < 4 + 2 * rows3; slot++) {
         const side = slot === 2 || slot === 3;
         const cx = side ? x + (slot === 2 ? 1 : -1) * (gap2 + w / 2) : x;
         const offset = gap2 + (slot < 4 ? 0 : Math.floor((slot - 2) / 2) * (h + 4));
         const top = side ? y - h / 2 : slot % 2 === 0 ? y + offset : y - offset - h;
         if (top < 4 || top + h > p.canvasHeight - 4) continue;
         const center2 = Math.min(p.canvasWidth - NAME_EDGE - w / 2, Math.max(w / 2 + NAME_EDGE, cx));
-        for (const r of occupied) {
+        for (const r of slot === heldSlot ? [] : occupied) {
           if (top < r.y + r.h + 2 && top + h > r.y - 2 && Math.abs(r.x - center2) < (w + r.w) / 2 + 3)
             continue slots;
         }
         occupied.push({ x: center2, y: top, w, h });
-        labels2.push(glide(label2(p, mark, selected, w, top, center2 - w / 2, urgent, failed)));
+        const hold = () => {
+          this.heldName = { key: site.key, slot };
+        };
+        labels2.push(glide(label2(p, mark, selected, w, top, center2 - w / 2, urgent, failed, hold)));
         break;
       }
     }
@@ -78563,7 +78579,8 @@ function visible(p, { x, y }, r) {
 }
 function focus(p, anchor, cx) {
   const { canvasWidth: w, canvasHeight: h } = p;
-  const inset = w >= 720 ? 290 : 0;
+  const hasCard = keyFor(p.selection) !== "";
+  const inset = hasCard && w >= 720 ? 290 : 0;
   let span2 = anchor.extent * 2 + 72;
   if (anchor.target.kind === "machine") {
     for (const child of anchor.children)
@@ -78608,11 +78625,12 @@ function buttonAt(p, mark, side, id, place3 = {}) {
   else el.w(side).h(height);
   if (p.hoveredMessage) return el;
   if (place3.hint !== false) el.tooltip(mark.tooltip ?? mark.site.name);
+  const hold = p.camera.hold?.();
   return onPressClick(
     el,
     elId,
     (e, cx) => {
-      if (p.camera.dragged) return;
+      if (!p.camera.click()) return;
       const site = suns?.pressed ?? mark.site;
       if (wayInto(site.target, p.index)) {
         p.pressPlace(site.target, e.click_count, cx);
@@ -78624,20 +78642,23 @@ function buttonAt(p, mark, side, id, place3 = {}) {
     {
       // The drawing is often replaced before the release, so the choice is made at the press.
       onMouseDown: ({ local_position: at }) => {
+        hold?.();
+        place3.onPress?.();
         if (suns)
           suns.pressed = at ? nearestTo({ x: left + at.x, y: top + at.y }, mark, suns) : null;
       }
     }
   );
 }
-function label2(p, mark, selected, w, top, left, urgent, failed) {
+function label2(p, mark, selected, w, top, left, urgent, failed, onPress) {
   const { site, color: color2 } = mark;
   const isMachine = site.target.kind === "machine";
   const t = p.t;
   const target = buttonAt(p, mark, w, "atlas-label-", {
     left,
     top,
-    height: isMachine ? 43 : 22
+    height: isMachine ? 43 : 22,
+    onPress
   }).flex().flex_col().justify_center().bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate).hover((s) => s.bg(t.hoverBg)).border_t(urgent || mark.endpoint ? RULE.medium : RULE.hairline).border_color(
     mark.endpoint ? t.cyan : urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : alpha(color2, "88")
   ).px(SPACE.s6).text_center().truncate().text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body).child(
@@ -79160,14 +79181,19 @@ function tile(p, lens, node, selected, actions2) {
   const root = div155().id(node.key).absolute().left(Math.round(lens.x + z * node.x)).top(Math.round(lens.y + z * (node.center - node.h / 2))).w(Math.round(node.w * z)).h(Math.round(node.h * z)).overflow_hidden().bg(selected ? t.scrimSelected : t.scrimCard).border(selected ? RULE.medium : RULE.hairline).border_color(selected ? t.cyan : node.children.length ? t.borderStrong : t.hairline).font_family(HEADING_FONT2).text_color(t.text).cursor_pointer().hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted)).accessibility_label(`${action} ${name}`);
   if (actions2.moving)
     root.transition("left", { duration: 220, easing: "ease-out" }).transition("top", { duration: 220, easing: "ease-out" });
-  onPressClick(root, node.key, (e, cx) => {
-    if (camera.dragged) return;
-    if (node.kind === "body") actions2.agent(e.click_count, cx);
-    else if (e.click_count <= 1) {
-      if (node.kind === "system") actions2.view(cx);
-      else actions2.fold(cx);
-    }
-  });
+  onPressClick(
+    root,
+    node.key,
+    (e, cx) => {
+      if (!camera.click()) return;
+      if (node.kind === "body") actions2.agent(e.click_count, cx);
+      else if (e.click_count <= 1) {
+        if (node.kind === "system") actions2.view(cx);
+        else actions2.fold(cx);
+      }
+    },
+    { onMouseDown: camera.hold?.() }
+  );
   if (node.kind !== "machine") root.on_hover(actions2.hover);
   if (z < 0.47 || actions2.radial && z < 0.7) {
     const alert3 = node.kind === "body" ? node.value.status === "blocked" || p.index.helperSummaryByBody.get(node.value.id)?.blocked.length : node.value.attentionCount;
@@ -79412,7 +79438,7 @@ function planet(root, p, node, z, name, actions2) {
         tooltip: hint,
         disabled: !available,
         onClick: (cx) => {
-          if (!p.camera.dragged) p.openTerminal(body, cx);
+          if (p.camera.click()) p.openTerminal(body, cx);
         }
       }).px(SPACE.s2).h(24).flex_none().accessibility_label("Open terminal")
     );
@@ -79445,7 +79471,7 @@ function planet(root, p, node, z, name, actions2) {
         ),
         id,
         (_, cx) => {
-          if (!p.camera.dragged) p.select({ kind: "body", bodyId: waiting.id }, cx);
+          if (p.camera.click()) p.select({ kind: "body", bodyId: waiting.id }, cx);
         }
       )
     );
@@ -79487,10 +79513,10 @@ function planet(root, p, node, z, name, actions2) {
         body.id,
         p.planet,
         (id, cx) => {
-          if (!p.camera.dragged) p.select({ kind: "body", bodyId: id }, cx);
+          if (p.camera.click()) p.select({ kind: "body", bodyId: id }, cx);
         },
         (id, cx) => {
-          if (!p.camera.dragged) actions2.zoom(id, cx);
+          if (p.camera.click()) actions2.zoom(id, cx);
         }
       )
     );
@@ -79590,7 +79616,7 @@ var TreeView = class {
             },
             fold: (cx) => fold(node, cx),
             view: (cx) => {
-              if (camera.dragged) return;
+              if (!camera.click()) return;
               if (node.kind === "system") handlers.onZoomSystem(node.value.id, cx);
               if (node.kind === "body")
                 handlers.onZoomSystem(node.value.systemId, cx, node.value.id);
@@ -79651,7 +79677,9 @@ function jumps(canvas, p, forest) {
             canvasHeight / 2 - jumpCenter(next, height) * camera.zoom,
             camera.zoom,
             p.reducedMotion ? void 0 : cx
-          )
+          ),
+          // On its way the map would change where this leads, or take it away.
+          onMouseDown: camera.hold?.()
         })
       )
     );
@@ -79860,7 +79888,9 @@ function spatialStage(p, controls, mode, change, scene, layout) {
       cx.notify();
     }).on_mouse_down("left", (e) => controls.down(e.position.x, e.position.y)).on_window_mouse_move((e, cx) => {
       if (controls.move(e.position.x, e.position.y)) cx.notify();
-    }).on_window_mouse_up("left", () => controls.up());
+    }).on_window_mouse_up("left", (e, cx) => {
+      if (controls.up(cx) && e.click_count === 1) p.clickSky?.(cx);
+    });
   }
   return v_flex96().size_full().child(toolbar2).child(stage);
 }
@@ -80175,7 +80205,7 @@ var Minimap = class {
     if (!this.cache || this.cache.sites !== atlas.sites || this.cache.map.width !== width)
       this.cache = chart2(atlas, width, height);
     const { map, dots, list, regions } = this.cache;
-    const selected = keyFor(p.selection);
+    const selected = keyFor(p.selection) || (p.marked ? keyFor(p.marked) : "");
     const place3 = mode !== "cards" ? "" : p.planetId ? `world/${p.planetId}` : p.systemId ? `star/${p.systemId}` : p.machineId ? `galaxy/${p.machineId}` : "";
     const pin = (p.scale === "planet" ? dots.get(place3) : void 0) || dots.get(selected) || dots.get(place3);
     let anchor = pin ?? { x: width / 2, y: height / 2 };
@@ -80367,7 +80397,20 @@ var MapCamera = class {
   box = { x: 0, y: 0, width: 1, height: 1 };
   size = { width: 0, height: 0 };
   tween = null;
+  /** Counts what moves the map besides the steps of a glide. */
+  moves = 0;
+  /** The whole follows once the place it starts at is drawn. */
+  isWholeNext = false;
   start = null;
+  onPlace = false;
+  /** A press stopped the map on its way to the whole, where Back still leads. */
+  isWholeHeld = false;
+  /** That press may still turn out to be no click; then the map goes on. */
+  isInterrupted = false;
+  /** Where the release let it go on, which may come before the click. */
+  wentOnAt = null;
+  /** The hand moves the map, which ends whatever was still to come. */
+  onHand;
   automatic = true;
   initialized = false;
   dragged = false;
@@ -80390,19 +80433,26 @@ var MapCamera = class {
   keepVisible = false;
   resize(width, height, selected = false, left = 0, covered = 0) {
     const changed = width !== this.size.width || height !== this.size.height || this.left !== left || this.covered !== covered;
+    if (changed) this.moves += 1;
     const shift = this.left - left;
     this.left = left;
     this.covered = covered;
+    if (this.isGlidingToWhole) {
+      this.hadSelection = selected;
+      this.size = { width, height };
+      return;
+    }
     this.keepVisible = this.initialized && changed && selected;
     const preserve = this.keepVisible || this.initialized && changed && this.hadSelection;
     this.hadSelection = selected;
     if (preserve) {
-      this.set(this.x + shift, this.y, this.zoom);
+      this.show(this.x + shift, this.y, this.zoom);
       this.size = { width, height };
       return;
     }
     if (this.initialized && (width !== this.size.width || height !== this.size.height)) {
-      this.stop();
+      this.halt();
+      this.endDrag();
       this.pose = panViewport(
         this.pose,
         (width - this.size.width) / 2,
@@ -80423,7 +80473,7 @@ var MapCamera = class {
     };
     const dx = nudge(x, w, Math.max(1, this.size.width - this.covered));
     const dy = nudge(y, h, this.size.height);
-    this.pose = panViewport(this.pose, dx, dy);
+    this.moveTo(panViewport(this.pose, dx, dy));
     return { dx, dy };
   }
   fit(x, y, width, height, followBounds = false) {
@@ -80431,7 +80481,7 @@ var MapCamera = class {
     const changed = old.x !== x || old.y !== y || old.width !== width || old.height !== height;
     this.box = { x, y, width, height };
     if (!this.initialized || followBounds && this.automatic && changed && !this.start)
-      this.reset();
+      this.glideToWhole();
   }
   /** What the small map takes of the lower right corner, with its margins. */
   fitInset = null;
@@ -80453,17 +80503,43 @@ var MapCamera = class {
     return this.fitted().zoom;
   }
   reset(cx) {
-    const t = this.fitted();
-    this.set(t.panX, t.panY, t.zoom, cx);
-    this.automatic = true;
+    this.stop();
+    if (cx) this.onHand?.();
+    if (this.initialized) this.glideToWhole(cx);
+    else cx?.notify();
+  }
+  /** The next drawing shows the whole at once. */
+  refit() {
+    this.stop();
+    this.initialized = false;
+  }
+  /** The next drawing may still move the map to a place; the whole follows with `goOn`. */
+  wholeNext() {
+    this.isWholeNext = true;
+  }
+  goOn(cx) {
+    if (!this.isWholeNext) return;
+    this.isWholeNext = false;
+    this.glideToWhole(cx);
+  }
+  get isGoingWhole() {
+    return this.isWholeNext || this.isGlidingToWhole;
+  }
+  get isGlidingToWhole() {
+    return this.tween !== null && this.automatic;
   }
   get place() {
-    return { pose: this.pose, size: this.size, left: this.left, covered: this.covered };
+    const { pose, size: size2, left, covered } = this;
+    return { pose, size: size2, left, covered, isWhole: this.isGoingWhole || this.isWholeHeld };
   }
   /** Stands there again, also when the map has grown in the meantime. */
   returnTo(place3) {
+    if (place3.isWhole) {
+      this.refit();
+      return;
+    }
     this.stop();
-    this.pose = place3.pose;
+    this.moveTo(place3.pose);
     this.size = place3.size;
     this.left = place3.left;
     this.covered = place3.covered;
@@ -80473,65 +80549,159 @@ var MapCamera = class {
     this.dragged = false;
   }
   stop() {
+    this.isWholeNext = false;
+    this.halt();
+    this.start = null;
+    this.onPlace = false;
+    this.isWholeHeld = false;
+    this.isInterrupted = false;
+    this.wentOnAt = null;
+  }
+  halt() {
     this.tween?.cancel();
     this.tween = null;
-    this.start = null;
   }
+  moveTo(pose) {
+    this.pose = pose;
+    this.moves += 1;
+  }
+  /** With a context it is the hand that moves the map, and that wins. */
   set(x, y, z, cx) {
-    this.stop();
+    this.isWholeHeld = false;
+    this.isInterrupted = false;
+    this.show(x, y, z, cx);
+  }
+  show(x, y, z, cx) {
+    this.endDrag();
+    if (cx) {
+      this.isWholeNext = false;
+      this.start = null;
+      this.onHand?.();
+    }
+    const goal = { panX: x, panY: y, zoom: clampViewportZoom(z, this.limits) };
+    this.glide(() => goal, cx);
+  }
+  glideToWhole(cx) {
+    this.glide(() => this.fitted(), cx);
+    this.automatic = true;
+  }
+  glide(goal, cx) {
+    this.halt();
+    const isPlaced = this.initialized;
     this.initialized = true;
     this.automatic = false;
-    const zoom = clampViewportZoom(z, this.limits);
-    if (!cx || this.reduced || !cx.timer) {
-      this.pose = { panX: x, panY: y, zoom };
+    if (!cx || this.reduced || !cx.timer || !isPlaced) {
+      this.moveTo(goal());
       cx?.notify();
       return;
     }
-    const began = Date.now(), a = this.pose;
+    const began = Date.now();
+    const a = this.pose;
     this.tween = cx.timer.every(16, (tick) => {
       const phase = Math.min(1, (Date.now() - began) / 290);
       const k = 1 - (1 - phase) ** 3;
+      const b = goal();
       this.pose = {
-        panX: a.panX + k * (x - a.panX),
-        panY: a.panY + k * (y - a.panY),
-        zoom: a.zoom + k * (zoom - a.zoom)
+        panX: a.panX + k * (b.panX - a.panX),
+        panY: a.panY + k * (b.panY - a.panY),
+        zoom: a.zoom + k * (b.zoom - a.zoom)
       };
-      if (phase === 1) this.stop();
+      if (phase === 1) this.halt();
       tick.notify();
     });
   }
-  wheel(deltaY, local) {
+  /** The hand takes the map, also before the next drawing. */
+  grab() {
     this.stop();
+    this.initialized = true;
+    this.onHand?.();
+  }
+  wheel(deltaY, local) {
+    this.grab();
     this.automatic = false;
-    this.pose = applyWheelZoom(
+    const zoomed = applyWheelZoom(
       this.pose,
       { deltaY, localX: local?.x, localY: local?.y },
       this.size,
       1.14,
       this.limits
-    ) ?? this.pose;
+    );
+    if (zoomed) this.moveTo(zoomed);
   }
   step(factor, anchor = { x: this.size.width / 2, y: this.size.height / 2 }) {
-    this.stop();
+    this.grab();
     this.automatic = false;
-    this.pose = stepViewportZoom(this.pose, factor, anchor, this.limits);
+    this.moveTo(stepViewportZoom(this.pose, factor, anchor, this.limits));
   }
+  /**
+   * For what moves with the map, taken while it is drawn: a press keeps it under the pointer until
+   * the release. The glide can be ahead of the picture that was pressed, so the map goes back to
+   * that, unless something else has moved it since. `down` follows, and `click` at the click.
+   */
+  hold() {
+    const { pose, moves } = this;
+    return () => {
+      const { isGoingWhole } = this;
+      const { isWhole: isWhole3 } = this.place;
+      if (this.moves === moves) {
+        this.grab();
+        this.pose = pose;
+      } else {
+        this.stop();
+        this.onHand?.();
+      }
+      this.onPlace = true;
+      this.isWholeHeld = isWhole3;
+      this.isInterrupted = isGoingWhole;
+    };
+  }
+  /** From the press on something held until its release. */
+  get isHolding() {
+    return this.start?.onPlace === true;
+  }
+  /** Whether the release on something held is a click. The map then stays where it was pressed. */
+  click() {
+    if (this.dragged) return false;
+    this.isInterrupted = false;
+    if (this.pose === this.wentOnAt) this.halt();
+    this.wentOnAt = null;
+    return true;
+  }
+  /** A press on the sky leaves the map on its way; only a drag takes it. */
   down(x, y) {
-    this.stop();
-    this.start = { x, y, at: this.pose };
+    this.start = { x, y, at: this.pose, onPlace: this.onPlace };
+    this.onPlace = false;
     this.dragged = false;
   }
   move(x, y) {
-    if (!this.start) return false;
-    const dx = x - this.start.x, dy = y - this.start.y;
-    if (Math.hypot(dx, dy) < 4 && !this.dragged) return false;
-    this.dragged = true;
-    this.automatic = false;
-    this.pose = panViewport(this.start.at, dx, dy);
+    const { start } = this;
+    if (!start) return false;
+    const dx = x - start.x, dy = y - start.y;
+    if (!this.dragged) {
+      if (Math.hypot(dx, dy) < 4) return false;
+      this.grab();
+      start.at = this.pose;
+      this.start = start;
+      this.dragged = true;
+      this.automatic = false;
+    }
+    this.moveTo(panViewport(start.at, dx, dy));
     return true;
   }
-  up() {
+  /** Where the map has been set elsewhere, a drag would pull it back; a press may still be a click. */
+  endDrag() {
+    if (this.dragged) this.start = null;
+  }
+  /** True when this was a click on the sky. */
+  up(cx) {
+    const isClick = this.start?.onPlace === false && !this.dragged;
     this.start = null;
+    if (this.isInterrupted) {
+      this.isInterrupted = false;
+      this.glideToWhole(cx);
+      this.wentOnAt = this.pose;
+    }
+    return isClick;
   }
 };
 
@@ -80567,6 +80737,7 @@ var Explorer = class {
   requested = null;
   prepared = null;
   reveal = null;
+  marked;
   interval = 0;
   lastScene = "";
   scene = "";
@@ -80581,10 +80752,15 @@ var Explorer = class {
   worlds;
   select;
   switchTab;
-  constructor(worlds, select2, switchTab) {
+  press;
+  constructor(worlds, select2, switchTab, press) {
+    this.press = press;
     this.switchTab = switchTab;
     this.worlds = worlds;
     this.select = select2;
+    this.cameras.atlas.onHand = () => {
+      this.reveal = null;
+    };
   }
   /** The mark of what is chosen on the map, in the small map's words; empty elsewhere. */
   get chosenKey() {
@@ -80610,6 +80786,7 @@ var Explorer = class {
     this.prepared = null;
     this.chosen = { kind: "none" };
     this.reveal = null;
+    this.marked = void 0;
     this.frozen = null;
     for (const camera of Object.values(this.cameras)) {
       camera.stop();
@@ -80658,6 +80835,7 @@ var Explorer = class {
       cx.notify();
     }
     if (this.mode === "atlas") this.atlas.galaxies.flush(cx);
+    if (this.mode === "atlas" && this.reveal === null) this.cameras.atlas.goOn(cx);
     this.minimap.flush(cx);
     const running = this.animated && (this.motion || this.orbits.moving) && !this.frozen;
     const interval = this.motion ? Math.min(MESSAGE_STEP_MS, this.orbits.stepMs) : this.orbits.stepMs;
@@ -80690,9 +80868,43 @@ var Explorer = class {
     this.cameras[this.mode === "tree" ? "tree" : "atlas"].stop();
     this.mode = mode;
     this.frozen = null;
+    this.marked = void 0;
     const target = selection && selection.kind !== "none" ? selection : this.chosen;
     this.reveal = target.kind === "body" || target.kind === "system" || target.kind === "machine" ? target : null;
     this.chosen = this.reveal ?? { kind: "none" };
+  }
+  /**
+   * The whole map with no card open, as the navigation shows it. It starts at the place one leaves,
+   * which stays marked; without motion, or without such a place, it is whole at once.
+   */
+  showWhole(left, cx) {
+    const { tab } = left.camera;
+    if (tab === "tree" && this.mode === "atlas") return;
+    const from = this.placeOf(left);
+    const camera = this.cameras.atlas;
+    const isOpen = tab === "universe" && this.mode === "atlas";
+    this.chosen = { kind: "none" };
+    if (isOpen && this.animated) {
+      if (this.reveal === null) camera.reset(cx);
+      else camera.wholeNext();
+      return;
+    }
+    this.reveal = this.animated ? from : null;
+    camera.refit();
+    if (this.reveal !== null) camera.wholeNext();
+    if (isOpen) return;
+    this.cameras.tree.stop();
+    this.mode = "atlas";
+    this.frozen = null;
+    this.marked = from ?? void 0;
+  }
+  placeOf({ camera, selection }) {
+    const { tab, planetId, systemId, machineId } = cameraFields(camera);
+    if (planetId !== null) return { kind: "body", bodyId: planetId };
+    if (systemId !== null) return { kind: "system", systemId };
+    if (machineId !== null) return { kind: "machine", machineId };
+    const chosen = selection.kind === "none" ? this.chosen : selection;
+    return tab === "tree" && keyFor(chosen) ? chosen : null;
   }
   mapOrigins = /* @__PURE__ */ new WeakMap();
   // Navigation records the scale. Remember whether that scale was drawn as a map, and its place.
@@ -80700,25 +80912,35 @@ var Explorer = class {
     this.rings.visit(next.camera);
     const entry = next.history.at(-1);
     if (prev.camera.tab === "tree" && next.camera.tab !== "tree") {
-      this.tree.leave();
-      this.cameras.tree.stop();
+      const { tree: tree2 } = this.cameras;
       if (entry && entry !== prev.history.at(-1) && action.type !== "back")
-        this.mapOrigins.set(entry, { chosen: this.chosen });
+        this.mapOrigins.set(entry, { chosen: this.chosen, isTreeWhole: tree2.place.isWhole });
+      this.tree.leave();
+      tree2.stop();
     }
     const last = prev.history.at(-1);
     if (next.camera.tab === "tree" && last?.camera.tab === "tree" && next.history.length < prev.history.length) {
+      this.cameras.atlas.stop();
       this.mode = "tree";
       this.reveal = null;
-      this.chosen = chosenAfterSteps(prev, this.mapOrigins.get(last)?.chosen ?? { kind: "none" });
+      this.marked = void 0;
+      const origin2 = this.mapOrigins.get(last);
+      this.chosen = chosenAfterSteps(prev, origin2?.chosen ?? { kind: "none" });
+      if (origin2?.isTreeWhole) this.cameras.tree.refit();
       return true;
     }
     if (this.mode === "atlas" && prev.camera.tab === "universe" && entry && entry !== prev.history.at(-1) && action.type !== "back")
-      this.mapOrigins.set(entry, { chosen: this.chosen, place: this.cameras.atlas.place });
+      this.mapOrigins.set(entry, {
+        chosen: this.chosen,
+        marked: this.marked,
+        place: this.cameras.atlas.place
+      });
     if (action.type !== "back" || !last || next.history.length >= prev.history.length) return false;
     const origin = this.mapOrigins.get(last);
     if (!origin) return false;
     this.mode = "atlas";
     this.reveal = null;
+    this.marked = origin.marked;
     const chosen = chosenAfterSteps(prev, origin.chosen);
     this.chosen = isListed(chosen, index) ? chosen : { kind: "none" };
     if (origin.place) this.cameras.atlas.returnTo(origin.place);
@@ -80730,13 +80952,16 @@ var Explorer = class {
     this.requested = snapshot;
     this.prepared = snapshot;
     if (repacked) {
-      this.cameras.atlas.stop();
-      this.cameras.atlas.initialized = false;
+      const { atlas } = this.cameras;
+      const { isGoingWhole } = atlas;
+      atlas.refit();
+      if (isGoingWhole) atlas.wholeNext();
       this.reveal ??= this.chosen.kind === "none" ? null : this.chosen;
     }
   }
   cards() {
     this.cameras.atlas.stop();
+    this.marked = void 0;
     this.mode = "cards";
     this.frozen = null;
   }
@@ -80768,6 +80993,10 @@ var Explorer = class {
       props2.overlayWidth
     );
     camera.reduced = props2.reducedMotion;
+    if (props2.reducedMotion && mode === "atlas" && camera.isGoingWhole) {
+      camera.refit();
+      this.reveal = null;
+    }
     if (mode === "tree") camera.fitInset = mapped ? miniCorner(available, mode) : null;
     this.requested = props2.snapshot;
     const change = (next, cx, target) => {
@@ -80779,6 +81008,7 @@ var Explorer = class {
         return;
       }
       camera.stop();
+      this.marked = void 0;
       this.mode = next;
       this.frozen = null;
       const dest = target ?? selection;
@@ -80800,6 +81030,7 @@ var Explorer = class {
     const select2 = (target, cx) => {
       if (this.mode !== mode) return;
       this.chosen = target;
+      this.marked = void 0;
       if (target.kind === "exchange" || mode === "tree" && target.kind === "body")
         this.select(target, cx);
       else if (props2.selection.kind !== "none") this.select({ kind: "none" }, cx);
@@ -80826,6 +81057,12 @@ var Explorer = class {
       },
       reveal: this.reveal,
       selection,
+      marked: this.marked,
+      clickSky: (cx) => {
+        if (this.marked === void 0) return;
+        this.marked = void 0;
+        cx.notify();
+      },
       machineSlots: this.machineSlots,
       select: select2,
       pressPlace: (target, clickCount, cx) => props2.placeHandlers.onPressPlace(target, clickCount, () => select2(target, cx), cx),
@@ -80847,16 +81084,16 @@ var Explorer = class {
     const fit = (tab, cx) => {
       this.fitTree = tab === "tree" && mode !== "tree";
       this.switchTab(tab, cx);
+      if (tab === "universe") return;
       this.enter(tab);
       this.chosen = { kind: "none" };
       this.reveal = null;
-      if (props2.selection.kind !== "none" && tab === "tree" === (mode === "tree"))
-        this.select({ kind: "none" }, cx);
-      const next = this.cameras[tab === "tree" ? "tree" : "atlas"];
-      if (mode === (tab === "tree" ? "tree" : "atlas")) next.reset(cx);
+      if (props2.selection.kind !== "none" && mode === "tree") this.select({ kind: "none" }, cx);
+      const { tree: tree2 } = this.cameras;
+      if (mode === "tree") tree2.reset(cx);
       else {
-        next.stop();
-        next.initialized = false;
+        tree2.stop();
+        tree2.initialized = false;
       }
       cx.notify();
     };
@@ -80895,7 +81132,13 @@ var Explorer = class {
     const mini = place3 === null && mapped ? drawMinimap2() : null;
     return mini ? div160().relative().size_full().child(
       footer ? div160().absolute().left(0).right(0).top(0).bottom(footer).child(stage) : stage
-    ).child(mini) : stage;
+    ).child(
+      // A press on the small map is none on the map that lies under it.
+      mini.on_mouse_down("left", (event, cx) => {
+        this.press(event, cx);
+        cx.stop_propagation();
+      })
+    ) : stage;
   }
 };
 function isListed(target, index) {
@@ -97498,7 +97741,8 @@ var SimianSpace = class extends View2 {
   explorer = new Explorer(
     this.worlds,
     (t, cx) => this.dispatch(explorerTargetAction(t), cx),
-    (tab, cx) => this.dispatch({ type: "switch-tab", tab }, cx)
+    (tab, cx) => this.dispatch({ type: "switch-tab", tab }, cx),
+    (event, cx) => this.onRootMouseDown(event, cx)
   );
   meter = new DrawingMeter();
   cutRender = new CutRender(() => this.meter.noteCut());
@@ -97732,7 +97976,14 @@ var SimianSpace = class extends View2 {
     const { snapshot, index } = this.currentData();
     const prev = this.nav;
     const next = navigate(prev, action, snapshot, index);
-    if (next === prev) return;
+    const isToMap = action.type === "switch-tab" && action.tab === "universe";
+    if (next === prev) {
+      if (!isToMap) return;
+      this.explorer.showWhole(prev, cx);
+      if (prev.selection.kind !== "none") this.dispatch({ type: "close-inspector" }, cx);
+      cx.notify();
+      return;
+    }
     this.agentsView.sortCursor = null;
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
@@ -97751,7 +98002,8 @@ var SimianSpace = class extends View2 {
     const restoredMap = this.explorer.restoreMap(prev, next, action, index);
     if (!restoredMap && next.camera.tab === "universe" && prev.camera !== next.camera && next.camera.scale !== "all")
       this.explorer.cards();
-    else if (!restoredMap && (prev.camera.tab !== next.camera.tab || action.type === "switch-tab" && action.tab === "universe") && (next.camera.tab === "tree" || next.camera.tab === "universe")) {
+    else if (!restoredMap && isToMap) this.explorer.showWhole(prev, cx);
+    else if (!restoredMap && prev.camera.tab !== next.camera.tab && (next.camera.tab === "tree" || next.camera.tab === "universe")) {
       const from = leftPlanetId !== null ? { kind: "body", bodyId: leftPlanetId } : prev.camera.tab === "tree" || prev.camera.tab === "universe" ? prev.selection : void 0;
       this.explorer.enter(next.camera.tab, from);
     }
