@@ -1191,16 +1191,14 @@ function sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep) {
   if (activeAtCut.size === 0) {
     return { spans: cutSpans, changes: keptTail };
   }
-  const sightedAtCut = /* @__PURE__ */ new Set();
+  const saidAtCut = /* @__PURE__ */ new Set();
   for (const c of keptTail) {
     if (c.atMs > cutMs) break;
-    if (c.atMs === cutMs && c.from === null) {
-      sightedAtCut.add(formatHistoryAgentKey(c.agent));
-    }
+    if (c.from === null || c.turn === null) saidAtCut.add(formatHistoryAgentKey(c.agent));
   }
   const rolled = [];
   for (const [key, snap] of activeAtCut.entries()) {
-    if (sightedAtCut.has(key)) continue;
+    if (saidAtCut.has(key)) continue;
     rolled.push({
       atMs: cutMs,
       agent: snap.agent,
@@ -2457,7 +2455,8 @@ async function saveOnce(delta, deps) {
       }
     }
     publishDaySaved(next.text, date, beside, deps?.maxBytes);
-    return { bytes: next.bytes, trimmed: next.trimmed, isNewFile: next.isNewFile };
+    const isNewFile = next.isNewFile || reading?.kind === "whole" && reading.record.spans.length === 0;
+    return { bytes: next.bytes, trimmed: next.trimmed, isNewFile };
   }
   return "io-error";
 }
@@ -7134,7 +7133,7 @@ function finishedTurnsText(tile2, nowMs) {
     };
   }
   const { count } = data.turns;
-  const observed2 = observedWords(data.coverage);
+  const observed2 = observedWords(data.coverage, data.atLeast);
   const agents3 = formatCountNoun(data.agents.count, "agent", "agents");
   const ended = data.ended.count > 0 ? ` · ${data.ended.count} ended` : "";
   const read = data.readAfterwards.count;
@@ -7158,14 +7157,14 @@ function finishedTurnsText(tile2, nowMs) {
     tooltip: `Show the finished turns (${covers}). ${observed2}.${readWords}`
   };
 }
-function observedWords(coverage) {
+function observedWords(coverage, isAnyAgentMissed) {
   switch (coverage.coverage) {
     case "none":
       return "None of this time was observed";
     case "part":
       return `${observedPercent(coverage.observedShare)} of this time was observed`;
     case "full":
-      return "All of this time was observed";
+      return isAnyAgentMissed ? "Not everything was observed" : "All of this time was observed";
   }
 }
 function observedPercent(share) {
@@ -77440,7 +77439,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "09bd84f4456fa230" : "source";
+var BUILD_MARK = true ? "ae1ea805e2c523f0" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

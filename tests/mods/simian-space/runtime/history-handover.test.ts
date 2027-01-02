@@ -1,13 +1,14 @@
 import { expect, test } from 'bun:test';
 import type { Context } from 'gpui-kit';
 import type { HistoryIoDeps } from '../../../../src/mods/simian-space/io/history.ts';
+import { createEmptyDayRecord } from '../../../../src/mods/simian-space/model/history/record.ts';
 import type { LiveInput } from '../../../../src/mods/simian-space/model/types.ts';
 import { importMod, installKitStandin } from '../kit-standin.ts';
 import { until } from '../settle.ts';
 
 await installKitStandin();
 
-const { loadHistoryDay } =
+const { loadHistoryDay, mergeAndSaveHistoryDay } =
   await importMod<typeof import('../../../../src/mods/simian-space/io/history.ts')>(
     'io/history.ts',
   );
@@ -65,6 +66,7 @@ function harness() {
     host,
     cx,
     files,
+    deps,
     open: (on: object = engine) => {
       const recorder = new HistoryRecorder({ ioDeps: deps, isChecking: () => false, engine: on });
       return {
@@ -371,36 +373,46 @@ test('says for good that something was too much for one file, and since when', a
   expect(recorder.saveFailure).toBe(said);
 });
 
-test('a file begun anew in the middle of a day lists the agents that do not change, too', async () => {
-  const space = harness();
-  const { recorder } = space.open();
-  const look = async (seconds: number, first: string, turn: number) => {
-    const row = (address: string, status: string, of: number) => ({
-      address,
-      state: 'live',
-      status,
-      createdMs: T0 - 60_000,
-      turn: of,
-    });
-    const terminals = [row('t1', first, turn), row('t2', 'blocked', 4), row('t3', 'idle', 9)];
-    const input = { ...agent('done', 1), machines: [{ name: null, layout: 'ready' }], terminals };
-    recorder.tick(input as never, [], at(seconds), space.cx);
-    await space.settle();
-  };
-  const listed = async () =>
-    (await space.saved()).changes?.map(([seconds, from, to]) => `${seconds} ${from} ${to}`);
-  await look(0, 'working', 1);
-  await look(60, 'working', 1);
-  // An ordinary save repeats nobody.
-  await look(120, 'working', 1);
-  const atFirst = ['0 null working', '0 null blocked', '0 null idle'];
-  expect(await listed()).toEqual(atFirst);
+test.each(['the recorder', 'the reader of session records'])(
+  'a file begun anew by %s lists the agents that do not change, too',
+  async (writer) => {
+    const space = harness();
+    const { recorder } = space.open();
+    const look = async (seconds: number, first: string, turn: number) => {
+      const row = (address: string, status: string, of: number) => ({
+        address,
+        state: 'live',
+        status,
+        createdMs: T0 - 60_000,
+        turn: of,
+      });
+      const terminals = [row('t1', first, turn), row('t2', 'blocked', 4), row('t3', 'idle', 9)];
+      const input = { ...agent('done', 1), machines: [{ name: null, layout: 'ready' }], terminals };
+      recorder.tick(input as never, [], at(seconds), space.cx);
+      await space.settle();
+    };
+    const listed = async () =>
+      (await space.saved()).changes?.map(([seconds, from, to]) => `${seconds} ${from} ${to}`);
+    await look(0, 'working', 1);
+    await look(60, 'working', 1);
+    // An ordinary save repeats nobody.
+    await look(120, 'working', 1);
+    const atFirst = ['0 null working', '0 null blocked', '0 null idle'];
+    expect(await listed()).toEqual(atFirst);
 
-  for (const path of space.files.keys()) space.files.set(path, '{damaged');
-  await look(180, 'working', 1);
-  // The turn that ends at this look is still a turn.
-  await look(195, 'done', 1);
-  await look(240, 'done', 1);
-  await look(300, 'done', 1);
-  expect(await listed()).toEqual(['195 working done', '195 null blocked', '195 null idle']);
-});
+    for (const path of space.files.keys()) space.files.set(path, '{damaged');
+    if (writer !== 'the recorder') {
+      const talks = [{ atMs: at(150), from: 't1', to: 't2' }];
+      await mergeAndSaveHistoryDay({ ...createEmptyDayRecord(DATE), talks }, space.deps);
+    }
+    await look(180, 'working', 1);
+    // The turn that ends at this look is still a turn.
+    await look(195, 'done', 1);
+    await look(240, 'done', 1);
+    await look(300, 'done', 1);
+    expect(await listed()).toEqual(['195 working done', '195 null blocked', '195 null idle']);
+    // With their turns, or the next one of each would not count as finished.
+    const day = await loadHistoryDay(DATE, space.deps);
+    expect(day?.changes.map(({ turn }) => turn)).toEqual([1, 4, 9]);
+  },
+);

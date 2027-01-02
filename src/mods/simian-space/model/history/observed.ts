@@ -177,17 +177,17 @@ export function sliceChangesAndSpans(
     return { spans: cutSpans, changes: keptTail };
   }
 
-  const sightedAtCut = new Set<string>();
+  // An entry without a turn stands before one with a turn of the same time: a sighting added
+  // beside it would come after it and undo it.
+  const saidAtCut = new Set<string>();
   for (const c of keptTail) {
     if (c.atMs > cutMs) break;
-    if (c.atMs === cutMs && c.from === null) {
-      sightedAtCut.add(formatHistoryAgentKey(c.agent));
-    }
+    if (c.from === null || c.turn === null) saidAtCut.add(formatHistoryAgentKey(c.agent));
   }
 
   const rolled: HistoryAgentChange[] = [];
   for (const [key, snap] of activeAtCut.entries()) {
-    if (sightedAtCut.has(key)) continue;
+    if (saidAtCut.has(key)) continue;
     rolled.push({
       atMs: cutMs,
       agent: snap.agent,

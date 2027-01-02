@@ -69,7 +69,7 @@ export type SaveHistoryResult =
       readonly saved: true;
       readonly bytes: number;
       readonly trimmed: boolean;
-      /** Nothing that was there before is in the file it went into. */
+      /** The file it went into held no look at the agents before, whoever began that file. */
       readonly isNewFile: boolean;
       readonly attempts: number;
     }
@@ -330,7 +330,9 @@ async function saveOnce(
       }
     }
     publishDaySaved(next.text, date, beside, deps?.maxBytes);
-    return { bytes: next.bytes, trimmed: next.trimmed, isNewFile: next.isNewFile };
+    const isNewFile =
+      next.isNewFile || (reading?.kind === 'whole' && reading.record.spans.length === 0);
+    return { bytes: next.bytes, trimmed: next.trimmed, isNewFile };
   }
   return 'io-error';
 }
