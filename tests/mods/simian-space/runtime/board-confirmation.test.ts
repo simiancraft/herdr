@@ -79,8 +79,13 @@ function openMod(sinceStartMs = 5000) {
   };
   const view = new SimianSpace();
   view.init({}, cx);
+  const { deps: cache, files } = makeMemoryCache();
+  files.set(
+    '/app-home/data/simian-space/repositories.json',
+    JSON.stringify({ version: 1, entries: [ENTRY], skillDirs: [] }),
+  );
   const provisioning = new RepoProvisioning({
-    cache: makeMemoryCache().deps,
+    cache,
     now: () => clock,
     exec: (_cmd: string, args: readonly string[] = []) =>
       Promise.resolve({

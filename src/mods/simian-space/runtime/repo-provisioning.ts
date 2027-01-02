@@ -105,6 +105,8 @@ export class RepoProvisioning {
   readonly stepByRepo = new Map<string, ProvisionActiveStep>();
   /** Repositories whose card waits for a read of GitHub (Check boards or a board read-back). */
   readonly checkingByRepo = new Set<string>();
+  /** Repositories whose check before the confirmation still runs, also after the screen was left. */
+  readonly preparing = new Set<string>();
   readonly stopByRepo = new Map<string, ProvisionStopNotice>();
   readonly checkoutChoicesByRepo = new Map<string, readonly CheckoutCandidate[]>();
   readonly skillChoicesByRepo = new Map<string, readonly string[]>();
@@ -114,6 +116,8 @@ export class RepoProvisioning {
   /** The last render of the confirmation; Herdr shows nothing of one that it cuts. */
   private confirmDrawing: Drawing | null = null;
   private confirmShownAtMs = 0;
+  /** Counts the checks; only the newest one may open the confirmation. */
+  private lastCheck = 0;
   /** The mouse went down in this confirmation, and it took an answer then. */
   private isPressTaken = false;
   private readonly deps: ProvisioningDeps;
@@ -169,7 +173,8 @@ export class RepoProvisioning {
     this.editingPathByRepo.clear();
   }
 
-  async loadLocal(): Promise<RepositoryRegister> {
+  /** `keepsStops` is for entering the screen: a check that ended meanwhile found why it cannot go on. */
+  async loadLocal(keepsStops = false): Promise<RepositoryRegister> {
     let reg: RepositoryRegister;
     try {
       reg = await readRepositoryRegister(this.deps.cache);
@@ -180,7 +185,7 @@ export class RepoProvisioning {
     this.isFileUnreadable = false;
     this.register = reg;
     for (const entry of reg.entries) {
-      if (entry.folder) {
+      if (entry.folder && !keepsStops) {
         this.clearCheckoutStop(entry.id);
       }
     }
@@ -370,14 +375,18 @@ export class RepoProvisioning {
 
   /**
    * Runs `board.ts --dry-run` (strictly read-only) and opens the confirm dialog on success.
-   * Writes nothing to GitHub or the checkout.
+   * Writes nothing to GitHub or the checkout. Nobody is asked when the cards are not shown by then,
+   * when a later check has begun, or when the repository has changed meanwhile.
    */
   async prepareSetup(params: {
     readonly entry: RepositoryEntry;
     readonly machineLabel: string;
     readonly spaceFolders: readonly string[];
+    readonly isShown?: () => boolean;
   }): Promise<boolean> {
-    const { entry, machineLabel, spaceFolders } = params;
+    const { entry, machineLabel, spaceFolders, isShown } = params;
+    this.lastCheck += 1;
+    const check = this.lastCheck;
     const nowMs = (this.deps.now ?? Date.now)();
     this.stopByRepo.delete(entry.id);
     this.lastWarning = null;
@@ -450,6 +459,11 @@ export class RepoProvisioning {
       );
       return false;
     }
+
+    const { entries } = this.register ?? (await this.loadLocal(true));
+    const now = entries.find(({ id }) => id === entry.id);
+    if (now?.phase !== entry.phase || now.folder !== folder) return false;
+    if (check !== this.lastCheck || isShown?.() === false) return false;
 
     this.confirm = {
       entryId: entry.id,

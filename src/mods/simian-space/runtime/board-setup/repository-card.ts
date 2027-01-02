@@ -66,6 +66,7 @@ export function renderRepositoryCard(params: RepositoryCard): NativeElement {
 function statusOf({ state, entry, now }: RepositoryCard): string {
   const prov = state.provisioning;
   if (prov.isCheckingGitHub(entry.id)) return 'Checking GitHub…';
+  if (prov.preparing.has(entry.id)) return 'Checking before setup…';
   if (prov.isRunningLocally(entry.id)) {
     const step = prov.stepByRepo.get(entry.id);
     if (step === 'lanes') return 'Writing the lanes…';
@@ -162,8 +163,13 @@ function appendPathFields(card: NativeElement, params: RepositoryCard, stop: Sto
     );
 }
 
+/** Nothing on the card changes the repository during a setup or the check before it. */
+function isLocked({ state, entry, now }: RepositoryCard): boolean {
+  return state.provisioning.preparing.has(entry.id) || isProvisionLockActive(entry, now);
+}
+
 function renderPathField(
-  { t, state, entry, machineLabel, now }: RepositoryCard,
+  params: RepositoryCard,
   field: {
     readonly kind: 'checkout' | 'skill';
     readonly inputId: string;
@@ -175,6 +181,7 @@ function renderPathField(
     readonly save: (cx: Context) => void;
   },
 ): NativeElement {
+  const { t, state, entry, machineLabel } = params;
   const { row, action } = registrationParts(t, state.busy);
   const { kind, inputId, actionId, name, example, value, actionLabel, save } = field;
   const input = renderInput(
@@ -190,7 +197,7 @@ function renderPathField(
   );
   return row()
     .child(div().flex_1().min_w(160).child(input))
-    .child(action(`${actionId}-${entry.id}`, actionLabel, save, isProvisionLockActive(entry, now)));
+    .child(action(`${actionId}-${entry.id}`, actionLabel, save, isLocked(params)));
 }
 
 function appendStop(
@@ -242,9 +249,9 @@ function appendStop(
 
 /** The next step of the setup first, then the folders, then Remove. */
 function renderActions(params: RepositoryCard, stop: Stop): NativeElement {
-  const { t, state, snapshot, entry, machineLabel, now } = params;
+  const { t, state, snapshot, entry, machineLabel } = params;
   const { row, action } = registrationParts(t, state.busy);
-  const locked = isProvisionLockActive(entry, now);
+  const locked = isLocked(params);
   const spaceFolders = collectSpaceFolders(snapshot, entry.machine);
   const actions = row();
   const addAction = (id: string, title: string, run: (cx: Context) => void, disabled = locked) =>

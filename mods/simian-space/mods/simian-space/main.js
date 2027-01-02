@@ -69453,6 +69453,7 @@ function renderRepositoryCard(params) {
 function statusOf({ state, entry, now }) {
   const prov = state.provisioning;
   if (prov.isCheckingGitHub(entry.id)) return "Checking GitHub…";
+  if (prov.preparing.has(entry.id)) return "Checking before setup…";
   if (prov.isRunningLocally(entry.id)) {
     const step = prov.stepByRepo.get(entry.id);
     if (step === "lanes") return "Writing the lanes…";
@@ -69534,7 +69535,11 @@ function appendPathFields(card3, params, stop) {
       })
     );
 }
-function renderPathField({ t, state, entry, machineLabel, now }, field) {
+function isLocked({ state, entry, now }) {
+  return state.provisioning.preparing.has(entry.id) || isProvisionLockActive(entry, now);
+}
+function renderPathField(params, field) {
+  const { t, state, entry, machineLabel } = params;
   const { row, action } = registrationParts(t, state.busy);
   const { kind, inputId, actionId, name, example, value, actionLabel, save } = field;
   const input = renderInput(
@@ -69548,7 +69553,7 @@ function renderPathField({ t, state, entry, machineLabel, now }, field) {
       onValueChange: (path) => state.setRemotePathDraft(entry.id, kind, path)
     }
   );
-  return row().child(div144().flex_1().min_w(160).child(input)).child(action(`${actionId}-${entry.id}`, actionLabel, save, isProvisionLockActive(entry, now)));
+  return row().child(div144().flex_1().min_w(160).child(input)).child(action(`${actionId}-${entry.id}`, actionLabel, save, isLocked(params)));
 }
 function appendStop(card3, { t, state, entry }, { kind, sentence: sentence2, nextStep, command: command2 }) {
   const { action, notice } = registrationParts(t, state.busy);
@@ -69575,9 +69580,9 @@ function appendStop(card3, { t, state, entry }, { kind, sentence: sentence2, nex
   );
 }
 function renderActions2(params, stop) {
-  const { t, state, snapshot, entry, machineLabel, now } = params;
+  const { t, state, snapshot, entry, machineLabel } = params;
   const { row, action } = registrationParts(t, state.busy);
-  const locked = isProvisionLockActive(entry, now);
+  const locked = isLocked(params);
   const spaceFolders = collectSpaceFolders(snapshot, entry.machine);
   const actions2 = row();
   const addAction = (id, title2, run2, disabled = locked) => actions2.child(action(`${id}-${entry.id}`, title2, run2, disabled));
@@ -76963,7 +76968,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "da027ca17fdf4f0b" : "source";
+var BUILD_MARK = true ? "675aff8411b0f566" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -86715,6 +86720,8 @@ var RepoProvisioning = class {
   stepByRepo = /* @__PURE__ */ new Map();
   /** Repositories whose card waits for a read of GitHub (Check boards or a board read-back). */
   checkingByRepo = /* @__PURE__ */ new Set();
+  /** Repositories whose check before the confirmation still runs, also after the screen was left. */
+  preparing = /* @__PURE__ */ new Set();
   stopByRepo = /* @__PURE__ */ new Map();
   checkoutChoicesByRepo = /* @__PURE__ */ new Map();
   skillChoicesByRepo = /* @__PURE__ */ new Map();
@@ -86724,6 +86731,8 @@ var RepoProvisioning = class {
   /** The last render of the confirmation; Herdr shows nothing of one that it cuts. */
   confirmDrawing = null;
   confirmShownAtMs = 0;
+  /** Counts the checks; only the newest one may open the confirmation. */
+  lastCheck = 0;
   /** The mouse went down in this confirmation, and it took an answer then. */
   isPressTaken = false;
   deps;
@@ -86770,7 +86779,8 @@ var RepoProvisioning = class {
     this.skillDraftByRepo.clear();
     this.editingPathByRepo.clear();
   }
-  async loadLocal() {
+  /** `keepsStops` is for entering the screen: a check that ended meanwhile found why it cannot go on. */
+  async loadLocal(keepsStops = false) {
     let reg;
     try {
       reg = await readRepositoryRegister(this.deps.cache);
@@ -86781,7 +86791,7 @@ var RepoProvisioning = class {
     this.isFileUnreadable = false;
     this.register = reg;
     for (const entry of reg.entries) {
-      if (entry.folder) {
+      if (entry.folder && !keepsStops) {
         this.clearCheckoutStop(entry.id);
       }
     }
@@ -86935,10 +86945,13 @@ var RepoProvisioning = class {
   }
   /**
    * Runs `board.ts --dry-run` (strictly read-only) and opens the confirm dialog on success.
-   * Writes nothing to GitHub or the checkout.
+   * Writes nothing to GitHub or the checkout. Nobody is asked when the cards are not shown by then,
+   * when a later check has begun, or when the repository has changed meanwhile.
    */
   async prepareSetup(params) {
-    const { entry, machineLabel, spaceFolders } = params;
+    const { entry, machineLabel, spaceFolders, isShown } = params;
+    this.lastCheck += 1;
+    const check = this.lastCheck;
     const nowMs = (this.deps.now ?? Date.now)();
     this.stopByRepo.delete(entry.id);
     this.lastWarning = null;
@@ -87007,6 +87020,10 @@ var RepoProvisioning = class {
       );
       return false;
     }
+    const { entries } = this.register ?? await this.loadLocal(true);
+    const now = entries.find(({ id }) => id === entry.id);
+    if (now?.phase !== entry.phase || now.folder !== folder) return false;
+    if (check !== this.lastCheck || isShown?.() === false) return false;
     this.confirm = {
       entryId: entry.id,
       repository: entry.repository,
@@ -87463,16 +87480,16 @@ var FactorySettings = class {
     this.found = [];
     this.pendingRepos = [];
     this.pendingConfirmedPlan = null;
-    this.provisioning.reset();
+    if (!active) this.provisioning.reset();
     this.undo = null;
     this.message = "";
     this.machine = null;
     this.editing = null;
     this.draft = "";
     this.sync("");
-    if (active) this.load(host);
+    if (active) this.load(host, true);
   }
-  load(host) {
+  load(host, isEntering = false) {
     this.run(host, "Reading registered factories…", async (current2) => {
       let register;
       try {
@@ -87495,7 +87512,7 @@ var FactorySettings = class {
       this.pendingRepos = [];
       this.lastRead.clear();
       try {
-        await this.provisioning.loadLocal();
+        await this.provisioning.loadLocal(isEntering);
       } catch {
       }
       if (!current2()) return;
@@ -87546,14 +87563,21 @@ var FactorySettings = class {
     });
   }
   prepareRepositorySetup(entry, machineLabel, spaceFolders, cx) {
-    this.run(loaderHost(cx), `Checking ${entry.repository}…`, async (current2) => {
-      const ok = await this.provisioning.prepareSetup({
-        entry,
-        machineLabel,
-        spaceFolders
-      });
-      if (!current2()) return;
-      this.message = ok ? "" : "";
+    this.run(loaderHost(cx), `Checking ${entry.repository}…`, async (current2, task) => {
+      const { preparing } = this.provisioning;
+      preparing.add(entry.id);
+      try {
+        await this.provisioning.prepareSetup({
+          entry,
+          machineLabel,
+          spaceFolders,
+          isShown: () => this.active
+        });
+      } finally {
+        preparing.delete(entry.id);
+        if (this.active) task.notify();
+      }
+      if (current2()) this.message = "";
     });
   }
   /** Enter or Space; it answers only for the ring that the last drawing shows. */
