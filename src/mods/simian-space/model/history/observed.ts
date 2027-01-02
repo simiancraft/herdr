@@ -10,6 +10,7 @@ import {
   type HistoryAgentKey,
   type HistoryAgentState,
   type HistoryCoverageSpan,
+  isGoneEntry,
 } from './types.ts';
 
 export const SPAN_MERGE_EPSILON_MS = 1_000;
@@ -160,6 +161,10 @@ export function sliceChangesAndSpans(
     if (c === undefined) continue;
     if (c.atMs < splitSpan.startMs || c.atMs > splitSpan.endMs) continue;
     const key = formatHistoryAgentKey(c.agent);
+    if (isGoneEntry(c)) {
+      activeAtCut.delete(key);
+      continue;
+    }
     const prev = activeAtCut.get(key);
     activeAtCut.set(key, {
       agent: c.agent,

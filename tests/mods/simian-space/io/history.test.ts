@@ -10,6 +10,7 @@ import {
   localHourStartMs,
 } from '../../../../src/mods/simian-space/model/history/time.ts';
 import {
+  goneEntry,
   HISTORY_FLUSH_INTERVAL_MS,
   HISTORY_MAX_BYTES_PER_DAY,
   HISTORY_SCHEMA_VERSION,
@@ -699,6 +700,7 @@ describe('runtime/history-recorder throttling, gaps, and zero-text guarantee', (
       { atMs: t0, agent: AGENT_1, from: null, to: 'working', turn: 5 },
       { atMs: t0 + 15_000, agent: AGENT_1, from: 'working', to: 'done', turn: null },
       { atMs: t0 + 30_000, agent: AGENT_1, from: 'done', to: 'working', turn: 6 },
+      goneEntry(AGENT_1, t0 + 45_000),
       {
         atMs: t0 + 45_000,
         agent: { machine: null, terminal: 't1', startMs: newStartMs },

@@ -80,11 +80,12 @@ type ActivityObservedState = 'working' | 'waiting' | 'idle';
 /**
  * Why a stretch was not observed:
  * - `not-recording`: Simian Space was not open, so nothing was recorded.
- * - `not-seen`: recording, but this agent was not there (not started yet, ended, or another
- *   machine's agent while that machine was not read).
- * - `state-unknown`: seen, but Herdr reported its state as unknown.
+ * - `gone`: recorded as not there: its machine answered, and did not list it any more.
+ * - `not-seen`: recording, and nothing is known of this agent: not started yet, or ended or out of
+ *   reach in a record that does not tell them apart.
+ * - `state-unknown`: Herdr reported its state as unknown, or its machine did not answer.
  */
-export type ActivityUnobservedReason = 'not-recording' | 'not-seen' | 'state-unknown';
+export type ActivityUnobservedReason = 'not-recording' | 'gone' | 'not-seen' | 'state-unknown';
 
 export type AgentStretch =
   | {

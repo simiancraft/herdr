@@ -25,6 +25,7 @@ import {
 } from '../model/history/time.ts';
 import {
   formatHistoryAgentKey,
+  goneEntry,
   HISTORY_FLUSH_INTERVAL_MS,
   HISTORY_MAX_CONTINUOUS_GAP_MS,
   HISTORY_RETENTION_DAYS,
@@ -38,6 +39,7 @@ import {
   historyBoardKey,
   parseHistoryAgentAddress,
 } from '../model/history/types.ts';
+import { connectionStateOf } from '../model/live/draft.ts';
 import type { Factory, LiveInput } from '../model/types.ts';
 import { HistoryHandover } from './history-handover.ts';
 
@@ -48,6 +50,8 @@ interface LastObservedAgent {
   readonly agent: HistoryAgentKey;
   readonly state: HistoryAgentState;
   readonly turn: number | null;
+  /** Not seen any more, and nobody can say whether it is still there. */
+  readonly isOutOfReach?: boolean;
 }
 
 interface PendingDayBucket {
@@ -296,14 +300,12 @@ export class HistoryRecorder {
 
   private observeAgents(input: LiveInput, nowMs: number): void {
     const current = extractLiveAgents(input, this.knownKeyByAddress);
-    const seenKeys = new Set<string>();
     const dateKey = formatLocalDateKey(nowMs);
     const bucket = this.ensureBucket(dateKey);
 
     for (const [keyStr, obs] of current.entries()) {
-      seenKeys.add(keyStr);
       const prev = this.lastAgents.get(keyStr);
-      if (prev === undefined) {
+      if (prev === undefined || prev.isOutOfReach === true) {
         this.recordedChanges += 1;
         bucket.changes.push({
           atMs: nowMs,
@@ -331,11 +333,29 @@ export class HistoryRecorder {
       }
     }
 
-    for (const keyStr of [...this.lastAgents.keys()]) {
-      if (!seenKeys.has(keyStr)) {
-        this.lastAgents.delete(keyStr);
-      }
+    for (const [keyStr, last] of this.lastAgents) {
+      if (!current.has(keyStr)) bucket.changes.push(...this.missAgent(keyStr, last, input, nowMs));
     }
+  }
+
+  /** What to record of an agent that a look did not find, so that its last state goes no further. */
+  private missAgent(
+    keyStr: string,
+    last: LastObservedAgent,
+    input: LiveInput,
+    nowMs: number,
+  ): readonly HistoryAgentChange[] {
+    const { agent, state } = last;
+    if (isKnownGone(input, agent)) {
+      this.lastAgents.delete(keyStr);
+      this.recordedChanges += 1;
+      return [goneEntry(agent, nowMs)];
+    }
+    if (last.isOutOfReach === true) return [];
+    this.lastAgents.set(keyStr, { ...last, isOutOfReach: true });
+    if (state === 'unknown') return [];
+    this.recordedChanges += 1;
+    return [{ atMs: nowMs, agent, from: state, to: 'unknown', turn: null }];
   }
 
   private observeFactories(factories: readonly Factory[], nowMs: number): void {
@@ -419,6 +439,21 @@ function bucketToDayRecord(date: string, bucket: PendingDayBucket): HistoryDayRe
   });
 }
 
+/** Herdr keeps the rows of a machine that it lost, with the state they had. Those are not seen. */
+function isReporting({ machines }: LiveInput, machine: string | null): boolean {
+  const listed = machines.find(({ name }) => name === machine);
+  const connection = connectionStateOf(listed);
+  return listed !== undefined && connection !== 'unavailable' && connection !== 'loading';
+}
+
+/** Its machine answers and lists no terminal of which this build cannot tell whether it runs. */
+function isKnownGone({ machines, terminals }: LiveInput, { machine, terminal }: HistoryAgentKey) {
+  if (connectionStateOf(machines.find(({ name }) => name === machine)) !== 'connected')
+    return false;
+  const address = machine === null ? terminal : `${machine}/${terminal}`;
+  return !terminals.some((row) => row.address === address && row.state === 'unknown');
+}
+
 function extractLiveAgents(
   input: LiveInput,
   knownKeyByAddress: Map<string, HistoryAgentKey>,
@@ -434,7 +469,7 @@ function extractLiveAgents(
     const status = term.status ?? agentStatusByAddress.get(term.address) ?? null;
     if (status === null) continue;
     const parsed = parseHistoryAgentAddress(term.address, term.createdMs ?? null);
-    if (parsed === null) continue;
+    if (parsed === null || !isReporting(input, parsed.machine)) continue;
     const key = resolveAgentKeyWithContinuity(parsed, knownKeyByAddress);
     const keyStr = formatHistoryAgentKey(key);
     out.set(keyStr, {
@@ -447,7 +482,7 @@ function extractLiveAgents(
   // Fallback for agents reported in `agents()` without a matching `terminals()` row.
   for (const agent of input.agents) {
     const parsed = parseHistoryAgentAddress(agent.address, null);
-    if (parsed === null) continue;
+    if (parsed === null || !isReporting(input, parsed.machine)) continue;
     const alreadySeen = hasTerminalAddress(out, parsed.machine, parsed.terminal);
     if (alreadySeen) continue;
     const key = resolveAgentKeyWithContinuity(parsed, knownKeyByAddress);

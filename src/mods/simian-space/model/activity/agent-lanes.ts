@@ -50,7 +50,7 @@ export function isWaitingNow({ now }: AgentLane): boolean {
 /**
  * One lane, or null when the agent is neither in the snapshot nor seen nor known for a turn in
  * the window. Its counts are lower bounds (`atLeast`) when part of the time in which it could
- * have been there was not recorded, and unknown when none of that time was.
+ * have been there was not recorded, or its state was unknown, and unknown when none of that time was.
  */
 function buildAgentLane(
   source: AgentSource,
@@ -69,7 +69,9 @@ function buildAgentLane(
   const lifeFrom = Math.max(fromMs, source.lifeFromMs ?? fromMs);
   const lifeTo = Math.min(toMs, source.lifeToMs ?? toMs);
   const lifeMs = Math.max(0, lifeTo - lifeFrom);
-  const unrecorded = lifeMs > 0 && coveredMs(spans, lifeFrom, lifeTo) < lifeMs;
+  // Time in an unknown state was looked at, but what the agent did in it is not known.
+  const unrecorded =
+    seenMs > observedMs || (lifeMs > 0 && coveredMs(spans, lifeFrom, lifeTo) < lifeMs);
   let readAfterwardsTurns = 0;
   for (const moment of moments) if (moment.source === 'read-afterwards') readAfterwardsTurns += 1;
   return {

@@ -91,7 +91,8 @@ function harness() {
 
 function agent(status: 'working' | 'done', turn: number): LiveInput {
   const row = { address: 't1', state: 'live', status, createdMs: T0 - 60_000, turn };
-  return { machines: [], spaces: [], panes: [], agents: [], terminals: [row] } as never;
+  const machines = [{ name: null, layout: 'ready' }];
+  return { machines, spaces: [], panes: [], agents: [], terminals: [row] } as never;
 }
 
 const leftBy = ({ engine }: { engine: object }): unknown[] => Object.values(engine).flat();

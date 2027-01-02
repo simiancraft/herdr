@@ -932,6 +932,12 @@ var HISTORY_FLUSH_INTERVAL_MS = 6e4;
 var HISTORY_STEP_MS = 5 * 6e4;
 var HISTORY_MAX_CONTINUOUS_GAP_MS = 9e4;
 var HISTORY_TALK_ADDRESS_PATTERN = /^(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8}$/;
+function goneEntry(agent, atMs) {
+  return { atMs, agent, from: "unknown", to: "unknown", turn: null };
+}
+function isGoneEntry({ from, to, turn }) {
+  return from === "unknown" && to === "unknown" && turn === null;
+}
 var OPAQUE_BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
 function isValidTalkAddress(value) {
   return typeof value === "string" && HISTORY_TALK_ADDRESS_PATTERN.test(value);
@@ -1103,6 +1109,10 @@ function sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep) {
     if (c === void 0) continue;
     if (c.atMs < splitSpan.startMs || c.atMs > splitSpan.endMs) continue;
     const key = formatHistoryAgentKey(c.agent);
+    if (isGoneEntry(c)) {
+      activeAtCut.delete(key);
+      continue;
+    }
     const prev = activeAtCut.get(key);
     activeAtCut.set(key, {
       agent: c.agent,
@@ -1530,6 +1540,7 @@ var BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
 var PHASE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
 var OBSERVED_TURN_MATCH_TOLERANCE_MS = 3e4;
 var LEGACY_FULL_FILE_SLACK_BYTES = 512;
+var knownAgentKeys = /* @__PURE__ */ new WeakMap();
 var DAY_KEYS = /* @__PURE__ */ new Set([
   "version",
   "date",
@@ -1930,33 +1941,75 @@ function parseAfterwardsRecord(raw, tally) {
     questions
   });
 }
-function collectObservedSpansByMachine(spans, changes) {
-  const byMachine = /* @__PURE__ */ new Map();
-  byMachine.set("", [...spans]);
-  const remoteMachines = /* @__PURE__ */ new Set();
-  for (const c of changes) {
-    if (c.agent.machine !== null) {
-      remoteMachines.add(c.agent.machine);
-    }
+function agentKeyOf(agent) {
+  let key = knownAgentKeys.get(agent);
+  if (key === void 0) {
+    key = formatHistoryAgentKey(agent);
+    knownAgentKeys.set(agent, key);
   }
-  for (const machine of remoteMachines) {
-    const activeSpans = [];
-    for (const span2 of spans) {
-      const hasSighting = changes.some(
-        (c) => c.agent.machine === machine && c.atMs >= span2.startMs && c.atMs <= span2.endMs
-      );
-      if (hasSighting) {
-        activeSpans.push(span2);
-      }
-    }
-    byMachine.set(machine, activeSpans);
+  return key;
+}
+function collectObservedSpansByMachine(spans, changes) {
+  const changesByMachine = /* @__PURE__ */ new Map([["", []]]);
+  for (const change of changes) {
+    const machine = change.agent.machine ?? "";
+    const list = changesByMachine.get(machine);
+    if (list === void 0) changesByMachine.set(machine, [change]);
+    else list.push(change);
+  }
+  const byMachine = /* @__PURE__ */ new Map();
+  for (const [machine, own] of changesByMachine) {
+    let cursor = 0;
+    const observed2 = spans.flatMap((span2) => {
+      while ((own[cursor]?.atMs ?? Infinity) < span2.startMs) cursor += 1;
+      const from = cursor;
+      while ((own[cursor]?.atMs ?? Infinity) <= span2.endMs) cursor += 1;
+      return observedIn(span2, own.slice(from, cursor), machine === "");
+    });
+    byMachine.set(machine, observed2);
   }
   return byMachine;
+}
+function observedIn(span2, changes, isHere) {
+  const seen = /* @__PURE__ */ new Set();
+  const unknown = /* @__PURE__ */ new Set();
+  const note = (key, state) => {
+    (state === "unknown" ? seen : unknown).delete(key);
+    (state === "unknown" ? unknown : seen).add(key);
+  };
+  const met = /* @__PURE__ */ new Set();
+  for (const change of changes) {
+    const key = agentKeyOf(change.agent);
+    if (!met.has(key) && change.from !== null && !isGoneEntry(change)) note(key, change.from);
+    met.add(key);
+  }
+  let isAnswering = isHere || seen.size > 0;
+  const isObserved = () => seen.size > 0 || isAnswering && unknown.size === 0;
+  const out = [];
+  let sinceMs = isObserved() ? span2.startMs : null;
+  for (const change of changes) {
+    const key = agentKeyOf(change.agent);
+    if (isGoneEntry(change)) {
+      seen.delete(key);
+      unknown.delete(key);
+      isAnswering = true;
+    } else {
+      note(key, change.to);
+      isAnswering ||= seen.size > 0;
+    }
+    if (isObserved()) sinceMs ??= change.atMs;
+    else if (sinceMs !== null) {
+      out.push({ startMs: sinceMs, endMs: change.atMs });
+      sinceMs = null;
+    }
+  }
+  if (sinceMs !== null) out.push({ startMs: sinceMs, endMs: span2.endMs });
+  return out;
 }
 function collectObservedTurnTimesByTerminal(spans, changes) {
   const byAgentKey = /* @__PURE__ */ new Map();
   for (const c of changes) {
-    const key = formatHistoryAgentKey(c.agent);
+    const key = agentKeyOf(c.agent);
     const list = byAgentKey.get(key);
     if (list !== void 0) list.push(c);
     else byAgentKey.set(key, [c]);
@@ -6756,6 +6809,7 @@ var RANGE_WORDS = {
 };
 var UNOBSERVED_WORDS = {
   "not-recording": "Not observed: Simian Space was not open",
+  gone: "Not there",
   "not-seen": "Not there, or not reported",
   "state-unknown": "Not observed: Herdr did not report a state"
 };
@@ -33633,7 +33687,7 @@ function buildStretches(segments, spans, fromMs, toMs) {
     if (start > cursor) fillGap(out, spans, spanCursor, cursor, start);
     const stretch = stretchFor(segment.state, start, end);
     pushStretch(out, stretch);
-    seenMs += end - start;
+    if (segment.state !== "gone") seenMs += end - start;
     if (stretch.state !== "unobserved") observedMs += end - start;
     if (stretch.state === "working") workingMs += end - start;
     cursor = end;
@@ -33653,6 +33707,8 @@ function stretchFor(state, fromMs, toMs) {
       return { state: "idle", status: state, fromMs, toMs };
     case "unknown":
       return unobserved("state-unknown", fromMs, toMs);
+    case "gone":
+      return unobserved("gone", fromMs, toMs);
   }
 }
 function unobserved(reason, fromMs, toMs) {
@@ -33718,7 +33774,7 @@ function buildAgentLane(source, spans, fromMs, toMs) {
   const lifeFrom = Math.max(fromMs, source.lifeFromMs ?? fromMs);
   const lifeTo = Math.min(toMs, source.lifeToMs ?? toMs);
   const lifeMs = Math.max(0, lifeTo - lifeFrom);
-  const unrecorded = lifeMs > 0 && coveredMs(spans, lifeFrom, lifeTo) < lifeMs;
+  const unrecorded = seenMs > observedMs || lifeMs > 0 && coveredMs(spans, lifeFrom, lifeTo) < lifeMs;
   let readAfterwardsTurns = 0;
   for (const moment of moments) if (moment.source === "read-afterwards") readAfterwardsTurns += 1;
   return {
@@ -33935,7 +33991,7 @@ function stretchTone(stretch) {
     case "idle":
       return "thin";
     case "unobserved":
-      return stretch.reason === "not-seen" ? "absent" : "hatched";
+      return stretch.reason === "gone" || stretch.reason === "not-seen" ? "absent" : "hatched";
   }
 }
 function unknownStretch(label3, fromMs, toMs) {
@@ -56462,6 +56518,7 @@ function* agentSourceSteps(timelines, days, agents3, nowMs) {
     const draft = terminalDraft(drafts, timeline2.agent);
     draft.segments = timeline2.segments;
     draft.lastSeenMs = timeline2.lastSeenMs;
+    draft.isGone = timeline2.isGone;
     draft.observedTurns = expandObservedTurns(draft.key, timeline2.turnEvents);
     yield;
   }
@@ -56502,6 +56559,7 @@ function newDraft(key, identity2) {
     readTurns: [],
     readKeys: /* @__PURE__ */ new Set(),
     lastSeenMs: null,
+    isGone: false,
     body: null
   };
 }
@@ -56584,6 +56642,7 @@ function mergeTurns(observed2, read) {
 }
 function lifeEnd(draft, spans, nowMs) {
   if (draft.body !== null || draft.lastSeenMs === null) return null;
+  if (draft.isGone) return draft.lastSeenMs;
   return nextSpanStartAfter(spans, draft.lastSeenMs) ?? nowMs;
 }
 function nextSpanStartAfter(spans, atMs) {
@@ -56674,13 +56733,14 @@ function* recordTimelineSteps(records, openUntilMs) {
   for (const group2 of yield* groupChangesByAgent(records)) {
     const { segments, turnEvents } = evaluateAgentTimeline(spans, group2.changes);
     const lastChange = group2.changes[group2.changes.length - 1];
-    const lastSegment = segments[segments.length - 1];
+    const lastSegment = segments.filter((segment) => segment.state !== "gone").at(-1);
     agents3.push({
       agent: group2.agent,
       key: group2.key,
       segments,
       turnEvents,
-      lastSeenMs: Math.max(lastChange?.atMs ?? 0, lastSegment?.endMs ?? 0)
+      lastSeenMs: Math.max(lastChange?.atMs ?? 0, lastSegment?.endMs ?? 0),
+      isGone: lastChange !== void 0 && isGoneEntry(lastChange)
     });
     yield;
   }
@@ -56782,11 +56842,12 @@ function evaluateAgentTimeline(spans, changes) {
   const segments = [];
   const turnEvents = [];
   let cursor = 0;
+  let isGone = false;
   for (const span2 of spans) {
     while (cursor < changes.length && (changes[cursor]?.atMs ?? Infinity) < span2.startMs) {
       cursor += 1;
     }
-    let currentState = null;
+    let currentState = isGone ? "gone" : null;
     let currentSinceMs = span2.startMs;
     let prevTurn = null;
     for (; cursor < changes.length; cursor += 1) {
@@ -56803,7 +56864,8 @@ function evaluateAgentTimeline(spans, changes) {
       if (completed > 0) {
         turnEvents.push({ atMs: change.atMs, count: completed });
       }
-      currentState = change.to;
+      isGone = isGoneEntry(change);
+      currentState = isGone ? "gone" : change.to;
       currentSinceMs = change.atMs;
       if (change.turn !== null) {
         prevTurn = change.turn;
@@ -76969,7 +77031,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "03035ae2cbf59f54" : "source";
+var BUILD_MARK = true ? "ecfc940de7fd16ef" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -84006,6 +84068,11 @@ function finishedTurnsTile(agents3, spans, period) {
   }
   const lengthMs = period.toMs - period.fromMs;
   const observedMs = coveredMs(spans, period.fromMs, period.toMs);
+  const hasUnknownTime = agents3.some(
+    ({ segments }) => segments.some(
+      ({ state, startMs, endMs }) => state === "unknown" && startMs < period.toMs && endMs > period.fromMs
+    )
+  );
   const known = lengthMs <= 0 || observedMs > 0 || turns.length > 0;
   return {
     kind: "finished-turns",
@@ -84016,7 +84083,7 @@ function finishedTurnsTile(agents3, spans, period) {
       agents: counted(agentKeys),
       ended: counted(ended),
       readAfterwards: counted(readAfterwards),
-      atLeast: observedMs < lengthMs,
+      atLeast: observedMs < lengthMs || hasUnknownTime,
       coverage: lengthMs <= 0 ? { coverage: "full" } : coverageOf(observedMs, lengthMs)
     } : { known: false }
   };
@@ -87946,9 +88013,17 @@ function* liveWindows(records, agent, nowMs) {
   const observed2 = [];
   for (const span2 of spans) {
     while (cursor < changes.length && (changes[cursor]?.atMs ?? 0) < span2.startMs) cursor++;
-    const seen = changes[cursor]?.atMs;
-    if (seen !== void 0 && seen < span2.endMs)
-      observed2.push({ startMs: seen, endMs: span2.endMs });
+    let seen = null;
+    for (; cursor < changes.length; cursor++) {
+      const change = changes[cursor];
+      if (!change || change.atMs > span2.endMs) break;
+      if (change.to !== "unknown") seen ??= change.atMs;
+      else if (seen !== null) {
+        if (change.atMs > seen) observed2.push({ startMs: seen, endMs: change.atMs });
+        seen = null;
+      }
+    }
+    if (seen !== null && seen < span2.endMs) observed2.push({ startMs: seen, endMs: span2.endMs });
   }
   if (!observed2.length) return flowWindows(nowMs, []);
   let i = 0;
@@ -88329,13 +88404,11 @@ var HistoryRecorder = class {
   }
   observeAgents(input, nowMs) {
     const current2 = extractLiveAgents(input, this.knownKeyByAddress);
-    const seenKeys = /* @__PURE__ */ new Set();
     const dateKey = formatLocalDateKey(nowMs);
     const bucket2 = this.ensureBucket(dateKey);
     for (const [keyStr, obs] of current2.entries()) {
-      seenKeys.add(keyStr);
       const prev = this.lastAgents.get(keyStr);
-      if (prev === void 0) {
+      if (prev === void 0 || prev.isOutOfReach === true) {
         this.recordedChanges += 1;
         bucket2.changes.push({
           atMs: nowMs,
@@ -88362,11 +88435,23 @@ var HistoryRecorder = class {
         });
       }
     }
-    for (const keyStr of [...this.lastAgents.keys()]) {
-      if (!seenKeys.has(keyStr)) {
-        this.lastAgents.delete(keyStr);
-      }
+    for (const [keyStr, last] of this.lastAgents) {
+      if (!current2.has(keyStr)) bucket2.changes.push(...this.missAgent(keyStr, last, input, nowMs));
     }
+  }
+  /** What to record of an agent that a look did not find, so that its last state goes no further. */
+  missAgent(keyStr, last, input, nowMs) {
+    const { agent, state } = last;
+    if (isKnownGone(input, agent)) {
+      this.lastAgents.delete(keyStr);
+      this.recordedChanges += 1;
+      return [goneEntry(agent, nowMs)];
+    }
+    if (last.isOutOfReach === true) return [];
+    this.lastAgents.set(keyStr, { ...last, isOutOfReach: true });
+    if (state === "unknown") return [];
+    this.recordedChanges += 1;
+    return [{ atMs: nowMs, agent, from: state, to: "unknown", turn: null }];
   }
   observeFactories(factories, nowMs) {
     if (factories.length === 0) return;
@@ -88437,6 +88522,17 @@ function bucketToDayRecord(date, bucket2) {
     boardHours: [...bucket2.boardHours.values()]
   });
 }
+function isReporting({ machines: machines2 }, machine) {
+  const listed = machines2.find(({ name }) => name === machine);
+  const connection = connectionStateOf(listed);
+  return listed !== void 0 && connection !== "unavailable" && connection !== "loading";
+}
+function isKnownGone({ machines: machines2, terminals: terminals3 }, { machine, terminal }) {
+  if (connectionStateOf(machines2.find(({ name }) => name === machine)) !== "connected")
+    return false;
+  const address = machine === null ? terminal : `${machine}/${terminal}`;
+  return !terminals3.some((row) => row.address === address && row.state === "unknown");
+}
 function extractLiveAgents(input, knownKeyByAddress) {
   const out = /* @__PURE__ */ new Map();
   const agentStatusByAddress = /* @__PURE__ */ new Map();
@@ -88448,7 +88544,7 @@ function extractLiveAgents(input, knownKeyByAddress) {
     const status = term.status ?? agentStatusByAddress.get(term.address) ?? null;
     if (status === null) continue;
     const parsed = parseHistoryAgentAddress(term.address, term.createdMs ?? null);
-    if (parsed === null) continue;
+    if (parsed === null || !isReporting(input, parsed.machine)) continue;
     const key = resolveAgentKeyWithContinuity(parsed, knownKeyByAddress);
     const keyStr = formatHistoryAgentKey(key);
     out.set(keyStr, {
@@ -88459,7 +88555,7 @@ function extractLiveAgents(input, knownKeyByAddress) {
   }
   for (const agent of input.agents) {
     const parsed = parseHistoryAgentAddress(agent.address, null);
-    if (parsed === null) continue;
+    if (parsed === null || !isReporting(input, parsed.machine)) continue;
     const alreadySeen = hasTerminalAddress(out, parsed.machine, parsed.terminal);
     if (alreadySeen) continue;
     const key = resolveAgentKeyWithContinuity(parsed, knownKeyByAddress);

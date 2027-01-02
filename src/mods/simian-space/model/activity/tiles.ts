@@ -101,6 +101,13 @@ function finishedTurnsTile(
   }
   const lengthMs = period.toMs - period.fromMs;
   const observedMs = coveredMs(spans, period.fromMs, period.toMs);
+  // A turn that ended while an agent was out of reach is missing from the count.
+  const hasUnknownTime = agents.some(({ segments }) =>
+    segments.some(
+      ({ state, startMs, endMs }) =>
+        state === 'unknown' && startMs < period.toMs && endMs > period.fromMs,
+    ),
+  );
   const known = lengthMs <= 0 || observedMs > 0 || turns.length > 0;
   return {
     kind: 'finished-turns',
@@ -112,7 +119,7 @@ function finishedTurnsTile(
           agents: counted(agentKeys),
           ended: counted(ended),
           readAfterwards: counted(readAfterwards),
-          atLeast: observedMs < lengthMs,
+          atLeast: observedMs < lengthMs || hasUnknownTime,
           coverage: lengthMs <= 0 ? { coverage: 'full' } : coverageOf(observedMs, lengthMs),
         }
       : { known: false },

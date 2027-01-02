@@ -2,10 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { buildStretches } from '../../../../../src/mods/simian-space/model/activity/stretches.ts';
 import type { AgentStretch } from '../../../../../src/mods/simian-space/model/activity/types.ts';
 import { buildRecordTimelines } from '../../../../../src/mods/simian-space/model/history/aggregate.ts';
-import type {
-  HistoryAgentChange,
-  HistoryAgentState,
-  HistoryCoverageSpan,
+import {
+  type HistoryAgentChange,
+  type HistoryAgentState,
+  type HistoryCoverageSpan,
+  isGoneEntry,
 } from '../../../../../src/mods/simian-space/model/history/types.ts';
 import { agentKey, change, day, HOUR, localMs, MINUTE } from './fixtures.ts';
 
@@ -85,25 +86,35 @@ function bruteLabel(state: HistoryAgentState): string {
   }
 }
 
-/** The slow version: decides each second on its own from the raw spans and changes. */
+/**
+ * The slow version: decides each second on its own from the raw spans and changes. An agent that
+ * was gone stays so in every later span until it is seen again.
+ */
 function bruteLabelsPerSecond(
   spans: readonly HistoryCoverageSpan[],
   changes: readonly HistoryAgentChange[],
   fromMs: number,
   toMs: number,
 ): string[] {
+  const observed = changes.filter(({ atMs }) =>
+    spans.some(({ startMs, endMs }) => atMs >= startMs && atMs <= endMs),
+  );
   const out: string[] = [];
   let spanIndex = 0;
   let changeIndex = 0;
   for (let t = fromMs + SECOND / 2; t < toMs; t += SECOND) {
     while ((spans[spanIndex]?.endMs ?? Infinity) < t) spanIndex += 1;
     const span = spans[spanIndex];
-    while ((changes[changeIndex]?.atMs ?? Infinity) <= t) changeIndex += 1;
+    while ((observed[changeIndex]?.atMs ?? Infinity) <= t) changeIndex += 1;
     if (span === undefined || span.startMs > t) {
       out.push('unobserved:not-recording');
       continue;
     }
-    const last = changes[changeIndex - 1];
+    const last = observed[changeIndex - 1];
+    if (last !== undefined && isGoneEntry(last)) {
+      out.push('unobserved:gone');
+      continue;
+    }
     out.push(
       last !== undefined && last.atMs >= span.startMs ? bruteLabel(last.to) : 'unobserved:not-seen',
     );

@@ -26,7 +26,8 @@ export function flowWindows(nowMs: number, steps: readonly FlowStep[]): FlowWind
 
 /**
  * A file covers the whole installation. A terminal's coverage starts only at
- * its own first sighting in each continuously observed span. Keep a span
+ * its own first sighting in each continuously observed span, and stops while
+ * its state is unknown or it is gone. Keep a span
  * crossing local midnight whole so waiting and turn deltas carry through.
  */
 export function* liveWindows(
@@ -62,9 +63,17 @@ export function* liveWindows(
   const observed: HistoryCoverageSpan[] = [];
   for (const span of spans) {
     while (cursor < changes.length && (changes[cursor]?.atMs ?? 0) < span.startMs) cursor++;
-    const seen = changes[cursor]?.atMs;
-    if (seen !== undefined && seen < span.endMs)
-      observed.push({ startMs: seen, endMs: span.endMs });
+    let seen: number | null = null;
+    for (; cursor < changes.length; cursor++) {
+      const change = changes[cursor];
+      if (!change || change.atMs > span.endMs) break;
+      if (change.to !== 'unknown') seen ??= change.atMs;
+      else if (seen !== null) {
+        if (change.atMs > seen) observed.push({ startMs: seen, endMs: change.atMs });
+        seen = null;
+      }
+    }
+    if (seen !== null && seen < span.endMs) observed.push({ startMs: seen, endMs: span.endMs });
   }
   if (!observed.length) return flowWindows(nowMs, []);
   // Bound each call to the history builder to one elapsed day. Include

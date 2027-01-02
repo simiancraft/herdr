@@ -32,6 +32,7 @@ import {
   type HistoryCoverageSpan,
   type HistoryDayRecord,
   historyBoardKey,
+  isGoneEntry,
 } from './types.ts';
 
 const CONTINUOUS_BOUNDARY_TOLERANCE_MS = 1_000;
@@ -39,7 +40,8 @@ const CONTINUOUS_BOUNDARY_TOLERANCE_MS = 1_000;
 interface StateSegment {
   readonly startMs: number;
   readonly endMs: number;
-  readonly state: HistoryAgentState;
+  /** `gone`: recorded as not there, from the look that missed it until it was seen again. */
+  readonly state: HistoryAgentState | 'gone';
 }
 
 interface FinishedTurnEvent {
@@ -64,6 +66,8 @@ export interface AgentTimeline {
   readonly turnEvents: readonly FinishedTurnEvent[];
   /** The latest moment this agent is known to have been there. */
   readonly lastSeenMs: number;
+  /** The last thing recorded of it is that it was gone. */
+  readonly isGone: boolean;
 }
 
 /** Merged coverage spans and every agent's timeline, built once for many windows. */
@@ -413,13 +417,14 @@ export function* recordTimelineSteps(
   for (const group of yield* groupChangesByAgent(records)) {
     const { segments, turnEvents } = evaluateAgentTimeline(spans, group.changes);
     const lastChange = group.changes[group.changes.length - 1];
-    const lastSegment = segments[segments.length - 1];
+    const lastSegment = segments.filter((segment) => segment.state !== 'gone').at(-1);
     agents.push({
       agent: group.agent,
       key: group.key,
       segments,
       turnEvents,
       lastSeenMs: Math.max(lastChange?.atMs ?? 0, lastSegment?.endMs ?? 0),
+      isGone: lastChange !== undefined && isGoneEntry(lastChange),
     });
     yield;
   }
@@ -576,7 +581,8 @@ function hasChangeInWindow(
 
 /**
  * Walks each continuous coverage span independently so NO state, wait duration, or
- * turn delta is ever concluded across an uncovered gap between spans.
+ * turn delta is ever concluded across an uncovered gap between spans. Only an agent that was gone
+ * is still gone in the next span, until it is seen again.
  * `spans` are merged and sorted, `changes` sorted by time: one cursor walks both, so the
  * cost is linear (each change belongs to at most one span).
  */
@@ -587,13 +593,14 @@ function evaluateAgentTimeline(
   const segments: StateSegment[] = [];
   const turnEvents: FinishedTurnEvent[] = [];
   let cursor = 0;
+  let isGone = false;
 
   for (const span of spans) {
     while (cursor < changes.length && (changes[cursor]?.atMs ?? Infinity) < span.startMs) {
       cursor += 1;
     }
 
-    let currentState: HistoryAgentState | null = null;
+    let currentState: StateSegment['state'] | null = isGone ? 'gone' : null;
     let currentSinceMs = span.startMs;
     let prevTurn: number | null = null;
 
@@ -613,7 +620,8 @@ function evaluateAgentTimeline(
         turnEvents.push({ atMs: change.atMs, count: completed });
       }
 
-      currentState = change.to;
+      isGone = isGoneEntry(change);
+      currentState = isGone ? 'gone' : change.to;
       currentSinceMs = change.atMs;
       if (change.turn !== null) {
         prevTurn = change.turn;
@@ -633,7 +641,7 @@ function evaluateAgentTimeline(
 }
 
 function countFinishedTurnsOnChange(
-  prevState: HistoryAgentState | null,
+  prevState: StateSegment['state'] | null,
   prevTurn: number | null,
   change: HistoryAgentChange,
 ): number {
