@@ -77031,7 +77031,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "ecfc940de7fd16ef" : "source";
+var BUILD_MARK = true ? "f9f49244e4516f5d" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -88459,7 +88459,8 @@ var HistoryRecorder = class {
     const dateKey = formatLocalDateKey(hourMs);
     const bucket2 = this.ensureBucket(dateKey);
     for (const factory of factories) {
-      if (factory.fromCache || factory.staleError !== null || !(factory.phases.length || factory.summary))
+      if (factory.fromCache || factory.staleError !== null || // Boards are read only while Factories is open: older counts say nothing about this hour.
+      factory.refreshedAtMs < hourMs || !(factory.phases.length || factory.summary))
         continue;
       const boardKey = historyBoardKey(factory.id);
       const phases = countCardsPerPhase(factory);
@@ -90755,12 +90756,15 @@ var LiveData = class {
     const visible2 = isWindowVisible();
     this.agentAway.noteVisibility(visible2, this.snapshots.nowMs);
     this.lastVisit.observe(visible2 && !nav.demoMode, this.snapshots.nowMs, cx);
-    if (!visible2) return;
+    if (!visible2) {
+      if (!nav.demoMode) this.recordUnseen(cx);
+      return;
+    }
     const tickHost = loaderHost(cx);
     this.liveFactories.refresh(tickHost);
     if (!nav.demoMode) {
-      this.record(this.snapshots.cachedLiveInput, this.snapshots.nowMs, cx);
       const input = readHerdrInput();
+      this.record(input, this.snapshots.nowMs, cx);
       this.agentUsage.maybePoll(input, tickHost);
       this.agentAway.maybePoll(input, tickHost);
     }
@@ -90793,13 +90797,17 @@ var LiveData = class {
   // The clock's first tick comes 15 s after the opening; a short visit would leave nothing.
   recordFirst(cx) {
     const input = readHerdrInput();
-    const { machines: machines2 } = input;
-    if (machines2.length === 0 || machines2.some((machine) => machine.layout === "loading")) return;
+    if (!isAnswered(input)) return;
     this.record(input, Date.now(), cx);
+  }
+  /** The agents go on while nobody looks, and so does their record. */
+  recordUnseen(cx) {
+    const input = readHerdrInput();
+    if (this.isRecording || isAnswered(input)) this.record(input, this.snapshots.nowMs, cx);
   }
   record(input, nowMs, cx) {
     this.isRecording = true;
-    if (input !== null) this.onObserved?.(nowMs);
+    this.onObserved?.(nowMs);
     this.history.tick(input, this.liveFactories.factories ?? [], nowMs, cx);
   }
   leaveDemo(cx) {
@@ -90965,6 +90973,9 @@ var LiveData = class {
     cx.notify();
   }
 };
+function isAnswered({ machines: machines2 }) {
+  return machines2.length > 0 && machines2.every((machine) => machine.layout !== "loading");
+}
 
 // src/mods/simian-space/runtime/open-planet.ts
 var OpenPlanet = class {

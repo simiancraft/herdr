@@ -259,7 +259,7 @@ Answer what has been happening, and what every agent has been doing. Show one st
 4. **One lane for each factory,** on the same time axis: a diamond is a merge, and a gray dot is a closed issue. The time after its last reading of GitHub is unknown and is drawn so.
 5. **Entries,** newest first, grouped by day, hour, and agent.
 
-**Hatched time was not observed.** It is never drawn as idle. When session records are off, a line says that they can fill the gap and leads to the switch in Settings.
+**Hatched time was not observed.** It is never drawn as idle. Recording goes on while the window is minimized, covered, or on another workspace; only the agents are looked at then, and nothing is drawn or read from GitHub or from session records. It stops while Simian Space or Herdr is closed and while the computer sleeps. When session records are off, a line says that they can fill the gap and leads to the switch in Settings.
 
 **An agent that is gone stops counting.** From the look that misses it, its time is **Not there**. While its machine cannot be reached, its time is not observed, its counts read **at least**, and all other agents go on. Herdr can need about 45 seconds to notice a lost connection; until then the last state counts on. **Not there, or not reported** is left for time in which the record cannot tell the two apart. Days recorded before Simian Space noted this stay as they are: there, an agent that ended keeps its last state until the recording paused, so its hours can be too high.
 

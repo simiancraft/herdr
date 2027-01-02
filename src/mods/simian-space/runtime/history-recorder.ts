@@ -368,6 +368,8 @@ export class HistoryRecorder {
       if (
         factory.fromCache ||
         factory.staleError !== null ||
+        // Boards are read only while Factories is open: older counts say nothing about this hour.
+        factory.refreshedAtMs < hourMs ||
         !(factory.phases.length || factory.summary)
       )
         continue;
